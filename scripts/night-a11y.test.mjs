@@ -3,7 +3,11 @@
 //
 //   * sound turned on inside an inline <script> (the inline body must be read);
 //   * aria-pressed="true" that lives in a CSS selector, not on an element
-//     (must not be a false FAIL).
+//     (must not be a false FAIL);
+//   * audio created behind a gesture listener ("addEventListener('keydown', …)")
+//     — the event-name literal must survive the scope mask, and a listener that
+//     reaches the audio through a parameter must count (no false audio FAIL);
+//   * audio with no listener at all — still a FAIL.
 //
 // Each case builds a throwaway "night" in a temp dir, runs night-a11y over it
 // and asserts on the one-line output. Static half only — a bogus
@@ -75,6 +79,52 @@ const REDUCED = '@media (prefers-reduced-motion: reduce){*{animation:none}}';
   check('CSS selector: aria-pressed="true" in <style> is not a finding',
     !/FAIL\s+sound-default\s+.*aria-pressed/.test(out), out.trim());
   check('CSS selector: the clean night passes', code === 0, `exit ${code}\n${out.trim()}`);
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// 3. Audio created inside a gesture listener. The event name lives in a quoted
+//    string that the scope mask used to blank, so the check read "no listener";
+//    the listener must be seen and the night must pass.
+{
+  const dir = makeNight(page(
+    '<button id="sound" aria-pressed="false">sound: off</button>',
+    REDUCED,
+    "var soundOn = false; document.addEventListener('keydown', function () { var c = new AudioContext(); });"));
+  const { code, out } = run(dir);
+  check('gesture: audio behind a keydown listener is not a finding',
+    !/FAIL\s+audio/.test(out), out.trim());
+  check('gesture: the night with a real listener passes', code === 0, `exit ${code}\n${out.trim()}`);
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// 4. Audio with no listener at all is still a finding.
+{
+  const dir = makeNight(page(
+    '<button id="sound" aria-pressed="false">sound: off</button>',
+    REDUCED,
+    'var soundOn = false; var c = new AudioContext();'));
+  const { code, out } = run(dir);
+  check('no gesture: audio with no listener still fails',
+    /FAIL\s+audio\s+AudioContext\/Audio is created but the page never listens/.test(out), out.trim());
+  check('no gesture: the night fails', code === 1, `exit ${code}`);
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// 5. A listener registered through a helper, the event name passed as an
+//    argument ("onTap(el, 'click', handler)" — the shape a Kotlin/JS night
+//    compiles to). The handler the helper is handed reaches the audio.
+{
+  const dir = makeNight(page(
+    '<button id="sound" aria-pressed="false">sound: off</button>',
+    REDUCED,
+    "var soundOn = false;"
+    + " function wake() { var c = new AudioContext(); }"
+    + " function onTap(el, kind, fn) { el.addEventListener(kind, function (ev) { fn(ev); }); }"
+    + " onTap(document, 'click', wake);"
+    + " document.addEventListener('keydown', function () {});"));
+  const { code, out } = run(dir);
+  check('helper listener: audio the event-name helper reaches passes',
+    !/FAIL\s+audio/.test(out) && code === 0, out.trim());
   rmSync(dir, { recursive: true, force: true });
 }
 

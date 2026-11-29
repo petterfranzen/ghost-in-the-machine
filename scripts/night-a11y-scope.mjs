@@ -15,7 +15,11 @@ const MASK_STEPS = {
     const pair = src[i] + src[i + 1];
     if (pair === '//') return ['line', 2];
     if (pair === '/*') return ['block', 2];
-    if (QUOTES.has(src[i])) return [src[i], 1];
+    if (QUOTES.has(src[i])) {
+      const end = stringEnd(src, i);
+      if (end > i && EVENT_NAMES.test(src.slice(i + 1, end))) return ['code', end - i + 1];
+      return [src[i], 1];
+    }
     return ['code', 1];
   },
   line(src, out, i) {
@@ -35,6 +39,25 @@ function quoteStep(src, out, i, quote) {
   if (src[i] === quote) return ['code', 1];
   blank(src, out, i);
   return [quote, 1];
+}
+
+// The gesture event names the audio check looks for, in one place. Their
+// literals are kept in the mask (below): the check finds a listener by its
+// event-name literal, so blanking the literal would hide a real listener. These
+// strings hold no braces, so keeping them leaves the brace walk alone.
+const EVENTS = 'click|pointerdown|pointerup|mousedown|mouseup|touchstart|touchend|keydown|keyup|keypress|input|change|submit';
+const EVENT_NAMES = new RegExp(`^(?:${EVENTS})$`);
+
+// Index of the quote that closes the string opened at i, or -1 if it never
+// closes on its line. Backslash escapes are skipped.
+function stringEnd(src, i) {
+  const q = src[i];
+  for (let j = i + 1; j < src.length; j++) {
+    if (src[j] === '\\') { j += 1; continue; }
+    if (src[j] === q) return j;
+    if (q !== '`' && src[j] === '\n') return -1;
+  }
+  return -1;
 }
 
 // Strip comments and string bodies to spaces so brace/scope arithmetic is not
@@ -102,20 +125,34 @@ export function frames(src) {
   return out;
 }
 
-const GESTURE_HOOK = /(?:addEventListener\s*\(\s*['"`](?:click|pointerdown|pointerup|mousedown|mouseup|touchstart|touchend|keydown|keyup|keypress|input|change|submit)['"`]\s*,|\.on(?:click|pointerdown|pointerup|mousedown|mouseup|touchstart|touchend|keydown|keyup)\s*=\s*)/g;
+const GESTURE_HOOK = new RegExp(`(?:addEventListener\\s*\\(\\s*['"\`](?:${EVENTS})['"\`]\\s*,`
+  + '|\\.on(?:click|pointerdown|pointerup|mousedown|mouseup|touchstart|touchend|keydown|keyup)\\s*=\\s*)', 'g');
+
+// The frames a handler expression names: a bare identifier (a handler declared
+// elsewhere) or an inline function beginning right at the position. This is how
+// a listener reads both inline ("el.addEventListener('click', ev => …)") and by
+// name ("click -> wake").
+function handlerFrames(src, fs, at) {
+  const named = src.slice(at, at + 120).match(/^\s*([A-Za-z_$][\w$]*)\s*[,)]/);
+  const hit = (f) => (named ? f.label === named[1] : f.start >= at && f.start - at < 40);
+  const out = new Set();
+  for (const f of fs) if (hit(f)) out.add(f);
+  return out;
+}
+
+// A helper that registers a listener takes the event name and the handler as
+// arguments ("onOwned(el, 'click', handler)"); the comma after a known event
+// name marks the handler that follows. The scope mask keeps those literals, so
+// a listener registered through a helper is seen too.
+const EVENT_ARG = new RegExp(`[,(]\\s*['"\`](?:${EVENTS})['"\`]\\s*,`, 'g');
 
 // Frames a gesture listener runs directly: inline handlers right after the
-// hook, and named handlers declared elsewhere ("click -> wake").
+// hook, handlers named there, and handlers a helper registers by event name.
 function gestureFrames(src, fs) {
   const found = new Set();
-  const names = new Set();
-  for (const m of src.matchAll(GESTURE_HOOK)) {
-    const after = m.index + m[0].length;
-    const nameM = src.slice(after, after + 80).match(/^\s*([A-Za-z_$][\w$]*)\s*[,)]/);
-    if (nameM) names.add(nameM[1]);
-    for (const f of fs) if (f.start >= after && f.start - after < 40) found.add(f);
+  for (const re of [GESTURE_HOOK, EVENT_ARG]) {
+    for (const m of src.matchAll(re)) for (const f of handlerFrames(src, fs, m.index + m[0].length)) found.add(f);
   }
-  for (const f of fs) if (names.has(f.label)) found.add(f);
   return found;
 }
 
