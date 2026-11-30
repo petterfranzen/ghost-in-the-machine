@@ -43,7 +43,8 @@ function fit() {
     const stage = ui.board.parentElement?.getBoundingClientRect();
     const w = Math.max(240, Math.floor((stage?.width ?? 360) - 2));
     const h = Math.max(200, Math.floor((stage?.height ?? 360) - 2));
-    sizeCanvas(ui.board, w, h);
+    const side = Math.max(200, Math.min(w, h));
+    sizeCanvas(ui.board, side, side);
     sizeCanvas(ui.bg, window.innerWidth, window.innerHeight);
 }
 function resetCursor() {

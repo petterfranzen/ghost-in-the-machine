@@ -3,8 +3,8 @@ const DIRS = [[0, 1], [0, -1], [1, 0], [-1, 0]];
 const COL = {
     panel: "#0a1322",
     panelEdge: "#26324f",
-    path: "#243858",
-    pathEdge: "#45608c",
+    path: "#2a4062",
+    pathEdge: "#5b7bb0",
     litPath: "#6b5127",
     stone: "#1a2338",
     stoneTop: "#54689a",
