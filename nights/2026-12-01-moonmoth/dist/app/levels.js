@@ -42,7 +42,7 @@ export const SKIES = [
         thermals: [
             { x: 0.30, halfWidth: 0.12, y0: 0.03, y1: 0.48 },
             { x: 0.64, halfWidth: 0.12, y0: 0.40, y1: 0.72 },
-            { x: 0.34, halfWidth: 0.11, y0: 0.64, y1: 0.97 },
+            { x: 0.34, halfWidth: 0.11, y0: 0.70, y1: 0.97 },
         ],
         leaves: [
             { x: 0.5, y: 0.24, drift: 0.06, size: 0.9 },
@@ -73,7 +73,7 @@ export const SKIES = [
         hint: 'The last sky is narrow.',
         thermals: [
             { x: 0.34, halfWidth: 0.12, y0: 0.03, y1: 0.36 },
-            { x: 0.62, halfWidth: 0.12, y0: 0.32, y1: 0.62 },
+            { x: 0.64, halfWidth: 0.12, y0: 0.32, y1: 0.62 },
             { x: 0.44, halfWidth: 0.12, y0: 0.60, y1: 0.97 },
         ],
         leaves: [

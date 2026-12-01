@@ -2,7 +2,8 @@
 // game runs. Three things must hold, or the build fails:
 //   1. every sky is climbable with an ordinary "aim and flutter" policy;
 //   2. no sky is climbable by a lazy policy (idle, flutter-mash, drag-to-top,
-//      hold-only) -- each sky's rule has to be played;
+//      hold-only, one long drag held anywhere, a key held down) -- each sky's
+//      rule has to be played, and the reading player needs at least 3 actions;
 //   3. the bat skies cost far more input when the bat is ignored.
 import { SKIES } from '../dist/app/levels.js';
 import * as C from '../dist/app/config.js';
@@ -76,12 +77,32 @@ function aimPolicy(sky, moth, time) {
 }
 
 // --- the lazy policies that a whole sky must resist -----------------------
+// A held key, as src/input.ts turns it into intent: arrows steer a fixed
+// offset from the moth, and Space/Enter flutters once per press (auto-repeat
+// is ignored), so only the first frame of the hold carries a flutter.
+function heldKeys(kx, ky, space) {
+  return (s, moth, time) => ({
+    drag: kx || ky ? { x: moth.x + kx * 0.25, y: moth.y + ky * 0.25, active: true } : null,
+    flutter: space && time === 0,
+    dart: null,
+    hold: false,
+  });
+}
+
 const LAZY = {
   idle: idleIntent,
   flutterMash: () => ({ drag: null, flutter: true, dart: null, hold: false }),
   dragToTop: () => steerIntent(0.5, 1.4),
   holdOnly: holdIntent,
+  holdUp: heldKeys(0, 1, false),
+  holdSpace: heldKeys(0, 0, true),
+  holdUpSpace: heldKeys(0, 1, true),
 };
+// One drag held at the same spot for the whole sky, anywhere across it.
+for (let i = 2; i <= 48; i += 1) {
+  const x = i / 50;
+  LAZY[`longDrag@${x.toFixed(2)}`] = () => steerIntent(x, 1);
+}
 
 // --- a player who reads the sky: steer in bursts, hold when the bat nears --
 function nearestColumn(sky, y) {
@@ -143,10 +164,10 @@ function checkLazy(sky, tag) {
 
 function checkRule(sky, tag) {
   const played = simulate(sky, makePulse(sky, true), 240);
-  if (!played.ok) { console.log(`FAIL ${tag}: not climbable by the reading player (${played.why})`); return 0; }
-  if (played.actions < 3) { console.log(`FAIL ${tag}: clears in ${played.actions} actions, too few`); return 0; }
+  if (!played.ok) { console.log(`FAIL ${tag}: not climbable by the reading player (${played.why})`); return { failures: 1, actions: 0 }; }
+  if (played.actions < 3) { console.log(`FAIL ${tag}: clears in ${played.actions} actions, too few`); return { failures: 1, actions: 0 }; }
   console.log(`ok   ${tag}: needs ${played.actions} actions (played)`);
-  return played.actions;
+  return { failures: 0, actions: played.actions };
 }
 
 function checkBat(sky, tag, played) {
@@ -162,8 +183,9 @@ SKIES.forEach((sky, i) => {
   const tag = `${i + 1}. ${sky.name}`;
   failures += checkClimbable(sky, tag);
   failures += checkLazy(sky, tag);
-  const played = checkRule(sky, tag);
-  if (sky.bat && played) failures += checkBat(sky, tag, played);
+  const rule = checkRule(sky, tag);
+  failures += rule.failures;
+  if (sky.bat && rule.actions) failures += checkBat(sky, tag, rule.actions);
 });
 
 if (failures) {

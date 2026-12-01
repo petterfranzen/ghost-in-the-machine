@@ -27,9 +27,10 @@ export class Input {
         // iOS Safari still runs its magnifier, long-press selection and double-tap
         // zoom on a canvas even with touch-action/user-select set, so cancel the raw
         // touch stream too. Non-passive: preventDefault() is ignored otherwise.
-        for (const name of ['touchstart', 'touchmove', 'touchend']) {
-            el.addEventListener(name, (e) => e.preventDefault(), { passive: false });
-        }
+        const cancelTouch = (e) => e.preventDefault();
+        el.addEventListener('touchstart', cancelTouch, { passive: false });
+        el.addEventListener('touchmove', cancelTouch, { passive: false });
+        el.addEventListener('touchend', cancelTouch, { passive: false });
         for (const name of ['contextmenu', 'selectstart', 'dragstart']) {
             el.addEventListener(name, (e) => e.preventDefault());
         }
@@ -73,7 +74,9 @@ export class Input {
             return;
         const k = e.key;
         if (k === ' ' || k === 'Enter') {
-            if (down)
+            // One press, one flutter: a held key's auto-repeat must not refire it
+            // after every cooldown, or holding Space climbs a sky on its own.
+            if (down && !e.repeat)
                 this.flutter = true;
             e.preventDefault();
             return;
