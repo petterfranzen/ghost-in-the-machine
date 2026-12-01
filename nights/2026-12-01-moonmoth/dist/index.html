@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Moonmoth</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='3' y='3' width='58' height='58' rx='14' fill='%230a1024' stroke='%23f4eccb' stroke-opacity='0.4' stroke-width='3'/%3E%3Ccircle cx='40' cy='22' r='9' fill='%23f4eccb'/%3E%3Cpath d='M32 44 L20 38 L20 48 Z M32 44 L44 38 L44 48 Z' fill='%23e9a86a'/%3E%3Crect x='30' y='40' width='4' height='9' fill='%23f2d9a6'/%3E%3C/svg%3E" type="image/svg+xml">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<canvas id="sky" tabindex="0" role="application"
+  aria-label="A moonlit sky. Drag to steer the moth up toward the moon, tap to flutter, and press and hold to keep still when the bat passes. Arrow keys steer, Space flutters, and Shift keeps still."></canvas>
+<main class="hud" id="hud">
+  <header class="bar">
+    <p class="level" id="level">Sky 1 of 5</p>
+    <p class="goal" id="goal">Climb toward the moon</p>
+  </header>
+  <div class="meter" id="meter" aria-hidden="true"><span id="bar-fill"></span></div>
+  <p class="hint" id="hint">Drag to drift, tap to flutter.</p>
+  <section class="banner" id="banner" hidden>
+    <p class="banner-text" id="banner-text"></p>
+    <button type="button" id="next" class="primary">Next sky</button>
+  </section>
+  <p class="note" id="note" role="status" aria-live="polite"></p>
+  <button type="button" id="restart" class="restart">Restart</button>
+</main>
+<script type="module" src="./app/main.js"></script>
+</body>
+</html>
