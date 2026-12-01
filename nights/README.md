@@ -26,7 +26,8 @@ node scripts/night-a11y.mjs nights/2026-11-05-songbranch   # or just songbranch
 ```
 
 It reads `dist/`, prints one line per finding and exits non-zero when one
-fails. The rest of the rules — a calm palette, nothing flashing, controls
+fails. CI runs it on every night a PR adds or changes and fails the PR
+on a failure. The rest of the rules — a calm palette, nothing flashing, controls
 within one thumb's reach — are for eyes, not the script.
 
 ### Long-press and drag gestures (iOS)
