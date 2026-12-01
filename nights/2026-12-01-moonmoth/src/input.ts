@@ -15,6 +15,9 @@ export class Input {
   private keys = { x: 0, y: 0, hold: false };
   private map: Mapper = (x, y) => ({ x, y });
   used = false;
+  // Set by the shell: false while the completion banner is showing, so the
+  // banner button keeps Space/Enter to itself.
+  gate: () => boolean = () => true;
 
   attach(el: HTMLElement, map: Mapper): void {
     this.map = map;
@@ -65,8 +68,7 @@ export class Input {
   }
 
   private onKey(e: KeyboardEvent, down: boolean): void {
-    const focused = document.activeElement as HTMLElement | null;
-    if (focused && focused.tagName === 'BUTTON') return;
+    if (!this.gate()) return;
     const k = e.key;
     if (k === ' ' || k === 'Enter') {
       if (down) this.flutter = true;

@@ -11,6 +11,9 @@ export class Input {
     keys = { x: 0, y: 0, hold: false };
     map = (x, y) => ({ x, y });
     used = false;
+    // Set by the shell: false while the completion banner is showing, so the
+    // banner button keeps Space/Enter to itself.
+    gate = () => true;
     attach(el, map) {
         this.map = map;
         el.addEventListener('pointerdown', (e) => this.onDown(e));
@@ -60,8 +63,7 @@ export class Input {
         this.drag.active = false;
     }
     onKey(e, down) {
-        const focused = document.activeElement;
-        if (focused && focused.tagName === 'BUTTON')
+        if (!this.gate())
             return;
         const k = e.key;
         if (k === ' ' || k === 'Enter') {

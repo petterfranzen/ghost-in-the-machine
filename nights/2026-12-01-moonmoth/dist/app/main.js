@@ -34,6 +34,7 @@ export function boot() {
             y: (b.height - (cy - b.top) - r.view.padY) / r.view.spanY,
         };
     };
+    input.gate = () => !hud.bannerOpen();
     input.attach(r.canvas, mapper);
     function onAction(label) {
         if (label === 'Start over') {
