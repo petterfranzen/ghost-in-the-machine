@@ -24,7 +24,7 @@ export function boot() {
     const stars = makeStars(150);
     const world = new World();
     const input = new Input();
-    const hud = new HudView((label) => onAction(label));
+    const hud = new HudView((label) => onAction(label), () => startOver());
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let cleared = -1;
     const mapper = (cx, cy) => {
@@ -36,13 +36,16 @@ export function boot() {
     };
     input.gate = () => !hud.bannerOpen();
     input.attach(r.canvas, mapper);
+    function startOver() {
+        world.reset(0);
+        world.finished = false;
+        cleared = -1;
+        hud.hideBanner();
+        hud.announce(`Sky 1: ${world.sky.name}. ${world.sky.hint}`);
+    }
     function onAction(label) {
         if (label === 'Start over') {
-            world.reset(0);
-            world.finished = false;
-            cleared = -1;
-            hud.hideBanner();
-            hud.announce(`Sky 1: ${world.sky.name}. ${world.sky.hint}`);
+            startOver();
             return;
         }
         if (label === 'Drift on') {

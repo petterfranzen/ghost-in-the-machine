@@ -14,9 +14,11 @@ export class HudView {
     banner = byId('banner');
     bannerText = byId('banner-text');
     next;
-    constructor(action) {
+    constructor(action, restart) {
         this.next = byId('next');
         this.next.addEventListener('click', () => action(this.next.textContent ?? 'Continue'));
+        const again = byId('restart');
+        again.addEventListener('click', restart);
     }
     update(hud) {
         this.level.textContent = hud.level;

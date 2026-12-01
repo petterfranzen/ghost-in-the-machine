@@ -17,9 +17,11 @@ export class HudView {
   private bannerText = byId('banner-text');
   private next: HTMLButtonElement;
 
-  constructor(action: (label: string) => void) {
+  constructor(action: (label: string) => void, restart: () => void) {
     this.next = byId('next') as HTMLButtonElement;
     this.next.addEventListener('click', () => action(this.next.textContent ?? 'Continue'));
+    const again = byId('restart') as HTMLButtonElement;
+    again.addEventListener('click', restart);
   }
 
   update(hud: Hud): void {
