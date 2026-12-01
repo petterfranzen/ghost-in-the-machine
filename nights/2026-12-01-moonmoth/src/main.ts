@@ -101,16 +101,30 @@ export function boot(): void {
     requestAnimationFrame(frame);
   }
 
+  function stage(n: number): void {
+    world.reset(n);
+    world.finished = false;
+    cleared = -1;
+    hud.hideBanner();
+    hud.announce(`Sky ${n + 1}: ${world.sky.name}. ${world.sky.hint}`);
+  }
+
   window.addEventListener('resize', () => fit(r, dpr));
   fit(r, dpr);
-  expose(world, r, input, fit);
+  expose(world, r, input, fit, stage);
   hud.update(hudFor(world));
   hud.announce(`Sky 1: ${world.sky.name}. ${world.sky.hint}`);
   requestAnimationFrame(frame);
 }
 
 // Read-only handle so a smoke check can fly the moth and read the state.
-function expose(world: World, r: Rig, input: Input, fitFn: (r: Rig, d: number) => void): void {
+function expose(
+  world: World,
+  r: Rig,
+  input: Input,
+  fitFn: (r: Rig, d: number) => void,
+  stage: (n: number) => void,
+): void {
   (window as unknown as { Moonmoth: unknown }).Moonmoth = {
     read: () => ({
       sky: world.skyIndex,
@@ -131,6 +145,8 @@ function expose(world: World, r: Rig, input: Input, fitFn: (r: Rig, d: number) =
     toScreen: (x: number, y: number) => [screenX(r.view, x), screenY(r.view, y)],
     holdSolid: () => input,
     refit: () => fitFn(r, Math.min(window.devicePixelRatio || 1, 2)),
+    // Debug hooks for the smoke check and screenshots: jump to a sky, no more.
+    stage,
   };
 }
 
