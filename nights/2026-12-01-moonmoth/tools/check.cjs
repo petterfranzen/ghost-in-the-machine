@@ -103,6 +103,8 @@ async function longPressHover(page) {
   await page.goto(BASE + '/index.html', { waitUntil: 'load' });
   await sleep(400);
   report();
+  if (await page.isVisible('#banner')) fail('banner is visible before the sky is cleared');
+  else ok('banner hidden until the sky is cleared');
   await noScroll(page);
   await textSizes(page);
   await fractionalTap(page);
@@ -110,7 +112,7 @@ async function longPressHover(page) {
   await flyToMoon(page, 'sky 1');
   await sleep(1100);
   const s = await state(page);
-  if (!s.banner) fail('banner did not appear after clearing');
+  if (!s.banner || !(await page.isVisible('#banner'))) fail('banner did not appear after clearing');
   else ok('clear banner appears');
   await tapTargets(page);
 

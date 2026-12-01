@@ -40,10 +40,18 @@ html, body {
   gap: 8px;
   pointer-events: none;
 }
+.hud::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 132px;
+  background: linear-gradient(180deg, rgba(6, 10, 24, 0.82), rgba(6, 10, 24, 0.45) 55%, rgba(6, 10, 24, 0));
+  pointer-events: none;
+}
 .bar { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
 .level, .goal, .hint, .note { margin: 0; font-size: 1rem; }
-.level { color: var(--ink); font-weight: 600; }
-.goal { color: var(--dim); text-align: right; }
+.level { color: var(--ink); font-weight: 600; text-shadow: 0 1px 4px rgba(4, 8, 20, 0.9); }
+.goal { color: var(--dim); text-align: right; text-shadow: 0 1px 4px rgba(4, 8, 20, 0.9); }
 .hint { color: var(--ink); text-shadow: 0 1px 6px rgba(4, 8, 22, 0.9); }
 .meter {
   height: 6px;
@@ -76,6 +84,7 @@ html, body {
   min-width: 232px;
   backdrop-filter: blur(6px);
 }
+.banner[hidden] { display: none; }
 .banner-text { margin: 0; font-size: 1.06rem; text-align: center; }
 button.primary {
   font: inherit;
