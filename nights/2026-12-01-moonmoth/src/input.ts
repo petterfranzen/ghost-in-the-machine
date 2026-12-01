@@ -29,6 +29,12 @@ export class Input {
     // body) never cuts the arrow/Space route off from the moth.
     window.addEventListener('keydown', (e) => this.onKey(e, true));
     window.addEventListener('keyup', (e) => this.onKey(e, false));
+    // iOS Safari still runs its magnifier, long-press selection and double-tap
+    // zoom on a canvas even with touch-action/user-select set, so cancel the raw
+    // touch stream too. Non-passive: preventDefault() is ignored otherwise.
+    for (const name of ['touchstart', 'touchmove', 'touchend']) {
+      el.addEventListener(name, (e) => e.preventDefault(), { passive: false });
+    }
     for (const name of ['contextmenu', 'selectstart', 'dragstart']) {
       el.addEventListener(name, (e) => e.preventDefault());
     }
