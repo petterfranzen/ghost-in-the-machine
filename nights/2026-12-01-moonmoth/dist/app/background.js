@@ -31,15 +31,18 @@ export function paintStars(ctx, view, stars, clock) {
         ctx.globalAlpha = tw;
         ctx.fillStyle = '#dfe9ff';
         const sx = Math.round(view.padX + s.x * view.spanX);
-        const sy = Math.round(view.h - view.padY - s.y * view.spanY);
+        const sy = Math.round(view.padY * 0.4 + s.y * (view.h - view.padY * 0.8));
         ctx.fillRect(sx, sy, s.r, s.r);
     }
     ctx.globalAlpha = 1;
 }
+// The climb is a vertical column: on wide screens the play area is capped and
+// centred so the moth never has a whole field to wander across.
 export function makeView(w, h) {
-    const padX = Math.max(18, w * 0.06);
+    const spanX = Math.min(w - 2 * Math.max(18, w * 0.06), 720);
+    const padX = (w - spanX) / 2;
     const padY = Math.max(96, h * 0.12);
-    return { w, h, padX, padY, spanX: w - padX * 2, spanY: h - padY * 2 };
+    return { w, h, padX, padY, spanX, spanY: h - padY * 2 };
 }
 export function screenX(view, x) {
     return Math.round(view.padX + x * view.spanX);
