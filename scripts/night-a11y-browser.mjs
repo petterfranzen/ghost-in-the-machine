@@ -137,6 +137,27 @@ function findSoundToggle() {
   return { id: el.id || null, label: el.getAttribute('aria-label') || (el.textContent || '').trim().slice(0, 24) };
 }
 
+// The two places a long press is tried: the screen centre, and the centre of
+// the element holding the most text area (the biggest block of selectable
+// text a player could rest a thumb on). A rect is in CSS pixels.
+function longPressTargets() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const targets = [{ name: 'the screen centre', x: Math.round(w / 2), y: Math.round(h / 2) }];
+  let best = null;
+  for (const el of document.querySelectorAll('body *')) {
+    if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) continue;
+    const area = r.width * r.height;
+    if (!best || area > best.area) { const c = typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/)[0] : ''; best = { area, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), name: el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + c }; }
+  }
+  if (best) targets.push({ name: `the largest text element (${best.name})`, x: best.x, y: best.y });
+  return targets;
+}
+
 // Run collect(selector, pick, ...helpers) in the page; functions travel as source.
 const collectInPage = (page, selector, pick, ...helpers) =>
   page.evaluate(`(${collect})(${JSON.stringify(selector)}, ${[pick, ...helpers].join(', ')})`);
@@ -197,8 +218,35 @@ async function checkSoundToggle({ page, report }) {
   }
 }
 
+// g. a long press must neither select text nor zoom the page.
+async function longPressAt(page, x, y, ms) {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await page.waitForTimeout(ms);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  } finally {
+    await cdp.detach().catch(() => {});
+  }
+}
+
+async function checkLongPress({ page, report }) {
+  const targets = await page.evaluate(longPressTargets);
+  for (const t of targets) {
+    await page.evaluate(() => window.getSelection()?.removeAllRanges());
+    await longPressAt(page, t.x, t.y, 800);
+    await page.waitForTimeout(120);
+    const seen = await page.evaluate(() => ({
+      selection: window.getSelection() ? window.getSelection().toString() : '',
+      scale: window.visualViewport ? window.visualViewport.scale : 1,
+    }));
+    if (seen.selection) report.fail('long-press', `an 800 ms press on ${t.name} selected text: "${seen.selection.slice(0, 24)}"`);
+    if (seen.scale !== 1) report.fail('long-press', `an 800 ms press on ${t.name} zoomed the page (visualViewport.scale ${seen.scale})`);
+  }
+}
+
 export const BROWSER_CHECKS = [
-  checkConsole, checkScroll, checkSoundAtLoad, checkTapTargets, checkTextSize, checkSoundToggle,
+  checkConsole, checkScroll, checkSoundAtLoad, checkTapTargets, checkTextSize, checkSoundToggle, checkLongPress,
 ];
 
 export async function browserChecks(chromium, distDir, report) {

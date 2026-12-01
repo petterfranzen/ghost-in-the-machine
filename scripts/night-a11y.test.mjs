@@ -51,6 +51,37 @@ const page = (body, style, script) => `<!doctype html><html lang="en"><head>
 
 const REDUCED = '@media (prefers-reduced-motion: reduce){*{animation:none}}';
 
+// A night with a chosen viewport meta, so the viewport rule can be exercised.
+const VP_OK = '<meta name="viewport" content="width=device-width,initial-scale=1">';
+const VP_NO_SCALE = '<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">';
+const pageMeta = (meta, body, style, script) => `<!doctype html><html lang="en"><head>
+<meta charset="utf-8">${meta}
+<style>${style}</style></head><body>${body}
+<script>${script}</script></body></html>`;
+// No viewport meta at all: a phone lays the page out at 980 px and scales it
+// down, so a real Chromium reports visualViewport.scale != 1 — the browser
+// long-press check's failing side.
+const pageNoMeta = (body, style, script) => `<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><style>${style}</style></head><body>${body}
+<script>${script}</script></body></html>`;
+
+// A night that satisfies every long-press rule, and the pieces to break one.
+const GOOD_STYLE = `${REDUCED}
+html, body { user-select: none; -webkit-touch-callout: none; }
+button { touch-action: manipulation; }`;
+const PRESS_JS = "var soundOn = false;"
+  + " document.body.addEventListener('pointerdown', function () {});"
+  + " document.body.addEventListener('touchstart', function (e) { e.preventDefault(); }, { passive: false });";
+const BUTTON = '<button id="b">tap</button>';
+
+// Run night-a11y with the real browser environment (no bogus PW_CHROMIUM_PATH),
+// and say when the browser half was skipped because no Chromium is reachable.
+function runReal(dir) {
+  const r = spawnSync(process.execPath, [SCRIPT, dir], { encoding: 'utf8' });
+  const out = `${r.stdout || ''}${r.stderr || ''}`;
+  return { code: r.status, out, skipped: /WARN\s+browser\s+skipped/.test(out) };
+}
+
 // 1. Sound on at load, set in an inline <script>. The inline regex used to have
 //    no capture group, so neither of the two lines below was ever scanned.
 {
@@ -110,6 +141,99 @@ const REDUCED = '@media (prefers-reduced-motion: reduce){*{animation:none}}';
     /FAIL\s+audio\s+AudioContext\/Audio is created but the page never listens/.test(n.out), n.out.trim());
   check('no listener: the run fails', n.code === 1, `exit ${n.code}`);
   rmSync(none, { recursive: true, force: true });
+}
+
+// ---------------------------------------------------------------------------
+// The iOS long-press rules: one passing and one failing fixture for each.
+
+// 6. viewport: user-scalable=no fails; the plain viewport passes.
+{
+  const dir = makeNight(pageMeta(VP_NO_SCALE, BUTTON, GOOD_STYLE, PRESS_JS));
+  const { code, out } = run(dir);
+  check('viewport: user-scalable=no fails', /FAIL\s+viewport/.test(out) && code === 1, out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+{
+  const dir = makeNight(pageMeta(VP_OK, BUTTON, GOOD_STYLE, PRESS_JS));
+  const { code, out } = run(dir);
+  check('viewport: a plain viewport passes', !/FAIL\s+viewport/.test(out) && code === 0, out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// 7. touchstart: a press gesture needs a non-passive preventDefault listener.
+{
+  const dir = makeNight(pageMeta(VP_OK, BUTTON, GOOD_STYLE,
+    "var soundOn = false; document.body.addEventListener('pointerdown', function () {});"));
+  const { code, out } = run(dir);
+  check('touchstart: a press with no non-passive touchstart fails',
+    /FAIL\s+touchstart/.test(out) && code === 1, out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+{
+  const dir = makeNight(pageMeta(VP_OK, BUTTON, GOOD_STYLE, PRESS_JS));
+  const { code, out } = run(dir);
+  check('touchstart: a non-passive preventDefault listener passes',
+    !/FAIL\s+touchstart/.test(out) && code === 0, out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// 8. long-press select: user-select/-webkit-touch-callout must be page-wide
+//    (or cover the play surface and every text overlay).
+{
+  const NO_SELECT = `${REDUCED}\nbutton { touch-action: manipulation; }`;
+  const dir = makeNight(pageMeta(VP_OK, BUTTON, NO_SELECT, PRESS_JS));
+  const { code, out } = run(dir);
+  check('long-press: no page-wide user-select/callout fails',
+    /FAIL\s+long-press/.test(out) && code === 1, out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+{
+  const dir = makeNight(pageMeta(VP_OK, BUTTON, GOOD_STYLE, PRESS_JS));
+  const { code, out } = run(dir);
+  check('long-press: page-wide user-select/callout passes',
+    !/FAIL\s+long-press/.test(out) && code === 0, out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// 9. touch-action: every button needs manipulation.
+{
+  const NO_TA = `${REDUCED}\nhtml, body { user-select: none; -webkit-touch-callout: none; }\nbutton { color: #333; }`;
+  const dir = makeNight(pageMeta(VP_OK, BUTTON, NO_TA, PRESS_JS));
+  const { code, out } = run(dir);
+  check('touch-action: a button without manipulation fails',
+    /FAIL\s+touch-action/.test(out) && code === 1, out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+{
+  const dir = makeNight(pageMeta(VP_OK, BUTTON, GOOD_STYLE, PRESS_JS));
+  const { code, out } = run(dir);
+  check('touch-action: a button with manipulation passes',
+    !/FAIL\s+touch-action/.test(out) && code === 0, out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// 10. a night with no press gesture at all is not held to the three rules.
+{
+  const dir = makeNight(pageMeta(VP_OK, BUTTON, REDUCED, 'var soundOn = false;'));
+  const { code, out } = run(dir);
+  check('no press gesture: the long-press rules are skipped', code === 0, out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// 11. the browser long-press rule, only when a real Chromium is reachable.
+{
+  const dir = makeNight(pageNoMeta(BUTTON, GOOD_STYLE, PRESS_JS));
+  const { out, skipped } = runReal(dir);
+  check('browser long-press: a page that zooms on a long press fails',
+    skipped || /FAIL\s+long-press/.test(out), skipped ? 'skipped: no Chromium' : out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+{
+  const dir = makeNight(pageMeta(VP_OK, BUTTON, GOOD_STYLE, PRESS_JS));
+  const { out, skipped } = runReal(dir);
+  check('browser long-press: a fixed-scale page does not fail',
+    skipped || !/FAIL\s+long-press/.test(out), skipped ? 'skipped: no Chromium' : out.trim());
+  rmSync(dir, { recursive: true, force: true });
 }
 
 console.log(`\nnight-a11y tests: ${failures ? `${failures} failed` : 'all passed'}`);

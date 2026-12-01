@@ -29,6 +29,26 @@ It reads `dist/`, prints one line per finding and exits non-zero when one
 fails. The rest of the rules — a calm palette, nothing flashing, controls
 within one thumb's reach — are for eyes, not the script.
 
+### Long-press and drag gestures (iOS)
+
+A night that reads a press — any `pointerdown` or `touchstart` listener — must
+stop iOS selecting the text under a long press or magnifying it. `night-a11y`
+fails the night when any of these is missing, so copy this in:
+
+```css
+html, body { -webkit-touch-callout: none; user-select: none; }
+button, [role="button"] { touch-action: manipulation; }
+```
+```js
+// non-passive, so a hold never becomes a selection or a magnifier
+surface.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+```
+
+Put the two CSS declarations on `html, body` (page-wide); if a night cannot, put
+them on the play surface *and* on every text overlay. Never set
+`user-scalable=no` in the viewport meta — it stops the player zooming, and the
+rules above make it unnecessary.
+
 That check is separate from the folder lint in section 9 #114 (every night has
 `README.md`, `build.sh`, `dist/` and a `LOG.md` row). The lint guards the shape
 of the folder; `night-a11y` guards what the night does, and does not care how
