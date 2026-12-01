@@ -52,7 +52,7 @@ export function paintStars(
     const tw = 0.55 + Math.sin(clock * 0.8 + s.phase) * 0.35;
     ctx.globalAlpha = tw;
     ctx.fillStyle = '#dfe9ff';
-    const sx = Math.round(view.padX + s.x * view.spanX);
+    const sx = Math.round(s.x * view.w);
     const sy = Math.round(view.padY * 0.4 + s.y * (view.h - view.padY * 0.8));
     ctx.fillRect(sx, sy, s.r, s.r);
   }
