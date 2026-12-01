@@ -1,0 +1,135 @@
+// Browser smoke check for Moonmoth. Run against a served dist/:
+//   NODE_PATH=/usr/local/lib/node_modules node tools/check.cjs http://127.0.0.1:PORT
+const { chromium } = require('playwright');
+
+const BASE = process.argv[2] || 'http://127.0.0.1:8175';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let failures = 0;
+const fail = (m) => { failures += 1; console.log('FAIL ' + m); };
+const ok = (m) => console.log('ok   ' + m);
+
+async function state(page) { return page.evaluate(() => window.Moonmoth.read()); }
+
+async function noLoadErrors(page, label) {
+  const bad = [];
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') bad.push(`console ${m.type()}: ${m.text()}`); });
+  page.on('pageerror', (e) => bad.push(`pageerror: ${e.message}`));
+  page.on('request', (r) => {
+    const u = r.url();
+    if (!u.startsWith(BASE) && !u.startsWith('data:') && !u.startsWith('file:')) bad.push(`external request ${u}`);
+  });
+  page.on('requestfailed', (r) => bad.push(`request failed ${r.url()}`));
+  return () => {
+    if (bad.length) fail(`${label}: ${bad.slice(0, 6).join(' | ')}`);
+    else ok(`${label}: quiet console, no external requests`);
+  };
+}
+
+async function noScroll(page) {
+  const s = await page.evaluate(() => ({
+    w: document.documentElement.scrollWidth, iw: window.innerWidth,
+    h: document.documentElement.scrollHeight, ih: window.innerHeight,
+  }));
+  if (s.w > s.iw || s.h > s.ih) fail(`page scrolls (${s.w}x${s.h} vs ${s.iw}x${s.ih})`);
+  else ok('no page scroll');
+}
+
+async function textSizes(page) {
+  const sizes = await page.evaluate(() => {
+    const ids = ['level', 'goal', 'hint', 'note'];
+    return ids.map((id) => [id, parseFloat(getComputedStyle(document.getElementById(id)).fontSize)]);
+  });
+  const small = sizes.filter(([, s]) => s < 16);
+  if (small.length) fail(`text under 16px: ${small.map(([i, s]) => `${i}=${s}`).join(', ')}`);
+  else ok('all HUD text >= 16px');
+}
+
+async function tapTargets(page) {
+  await page.evaluate(() => document.getElementById('next'));
+  const touch = await page.evaluate(() => {
+    const b = document.getElementById('next');
+    return { touch: getComputedStyle(b).touchAction, min: getComputedStyle(b).minHeight };
+  });
+  if (touch.touch !== 'manipulation') fail(`next button touch-action=${touch.touch}`);
+  else ok('next button touch-action manipulation');
+  const absent = await page.evaluate(() => !!document.querySelector('button[aria-pressed]'));
+  if (absent) fail('found an aria-pressed control (sound toggle should not exist)');
+  else ok('no sound toggle (no aria-pressed control)');
+}
+
+async function flyToMoon(page, label) {
+  // drag-vs-tap: a quick tap is a flutter (rises), not a drag.
+  const before = await state(page);
+  await page.keyboard.down('ArrowUp');
+  for (let i = 0; i < 90; i += 1) {
+    await page.keyboard.press('Space');
+    await sleep(70);
+    const s = await state(page);
+    if (s.completed) { await page.keyboard.up('ArrowUp'); ok(`${label}: reached the moon (y=${s.y.toFixed(2)})`); return true; }
+  }
+  await page.keyboard.up('ArrowUp');
+  fail(`${label}: never reached the moon (y=${(await state(page)).y.toFixed(2)}, started ${before.y.toFixed(2)})`);
+  return false;
+}
+
+async function fractionalTap(page) {
+  const s = await state(page);
+  const pt = await page.evaluate(() => window.Moonmoth.toScreen(0.5, 0.5));
+  await page.mouse.click(pt[0] + 0.5, pt[1] + 0.5);
+  await sleep(60);
+  const after = await state(page);
+  if (!Number.isFinite(after.y) || after.y < s.y) fail('fractional tap did not flutter (y did not rise)');
+  else ok('fractional pointer tap flutters');
+}
+
+async function longPressHover(page) {
+  const pt = await page.evaluate(() => window.Moonmoth.toScreen(0.5, 0.4));
+  await page.mouse.move(pt[0], pt[1]);
+  await page.mouse.down();
+  await sleep(600);
+  const s1 = await state(page);
+  await sleep(300);
+  const s2 = await state(page);
+  await page.mouse.up();
+  const drift = Math.hypot(s2.x - s1.x, s2.y - s1.y);
+  if (drift > 0.08) fail(`long press did not hover still (drift ${drift.toFixed(3)})`);
+  else ok('long press holds the moth still');
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const report = await noLoadErrors(page, 'mobile');
+  await page.goto(BASE + '/index.html', { waitUntil: 'load' });
+  await sleep(400);
+  report();
+  await noScroll(page);
+  await textSizes(page);
+  await fractionalTap(page);
+  await longPressHover(page);
+  await flyToMoon(page, 'sky 1');
+  await sleep(1100);
+  const s = await state(page);
+  if (!s.banner) fail('banner did not appear after clearing');
+  else ok('clear banner appears');
+  await tapTargets(page);
+
+  const desktop = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const drep = await noLoadErrors(desktop, 'desktop');
+  await desktop.goto(BASE + '/index.html', { waitUntil: 'load' });
+  await sleep(400);
+  drep();
+  await noScroll(desktop);
+
+  const rm = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+  const rmpage = await rm.newPage();
+  const rmrep = await noLoadErrors(rmpage, 'reduced-motion');
+  await rmpage.goto(BASE + '/index.html', { waitUntil: 'load' });
+  await sleep(400);
+  rmrep();
+  await noScroll(rmpage);
+
+  await browser.close();
+  console.log(failures ? `\n${failures} check(s) failed.` : '\nAll browser checks passed.');
+  process.exit(failures ? 1 : 0);
+})();
