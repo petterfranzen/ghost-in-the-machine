@@ -16,6 +16,12 @@ html, body {
   touch-action: manipulation;
   -webkit-text-size-adjust: 100%;
 }
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+button { touch-action: manipulation; }
 #sky {
   position: fixed;
   inset: 0;
@@ -132,6 +138,10 @@ button.primary:hover, button.primary:focus-visible {
   clip: rect(0 0 0 0);
   clip-path: inset(50%);
   white-space: nowrap;
+}
+@media (max-width: 560px) {
+  /* keep the end-of-sky banner clear of the fixed Restart button */
+  .banner { margin-bottom: 56px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .meter span { transition: none; }

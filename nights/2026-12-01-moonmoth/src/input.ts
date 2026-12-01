@@ -29,6 +29,17 @@ export class Input {
     // body) never cuts the arrow/Space route off from the moth.
     window.addEventListener('keydown', (e) => this.onKey(e, true));
     window.addEventListener('keyup', (e) => this.onKey(e, false));
+    // iOS Safari still runs its magnifier, long-press selection and double-tap
+    // zoom on a canvas even with touch-action/user-select set, so cancel the raw
+    // touch stream too. Non-passive: preventDefault() is ignored otherwise.
+    // Only cancel what can be cancelled: with touch-action:none Chromium sends
+    // non-cancelable touches and logs a warning for every attempt.
+    const cancelTouch = (e: TouchEvent): void => {
+      if (e.cancelable) e.preventDefault();
+    };
+    el.addEventListener('touchstart', cancelTouch, { passive: false });
+    el.addEventListener('touchmove', cancelTouch, { passive: false });
+    el.addEventListener('touchend', cancelTouch, { passive: false });
     for (const name of ['contextmenu', 'selectstart', 'dragstart']) {
       el.addEventListener(name, (e) => e.preventDefault());
     }
@@ -71,7 +82,9 @@ export class Input {
     if (!this.gate()) return;
     const k = e.key;
     if (k === ' ' || k === 'Enter') {
-      if (down) this.flutter = true;
+      // One press, one flutter: a held key's auto-repeat must not refire it
+      // after every cooldown, or holding Space climbs a sky on its own.
+      if (down && !e.repeat) this.flutter = true;
       e.preventDefault();
       return;
     }

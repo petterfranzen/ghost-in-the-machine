@@ -19,9 +19,10 @@ async function noLoadErrors(page, label) {
     if (!u.startsWith(BASE) && !u.startsWith('data:') && !u.startsWith('file:')) bad.push(`external request ${u}`);
   });
   page.on('requestfailed', (r) => bad.push(`request failed ${r.url()}`));
-  return () => {
-    if (bad.length) fail(`${label}: ${bad.slice(0, 6).join(' | ')}`);
-    else ok(`${label}: quiet console, no external requests`);
+  // Call again after interacting to cover the console since load, too.
+  return (as = label) => {
+    if (bad.length) fail(`${as}: ${bad.slice(0, 6).join(' | ')}`);
+    else ok(`${as}: quiet console, no external requests`);
   };
 }
 
@@ -55,6 +56,55 @@ async function tapTargets(page) {
   const absent = await page.evaluate(() => !!document.querySelector('button[aria-pressed]'));
   if (absent) fail('found an aria-pressed control (sound toggle should not exist)');
   else ok('no sound toggle (no aria-pressed control)');
+}
+
+
+async function touchGuard(page) {
+  const g = await page.evaluate(() => ({
+    bodySelect: getComputedStyle(document.body).userSelect,
+    skyTouch: getComputedStyle(document.getElementById('sky')).touchAction,
+    btnTouch: getComputedStyle(document.getElementById('next')).touchAction,
+  }));
+  if (g.bodySelect !== 'none') fail(`body user-select=${g.bodySelect}`); else ok('body text is not selectable');
+  if (g.skyTouch !== 'none') fail(`canvas touch-action=${g.skyTouch}`); else ok('canvas touch-action none');
+  if (g.btnTouch !== 'manipulation') fail(`button touch-action=${g.btnTouch}`); else ok('buttons touch-action manipulation');
+  const cancelled = await page.evaluate(() => {
+    const el = document.getElementById('sky');
+    const ev = new TouchEvent('touchstart', { bubbles: true, cancelable: true });
+    el.dispatchEvent(ev);
+    return ev.defaultPrevented;
+  });
+  if (!cancelled) fail('canvas touchstart is not cancelable (missing non-passive preventDefault)');
+  else ok('canvas touchstart calls preventDefault');
+}
+
+async function touchLongPress(page, x, y, ms) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  await sleep(ms);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+}
+
+async function selectionAfterLongPress(page, label, pt) {
+  await touchLongPress(page, pt[0], pt[1], 800);
+  await sleep(60);
+  const r = await page.evaluate(() => ({
+    sel: String(window.getSelection() || ''),
+    scale: window.visualViewport ? window.visualViewport.scale : 1,
+  }));
+  if (r.sel) fail(`${label}: long press selected "${r.sel}"`);
+  else if (r.scale !== 1) fail(`${label}: visual viewport scale ${r.scale}`);
+  else ok(`${label}: nothing selected, scale 1`);
+}
+
+async function bannerClearsRestart(page) {
+  const b = await page.locator('#banner').boundingBox();
+  const r = await page.locator('#restart').boundingBox();
+  const ox = Math.min(b.x + b.width, r.x + r.width) - Math.max(b.x, r.x);
+  const oy = Math.min(b.y + b.height, r.y + r.height) - Math.max(b.y, r.y);
+  if (ox > 0 && oy > 0) fail(`banner overlaps Restart by ${Math.min(ox, oy).toFixed(0)}px`);
+  else ok('banner clears the Restart button');
 }
 
 async function flyToMoon(page, label) {
@@ -96,6 +146,31 @@ async function longPressHover(page) {
   else ok('long press holds the moth still');
 }
 
+// Real touch input (CDP touch events, as a phone sends them): taps and drags
+// on the canvas. Chromium logs an intervention warning if a handler cancels a
+// non-cancelable touch, which the console check above then catches.
+async function touchGestures(page) {
+  const cdp = await page.context().newCDPSession(page);
+  const [x, y] = await page.evaluate(() => window.Moonmoth.toScreen(0.5, 0.3));
+  for (let i = 0; i < 3; i += 1) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await sleep(60);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await sleep(250);
+  }
+  for (let i = 0; i < 2; i += 1) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let k = 1; k <= 8; k += 1) {
+      await sleep(30);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + k * 12 * (i ? -1 : 1), y: y - k * 6 }] });
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await sleep(250);
+  }
+  await cdp.detach();
+  await sleep(300);
+}
+
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -103,6 +178,8 @@ async function longPressHover(page) {
   await page.goto(BASE + '/index.html', { waitUntil: 'load' });
   await sleep(400);
   report();
+  await touchGestures(page);
+  report('mobile after taps and drags');
   if (await page.isVisible('#banner')) fail('banner is visible before the sky is cleared');
   else ok('banner hidden until the sky is cleared');
   await noScroll(page);
@@ -115,6 +192,13 @@ async function longPressHover(page) {
   if (!s.banner || !(await page.isVisible('#banner'))) fail('banner did not appear after clearing');
   else ok('clear banner appears');
   await tapTargets(page);
+  await touchGuard(page);
+  const canvasPt = await page.evaluate(() => window.Moonmoth.toScreen(0.5, 0.5));
+  await selectionAfterLongPress(page, 'long press on canvas', canvasPt);
+  await selectionAfterLongPress(page, 'long press on HUD', [195, 40]);
+  const bannerBox = await page.locator('#banner').boundingBox();
+  await selectionAfterLongPress(page, 'long press on banner', [bannerBox.x + bannerBox.width / 2, bannerBox.y + 18]);
+  await bannerClearsRestart(page);
   await page.click('#restart');
   await sleep(300);
   const r0 = await state(page);

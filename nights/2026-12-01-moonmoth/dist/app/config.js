@@ -1,10 +1,10 @@
 // Tuning constants for the moth's flight. Level-space units per second.
 export const GRAVITY = 0.40;
 export const FLUTTER_LIFT = 0.36;
-export const FLUTTER_COOLDOWN = 0.28;
+export const FLUTTER_COOLDOWN = 1.0;
 export const THERMAL_LIFT = 0.82;
 export const STEER_ACCEL = 3.4;
-export const VERT_STEER = 0.5;
+export const VERT_STEER = 0.30;
 export const STEER_RANGE = 0.42;
 export const STEER_DAMP = 2.6;
 export const AIR_DRAG = 1.7;
@@ -22,7 +22,7 @@ export const BRANCH_BOUNCE = 0.40;
 export const BAT_RADIUS = 0.11;
 export const BAT_PUSH = 0.75;
 export const SETTLE_FLOOR = 0.03;
-export const SETTLE_LIFT = 0.95;
+export const SETTLE_LIFT = 0.30;
 export const MOON_ALT = 0.93;
 export const IDLE_DISCOVERY = 16;
 export const RARE_VISIT = 34;
