@@ -1,4 +1,5 @@
 import { paintSky, paintStars, screenX, screenY } from './background.js';
+import { MOON_ALT } from './config.js';
 export function drawScene(scene) {
     const { ctx, view } = scene;
     paintSky(ctx, view.w, view.h);
@@ -53,8 +54,8 @@ function paintRisers(scene, tx, y0, y1, clock) {
 function paintMoon(scene) {
     const { ctx, view, world, clock } = scene;
     const cx = screenX(view, 0.5);
-    const cy = screenY(view, 0.985);
-    const r = Math.min(view.spanX, view.spanY) * 0.15;
+    const cy = screenY(view, MOON_ALT);
+    const r = Math.min(Math.min(view.spanX, view.spanY) * 0.15, Math.max(26, cy - 88));
     const glow = ctx.createRadialGradient(cx, cy, r * 0.4, cx, cy, r * 3.4);
     const breathe = scene.reduced ? 0 : Math.sin(clock * 0.5) * 0.05;
     glow.addColorStop(0, `rgba(255, 244, 214, ${0.5 + world.progress * 0.25 + breathe})`);

@@ -70,7 +70,7 @@ export interface View {
 
 export function makeView(w: number, h: number): View {
   const padX = Math.max(18, w * 0.06);
-  const padY = Math.max(30, h * 0.07);
+  const padY = Math.max(96, h * 0.12);
   return { w, h, padX, padY, spanX: w - padX * 2, spanY: h - padY * 2 };
 }
 

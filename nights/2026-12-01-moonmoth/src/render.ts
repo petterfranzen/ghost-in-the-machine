@@ -1,6 +1,7 @@
 import { Star, View, paintSky, paintStars, screenX, screenY } from './background.js';
 import { Leaf, MothState } from './types.js';
 import { World } from './world.js';
+import { MOON_ALT } from './config.js';
 
 export interface Scene {
   ctx: CanvasRenderingContext2D;
@@ -66,8 +67,8 @@ function paintRisers(scene: Scene, tx: number, y0: number, y1: number, clock: nu
 function paintMoon(scene: Scene): void {
   const { ctx, view, world, clock } = scene;
   const cx = screenX(view, 0.5);
-  const cy = screenY(view, 0.985);
-  const r = Math.min(view.spanX, view.spanY) * 0.15;
+  const cy = screenY(view, MOON_ALT);
+  const r = Math.min(Math.min(view.spanX, view.spanY) * 0.15, Math.max(26, cy - 88));
   const glow = ctx.createRadialGradient(cx, cy, r * 0.4, cx, cy, r * 3.4);
   const breathe = scene.reduced ? 0 : Math.sin(clock * 0.5) * 0.05;
   glow.addColorStop(0, `rgba(255, 244, 214, ${0.5 + world.progress * 0.25 + breathe})`);
