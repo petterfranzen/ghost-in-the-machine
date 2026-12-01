@@ -132,6 +132,28 @@ function runReal(dir) {
   rmSync(dir, { recursive: true, force: true });
 }
 
+// 7b. minified: { passive: !1 } and a handler passed by name (low-tide's shape).
+{
+  const MIN_JS = 'var soundOn=!1;var Bn=r=>r.preventDefault();'
+    + 'document.body.addEventListener("pointerdown",function(){});'
+    + 'document.body.addEventListener("touchstart",Bn,{passive:!1});';
+  const dir = makeNight(pageMeta(VP_OK, BUTTON, GOOD_STYLE, MIN_JS));
+  const { code, out } = run(dir);
+  check('touchstart: a minified {passive:!1} listener with a named handler passes',
+    !/FAIL\s+touchstart/.test(out) && code === 0, out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+{
+  const NAMED_NO_PD = 'var soundOn=!1;var Bn=r=>r.stopPropagation();'
+    + 'document.body.addEventListener("pointerdown",function(){});'
+    + 'document.body.addEventListener("touchstart",Bn,{passive:!1});';
+  const dir = makeNight(pageMeta(VP_OK, BUTTON, GOOD_STYLE, NAMED_NO_PD));
+  const { code, out } = run(dir);
+  check('touchstart: a named handler without preventDefault() fails',
+    /FAIL\s+touchstart/.test(out) && code === 1, out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+
 // 8. long-press select: user-select and -webkit-touch-callout must reach the
 //    play surface and every text overlay.
 {
@@ -185,6 +207,34 @@ function runReal(dir) {
   const { code, out } = run(dir);
   check('touch-action: a play surface without none fails',
     /FAIL\s+touch-action/.test(out) && code === 1, out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// 9b. touch-action on html/body does not reach a button (LOG.md, 27 Nov).
+{
+  const PAGE_TA = `${REDUCED}\nhtml, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }`;
+  const dir = makeNight(pageMeta(VP_OK, BUTTON, PAGE_TA, PRESS_JS));
+  const { code, out } = run(dir);
+  check('touch-action: a page-wide html/body rule does not cover a button',
+    /FAIL\s+touch-action/.test(out) && code === 1, out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// 9c. the last rule that sets a property wins.
+{
+  const LATER_AUTO = `${GOOD_STYLE}\nbutton { touch-action: auto; }`;
+  const dir = makeNight(pageMeta(VP_OK, BUTTON, LATER_AUTO, PRESS_JS));
+  const { code, out } = run(dir);
+  check('cascade: a later button { touch-action: auto } overrides manipulation',
+    /FAIL\s+touch-action/.test(out) && code === 1, out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+{
+  const LATER_OK = `${REDUCED}\nhtml, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }\nbutton { touch-action: auto; }\nbutton { touch-action: manipulation; }`;
+  const dir = makeNight(pageMeta(VP_OK, BUTTON, LATER_OK, PRESS_JS));
+  const { code, out } = run(dir);
+  check('cascade: a later button { touch-action: manipulation } wins',
+    !/FAIL\s+touch-action/.test(out) && code === 0, out.trim());
   rmSync(dir, { recursive: true, force: true });
 }
 

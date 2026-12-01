@@ -19,8 +19,10 @@ export function cssRules(cssText) {
 }
 
 // The value declared for prop, lower-cased with any !important dropped, or null.
+// When a rule declares it twice, the last one wins.
 export function declaration(decls, prop) {
-  const m = decls.match(new RegExp(`(?:^|;)\\s*${prop}\\s*:\\s*([^;]+)`, 'i'));
+  const all = [...decls.matchAll(new RegExp(`(?:^|;)\\s*${prop}\\s*:\\s*([^;]+)`, 'gi'))];
+  const m = all[all.length - 1];
   return m ? m[1].replace(/!important\s*$/i, '').trim().toLowerCase() : null;
 }
 

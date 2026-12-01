@@ -45,15 +45,22 @@ canvas { touch-action: none; }                            /* the play surface ow
 button, [role="button"] { touch-action: manipulation; }   /* no double-tap zoom */
 ```
 ```js
-// write the touchstart call out literally — the check looks for the listener
+// write the 'touchstart' name out literally — the check looks for the listener
 surface.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
 ```
 
-The three declarations may sit on `html, body` or on one wrapper over the play
-surface: a rule on the wrapper reaches the canvas, the buttons and every text
-overlay inside it. The play surface (`canvas`) itself gets `touch-action: none`
-and every button gets `touch-action: manipulation`; a canvas that is itself a
+The handler may be inline or passed by name (`const stop = (e) => e.preventDefault()`),
+and a minifier's `{passive:!1}` counts as `{ passive: false }`.
+
+The selection and callout declarations may sit on `html, body` or on one wrapper
+over the play surface: a rule on the wrapper reaches the canvas and every text
+overlay inside it. The play surface (`canvas`) gets `touch-action: none`, on
+itself or a wrapper. `touch-action` is not inherited, so every button needs a
+rule that names it (`button`, `.btn`, `#sound`…): `html, body { touch-action:
+manipulation }` does not count (LOG.md, 27 Nov). A canvas that is itself a
 `role="button"` is a surface first, so `touch-action: none` is what it takes.
+When several rules set the same property, the last one in the sheet wins
+(specificity is not weighed).
 
 Never set `user-scalable=no` in the viewport meta — it stops the player zooming,
 and the rules above make it unnecessary.

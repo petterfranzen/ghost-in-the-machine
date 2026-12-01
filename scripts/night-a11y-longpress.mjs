@@ -19,8 +19,9 @@
 //
 // A night is judged on what its elements *inherit*, not just on the rule that
 // names them: user-select and -webkit-touch-callout are inherited, and a
-// touch-action on a wrapper limits every gesture inside it, so a rule on
-// .scene reaches the canvas, the buttons and the text under it.
+// touch-action:none on a wrapper limits every gesture inside it, so a rule on
+// .scene reaches the canvas and the text under it. A button is the exception:
+// it needs touch-action:manipulation from a rule that names it (LOG.md, 27 Nov).
 
 import { cssRules, declaration } from './night-a11y-css.mjs';
 
@@ -101,15 +102,27 @@ const describe = (el) => `<${el.tag}${el.id ? `#${el.id}` : ''}${el.classes[0] ?
 // A rule matches an element when one of its selectors names it.
 const matches = (rule, el) => rule.selectors.some((s) => selectorMatches(s, el));
 
-// The value an element gets for a property: from the nearest rule that sets it
-// on the element or an ancestor. user-select and -webkit-touch-callout are
-// inherited, and a touch-action on a wrapper limits every gesture inside it, so
-// both are read up the tree. The cascade order between rules on one element is
-// ignored — any rule that sets the property counts.
+// The value a property gets on one element from its own rules, or null. When
+// several rules set it, the last one in the sheet wins, as in the cascade.
+// Specificity and !important are ignored: a night's sheet is small and flat,
+// and its later rules are the ones meant to win.
+function ownValue(el, rules, prop) {
+  let value = null;
+  for (const r of rules) {
+    const v = declaration(r.decls, prop);
+    if (v !== null && matches(r, el)) value = v;
+  }
+  return value;
+}
+
+// The value an element gets for a property: its own, or else the nearest
+// ancestor's. user-select and -webkit-touch-callout are inherited, and a
+// touch-action on a wrapper limits every gesture inside it (a drag surface under
+// a touch-action:none wrapper is covered), so both are read up the tree.
 function effective(el, rules, prop) {
   for (let node = el; node; node = node.parent) {
-    const rule = rules.find((r) => declaration(r.decls, prop) !== null && matches(r, node));
-    if (rule) return declaration(rule.decls, prop);
+    const value = ownValue(node, rules, prop);
+    if (value !== null) return value;
   }
   return null;
 }
@@ -136,6 +149,37 @@ export function checkViewport({ html, report }) {
   }
 }
 
+// Minifiers write false as !1, so { passive: !1 } counts as { passive: false }.
+const NON_PASSIVE = /passive\s*:\s*(?:false|!\s*1)\b/;
+
+// The text from i to the end of the statement or declaration that starts
+// there: the first ";" or "," outside brackets, or the "}" that closes a body.
+// Enough to read "h=e=>e.preventDefault()" or "function h(e){...}".
+function statementFrom(src, i) {
+  let depth = 0;
+  for (let j = i; j < src.length; j += 1) {
+    const c = src[j];
+    if ('([{'.includes(c)) depth += 1;
+    else if (')]}'.includes(c)) {
+      depth -= 1;
+      if (depth < 0 || (c === '}' && depth === 0)) return src.slice(i, j + 1);
+    } else if ((c === ';' || c === ',') && depth === 0) return src.slice(i, j);
+  }
+  return src.slice(i, i + 400);
+}
+
+// Does the handler call preventDefault()? Either inline in the call's
+// arguments, or — when the handler is passed by name, as minified bundles do —
+// in that name's definition ("h=…" or "function h(").
+function handlerPrevents(src, args) {
+  if (/preventDefault\s*\(/.test(args)) return true;
+  const name = (args.match(/^\(\s*['"`]touchstart['"`]\s*,\s*([\w$]+)\s*[,)]/) || [])[1];
+  if (!name) return false;
+  const esc = name.replace(/\$/g, '\\$');
+  const defs = new RegExp(`(?:function\\s+${esc}\\s*\\(|(?<![\\w$.])${esc}\\s*=(?!=))`, 'g');
+  return [...src.matchAll(defs)].some((d) => /preventDefault\s*\(/.test(statementFrom(src, d.index)));
+}
+
 // The text between the "(" at open and its matching ")".
 function callArgs(src, open) {
   let depth = 0;
@@ -153,7 +197,7 @@ export function checkTouchStart({ jsText, report }) {
   if (!PRESS.test(jsText)) return;
   for (const m of jsText.matchAll(TOUCHSTART)) {
     const args = callArgs(jsText, jsText.indexOf('(', m.index));
-    if (/passive\s*:\s*false/.test(args) && /preventDefault\s*\(/.test(args)) {
+    if (NON_PASSIVE.test(args) && handlerPrevents(jsText, args)) {
       report.note('touchstart: a non-passive touchstart handler calls preventDefault()');
       return;
     }
@@ -178,9 +222,11 @@ export function checkLongPressSelect({ cssText, html, jsText, report }) {
   report.note('long-press: user-select and -webkit-touch-callout:none cover the play surface and every text overlay');
 }
 
-// 4. The play surface owns the gesture (touch-action:none) and every button
-//    stays tappable (touch-action:manipulation). A surface is judged by its own
-//    rule only when it is a canvas the button rule would otherwise catch.
+// 4. The play surface owns the gesture (touch-action:none, on itself or a
+//    wrapper) and every button stays tappable (touch-action:manipulation). A
+//    button must get it from a rule that matches the button itself: the 27 Nov
+//    lesson found html/body rules do not reach buttons, so no ancestor counts.
+//    A canvas that is also a button is a surface first.
 export function checkTouchAction({ cssText, html, jsText, report }) {
   if (!PRESS.test(jsText)) return;
   const rules = cssRules(cssText);
@@ -191,7 +237,7 @@ export function checkTouchAction({ cssText, html, jsText, report }) {
     }
   }
   for (const el of els.filter(isButton).filter((e) => !isSurface(e))) {
-    const value = effective(el, rules, 'touch-action');
+    const value = ownValue(el, rules, 'touch-action');
     if (value !== 'manipulation' && value !== 'none') {
       report.fail('touch-action', `the button ${describe(el)} does not get touch-action: manipulation — iOS double-tap-zooms quick repeated taps`);
     }
