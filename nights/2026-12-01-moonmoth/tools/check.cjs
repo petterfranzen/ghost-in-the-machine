@@ -115,6 +115,11 @@ async function longPressHover(page) {
   if (!s.banner || !(await page.isVisible('#banner'))) fail('banner did not appear after clearing');
   else ok('clear banner appears');
   await tapTargets(page);
+  await page.click('#restart');
+  await sleep(300);
+  const r0 = await state(page);
+  if (r0.sky !== 0 || r0.banner) fail(`restart did not return to sky 1 (sky ${r0.sky}, banner ${r0.banner})`);
+  else ok('restart returns to sky 1');
 
   const desktop = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const drep = await noLoadErrors(desktop, 'desktop');
