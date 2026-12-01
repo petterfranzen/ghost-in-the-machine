@@ -19,9 +19,10 @@ async function noLoadErrors(page, label) {
     if (!u.startsWith(BASE) && !u.startsWith('data:') && !u.startsWith('file:')) bad.push(`external request ${u}`);
   });
   page.on('requestfailed', (r) => bad.push(`request failed ${r.url()}`));
-  return () => {
-    if (bad.length) fail(`${label}: ${bad.slice(0, 6).join(' | ')}`);
-    else ok(`${label}: quiet console, no external requests`);
+  // Call again after interacting to cover the console since load, too.
+  return (as = label) => {
+    if (bad.length) fail(`${as}: ${bad.slice(0, 6).join(' | ')}`);
+    else ok(`${as}: quiet console, no external requests`);
   };
 }
 
@@ -145,6 +146,31 @@ async function longPressHover(page) {
   else ok('long press holds the moth still');
 }
 
+// Real touch input (CDP touch events, as a phone sends them): taps and drags
+// on the canvas. Chromium logs an intervention warning if a handler cancels a
+// non-cancelable touch, which the console check above then catches.
+async function touchGestures(page) {
+  const cdp = await page.context().newCDPSession(page);
+  const [x, y] = await page.evaluate(() => window.Moonmoth.toScreen(0.5, 0.3));
+  for (let i = 0; i < 3; i += 1) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await sleep(60);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await sleep(250);
+  }
+  for (let i = 0; i < 2; i += 1) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let k = 1; k <= 8; k += 1) {
+      await sleep(30);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + k * 12 * (i ? -1 : 1), y: y - k * 6 }] });
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await sleep(250);
+  }
+  await cdp.detach();
+  await sleep(300);
+}
+
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -152,6 +178,8 @@ async function longPressHover(page) {
   await page.goto(BASE + '/index.html', { waitUntil: 'load' });
   await sleep(400);
   report();
+  await touchGestures(page);
+  report('mobile after taps and drags');
   if (await page.isVisible('#banner')) fail('banner is visible before the sky is cleared');
   else ok('banner hidden until the sky is cleared');
   await noScroll(page);

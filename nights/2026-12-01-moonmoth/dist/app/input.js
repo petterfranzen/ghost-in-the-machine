@@ -27,7 +27,12 @@ export class Input {
         // iOS Safari still runs its magnifier, long-press selection and double-tap
         // zoom on a canvas even with touch-action/user-select set, so cancel the raw
         // touch stream too. Non-passive: preventDefault() is ignored otherwise.
-        const cancelTouch = (e) => e.preventDefault();
+        // Only cancel what can be cancelled: with touch-action:none Chromium sends
+        // non-cancelable touches and logs a warning for every attempt.
+        const cancelTouch = (e) => {
+            if (e.cancelable)
+                e.preventDefault();
+        };
         el.addEventListener('touchstart', cancelTouch, { passive: false });
         el.addEventListener('touchmove', cancelTouch, { passive: false });
         el.addEventListener('touchend', cancelTouch, { passive: false });
