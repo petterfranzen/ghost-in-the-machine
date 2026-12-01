@@ -29,6 +29,43 @@ It reads `dist/`, prints one line per finding and exits non-zero when one
 fails. The rest of the rules — a calm palette, nothing flashing, controls
 within one thumb's reach — are for eyes, not the script.
 
+### Long-press and drag gestures (iOS)
+
+A night that reads a press — any `pointerdown` or `touchstart` listener — must
+stop iOS selecting the text under a long press or magnifying it. `night-a11y`
+fails the night when any of these is missing, so copy this in:
+
+```css
+html, body {
+  -webkit-touch-callout: none;   /* no iOS callout / magnifier */
+  -webkit-user-select: none;     /* a long press plays, never selects */
+  user-select: none;
+}
+canvas { touch-action: none; }                            /* the play surface owns the gesture */
+button, [role="button"] { touch-action: manipulation; }   /* no double-tap zoom */
+```
+```js
+// write the 'touchstart' name out literally — the check looks for the listener
+surface.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+```
+
+The handler may be inline or passed by name (`const stop = (e) => e.preventDefault()`),
+and a minifier's `{passive:!1}` counts as `{ passive: false }`.
+
+The selection and callout declarations may sit on `html, body` or on one wrapper
+over the play surface: a rule on the wrapper reaches the canvas and every text
+overlay inside it. The play surface (`canvas`) gets `touch-action: none`, on
+itself or a wrapper; a decorative background canvas marked `aria-hidden="true"`
+beside the play canvas is not a surface and should not get it. `touch-action`
+is not inherited, so every button needs a rule that names it (`button`, `.btn`,
+`#sound`…): `html, body` or `:root { touch-action: manipulation }` does not
+count (LOG.md, 27 Nov). A canvas that is itself a `role="button"` is a surface
+first, so `touch-action: none` is what it takes. When several rules set the
+same property, the last one in the sheet wins (specificity is not weighed).
+
+Never set `user-scalable=no` in the viewport meta — it stops the player zooming,
+and the rules above make it unnecessary.
+
 That check is separate from the folder lint in section 9 #114 (every night has
 `README.md`, `build.sh`, `dist/` and a `LOG.md` row). The lint guards the shape
 of the folder; `night-a11y` guards what the night does, and does not care how

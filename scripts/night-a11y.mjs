@@ -7,6 +7,9 @@
 // sound off until the user asks for it; one thumb, 44 px targets, no sideways
 // scroll; body and hint text at 16 px on a phone; a prefers-reduced-motion
 // variant. This checks the ones a machine can check.
+// It also enforces the iOS long-press rules (touchstart preventDefault, no
+// user-scale, no select/callout, touch-action on buttons) — see
+// scripts/night-a11y-longpress.mjs.
 //
 // What it does:
 //   static  — reads dist/index.html and every CSS/JS file dist/ loads. Always runs.
@@ -36,6 +39,7 @@ import { join, dirname, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mask, behindGesture } from './night-a11y-scope.mjs';
 import { browserChecks } from './night-a11y-browser.mjs';
+import { LONGPRESS_CHECKS } from './night-a11y-longpress.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const FAILS = [];
@@ -119,12 +123,38 @@ function localFiles(html, distDir) {
 const INLINE_STYLE = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
 const INLINE_SCRIPT = /<script\b(?![^>]*\bsrc=)(?![^>]*type\s*=\s*["']?(?:application\/(?:ld\+)?json|text\/template))[^>]*>([\s\S]*?)<\/script>/gi;
 
+// A module specifier a built entry script may pull in: "from './x.js'",
+// "import './x.js'" or "import('./x.js')".
+const SPECIFIER = /\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)|\bimport\s*['"]([^'"]+)['"]/g;
+
+// Entry scripts plus every relative module they import, so an ES-module night
+// (a script type=module with its own /app files) is read whole, not just its
+// entry point. Cycles are fine; each file is read once.
+function moduleFiles(entries, distDir) {
+  const seen = new Set(entries);
+  const queue = [...entries];
+  const out = [...entries];
+  while (queue.length) {
+    const f = queue.shift();
+    let text;
+    try { text = readFileSync(f, 'utf8'); } catch { continue; }
+    for (const m of text.matchAll(SPECIFIER)) {
+      const spec = m[1] || m[2] || m[3];
+      if (!spec || !spec.startsWith('.')) continue;
+      const target = resolve(dirname(f), spec);
+      if (seen.has(target) || !existsSync(target) || !statSync(target).isFile()) continue;
+      seen.add(target); out.push(target); queue.push(target);
+    }
+  }
+  return out;
+}
+
 function readPage(distDir) {
   const html = readFileSync(join(distDir, 'index.html'), 'utf8');
   const files = localFiles(html, distDir);
   const read = (f) => readFileSync(f, 'utf8');
   const cssText = [...[...html.matchAll(INLINE_STYLE)].map((m) => m[1]), ...files.css.map(read)].join('\n');
-  const jsText = [...[...html.matchAll(INLINE_SCRIPT)].map((m) => m[1] ?? ''), ...files.js.map(read)].join('\n;\n');
+  const jsText = [...[...html.matchAll(INLINE_SCRIPT)].map((m) => m[1] ?? ''), ...moduleFiles(files.js, distDir).map(read)].join('\n;\n');
   return { html, cssText, jsText, jsMasked: mask(jsText) };
 }
 
@@ -188,6 +218,7 @@ function checkSoundDefaults({ jsMasked }) {
 
 const STATIC_CHECKS = [
   checkReducedMotion, checkAutoplay, checkAudioBehindGesture, checkPressedAtLoad, checkSoundDefaults,
+  ...LONGPRESS_CHECKS,
 ];
 
 // ----------------------------------------------------------- browser checks
@@ -220,7 +251,7 @@ function printReport() {
 const night = parseArgs(process.argv[2]);
 console.log(`night-a11y: ${night.name}`);
 const pageText = readPage(night.distDir);
-for (const check of STATIC_CHECKS) check(pageText);
+for (const check of STATIC_CHECKS) check({ ...pageText, report });
 const browser = await loadChromium();
 if (browser.ok) await browserChecks(browser.chromium, night.distDir, report);
 else report.warn('browser', `skipped: ${browser.reason}`);
