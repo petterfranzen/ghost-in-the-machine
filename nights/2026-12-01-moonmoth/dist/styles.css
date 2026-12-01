@@ -44,8 +44,8 @@ html, body {
   content: "";
   position: absolute;
   inset: 0 0 auto 0;
-  height: 132px;
-  background: linear-gradient(180deg, rgba(6, 10, 24, 0.82), rgba(6, 10, 24, 0.45) 55%, rgba(6, 10, 24, 0));
+  height: 152px;
+  background: linear-gradient(180deg, rgba(6, 10, 24, 0.94), rgba(6, 10, 24, 0.8) 42%, rgba(6, 10, 24, 0.42) 72%, rgba(6, 10, 24, 0));
   pointer-events: none;
 }
 .bar { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
