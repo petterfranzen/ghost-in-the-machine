@@ -22,8 +22,10 @@ export class Input {
     el.addEventListener('pointermove', (e) => this.onMove(e));
     el.addEventListener('pointerup', (e) => this.onUp(e));
     el.addEventListener('pointercancel', (e) => this.onUp(e));
-    el.addEventListener('keydown', (e) => this.onKey(e, true));
-    el.addEventListener('keyup', (e) => this.onKey(e, false));
+    // Keyboard lives on the window so focus on the banner button (or the
+    // body) never cuts the arrow/Space route off from the moth.
+    window.addEventListener('keydown', (e) => this.onKey(e, true));
+    window.addEventListener('keyup', (e) => this.onKey(e, false));
     for (const name of ['contextmenu', 'selectstart', 'dragstart']) {
       el.addEventListener(name, (e) => e.preventDefault());
     }
@@ -63,6 +65,8 @@ export class Input {
   }
 
   private onKey(e: KeyboardEvent, down: boolean): void {
+    const focused = document.activeElement as HTMLElement | null;
+    if (focused && focused.tagName === 'BUTTON') return;
     const k = e.key;
     if (k === ' ' || k === 'Enter') {
       if (down) this.flutter = true;
