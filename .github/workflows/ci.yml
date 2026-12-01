@@ -137,6 +137,20 @@ jobs:
             kill "$srv"; wait "$srv" 2>/dev/null || true
           done
           exit $status
+      - name: House rules (night-a11y) on each changed night
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          NODE_PATH: /tmp/pw/node_modules
+        run: |
+          set -euo pipefail
+          nights=$(git diff --name-only "origin/$BASE_REF...HEAD" | awk -F/ '$1=="nights" && NF>2 && $2 !~ /^_/ {print $2}' | sort -u)
+          [ -n "$nights" ] || { echo "No night folders changed."; exit 0; }
+          status=0
+          for n in $nights; do
+            [ -f "nights/$n/dist/index.html" ] || continue
+            node scripts/night-a11y.mjs "nights/$n" || status=1
+          done
+          exit $status
 
   index:
     name: Landing page renders
