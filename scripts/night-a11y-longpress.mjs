@@ -2,20 +2,27 @@
 //
 // iOS selects the text under a long press and magnifies it unless a page says
 // otherwise (LOG.md lessons: Dune Drift, 8 Nov; Seedfall, 27 Nov). Moonmoth
-// shipped without them, so these checks look for the three things a press
+// shipped without them, so these checks look for the four things a press
 // gesture needs, and for the viewport rule that used to stand in for them:
 //
-//   viewport    — the viewport meta must not set user-scalable=no (always on);
-//   touchstart  — a non-passive touchstart handler that calls preventDefault();
-//   long-press  — user-select/-webkit-touch-callout:none page-wide, or on the
-//                 play surface and every text overlay;
-//   touch-action— every button carries touch-action:manipulation.
+//   viewport      — the viewport meta must not set user-scalable=no (always on);
+//   touchstart    — a non-passive touchstart handler that calls preventDefault();
+//   long-press    — a long press must not select: user-select and
+//                   -webkit-touch-callout:none over the play surface and every
+//                   text overlay;
+//   touch-action  — the play surface owns the gesture (touch-action:none) and
+//                   every button stays tappable (touch-action:manipulation).
 //
-// The last three only apply to a night that registers a press gesture (a
+// The last three apply only to a night that registers a press gesture (a
 // pointerdown or touchstart listener); a night that never reads a press has
 // nothing to guard. Anything JS creates later is the browser check's job.
+//
+// A night is judged on what its elements *inherit*, not just on the rule that
+// names them: user-select and -webkit-touch-callout are inherited, and a
+// touch-action on a wrapper limits every gesture inside it, so a rule on
+// .scene reaches the canvas, the buttons and the text under it.
 
-import { cssRules, declaration, isPageWide, suppressesSelection } from './night-a11y-css.mjs';
+import { cssRules, declaration } from './night-a11y-css.mjs';
 
 // A press gesture: a pointerdown/touchstart listener. Read from the raw source,
 // not the scope-masked one: the mask blanks a big single-line bundle whole when
@@ -23,9 +30,10 @@ import { cssRules, declaration, isPageWide, suppressesSelection } from './night-
 const PRESS = /addEventListener\s*\(\s*['"`](?:pointerdown|touchstart)['"`]|\.\s*on(?:pointerdown|touchstart)\s*=/;
 
 // ---------------------------------------------------------------- elements
-// A tiny HTML reader, enough to know which text and which buttons a built
-// index.html ships. Not a parser: script/style/head are dropped, void and
-// self-closing tags never open, and a text node belongs to the open element.
+// A tiny HTML reader, enough to know which text sits in which element and what
+// that element inherits. Not a parser: script/style/head and comments are
+// dropped, void and self-closing tags never open, and a text node belongs to
+// the open element. Each element carries its parent, so inheritance can be read.
 
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
 const TAG = /<([a-zA-Z][\w-]*)((?:"[^"]*"|'[^']*'|[^>])*)>|<\/([a-zA-Z][\w-]*)\s*>|([^<]+)/g;
@@ -37,21 +45,22 @@ function attrMap(attrs) {
   return map;
 }
 
-function openElement(tag, attrs) {
+function openElement(tag, attrs, parent) {
   const a = attrMap(attrs);
-  return { tag, attrs: a, id: a.id || '', classes: (a.class || '').split(/\s+/).filter(Boolean), text: '' };
+  return { tag, attrs: a, id: a.id || '', classes: (a.class || '').split(/\s+/).filter(Boolean), text: '', parent };
 }
 
-// Every element the built HTML ships, each carrying the text it holds directly.
+// Every element the built HTML ships, each carrying the text it holds directly
+// and a link to its parent.
 export function elements(html) {
-  const body = html.replace(/<(script|style|head)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ');
+  const body = html.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style|head)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ');
   const open = [];
   const done = [];
   for (const m of body.matchAll(TAG)) {
     if (m[1]) {
       const tag = m[1].toLowerCase();
       const attrs = m[2] || '';
-      const el = openElement(tag, attrs);
+      const el = openElement(tag, attrs, open[open.length - 1] || null);
       if (VOID.has(tag) || /\/\s*$/.test(attrs)) done.push(el);
       else open.push(el);
     } else if (m[3]) {
@@ -84,6 +93,35 @@ export function selectorMatches(selector, el) {
 const isText = (el) => el.text.trim().length > 0;
 const isButton = (el) => el.tag === 'button' || el.attrs.role === 'button'
   || (el.tag === 'input' && ['button', 'submit', 'reset'].includes(el.attrs.type));
+// A play surface is the canvas (or an element a night marks as one) the press
+// is read from.
+const isSurface = (el) => el.tag === 'canvas' || Object.keys(el.attrs).some((k) => k.startsWith('data-play'));
+const describe = (el) => `<${el.tag}${el.id ? `#${el.id}` : ''}${el.classes[0] ? `.${el.classes[0]}` : ''}>`;
+
+// A rule matches an element when one of its selectors names it.
+const matches = (rule, el) => rule.selectors.some((s) => selectorMatches(s, el));
+
+// The value an element gets for a property: from the nearest rule that sets it
+// on the element or an ancestor. user-select and -webkit-touch-callout are
+// inherited, and a touch-action on a wrapper limits every gesture inside it, so
+// both are read up the tree. The cascade order between rules on one element is
+// ignored — any rule that sets the property counts.
+function effective(el, rules, prop) {
+  for (let node = el; node; node = node.parent) {
+    const rule = rules.find((r) => declaration(r.decls, prop) !== null && matches(r, node));
+    if (rule) return declaration(rule.decls, prop);
+  }
+  return null;
+}
+
+const SELECT_PROPS = ['-webkit-user-select', 'user-select', '-moz-user-select', '-ms-user-select'];
+const firstSet = (el, rules, props) => {
+  for (const p of props) {
+    const value = effective(el, rules, p);
+    if (value !== null) return value;
+  }
+  return null;
+};
 
 // --------------------------------------------------------------- the checks
 
@@ -123,36 +161,40 @@ export function checkTouchStart({ jsText, report }) {
   report.fail('touchstart', 'a press gesture is registered but no touchstart listener uses { passive: false } with preventDefault() — iOS selects and magnifies on a long press');
 }
 
-// 3. user-select / -webkit-touch-callout:none, page-wide or over the surface
-//    and every text overlay.
+// 3. The play surface and every text overlay must not select: both user-select
+//    and -webkit-touch-callout resolve to none.
 export function checkLongPressSelect({ cssText, html, jsText, report }) {
   if (!PRESS.test(jsText)) return;
-  const guarded = cssRules(cssText).filter((r) => suppressesSelection(r.decls));
-  if (guarded.some((r) => r.selectors.some(isPageWide))) {
-    report.note('long-press: a page-wide rule sets user-select/-webkit-touch-callout:none');
+  const rules = cssRules(cssText);
+  const covered = (el) => firstSet(el, rules, SELECT_PROPS) === 'none'
+    && effective(el, rules, '-webkit-touch-callout') === 'none';
+  const els = elements(html);
+  const uncovered = [...els.filter(isText), ...els.filter(isSurface)].filter((el) => !covered(el));
+  if (uncovered.length) {
+    const where = [...new Set(uncovered.map(describe))].slice(0, 6).join(', ');
+    report.fail('long-press', `a press gesture is registered but user-select and -webkit-touch-callout:none do not reach ${where} — set them on html/body, or on a wrapper over the play surface and every text overlay`);
     return;
   }
-  const surface = guarded.some((r) => r.selectors.some(isSurfaceSelector) || declaration(r.decls, 'touch-action') === 'none');
-  const uncovered = elements(html).filter(isText)
-    .filter((el) => !guarded.some((r) => r.selectors.some((s) => selectorMatches(s, el))));
-  if (surface && !uncovered.length) {
-    report.note('long-press: the play surface and every text overlay set user-select/-webkit-touch-callout:none');
-    return;
-  }
-  report.fail('long-press', 'a press gesture is registered but user-select/-webkit-touch-callout:none is not page-wide — put it on html/body, or on the play surface and every text overlay, or iOS selects the text under a long press');
+  report.note('long-press: user-select and -webkit-touch-callout:none cover the play surface and every text overlay');
 }
 
-const isSurfaceSelector = (s) => /\bcanvas\b/.test(s) || /\[data-play/.test(s);
-
-// 4. touch-action:manipulation on every button.
+// 4. The play surface owns the gesture (touch-action:none) and every button
+//    stays tappable (touch-action:manipulation). A surface is judged by its own
+//    rule only when it is a canvas the button rule would otherwise catch.
 export function checkTouchAction({ cssText, html, jsText, report }) {
   if (!PRESS.test(jsText)) return;
   const rules = cssRules(cssText);
-  const missing = elements(html).filter(isButton).filter((el) =>
-    !rules.some((r) => declaration(r.decls, 'touch-action') === 'manipulation'
-      && r.selectors.some((s) => selectorMatches(s, el))));
-  for (const el of missing) {
-    report.fail('touch-action', `the button <${el.tag}${el.id ? '#' + el.id : ''}${el.classes[0] ? '.' + el.classes[0] : ''}> does not get touch-action: manipulation (iOS double-tap-zooms quick repeated taps)`);
+  const els = elements(html);
+  for (const el of els.filter(isSurface)) {
+    if (effective(el, rules, 'touch-action') !== 'none') {
+      report.fail('touch-action', `the play surface ${describe(el)} does not set touch-action: none — a drag on it must not scroll or zoom the page`);
+    }
+  }
+  for (const el of els.filter(isButton).filter((e) => !isSurface(e))) {
+    const value = effective(el, rules, 'touch-action');
+    if (value !== 'manipulation' && value !== 'none') {
+      report.fail('touch-action', `the button ${describe(el)} does not get touch-action: manipulation — iOS double-tap-zooms quick repeated taps`);
+    }
   }
 }
 

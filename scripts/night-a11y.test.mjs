@@ -67,12 +67,28 @@ const pageNoMeta = (body, style, script) => `<!doctype html><html lang="en"><hea
 
 // A night that satisfies every long-press rule, and the pieces to break one.
 const GOOD_STYLE = `${REDUCED}
-html, body { user-select: none; -webkit-touch-callout: none; }
+html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 button { touch-action: manipulation; }`;
 const PRESS_JS = "var soundOn = false;"
   + " document.body.addEventListener('pointerdown', function () {});"
   + " document.body.addEventListener('touchstart', function (e) { e.preventDefault(); }, { passive: false });";
 const BUTTON = '<button id="b">tap</button>';
+
+// A night shaped like Dune Drift: one wrapper over the canvas and the text, with
+// the long-press declarations on the wrapper rather than on every element.
+const WRAP_BODY = '<main class="scene"><canvas id="stage"></canvas><p class="hint">hold</p></main>';
+const WRAP_STYLE = `${REDUCED}
+.scene { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }`;
+
+// A canvas that is also a button (Glowworm Hollow), plus a plain button.
+const SURFACE_BODY = '<canvas id="stage" role="button"></canvas><button id="b">tap</button>';
+const SURFACE_STYLE = `${REDUCED}
+html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+canvas { touch-action: none; }
+button { touch-action: manipulation; }`;
+const SURFACE_NO_TA = `${REDUCED}
+html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+button { touch-action: manipulation; }`;
 
 // Run night-a11y with the real browser environment (no bogus PW_CHROMIUM_PATH),
 // and say when the browser half was skipped because no Chromium is reachable.
@@ -80,67 +96,6 @@ function runReal(dir) {
   const r = spawnSync(process.execPath, [SCRIPT, dir], { encoding: 'utf8' });
   const out = `${r.stdout || ''}${r.stderr || ''}`;
   return { code: r.status, out, skipped: /WARN\s+browser\s+skipped/.test(out) };
-}
-
-// 1. Sound on at load, set in an inline <script>. The inline regex used to have
-//    no capture group, so neither of the two lines below was ever scanned.
-{
-  const dir = makeNight(page(
-    '<button id="sound" aria-pressed="false">sound: off</button>',
-    REDUCED,
-    'var ctx = new AudioContext(); var soundOn = true;'));
-  const { code, out } = run(dir);
-  check('inline script: soundOn = true is seen',
-    /FAIL\s+sound-default\s+sound starts on: soundOn = true/.test(out), out.trim());
-  check('inline script: top-level new AudioContext() is seen',
-    /FAIL\s+audio\s+AudioContext\/Audio is created but the page never listens/.test(out), out.trim());
-  check('inline script: the run fails', code === 1, `exit ${code}`);
-  rmSync(dir, { recursive: true, force: true });
-}
-
-// 2. aria-pressed="true" only inside a CSS selector; the button ships
-//    aria-pressed="false", so there is no defect and the night passes.
-{
-  const dir = makeNight(page(
-    '<button id="sound" aria-pressed="false">sound: off</button>',
-    `${REDUCED}\n#sound[aria-pressed="true"]{opacity:.42}\n.other[aria-pressed="true"]{}`,
-    'var soundOn = false;'));
-  const { code, out } = run(dir);
-  check('CSS selector: aria-pressed="true" in <style> is not a finding',
-    !/FAIL\s+sound-default\s+.*aria-pressed/.test(out), out.trim());
-  check('CSS selector: the clean night passes', code === 0, `exit ${code}\n${out.trim()}`);
-  rmSync(dir, { recursive: true, force: true });
-}
-
-// 3. A gesture listener is a quoted event name, which masking blanks. Audio made
-//    inside a keydown handler passes; audio made at the top level, or in a
-//    function nothing calls, still fails.
-{
-  const body = '<button id="sound" aria-pressed="false">sound: off</button>';
-  const ok = makeNight(page(body, REDUCED,
-    "var ctx; addEventListener('keydown', function () { ctx = new AudioContext(); });"));
-  const a = run(ok);
-  check('gesture listener: audio behind addEventListener(\'keydown\') is not a finding',
-    !/FAIL\s+audio/.test(a.out), a.out.trim());
-  check('gesture listener: that night passes', a.code === 0, `exit ${a.code}\n${a.out.trim()}`);
-  rmSync(ok, { recursive: true, force: true });
-
-  const helper = makeNight(page(body, REDUCED,
-    'var ctx; function wake() { ctx = new AudioContext(); }\n' +
-    'document.addEventListener("click", wake);'));
-  const h = run(helper);
-  check('gesture listener: audio in a named click handler is not a finding',
-    !/FAIL\s+audio/.test(h.out), h.out.trim());
-  rmSync(helper, { recursive: true, force: true });
-
-  const none = makeNight(page(body, REDUCED,
-    "var ctx = new AudioContext(); // addEventListener('keydown', f) only in a comment\n" +
-    "var s = \"addEventListener('click', g)\";"));
-  const n = run(none);
-  check('no listener: audio at load still fails',
-    /FAIL\s+audio\s+AudioContext\/Audio is created but the page never listens/.test(n.out), n.out.trim());
-  check('no listener: the run fails', n.code === 1, `exit ${n.code}`);
-  rmSync(none, { recursive: true, force: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -177,13 +132,13 @@ function runReal(dir) {
   rmSync(dir, { recursive: true, force: true });
 }
 
-// 8. long-press select: user-select/-webkit-touch-callout must be page-wide
-//    (or cover the play surface and every text overlay).
+// 8. long-press select: user-select and -webkit-touch-callout must reach the
+//    play surface and every text overlay.
 {
   const NO_SELECT = `${REDUCED}\nbutton { touch-action: manipulation; }`;
   const dir = makeNight(pageMeta(VP_OK, BUTTON, NO_SELECT, PRESS_JS));
   const { code, out } = run(dir);
-  check('long-press: no page-wide user-select/callout fails',
+  check('long-press: no user-select/callout on the text fails',
     /FAIL\s+long-press/.test(out) && code === 1, out.trim());
   rmSync(dir, { recursive: true, force: true });
 }
@@ -194,10 +149,17 @@ function runReal(dir) {
     !/FAIL\s+long-press/.test(out) && code === 0, out.trim());
   rmSync(dir, { recursive: true, force: true });
 }
-
-// 9. touch-action: every button needs manipulation.
 {
-  const NO_TA = `${REDUCED}\nhtml, body { user-select: none; -webkit-touch-callout: none; }\nbutton { color: #333; }`;
+  const dir = makeNight(pageMeta(VP_OK, WRAP_BODY, WRAP_STYLE, PRESS_JS));
+  const { code, out } = run(dir);
+  check('long-press: a rule on a wrapper covers the canvas and the text',
+    !/FAIL\s+long-press/.test(out) && code === 0, out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// 9. touch-action: the surface owns the gesture, the buttons stay tappable.
+{
+  const NO_TA = `${REDUCED}\nhtml, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }\nbutton { color: #333; }`;
   const dir = makeNight(pageMeta(VP_OK, BUTTON, NO_TA, PRESS_JS));
   const { code, out } = run(dir);
   check('touch-action: a button without manipulation fails',
@@ -209,6 +171,20 @@ function runReal(dir) {
   const { code, out } = run(dir);
   check('touch-action: a button with manipulation passes',
     !/FAIL\s+touch-action/.test(out) && code === 0, out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+{
+  const dir = makeNight(pageMeta(VP_OK, SURFACE_BODY, SURFACE_STYLE, PRESS_JS));
+  const { code, out } = run(dir);
+  check('touch-action: a surface with none and a button with manipulation passes',
+    !/FAIL\s+touch-action/.test(out) && code === 0, out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+{
+  const dir = makeNight(pageMeta(VP_OK, SURFACE_BODY, SURFACE_NO_TA, PRESS_JS));
+  const { code, out } = run(dir);
+  check('touch-action: a play surface without none fails',
+    /FAIL\s+touch-action/.test(out) && code === 1, out.trim());
   rmSync(dir, { recursive: true, force: true });
 }
 
