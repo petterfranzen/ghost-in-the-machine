@@ -79,8 +79,12 @@ export function elements(html) {
 // Does a CSS selector (its last compound) match this element? Simple selectors
 // only — tag, #id, .class, [attr] and [attr=value]; a descendant selector is
 // matched by its last compound, which is the part that names the element.
+// :root is read as html; a compound that is only pseudo-classes (":hover")
+// matches nothing, rather than everything.
 export function selectorMatches(selector, el) {
-  const base = (selector.split(/[\s>+~]+/).pop() || selector).replace(/::?[\w-]+(\([^)]*\))?/g, '');
+  const last = (selector.split(/[\s>+~]+/).pop() || selector).replace(/:root\b/gi, 'html');
+  const base = last.replace(/::?[\w-]+(\([^)]*\))?/g, '');
+  if (!base) return false;
   const tag = (base.match(/^[a-zA-Z][\w-]*/) || [''])[0].toLowerCase();
   const id = (base.match(/#([\w-]+)/) || [])[1];
   const classes = [...base.matchAll(/\.([\w-]+)/g)].map((m) => m[1]);
@@ -94,9 +98,17 @@ export function selectorMatches(selector, el) {
 const isText = (el) => el.text.trim().length > 0;
 const isButton = (el) => el.tag === 'button' || el.attrs.role === 'button'
   || (el.tag === 'input' && ['button', 'submit', 'reset'].includes(el.attrs.type));
-// A play surface is the canvas (or an element a night marks as one) the press
-// is read from.
-const isSurface = (el) => el.tag === 'canvas' || Object.keys(el.attrs).some((k) => k.startsWith('data-play'));
+// The play surfaces: each canvas, and any element a night marks data-play*.
+// A night that draws a decorative background canvas marks it aria-hidden; when
+// the page also has a canvas that is not hidden, the hidden one is skipped. A
+// lone aria-hidden canvas still counts: it can be the press target (Stillspring).
+const isHidden = (el) => el.attrs['aria-hidden'] === 'true';
+function surfaces(els) {
+  const canvases = els.filter((el) => el.tag === 'canvas');
+  const skipHidden = canvases.some((el) => !isHidden(el));
+  return els.filter((el) => (el.tag === 'canvas' && !(skipHidden && isHidden(el)))
+    || Object.keys(el.attrs).some((k) => k.startsWith('data-play')));
+}
 const describe = (el) => `<${el.tag}${el.id ? `#${el.id}` : ''}${el.classes[0] ? `.${el.classes[0]}` : ''}>`;
 
 // A rule matches an element when one of its selectors names it.
@@ -170,13 +182,14 @@ function statementFrom(src, i) {
 
 // Does the handler call preventDefault()? Either inline in the call's
 // arguments, or — when the handler is passed by name, as minified bundles do —
-// in that name's definition ("h=…" or "function h(").
+// in that name's definition ("h=…" or "function h("). "h=>" is an arrow's
+// parameter, not a definition, so it does not count.
 function handlerPrevents(src, args) {
   if (/preventDefault\s*\(/.test(args)) return true;
   const name = (args.match(/^\(\s*['"`]touchstart['"`]\s*,\s*([\w$]+)\s*[,)]/) || [])[1];
   if (!name) return false;
   const esc = name.replace(/\$/g, '\\$');
-  const defs = new RegExp(`(?:function\\s+${esc}\\s*\\(|(?<![\\w$.])${esc}\\s*=(?!=))`, 'g');
+  const defs = new RegExp(`(?:function\\s+${esc}\\s*\\(|(?<![\\w$.])${esc}\\s*=(?![=>]))`, 'g');
   return [...src.matchAll(defs)].some((d) => /preventDefault\s*\(/.test(statementFrom(src, d.index)));
 }
 
@@ -213,7 +226,7 @@ export function checkLongPressSelect({ cssText, html, jsText, report }) {
   const covered = (el) => firstSet(el, rules, SELECT_PROPS) === 'none'
     && effective(el, rules, '-webkit-touch-callout') === 'none';
   const els = elements(html);
-  const uncovered = [...els.filter(isText), ...els.filter(isSurface)].filter((el) => !covered(el));
+  const uncovered = [...els.filter(isText), ...surfaces(els)].filter((el) => !covered(el));
   if (uncovered.length) {
     const where = [...new Set(uncovered.map(describe))].slice(0, 6).join(', ');
     report.fail('long-press', `a press gesture is registered but user-select and -webkit-touch-callout:none do not reach ${where} — set them on html/body, or on a wrapper over the play surface and every text overlay`);
@@ -231,12 +244,13 @@ export function checkTouchAction({ cssText, html, jsText, report }) {
   if (!PRESS.test(jsText)) return;
   const rules = cssRules(cssText);
   const els = elements(html);
-  for (const el of els.filter(isSurface)) {
+  const surfaceSet = new Set(surfaces(els));
+  for (const el of surfaceSet) {
     if (effective(el, rules, 'touch-action') !== 'none') {
       report.fail('touch-action', `the play surface ${describe(el)} does not set touch-action: none — a drag on it must not scroll or zoom the page`);
     }
   }
-  for (const el of els.filter(isButton).filter((e) => !isSurface(e))) {
+  for (const el of els.filter(isButton).filter((e) => e.tag !== 'canvas' && !surfaceSet.has(e))) {
     const value = ownValue(el, rules, 'touch-action');
     if (value !== 'manipulation' && value !== 'none') {
       report.fail('touch-action', `the button ${describe(el)} does not get touch-action: manipulation — iOS double-tap-zooms quick repeated taps`);

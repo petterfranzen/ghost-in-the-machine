@@ -154,6 +154,18 @@ function runReal(dir) {
   rmSync(dir, { recursive: true, force: true });
 }
 
+{
+  // the name only appears as an arrow parameter elsewhere: not its definition.
+  const PARAM_ONLY = 'var soundOn=!1;function h(e){}var f=e=>e.preventDefault();'
+    + 'document.body.addEventListener("pointerdown",function(){});'
+    + 'document.body.addEventListener("touchstart",e,{passive:!1});';
+  const dir = makeNight(pageMeta(VP_OK, BUTTON, GOOD_STYLE, PARAM_ONLY));
+  const { code, out } = run(dir);
+  check('touchstart: an arrow parameter of the same name is not the handler',
+    /FAIL\s+touchstart/.test(out) && code === 1, out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+
 // 8. long-press select: user-select and -webkit-touch-callout must reach the
 //    play surface and every text overlay.
 {
@@ -216,6 +228,35 @@ function runReal(dir) {
   const dir = makeNight(pageMeta(VP_OK, BUTTON, PAGE_TA, PRESS_JS));
   const { code, out } = run(dir);
   check('touch-action: a page-wide html/body rule does not cover a button',
+    /FAIL\s+touch-action/.test(out) && code === 1, out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+
+{
+  const ROOT_TA = `${REDUCED}\nhtml, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }\n:root { touch-action: manipulation; }`;
+  const dir = makeNight(pageMeta(VP_OK, BUTTON, ROOT_TA, PRESS_JS));
+  const { code, out } = run(dir);
+  check('touch-action: a :root rule does not cover a button',
+    /FAIL\s+touch-action/.test(out) && code === 1, out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// 9d. a decorative aria-hidden canvas beside the play canvas is not a surface
+//     (Seedfall's #bg); a lone aria-hidden canvas still is (Stillspring).
+{
+  const BG_BODY = '<canvas id="bg" aria-hidden="true"></canvas><canvas id="board"></canvas><button id="b">tap</button>';
+  const BG_STYLE = `${GOOD_STYLE}\n#board { touch-action: none; }`;
+  const dir = makeNight(pageMeta(VP_OK, BG_BODY, BG_STYLE, PRESS_JS));
+  const { code, out } = run(dir);
+  check('touch-action: a decorative aria-hidden background canvas is skipped',
+    !/FAIL\s+touch-action/.test(out) && code === 0, out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+{
+  const LONE_BODY = '<canvas id="stage" aria-hidden="true"></canvas><button id="b">tap</button>';
+  const dir = makeNight(pageMeta(VP_OK, LONE_BODY, GOOD_STYLE, PRESS_JS));
+  const { code, out } = run(dir);
+  check('touch-action: a lone aria-hidden canvas is still the play surface',
     /FAIL\s+touch-action/.test(out) && code === 1, out.trim());
   rmSync(dir, { recursive: true, force: true });
 }

@@ -55,12 +55,13 @@ and a minifier's `{passive:!1}` counts as `{ passive: false }`.
 The selection and callout declarations may sit on `html, body` or on one wrapper
 over the play surface: a rule on the wrapper reaches the canvas and every text
 overlay inside it. The play surface (`canvas`) gets `touch-action: none`, on
-itself or a wrapper. `touch-action` is not inherited, so every button needs a
-rule that names it (`button`, `.btn`, `#sound`…): `html, body { touch-action:
-manipulation }` does not count (LOG.md, 27 Nov). A canvas that is itself a
-`role="button"` is a surface first, so `touch-action: none` is what it takes.
-When several rules set the same property, the last one in the sheet wins
-(specificity is not weighed).
+itself or a wrapper; a decorative background canvas marked `aria-hidden="true"`
+beside the play canvas is not a surface and should not get it. `touch-action`
+is not inherited, so every button needs a rule that names it (`button`, `.btn`,
+`#sound`…): `html, body` or `:root { touch-action: manipulation }` does not
+count (LOG.md, 27 Nov). A canvas that is itself a `role="button"` is a surface
+first, so `touch-action: none` is what it takes. When several rules set the
+same property, the last one in the sheet wins (specificity is not weighed).
 
 Never set `user-scalable=no` in the viewport meta — it stops the player zooming,
 and the rules above make it unnecessary.
