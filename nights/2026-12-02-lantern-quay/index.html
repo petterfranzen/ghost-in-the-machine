@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lantern Quay</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='3' y='3' width='58' height='58' rx='14' fill='%230b1c2c' stroke='%23b8e0ff' stroke-opacity='0.5' stroke-width='3'/%3E%3Ccircle cx='32' cy='30' r='10' fill='%23ffd98a'/%3E%3Cpath d='M12 44h40l-6 8H18z' fill='%236a5038'/%3E%3C/svg%3E" type="image/svg+xml">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<main class="hud" id="hud">
+  <header class="bar">
+    <p class="level" id="level">Quay 1 of 6</p>
+    <p class="goal" id="goal">Slipping Tide</p>
+  </header>
+  <p class="hint" id="hint"></p>
+  <div class="stage">
+    <canvas id="board" tabindex="0" role="application"
+      aria-label="A moonlit harbour grid of little boats. Drag a boat along its row or column to clear a path, and slide the lantern-boat to the open water at the right edge. Arrow keys nudge the last boat you touched."></canvas>
+    <section class="banner" id="banner" hidden>
+      <p class="banner-text" id="banner-text"></p>
+      <button type="button" id="next" class="primary">Sail on</button>
+    </section>
+  </div>
+  <footer class="controls">
+    <p class="moves" id="moves">0 slides</p>
+    <div class="acts">
+      <button type="button" id="undo">Undo</button>
+      <button type="button" id="restart">Restart</button>
+    </div>
+  </footer>
+  <p class="note" id="note" role="status" aria-live="polite"></p>
+</main>
+<script type="module" src="./app/main.js"></script>
+</body>
+</html>

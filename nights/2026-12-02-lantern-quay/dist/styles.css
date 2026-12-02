@@ -1,0 +1,142 @@
+:root {
+  --ink: #e6f0fb;
+  --dim: #9fb4cc;
+  --warm: #ffd98a;
+  --line: rgba(150, 200, 230, 0.18);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #050b14;
+  color: var(--ink);
+  font-family: ui-rounded, "Segoe UI", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#bg, #board {
+  position: fixed;
+  inset: 0;
+  display: block;
+}
+#board { pointer-events: auto; touch-action: none; }
+
+.hud {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(10px, env(safe-area-inset-top)) 14px max(10px, env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+
+.bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.level {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.goal {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--warm);
+}
+
+.hint {
+  margin: 6px 0 0;
+  min-height: 1.2em;
+  font-size: 16px;
+  line-height: 1.35;
+  color: var(--dim);
+  text-align: center;
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  display: grid;
+  place-items: center;
+}
+#board:focus-visible { outline: 2px solid var(--warm); outline-offset: 4px; }
+
+.banner {
+  position: absolute;
+  inset: auto 0 6% 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.banner[hidden] { display: none; }
+.banner-text {
+  margin: 0;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(8, 20, 32, 0.82);
+  border: 1px solid var(--line);
+  font-size: 15px;
+  color: var(--warm);
+}
+
+.controls {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.banner[hidden] { display: none; }
+.moves {
+  margin: 0;
+  font-size: 16px;
+  color: var(--dim);
+  letter-spacing: 0.06em;
+}
+.acts { display: flex; gap: 10px; }
+
+button {
+  pointer-events: auto;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 18px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(12, 30, 46, 0.9);
+  color: var(--ink);
+  font-size: 15px;
+  font-family: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:hover { border-color: rgba(184, 224, 255, 0.5); }
+button.primary { background: rgba(58, 78, 42, 0.9); border-color: rgba(255, 217, 138, 0.5); color: var(--warm); }
+button:focus-visible { outline: 2px solid var(--warm); outline-offset: 2px; }
+
+.note {
+  margin: 4px 0 0;
+  min-height: 1em;
+  text-align: center;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+@media (max-width: 380px) {
+  .goal { font-size: 16px; }
+  .hint { font-size: 16px; }
+}
