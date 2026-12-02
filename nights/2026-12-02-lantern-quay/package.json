@@ -1,0 +1,5 @@
+{
+  "name": "lantern-quay",
+  "private": true,
+  "type": "module"
+}
