@@ -9,6 +9,9 @@ export class Input {
     constructor(canvas, host) {
         this.canvas = canvas;
         this.host = host;
+        // A non-passive touchstart that never falls through: without it iOS selects
+        // the board's text and magnifies the page on a long press.
+        canvas.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false });
         canvas.addEventListener("pointerdown", (e) => this.onDown(e));
         canvas.addEventListener("pointermove", (e) => this.onMove(e));
         canvas.addEventListener("pointerup", (e) => this.onUp(e));

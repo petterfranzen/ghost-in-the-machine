@@ -15,6 +15,9 @@ html, body {
   color: var(--ink);
   font-family: ui-rounded, "Segoe UI", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 #bg, #board {
@@ -42,14 +45,14 @@ html, body {
 }
 .level {
   margin: 0;
-  font-size: 13px;
+  font-size: 16px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--dim);
 }
 .goal {
   margin: 0;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--warm);
 }
@@ -57,7 +60,7 @@ html, body {
 .hint {
   margin: 6px 0 0;
   min-height: 1.2em;
-  font-size: 13px;
+  font-size: 16px;
   line-height: 1.35;
   color: var(--dim);
   text-align: center;
@@ -101,7 +104,7 @@ html, body {
 .banner[hidden] { display: none; }
 .moves {
   margin: 0;
-  font-size: 13px;
+  font-size: 16px;
   color: var(--dim);
   letter-spacing: 0.06em;
 }
@@ -134,6 +137,6 @@ button:focus-visible { outline: 2px solid var(--warm); outline-offset: 2px; }
 }
 
 @media (max-width: 380px) {
-  .goal { font-size: 14px; }
-  .hint { font-size: 12px; }
+  .goal { font-size: 16px; }
+  .hint { font-size: 16px; }
 }
