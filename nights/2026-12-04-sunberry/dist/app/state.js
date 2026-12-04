@@ -17,7 +17,7 @@ export function newRun(seed) {
         gateOpen: false,
         over: false,
         endedDepth: 0,
-        message: 'Gather every sun-berry, then step through the gap in the hedge.',
+        message: 'A sunlit hedge hums around you.',
         peek: false,
         facing: 'down',
         rng: mulberry32((seed * 2654435761) >>> 0),

@@ -75,3 +75,11 @@ function frame(now: number): void {
 // Draw once immediately, then animate the small bobs and flutters.
 draw(canvas, game, view, 0);
 requestAnimationFrame(frame);
+
+// A tiny test seam: it lets a browser test read the state and drive a real
+// swipe-through of a whole floor (the win path), which a screenshot cannot.
+(window as unknown as { sunberry: unknown }).sunberry = {
+  state: () => game,
+  view: () => view,
+  step,
+};

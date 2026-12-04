@@ -1,4 +1,4 @@
-export const MAX_TILE = 30;
+export const MAX_TILE = 112;
 export const MIN_TILE = 16;
 export const BOARD_PAD = 8;
 export const HUD_TOP = 96;
