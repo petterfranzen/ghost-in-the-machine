@@ -1,0 +1,116 @@
+:root {
+  --cream: #efe6cd;
+  --ink: #3d3223;
+  --hedge: #6f9f52;
+  --gold: #f3b53a;
+  --card: #fbf4e2;
+}
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--cream);
+  color: var(--ink);
+  font-family: ui-rounded, "Segoe UI", system-ui, -apple-system, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+body { height: 100dvh; overflow: hidden; }
+
+.stage {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100dvh;
+  padding: 8px;
+}
+
+.topbar { display: flex; justify-content: space-between; gap: 8px; }
+
+.pill {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  background: var(--card);
+  border: 2px solid #e2d5b6;
+  border-radius: 999px;
+  padding: 6px 12px;
+}
+
+.hearts {
+  margin: 0;
+  text-align: center;
+  font-size: 20px;
+  letter-spacing: 3px;
+  color: #d64545;
+  min-height: 24px;
+}
+
+#board {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  display: block;
+  border-radius: 16px;
+  background: #e9dfc6;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.hint { margin: 0; font-size: 16px; text-align: center; color: #6c5f47; min-height: 20px; }
+
+.controls { display: flex; flex-direction: column; gap: 6px; }
+
+.message {
+  margin: 0;
+  font-size: 16px;
+  text-align: center;
+  font-weight: 600;
+  min-height: 22px;
+  color: #4a6b34;
+}
+
+.row { display: flex; gap: 8px; }
+
+button {
+  flex: 1 1 0;
+  min-height: 48px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--ink);
+  background: var(--card);
+  border: 2px solid #cdbd97;
+  border-radius: 12px;
+  padding: 8px 12px;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+button.primary { background: var(--gold); border-color: #d99b1f; }
+
+.banner {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  background: rgba(239, 230, 205, 0.92);
+  text-align: center;
+}
+
+.banner[hidden] { display: none; }
+
+.banner-text { margin: 0; font-size: 20px; font-weight: 650; max-width: 22rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
