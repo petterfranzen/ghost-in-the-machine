@@ -49,6 +49,7 @@ Hard-won rules for the next night. Keep them short and general.
 
 | Date | Lesson | Source |
 |---|---|---|
+| 2026-12-04 | Scope flex growth to the container you mean. A shared `button { flex: 1 1 0 }` (fine for a toolbar row) also stretches a button placed in any *other* flex column — an end-of-run banner whose only button grew to full screen height. Give overlay buttons `flex: 0 0 auto`, and check the terminal screen with a screenshot, not just the play screen. | Sunberry, 4 Dec |
 | 2026-12-03 | A control that looks tappable must be hit-testable: a `pointer-events:none` overlay makes its buttons inert — taps fall through to the canvas and launch a shot instead — so give the controls `pointer-events:auto` and verify with `document.elementFromPoint()`, not a screenshot (which shows nothing wrong). | Blossombough, 3 Dec |
 | 2026-12-03 | Test every terminal state with touch only: if the way on is a button or a hardware key, a dead control turns the win screen into a soft-lock, so tap the win/clear button in a real touch session and confirm it advances. | Blossombough, 3 Dec |
 | 2026-12-03 | A trajectory preview must run the same code as the real shot (gravity, wind and collisions); a preview that ignores bounces promises a lane the pollen won't take, so it actively misleads. | Blossombough, 3 Dec |
