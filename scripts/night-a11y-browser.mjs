@@ -6,6 +6,7 @@
 import { createServer } from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { resolve, extname } from 'node:path';
+import { checkTapReach } from './night-a11y-reach.mjs';
 
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
@@ -246,7 +247,7 @@ async function checkLongPress({ page, report }) {
 }
 
 export const BROWSER_CHECKS = [
-  checkConsole, checkScroll, checkSoundAtLoad, checkTapTargets, checkTextSize, checkSoundToggle, checkLongPress,
+  checkConsole, checkScroll, checkSoundAtLoad, checkTapTargets, checkTapReach, checkTextSize, checkSoundToggle, checkLongPress,
 ];
 
 export async function browserChecks(chromium, distDir, report) {

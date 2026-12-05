@@ -303,5 +303,56 @@ function runReal(dir) {
   rmSync(dir, { recursive: true, force: true });
 }
 
+// 12. browser tap-reach: a visible control whose centre hit-tests to an
+//     overlay is dead where a thumb lands (Blossombough, Lantern Quay;
+//     section9-hq #493). A screenshot cannot show it, elementFromPoint can.
+const OVERLAY_BODY = '<canvas id="stage"></canvas>'
+  + '<div id="hud" style="pointer-events:none"><button id="b">tap</button></div>';
+const OVERLAY_STYLE = `${REDUCED}
+html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#stage { position: fixed; inset: 0; touch-action: none; }
+#hud { position: fixed; inset: 0; }
+#b { position: absolute; left: 16px; top: 16px; width: 48px; height: 48px; font-size: 16px; touch-action: manipulation; }`;
+{
+  const dir = makeNight(pageMeta(VP_OK, OVERLAY_BODY, OVERLAY_STYLE, ''));
+  const { code, out, skipped } = runReal(dir);
+  check('browser tap-reach: a control under a pointer-events:none overlay fails',
+    skipped || (/FAIL\s+tap-reach/.test(out) && code === 1), skipped ? 'skipped: no Chromium' : out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+{
+  const REACHABLE = `${OVERLAY_STYLE}\n#b { pointer-events: auto; }`;
+  const dir = makeNight(pageMeta(VP_OK, OVERLAY_BODY, REACHABLE, ''));
+  const { out, skipped } = runReal(dir);
+  check('browser tap-reach: the same control with pointer-events:auto passes',
+    skipped || !/FAIL\s+tap-reach/.test(out), skipped ? 'skipped: no Chromium' : out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// 13. tap-reach must not fire on a control nobody can see: a button inside a
+//     closed (opacity:0) fade-in panel is skipped, not reported as covered.
+{
+  const MODAL_BODY = '<canvas id="stage"></canvas>'
+    + '<div id="hud" style="opacity:0;pointer-events:none"><button id="b">tap</button></div>';
+  const dir = makeNight(pageMeta(VP_OK, MODAL_BODY, OVERLAY_STYLE, ''));
+  const { out, skipped } = runReal(dir);
+  check('browser tap-reach: a button inside a closed opacity:0 panel is skipped',
+    skipped || !/FAIL\s+tap-reach/.test(out), skipped ? 'skipped: no Chromium' : out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// 14. tap-reach: a visually hidden checkbox inside its own <label> is reachable
+//     through the label, not "covered by label".
+{
+  const LABEL_BODY = '<canvas id="stage"></canvas>'
+    + '<label id="lab"><input id="cb" type="checkbox" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0"><span>sound on</span></label>';
+  const LABEL_STYLE = `${OVERLAY_STYLE}\n#lab { position: absolute; left: 16px; top: 16px; }`;
+  const dir = makeNight(pageMeta(VP_OK, LABEL_BODY, LABEL_STYLE, ''));
+  const { out, skipped } = runReal(dir);
+  check('browser tap-reach: a visually hidden checkbox inside its label passes',
+    skipped || !/FAIL\s+tap-reach/.test(out), skipped ? 'skipped: no Chromium' : out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+
 console.log(`\nnight-a11y tests: ${failures ? `${failures} failed` : 'all passed'}`);
 process.exit(failures ? 1 : 0);
