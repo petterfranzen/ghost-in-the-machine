@@ -11,8 +11,8 @@ const URL = process.env.URL || 'http://127.0.0.1:8231/';
   page.on('pageerror', (e) => errors.push(String(e)));
 
   await page.goto(URL, { waitUntil: 'load' });
-  await page.click('#panelBtn');
-  await page.waitForTimeout(300);
+  // The page is playable at once: no intro overlay covers the controls.
+  await page.waitForTimeout(400);
   const rect = await page.evaluate(() => {
     const r = document.getElementById('game').getBoundingClientRect();
     return { x: r.x, y: r.y, w: r.width, h: r.height };

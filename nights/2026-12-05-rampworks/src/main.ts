@@ -86,7 +86,6 @@ function main(): void {
   bindInput({ canvas, game, onDraft: (d) => { draft.value = d; } });
   bindControls(els, game, () => overlay(els, 'How to play', INTRO, 'Got it', () => undefined));
 
-  overlay(els, 'Rampworks', INTRO, 'Play', () => undefined);
   frameLoop(canvas, ctx, game, els);
 }
 

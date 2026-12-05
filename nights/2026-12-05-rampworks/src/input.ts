@@ -47,6 +47,14 @@ export function bindInput({ canvas, game, onDraft }: InputOptions): void {
     onDraft(null);
   };
 
+  // iOS long-press: a non-passive touchstart cancels the default, so a held
+  // thumb never selects or magnifies the page.
+  const swallow = (e: TouchEvent): void => {
+    e.preventDefault();
+  };
+  canvas.addEventListener('touchstart', swallow, { passive: false });
+  canvas.addEventListener('touchmove', swallow, { passive: false });
+
   canvas.addEventListener('pointerdown', down);
   canvas.addEventListener('pointermove', move);
   canvas.addEventListener('pointerup', up);
