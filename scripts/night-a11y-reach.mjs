@@ -11,7 +11,8 @@
 // A control behind an open modal is not covered: it is meant to be unreachable
 // until the modal closes (an intro panel over the HUD at load). An open modal
 // is `[role=dialog]` or `[role=alertdialog]` with `aria-modal="true"`, or a
-// <dialog> opened with showModal() (`dialog:modal`). The controls inside the
+// <dialog> opened with showModal() (`dialog:modal`), and it must itself be
+// visible (not opacity:0 or visibility:hidden). The controls inside the
 // modal are still checked. An overlay not declared a modal still fails, so
 // mark a modal overlay as one.
 //
@@ -48,7 +49,9 @@ function unreachableControls(selector) {
     if (!hit || hit === el || el.contains(hit) || viaLabel) continue;
     // Behind an open modal the control is meant to be unreachable for now.
     const modal = hit.closest('[role=dialog][aria-modal=true], [role=alertdialog][aria-modal=true], dialog:modal');
-    if (modal && !modal.contains(el)) continue;
+    // Only a modal that is itself visible: one faded to opacity:0 or set to
+    // visibility:hidden still swallows the tap with nothing shown.
+    if (modal && !modal.contains(el) && modal.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     covered.push({ name: name(el), hit: name(hit) });
   }
   return covered;

@@ -383,6 +383,12 @@ reachCase('browser tap-reach: a control behind a plain overlay with no role stil
 reachCase('browser tap-reach: a control inside an open modal that is itself covered fails',
   `${HUD_BTN}<div id="overlay" role="dialog" aria-modal="true" aria-label="intro"><button id="ok">start</button><div id="veil"></div></div>`,
   `${MODAL_STYLE}\n#veil { position: absolute; inset: 0; }`, '', true);
+reachCase('browser tap-reach: a control behind an invisible opacity:0 modal still fails',
+  `${HUD_BTN}<div id="overlay" role="dialog" aria-modal="true" aria-label="intro" style="opacity:0"></div>`,
+  MODAL_STYLE, '', true);
+reachCase('browser tap-reach: a control behind a visibility:hidden modal with a visible veil still fails',
+  `${HUD_BTN}<div id="overlay" role="dialog" aria-modal="true" aria-label="intro" style="visibility:hidden"><div id="veil" style="visibility:visible"></div></div>`,
+  `${MODAL_STYLE}\n#veil { position: absolute; inset: 0; }`, '', true);
 
 console.log(`\nnight-a11y tests: ${failures ? `${failures} failed` : 'all passed'}`);
 process.exit(failures ? 1 : 0);
