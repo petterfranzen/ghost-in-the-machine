@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Rampworks</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='12' fill='%23b98b5e'/></svg>" />
+<link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+<main id="stage">
+  <canvas id="game" width="900" height="760" aria-label="Rampworks hillside"></canvas>
+  <div id="hud">
+    <div id="topbar">
+      <span id="level">Hill 1</span>
+      <span id="ink"><span id="inkbar"></span></span>
+      <button id="btnHelp" class="chip" aria-label="How to play">?</button>
+    </div>
+    <p id="hint">Hold and drag to draw a wooden ramp.</p>
+    <div id="controls">
+      <button id="btnUndo" class="ctl" aria-label="Undo last ramp">Undo</button>
+      <button id="btnClear" class="ctl" aria-label="Clear all ramps">Clear</button>
+      <button id="btnRoll" class="ctl primary" aria-label="Release the pebble">Release</button>
+    </div>
+  </div>
+  <div id="overlay" hidden>
+    <div id="panel">
+      <h1 id="panelTitle">Rampworks</h1>
+      <p id="panelText"></p>
+      <button id="panelBtn" class="ctl primary">Play</button>
+    </div>
+  </div>
+</main>
+<script type="module" src="./app/main.js"></script>
+</body>
+</html>

@@ -49,6 +49,7 @@ Hard-won rules for the next night. Keep them short and general.
 
 | Date | Lesson | Source |
 |---|---|---|
+| 2026-12-05 | Placing a rotated slab: offset its centre *perpendicular* to the segment (by `thickness/2`), never by `+y` in world space. The world-space offset misplaces every non-horizontal surface, while terrain and ramps still look plausible, so the bug shows only as objects coming to rest in the wrong place, with no error anywhere. | Rampworks, 5 Dec |
 | 2026-12-04 | Scope flex growth to the container you mean. A shared `button { flex: 1 1 0 }` (fine for a toolbar row) also stretches a button placed in any *other* flex column — an end-of-run banner whose only button grew to full screen height. Give overlay buttons `flex: 0 0 auto`, and check the terminal screen with a screenshot, not just the play screen. | Sunberry, 4 Dec |
 | 2026-12-03 | A control that looks tappable must be hit-testable: a `pointer-events:none` overlay makes its buttons inert — taps fall through to the canvas and launch a shot instead — so give the controls `pointer-events:auto` and verify with `document.elementFromPoint()`, not a screenshot (which shows nothing wrong). | Blossombough, 3 Dec |
 | 2026-12-03 | Test every terminal state with touch only: if the way on is a button or a hardware key, a dead control turns the win screen into a soft-lock, so tap the win/clear button in a real touch session and confirm it advances. | Blossombough, 3 Dec |
