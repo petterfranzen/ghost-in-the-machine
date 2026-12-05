@@ -354,5 +354,35 @@ html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout
   rmSync(dir, { recursive: true, force: true });
 }
 
+// 15. tap-reach: a control behind an open modal is meant to be unreachable
+//     until the modal closes, so it is skipped. Only a declared modal counts
+//     (role=dialog/alertdialog with aria-modal="true", or <dialog> opened with
+//     showModal()); a plain overlay still fails, and controls inside the modal
+//     are still checked.
+const HUD_BTN = '<canvas id="stage"></canvas><div id="hud"><button id="b">tap</button></div>';
+const MODAL_STYLE = `${OVERLAY_STYLE}
+#overlay { position: fixed; inset: 0; background: #000c; }
+#ok { position: absolute; left: 50%; top: 50%; width: 96px; height: 48px; font-size: 16px; touch-action: manipulation; }`;
+const reachCase = (label, body, style, script, wantFail) => {
+  const dir = makeNight(pageMeta(VP_OK, body, style, script));
+  const { code, out, skipped } = runReal(dir);
+  const failed = /FAIL\s+tap-reach/.test(out);
+  check(label, skipped || (wantFail ? failed && code === 1 : !failed), skipped ? 'skipped: no Chromium' : out.trim());
+  rmSync(dir, { recursive: true, force: true });
+};
+reachCase('browser tap-reach: a control behind an open aria-modal dialog passes',
+  `${HUD_BTN}<div id="overlay" role="dialog" aria-modal="true" aria-label="intro"><button id="ok">start</button></div>`,
+  MODAL_STYLE, '', false);
+reachCase('browser tap-reach: a control behind a <dialog> opened with showModal() passes',
+  `${HUD_BTN}<dialog id="dlg"><button id="ok">start</button></dialog>`,
+  `${OVERLAY_STYLE}\n#ok { width: 96px; height: 48px; font-size: 16px; touch-action: manipulation; }`,
+  "document.getElementById('dlg').showModal();", false);
+reachCase('browser tap-reach: a control behind a plain overlay with no role still fails',
+  `${HUD_BTN}<div id="overlay"><button id="ok">start</button></div>`,
+  MODAL_STYLE, '', true);
+reachCase('browser tap-reach: a control inside an open modal that is itself covered fails',
+  `${HUD_BTN}<div id="overlay" role="dialog" aria-modal="true" aria-label="intro"><button id="ok">start</button><div id="veil"></div></div>`,
+  `${MODAL_STYLE}\n#veil { position: absolute; inset: 0; }`, '', true);
+
 console.log(`\nnight-a11y tests: ${failures ? `${failures} failed` : 'all passed'}`);
 process.exit(failures ? 1 : 0);

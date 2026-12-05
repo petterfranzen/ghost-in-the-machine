@@ -8,6 +8,13 @@
 // layer drawn on top, or a canvas left over them (LOG.md lessons, 2 and 3 Dec;
 // section9-hq #493). A screenshot cannot show it; a hit test can.
 //
+// A control behind an open modal is not covered: it is meant to be unreachable
+// until the modal closes (an intro panel over the HUD at load). An open modal
+// is `[role=dialog]` or `[role=alertdialog]` with `aria-modal="true"`, or a
+// <dialog> opened with showModal() (`dialog:modal`). The controls inside the
+// modal are still checked. An overlay not declared a modal still fails, so
+// mark a modal overlay as one.
+//
 // It reads nothing static: a night that builds, moves or overlays its controls
 // in JS is judged where they really are, in a real Chromium.
 
@@ -39,6 +46,9 @@ function unreachableControls(selector) {
     // the label, so a hit on the label is a hit on the control.
     const viaLabel = [...(el.labels || [])].some((l) => l === hit || l.contains(hit));
     if (!hit || hit === el || el.contains(hit) || viaLabel) continue;
+    // Behind an open modal the control is meant to be unreachable for now.
+    const modal = hit.closest('[role=dialog][aria-modal=true], [role=alertdialog][aria-modal=true], dialog:modal');
+    if (modal && !modal.contains(el)) continue;
     covered.push({ name: name(el), hit: name(hit) });
   }
   return covered;
