@@ -43,7 +43,7 @@ export function renderHud(els: HudEls, s: HudState): void {
   els.hint.textContent = s.message || s.hint;
   els.undo.disabled = !s.canEdit;
   els.clear.disabled = !s.canEdit || s.inkUsed === 0;
-  els.roll.disabled = !s.canEdit;
+  els.roll.disabled = !s.canEdit && s.phase !== 'run';
   els.roll.textContent = s.canEdit ? 'Release' : 'Reset';
 }
 

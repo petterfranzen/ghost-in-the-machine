@@ -24,8 +24,8 @@ by planning.
   let go to lay it).
 - **Tap a ramp** to rub it out. **Undo** removes the last one, **Clear** wipes
   them all.
-- **Release** drops the pebble; **Reset** puts it back at the start, keeping your
-  ramps, so you can keep adjusting.
+- **Release** drops the pebble; **Reset** puts it back at the start with your
+  ramps kept — it works even while the pebble is still rolling.
 - The **ink bar** is your budget: the total length of ramps you may draw on a
   hill. Win by landing the pebble in the hollow.
 

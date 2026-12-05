@@ -39,7 +39,7 @@ html, body {
   padding: max(10px, env(safe-area-inset-top)) 14px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
 }
 #topbar {
   display: flex;
@@ -87,7 +87,7 @@ html, body {
 #hint {
   pointer-events: none;
   align-self: center;
-  margin: 0;
+  margin: 8px 0 0;
   background: rgba(251, 244, 230, 0.92);
   border: 2px solid var(--edge);
   border-radius: 12px;
@@ -101,6 +101,7 @@ html, body {
   display: flex;
   gap: 10px;
   align-items: flex-end;
+  margin-top: auto;
 }
 .ctl {
   flex: 0 1 auto;

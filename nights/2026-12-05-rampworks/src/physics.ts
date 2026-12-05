@@ -20,8 +20,10 @@ export function groundBodies(points: readonly Vec[]): Matter.Body[] {
   return bodies;
 }
 
+/** A plank's top surface always sits on the drawn line, whichever way it was drawn. */
 export function plankBody(plank: Plank): Matter.Body {
-  return leg(plank.a, plank.b, PLANK);
+  const [a, b] = plank.a.x <= plank.b.x ? [plank.a, plank.b] : [plank.b, plank.a];
+  return leg(a, b, PLANK);
 }
 
 /** A static slab whose top surface runs from a to b; used for terrain and ramps. */

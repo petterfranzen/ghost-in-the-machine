@@ -30,6 +30,9 @@ function leg(a, b, thickness) {
   return body;
 }
 
+/** A plank's surface sits on the line whichever way it was drawn (see physics.ts). */
+const facing = (a, b) => (a.x <= b.x ? [a, b] : [b, a]);
+
 function ground(points) {
   const out = [];
   for (let i = 0; i < points.length - 1; i += 1) out.push(leg(points[i], points[i + 1], SOIL));
@@ -48,7 +51,7 @@ function build(level) {
 
   for (const stroke of level.solution) {
     for (let i = 0; i < stroke.length - 1; i += 1) {
-      Matter.Composite.add(world, leg(stroke[i], stroke[i + 1], PLANK));
+      Matter.Composite.add(world, leg(...facing(stroke[i], stroke[i + 1]), PLANK));
     }
   }
 
