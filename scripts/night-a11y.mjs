@@ -10,6 +10,9 @@
 // It also enforces the iOS long-press rules (touchstart preventDefault, no
 // user-scale, no select/callout, touch-action on buttons) — see
 // scripts/night-a11y-longpress.mjs.
+// In a real browser it also checks tap-reach: a visible control must hit-test
+// to itself at its centre, not to an overlay drawn over it — see
+// scripts/night-a11y-reach.mjs.
 //
 // What it does:
 //   static  — reads dist/index.html and every CSS/JS file dist/ loads. Always runs.

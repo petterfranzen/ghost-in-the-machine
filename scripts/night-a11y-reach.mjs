@@ -1,0 +1,46 @@
+// night-a11y-reach — the tap-reach rule, run in a real Chromium.
+//
+// A visible control must be tappable where a thumb actually lands: its box
+// centre. `document.elementFromPoint` at that centre must return the control
+// or an element inside it. When it returns something else, the control is
+// painted but dead — an overlay swallows the tap. That is how Blossombough's
+// Re-bloom/Grow buttons and Lantern Quay's canvas died: a `pointer-events:none`
+// layer drawn on top, or a canvas left over them (LOG.md lessons, 2 and 3 Dec;
+// section9-hq #493). A screenshot cannot show it; a hit test can.
+//
+// It reads nothing static: a night that builds, moves or overlays its controls
+// in JS is judged where they really are, in a real Chromium.
+
+const SELECTOR = 'button, [role=button], a[href], input';
+
+// Runs in the page (serialised by page.evaluate), so only its own parameter is
+// in scope. Names an element the way night-a11y-browser's elName does.
+function unreachableControls(selector) {
+  const name = (el) => {
+    const cls = typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/)[0] : '';
+    return el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + cls;
+  };
+  const covered = [];
+  for (const el of document.querySelectorAll(selector)) {
+    if (el.disabled) continue;
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) continue; // hidden
+    const x = Math.round(r.left + r.width / 2);
+    const y = Math.round(r.top + r.height / 2);
+    // Only a control whose centre is on screen can be tapped there.
+    if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) continue;
+    const hit = document.elementFromPoint(x, y);
+    if (!hit || hit === el || el.contains(hit)) continue; // reachable
+    covered.push({ name: name(el), hit: name(hit) });
+  }
+  return covered;
+}
+
+export async function checkTapReach({ page, report }) {
+  const covered = await page.evaluate(unreachableControls, SELECTOR);
+  for (const c of covered) {
+    report.fail('tap-reach', `${c.name} is covered at its centre by ${c.hit}`);
+  }
+}
