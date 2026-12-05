@@ -1,0 +1,21 @@
+/** One daylight palette, soft and calm; no harsh flashes. */
+export const PAL = {
+  skyTop: '#cfe6f2',
+  skyLow: '#eef3e2',
+  hillFar: '#bcd3c4',
+  hillMid: '#9dbfa4',
+  soil: '#a8815b',
+  soilDark: '#8a6746',
+  grass: '#7fae6a',
+  grassDark: '#5f8c52',
+  wood: '#c79a63',
+  woodEdge: '#9a7040',
+  pebble: '#8d8577',
+  pebbleLight: '#b9b3a6',
+  pocket: '#6f5a44',
+  pocketRim: '#c9ab7d',
+  ink: '#38424f',
+  ring: '#f4e2b8',
+  stone: '#bcae93',
+  stoneEdge: '#8f8267',
+} as const;
