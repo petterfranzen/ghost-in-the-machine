@@ -23,16 +23,22 @@ function unreachableControls(selector) {
   const covered = [];
   for (const el of document.querySelectorAll(selector)) {
     if (el.disabled) continue;
-    const cs = getComputedStyle(el);
-    if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+    // Skip what nobody can see: display:none, visibility:hidden, or a closed
+    // fade-in (opacity:0 on the element or an ancestor — a hidden win/menu
+    // panel). checkVisibility walks ancestors and covers all three.
+    if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     const r = el.getBoundingClientRect();
-    if (r.width === 0 && r.height === 0) continue; // hidden
+    if (r.width === 0 && r.height === 0) continue; // no box
     const x = Math.round(r.left + r.width / 2);
     const y = Math.round(r.top + r.height / 2);
     // Only a control whose centre is on screen can be tapped there.
     if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) continue;
     const hit = document.elementFromPoint(x, y);
-    if (!hit || hit === el || el.contains(hit)) continue; // reachable
+    // Reachable: the control itself, something inside it, or a <label> that
+    // wraps it — a visually hidden checkbox inside its label is tapped through
+    // the label, so a hit on the label is a hit on the control.
+    const viaLabel = [...(el.labels || [])].some((l) => l === hit || l.contains(hit));
+    if (!hit || hit === el || el.contains(hit) || viaLabel) continue;
     covered.push({ name: name(el), hit: name(hit) });
   }
   return covered;
