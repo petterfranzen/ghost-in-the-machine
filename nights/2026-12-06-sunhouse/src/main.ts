@@ -3,6 +3,7 @@
 import { CARDS } from './cards.ts';
 import { canPlay, endTurn, makeCombat, playCard, restCard } from './combat.ts';
 import type { CombatState, HitReport } from './combat.ts';
+import { driftStep } from './motion.ts';
 import { hashSeed, mulberry32 } from './rng.ts';
 import type { Rng } from './rng.ts';
 import { advance, checkBloom, isLastBed, newRun } from './run.ts';
@@ -48,14 +49,21 @@ function placeButterfly(): void {
   if (node) node.style.left = `${(drift * 116 - 8).toFixed(2)}%`;
 }
 
+// Reduced motion is read live. The wings stop by CSS, but the drift is JS, so
+// it must be stopped here too or the butterfly keeps moving against the wish.
+const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+let reduced = motionQuery.matches;
+motionQuery.addEventListener('change', (e) => { reduced = e.matches; });
+
 function driftTick(): void {
-  drift = (drift + 0.004) % 1;
+  drift = driftStep(drift, reduced);
   placeButterfly();
 }
 window.setInterval(driftTick, 140);
 
 // One clear timer, and only the newest one wins, so a run of renders cannot
-// pin a pulse or a toast on screen.
+// pin a pulse or a toast on screen. It runs for the whole of the hit number's
+// 0.9 s rise, so the number is never cut off part way up.
 function scheduleFxClear(): void {
   fxSeq += 1;
   const mine = fxSeq;
@@ -66,7 +74,7 @@ function scheduleFxClear(): void {
     float = null;
     shake = -1;
     render();
-  }, 420);
+  }, 900);
 }
 
 let toastTimer = 0;

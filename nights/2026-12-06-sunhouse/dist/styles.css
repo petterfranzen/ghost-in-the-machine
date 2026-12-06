@@ -84,9 +84,11 @@ button {
 .enemy.pulse { animation: pop 0.35s ease; }
 
 /* ---- hit feedback: a number that rises where the blow landed ---- */
+/* Sits above the plant's health bar (never over the red fill) and rises a
+   short way, so it stays inside the field while it fades. */
 .float {
-  position: absolute; right: 16px; top: 30%;
-  font-size: 21px; font-weight: 700; color: var(--danger);
+  position: absolute; right: 12px; top: 10px;
+  font-size: 19px; font-weight: 700; color: var(--danger);
   pointer-events: none; animation: rise 0.9s ease forwards;
 }
 .float--self { right: auto; left: 10px; top: -4px; }
@@ -213,7 +215,7 @@ button {
 }
 .butterfly .wing { transform-origin: 15px 12px; animation: flap 0.5s ease-in-out infinite alternate; }
 @keyframes flap { from { transform: scaleX(1); } to { transform: scaleX(.4); } }
-@keyframes rise { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-24px); } }
+@keyframes rise { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-14px); } }
 @media (prefers-reduced-motion: reduce) { .butterfly .wing { animation: none; } }
 
 /* On a phone the hand had room to spare, so the cards get bigger. */
@@ -222,4 +224,11 @@ button {
   .card__name { font-size: 15px; }
   .card__text { font-size: 12.5px; }
   .card__cost { width: 24px; height: 24px; font-size: 14px; }
+}
+
+/* On a wide screen the play area is capped and centred, so the few cards do
+   not float in a field of empty glass. Phones and small screens are untouched. */
+@media (min-width: 620px) {
+  .app { width: min(560px, 100%); margin: 0 auto; height: auto; min-height: 100dvh; justify-content: center; }
+  .hand { flex: 0 1 auto; }
 }
