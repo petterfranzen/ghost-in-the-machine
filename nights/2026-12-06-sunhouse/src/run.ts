@@ -66,7 +66,6 @@ export function advance(run: Run, chosen: string, rng: Rng): void {
 }
 
 // The one-time moment the run quietly changes: ten Growth opens the sunflower.
-// The one-time moment the run quietly changes: ten Growth opens the sunflower.
 // Pass the fight in and the extra Sun lands this fight too, from its next turn,
 // which is what the toast promises.
 export function checkBloom(run: Run, growth: number, combat?: CombatState): boolean {

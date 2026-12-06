@@ -220,6 +220,10 @@
     }
   }
 
+  // src/motion.ts
+  var DRIFT_STEP = 4e-3;
+  var driftStep = (drift2, reduced2) => reduced2 ? drift2 : (drift2 + DRIFT_STEP) % 1;
+
   // src/enemies.ts
   var A = (value) => ({ kind: "attack", value });
   var G = (value) => ({ kind: "grow", value });
@@ -460,8 +464,13 @@
     const node = root.querySelector(".butterfly");
     if (node) node.style.left = `${(drift * 116 - 8).toFixed(2)}%`;
   }
+  var motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  var reduced = motionQuery.matches;
+  motionQuery.addEventListener("change", (e) => {
+    reduced = e.matches;
+  });
   function driftTick() {
-    drift = (drift + 4e-3) % 1;
+    drift = driftStep(drift, reduced);
     placeButterfly();
   }
   window.setInterval(driftTick, 140);
@@ -475,7 +484,7 @@
       float = null;
       shake = -1;
       render();
-    }, 420);
+    }, 900);
   }
   var toastTimer = 0;
   function setToast(message) {

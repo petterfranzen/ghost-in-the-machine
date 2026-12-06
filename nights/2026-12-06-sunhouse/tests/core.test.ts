@@ -6,6 +6,7 @@ import type { EnemyDef } from '../src/enemies.ts';
 import { canPlay, currentIntent, endTurn, makeCombat, playCard, restCard } from '../src/combat.ts';
 import type { CombatState } from '../src/combat.ts';
 import { advance, checkBloom, generateBeds, newRun, offerRewards, VITALITY_MAX } from '../src/run.ts';
+import { DRIFT_STEP, driftStep } from '../src/motion.ts';
 import { hashSeed, mulberry32, shuffle } from '../src/rng.ts';
 import { renderShell } from '../src/render.ts';
 import type { View } from '../src/render.ts';
@@ -30,6 +31,15 @@ test('shuffle keeps every card', () => {
 test('hashSeed is stable', () => {
   assert.equal(hashSeed('none'), hashSeed('none'));
   assert.notEqual(hashSeed('none'), hashSeed('other'));
+});
+
+test('the butterfly drifts, but holds still under reduced motion', () => {
+  // Every step moves it while motion is welcome, and wraps at the right edge.
+  assert.equal(driftStep(0.2, false), 0.2 + DRIFT_STEP);
+  assert.equal(driftStep(1 - DRIFT_STEP, false), 0);
+  // Under reduced motion the JS drift must hold, as the CSS wings already do.
+  assert.equal(driftStep(0.5, true), 0.5);
+  assert.equal(driftStep(0, true), 0);
 });
 
 test('a fight opens with a full hand and the base sun', () => {
