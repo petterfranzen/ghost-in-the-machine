@@ -27,7 +27,9 @@ by planning.
 - **Release** drops the pebble; **Reset** puts it back at the start with your
   ramps kept — it works even while the pebble is still rolling.
 - The **ink bar** is your budget: the total length of ramps you may draw on a
-  hill. Win by landing the pebble in the hollow.
+  hill. While you drag, the bar shows the draft's cost live; past the ink left,
+  the draft turns the warning colour and is trimmed to fit when you let go.
+  Win by landing the pebble in the hollow.
 
 ## Goal, challenge, progress
 
@@ -72,7 +74,7 @@ the pebble quietly lands somewhere else. (Added to the log's Lessons.)
 matter.js made the rolling, restitution and stacking easy; what it made hard was
 *proving* a hill is beatable. So the level file carries, for each hill, a
 **solution stroke**, and `tools/validate.mjs` replays that stroke headlessly in
-node through the same physics: no hill ships unless a stored solution actually
+node through the real `Game` class (bundled by `build.sh`, fixed 60 Hz step): no hill ships unless a stored solution actually
 drives the pebble into the hollow (it prints the closest approach in pixels).
 That is the substitute for a puzzle solver — the game is physics, so the honest
 proof is "this drawing wins". The browser build then re-checks the real thing:

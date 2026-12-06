@@ -31,6 +31,6 @@ export interface LevelDef {
 }
 
 /** The letterboxed playfield: world coords sit inside it, offset down by worldY. */
-export const VIEW = { w: 900, h: 760, worldY: 200 } as const;
+export const VIEW = { w: 900, h: 760, worldY: 150 } as const;
 
 export type Phase = 'plan' | 'run' | 'won';

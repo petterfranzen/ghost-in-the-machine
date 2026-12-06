@@ -2,7 +2,7 @@
   {
     "id": 1,
     "hint": "Hold and drag to lay a ramp across the gap.",
-    "budget": 580,
+    "budget": 730,
     "start": {
       "x": 70,
       "y": 180
@@ -53,7 +53,7 @@
   {
     "id": 2,
     "hint": "One ramp may not reach. Land on the stone first.",
-    "budget": 620,
+    "budget": 710,
     "start": {
       "x": 70,
       "y": 150
@@ -122,7 +122,7 @@
   {
     "id": 3,
     "hint": "Two stones this time. Take them one hop at a time.",
-    "budget": 680,
+    "budget": 770,
     "start": {
       "x": 70,
       "y": 150
@@ -207,7 +207,7 @@
   {
     "id": 4,
     "hint": "A wide gap this time. One long ramp to the far ledge.",
-    "budget": 690,
+    "budget": 870,
     "start": {
       "x": 60,
       "y": 120
@@ -257,8 +257,8 @@
   },
   {
     "id": 5,
-    "hint": "Two stones, and less ink to spend.",
-    "budget": 650,
+    "hint": "Two stones again, set lower. Hop them one at a time.",
+    "budget": 840,
     "start": {
       "x": 60,
       "y": 140
@@ -343,7 +343,7 @@
   {
     "id": 6,
     "hint": "Two gaps and a ledge between them. Two ramps this time.",
-    "budget": 520,
+    "budget": 610,
     "start": {
       "x": 60,
       "y": 140
@@ -420,7 +420,7 @@
   {
     "id": 7,
     "hint": "Three stones dropping away. Hop from one to the next.",
-    "budget": 640,
+    "budget": 790,
     "start": {
       "x": 60,
       "y": 140
@@ -521,7 +521,7 @@
   {
     "id": 8,
     "hint": "A wide pit and one far perch. Send it all the way across.",
-    "budget": 640,
+    "budget": 790,
     "start": {
       "x": 60,
       "y": 140

@@ -15,6 +15,7 @@ export const PAL = {
   pocket: '#6f5a44',
   pocketRim: '#c9ab7d',
   ink: '#38424f',
+  warn: '#c4553a',
   ring: '#f4e2b8',
   stone: '#bcae93',
   stoneEdge: '#8f8267',

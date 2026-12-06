@@ -11,7 +11,11 @@ mkdir -p dist/app
 esbuild src/main.ts --bundle --format=esm --minify --alias:matter-js=./src/vendor/matter.cjs --outfile=dist/app/main.js
 cp index.html styles.css dist/
 
-# Prove every hill is sane and solvable: replay each stored solution headlessly.
-node tools/validate.mjs
+# Prove every hill is solvable within its ink and that the pebble rests on the
+# drawn surfaces: replay through the real game loop (src/game.ts), headless.
+sim=$(mktemp -d)
+trap 'rm -rf "$sim"' EXIT
+esbuild tools/validate.mjs --bundle --platform=node --format=esm --alias:matter-js=./src/vendor/matter.cjs --outfile="$sim/validate.mjs" --log-level=warning
+node "$sim/validate.mjs"
 
 echo "built dist/ ($(du -sh dist | cut -f1))"
