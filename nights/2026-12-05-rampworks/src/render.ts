@@ -184,8 +184,8 @@ export function render(ctx: CanvasRenderingContext2D, game: Game, s: RenderState
   ctx.translate(0, VIEW.worldY);
   hills(ctx);
   terrain(ctx, s.ground);
-  pocket(ctx, s.goal);
   stones(ctx, game.stones);
+  pocket(ctx, s.goal); // after the stones: hill 8's hollow is dug into its perch
   for (const plank of game.drawnPlanks) ramp(ctx, plank, false);
   if (s.draft) draftRamp(ctx, s.draft);
   pebble(ctx, game.ballPos, game.phase === 'plan');

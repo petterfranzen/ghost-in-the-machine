@@ -26,6 +26,8 @@ const MIN_RAMP = 24;
 /** Physics runs at a fixed 60 Hz whatever the display rate, so every phone plays the same hill. */
 const STEP_MS = 1000 / 60;
 const MAX_STEPS = 6;
+/** How far the pebble drops into the drawn hollow once home (the bowl is 14 px deep). */
+const HOLLOW_SINK = 7;
 
 /** What a stroke from a to b would lay: trimmed to the ink left, and whether it ran over. */
 export interface Fit {
@@ -244,11 +246,11 @@ export class Game {
     }
   }
 
-  /** Home: the hollow catches the pebble, easing it to rest on the surface at the goal. */
+  /** Home: the hollow catches the pebble, easing it down into the bowl (HOLLOW_SINK below the surface). */
   private settle(): void {
     const p = this.ball.position;
-    const rest = { x: this.goal.x, y: this.goal.y + 3 };
-    Ph.place(this.ball, p.x + (rest.x - p.x) * 0.2, p.y + (rest.y - p.y) * 0.2);
+    const rest = { x: this.goal.x, y: this.goal.y + 3 + HOLLOW_SINK };
+    Ph.place(this.ball, p.x + (rest.x - p.x) * 0.1, p.y + (rest.y - p.y) * 0.1);
   }
 
   /** Win, slip or settle; true when the pebble went back to the start. */
