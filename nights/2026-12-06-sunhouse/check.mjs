@@ -29,7 +29,8 @@ page.on('pageerror', (e) => errors.push(String(e)));
 
 const fail = [];
 const check = (ok, what) => { if (!ok) fail.push(what); };
-const base = `http://127.0.0.1:${server.address().port}/`;
+// A fixed seed, so the whole smoke check is the same greenhouse every time.
+const base = `http://127.0.0.1:${server.address().port}/?seed=sunhouse`;
 await page.goto(base, { waitUntil: 'load' });
 await page.waitForTimeout(400);
 
@@ -39,6 +40,30 @@ await tap(page.locator('[data-start]'));
 await page.waitForTimeout(300);
 check(await page.locator('.enemy').isVisible(), 'no enemy after entering');
 check((await page.locator('[data-hand] .card').count()) === 5, 'hand is not five cards');
+
+// The health bar must actually be drawn: QA found the fill was an inline span
+// with no width, so it never showed the plant's health.
+const barBox = await page.locator('.enemy__bar').evaluate((n) => n.clientWidth);
+const fillBox = await page.locator('.enemy__fill').evaluate((n) => n.clientWidth);
+check(fillBox > 0 && fillBox >= barBox * 0.9, `health bar fill is not drawn (${fillBox}px in ${barBox}px)`);
+
+// The butterfly's place lives in JS, so a re-render must not send it back to
+// the left edge (QA: it restarted and sat on the plant).
+const butterflyAt = () => page.$eval('.butterfly', (n) => parseFloat(n.style.left) || -99);
+const butterflyBefore = await butterflyAt();
+await page.waitForTimeout(700);
+await tap(page.locator('[data-pile="draw"]'));
+await tap(page.locator('[data-close]'));
+const butterflyAfter = await butterflyAt();
+check(butterflyAfter >= butterflyBefore, `the butterfly jumped back on a re-render (${butterflyBefore} -> ${butterflyAfter})`);
+
+// The hand must not be clipped by its own scroll box (the cards were centred).
+const clip = await page.evaluate(() => {
+  const hand = document.querySelector('[data-hand]');
+  const card = hand && hand.querySelector('.card');
+  return hand && card ? card.getBoundingClientRect().top - hand.getBoundingClientRect().top : null;
+});
+check(clip === null || clip >= -1, `the top card is clipped by the hand box (${clip}px)`);
 
 // A quick one-thumb tap at an element's centre (a held mouse-down would trip
 // the card's long-press reader).
@@ -51,11 +76,27 @@ async function tap(locator) {
   return true;
 }
 
+// A prune must show what it dealt, and a hardened plant must show its shield.
+let sawFloat = false;
+let sawShield = false;
+
 // Play every card we can afford this turn (tap each ready card once).
 async function playTurn() {
+  if (await page.locator('.enemy__shield').count()) { // before we spend prunes on it
+    if (!sawShield) await page.screenshot({ path: 'shield.png' });
+    sawShield = true;
+  }
   for (let i = 0; i < 8; i += 1) {
     const ready = page.locator('[data-hand] .card:not(.card--dim)');
     if (!(await tap(ready.first()))) break;
+    if (await page.locator('[data-float]').count()) {
+      if (!sawFloat) await page.screenshot({ path: 'float.png' });
+      sawFloat = true;
+    }
+    if (await page.locator('.enemy__shield').count()) {
+      if (!sawShield) await page.screenshot({ path: 'shield.png' });
+      sawShield = true;
+    }
   }
 }
 
@@ -71,8 +112,11 @@ check(await page.locator('h1').first().isVisible(), 'hold did not open the card 
 await page.click('[data-close]');
 await page.waitForTimeout(200);
 
-// Drag a card down to rest it for the turn.
+// Drag a card down to rest it: it leaves the hand, draws a replacement, and
+// the rested pile grows by one.
+const pileCount = async (which) => Number((await page.locator(`[data-pile="${which}"]`).textContent()).replace(/[^0-9]/g, ''));
 const handBefore = await page.locator('[data-hand] .card').count();
+const restedBefore = await pileCount('discard');
 const drag = page.locator('[data-hand] .card').last();
 const db = await drag.boundingBox();
 await page.mouse.move(db.x + db.width / 2, db.y + db.height / 2);
@@ -80,7 +124,8 @@ await page.mouse.down();
 await page.mouse.move(db.x + db.width / 2, db.y + db.height / 2 + 80, { steps: 6 });
 await page.mouse.up();
 await page.waitForTimeout(200);
-check((await page.locator('[data-hand] .card').count()) === handBefore - 1, 'dragging down did not rest a card');
+check((await page.locator('[data-hand] .card').count()) === handBefore, 'resting a card did not draw a replacement');
+check((await pileCount('discard')) === restedBefore + 1, 'resting a card did not move it to the rested pile');
 
 // Play out the bed, taking a reward when it appears.
 let reachedReward = false;
@@ -100,7 +145,25 @@ if (reachedReward) {
   await tap(page.locator('.choices .card').first());
   await page.waitForTimeout(300);
   check((await page.locator('.enemy').count()) > 0, 'no next bed after a reward');
+  // Play on through the beds until a plant hardens (this seed's thistle, in the
+  // third bed, is the first one that does).
+  for (let turn = 0; turn < 80 && !sawShield; turn += 1) {
+    if (await page.locator('[data-restart]').count()) break; // we lost
+    if (await page.locator('.choices').count() > 0) {
+      await tap(page.locator('.choices .card').first());
+      await page.waitForTimeout(250);
+      continue;
+    }
+    if (await page.locator('[data-end]').count() === 0) break;
+    await playTurn();
+    if (await page.locator('[data-end]').count() === 0) continue; // the bed fell mid-turn
+    await tap(page.locator('[data-end]'));
+    await page.waitForTimeout(200);
+  }
 }
+
+check(sawFloat, 'a prune never showed what it dealt');
+check(sawShield, 'a hardened plant never showed its shield');
 
 check((await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)), 'sideways scroll');
 await page.screenshot({ path: 'phone.png' });
@@ -121,4 +184,4 @@ server.close();
 
 if (errors.length) { console.log('console errors:\n  ' + errors.join('\n  ')); process.exit(1); }
 if (fail.length) { console.log('FAILED:\n  ' + fail.join('\n  ')); process.exit(1); }
-console.log('smoke check passed: entered, played, inspected, rested, cleared a bed, took a reward');
+console.log('smoke check passed: bar drawn, butterfly steady, entered, played, inspected, rested, cleared a bed, took a reward, saw the shield and the hit numbers');

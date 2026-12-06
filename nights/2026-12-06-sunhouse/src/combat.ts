@@ -17,6 +17,12 @@ export interface EnemyState {
   intentIndex: number;
 }
 
+// What a single blow did, so the screen can say so out loud.
+export interface HitReport {
+  dealt: number;
+  absorbed: number;
+}
+
 export interface CombatState {
   rng: Rng;
   sunBase: number;
@@ -32,6 +38,8 @@ export interface CombatState {
   turn: number;
   phase: 'play' | 'won' | 'lost';
   log: string[];
+  lastPlayerHit: HitReport | null;
+  lastEnemyHit: HitReport | null;
 }
 
 export function makeCombat(def: EnemyDef, deck: string[], vitality: number, rng: Rng, sunBase = 3): CombatState {
@@ -50,6 +58,8 @@ export function makeCombat(def: EnemyDef, deck: string[], vitality: number, rng:
     turn: 0,
     phase: 'play',
     log: [],
+    lastPlayerHit: null,
+    lastEnemyHit: null,
   };
   beginTurn(s);
   return s;
@@ -97,6 +107,7 @@ export function playCard(s: CombatState, index: number): boolean {
   const card = CARDS[id];
   s.sun -= card.cost;
   s.hand.splice(index, 1);
+  s.lastPlayerHit = null;
   applyCard(s, card);
   s.discard.push(id);
   return true;
@@ -126,19 +137,37 @@ function applyCard(s: CombatState, card: CardDef): void {
 
 function prune(s: CombatState, card: CardDef): void {
   const per = card.value + s.growth;
+  const report: HitReport = s.lastPlayerHit ?? { dealt: 0, absorbed: 0 };
   for (let hit = 0; hit < card.hits; hit += 1) {
     const absorbed = Math.min(s.enemy.block, per);
+    const dealt = per - absorbed;
     s.enemy.block -= absorbed;
-    s.enemy.hp = Math.max(0, s.enemy.hp - (per - absorbed));
-    s.log.push(`${card.name} bites for ${per - absorbed}`);
+    s.enemy.hp = Math.max(0, s.enemy.hp - dealt);
+    report.dealt += dealt;
+    report.absorbed += absorbed;
+    s.log.push(`${card.name} bites for ${dealt}`);
   }
+  s.lastPlayerHit = report;
   if (s.enemy.hp <= 0) s.phase = 'won';
+}
+
+// The rest gesture: put a card from your hand aside and take the next one, so a
+// card you cannot use this turn still buys you a fresh one.
+export function restCard(s: CombatState, index: number): string | null {
+  if (!isPlaying(s)) return null;
+  const id = s.hand[index];
+  if (!id) return null;
+  s.hand.splice(index, 1);
+  s.discard.push(id);
+  drawCards(s, 1);
+  return id;
 }
 
 export function endTurn(s: CombatState): void {
   if (!isPlaying(s)) return;
   s.discard.push(...s.hand);
   s.hand = [];
+  s.lastPlayerHit = null;
   resolveEnemy(s);
   if (!isPlaying(s)) return;
   beginTurn(s);
@@ -166,9 +195,11 @@ function applyIntent(s: CombatState, intent: Intent): void {
 function bite(s: CombatState, intent: Intent): void {
   const incoming = intent.value + s.enemy.growth;
   const absorbed = Math.min(s.block, incoming);
+  const dealt = incoming - absorbed;
   s.block -= absorbed;
-  s.vitality -= incoming - absorbed;
-  s.log.push(`${s.enemy.def.name} hits for ${incoming - absorbed}`);
+  s.vitality -= dealt;
+  s.lastEnemyHit = { dealt, absorbed };
+  s.log.push(`${s.enemy.def.name} hits for ${dealt}`);
   if (s.vitality <= 0) {
     s.vitality = 0;
     s.phase = 'lost';

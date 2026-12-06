@@ -4,10 +4,12 @@ import { BY_TIER, ENEMIES, TIER_PLAN } from './enemies.ts';
 import type { EnemyDef } from './enemies.ts';
 import { pick, pickN, shuffle } from './rng.ts';
 import type { Rng } from './rng.ts';
+import type { CombatState } from './combat.ts';
 
 export const VITALITY_MAX = 80;
 export const HEAL_PER_BED = 8;
 export const BLOOM_GROWTH = 10;
+export const BLOOM_SUN = 4;
 
 export interface Run {
   seed: number;
@@ -64,9 +66,13 @@ export function advance(run: Run, chosen: string, rng: Rng): void {
 }
 
 // The one-time moment the run quietly changes: ten Growth opens the sunflower.
-export function checkBloom(run: Run, growth: number): boolean {
+// The one-time moment the run quietly changes: ten Growth opens the sunflower.
+// Pass the fight in and the extra Sun lands this fight too, from its next turn,
+// which is what the toast promises.
+export function checkBloom(run: Run, growth: number, combat?: CombatState): boolean {
   if (run.bloomed || growth < BLOOM_GROWTH) return false;
   run.bloomed = true;
-  run.baseSun = 4;
+  run.baseSun = BLOOM_SUN;
+  if (combat) combat.sunBase = BLOOM_SUN;
   return true;
 }

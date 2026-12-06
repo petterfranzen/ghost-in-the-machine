@@ -1,14 +1,14 @@
 // The controller: holds the run and the current fight, turns gestures into
 // plays, and re-renders. Small on purpose — the rules live in combat.ts.
 import { CARDS } from './cards.ts';
-import { canPlay, endTurn, makeCombat, playCard } from './combat.ts';
-import type { CombatState } from './combat.ts';
+import { canPlay, endTurn, makeCombat, playCard, restCard } from './combat.ts';
+import type { CombatState, HitReport } from './combat.ts';
 import { hashSeed, mulberry32 } from './rng.ts';
 import type { Rng } from './rng.ts';
 import { advance, checkBloom, isLastBed, newRun } from './run.ts';
 import type { Run } from './run.ts';
 import { pileHtml, renderShell } from './render.ts';
-import type { Screen, View } from './render.ts';
+import type { FloatText, Screen, View } from './render.ts';
 
 const root = document.getElementById('app') as HTMLElement;
 
@@ -19,23 +19,40 @@ let screen: Screen = 'start';
 let inspect: string | null = null;
 let toast: string | null = null;
 let pulse: string[] = [];
+let enemyPulse = false;
+let float: FloatText | null = null;
 let shake = -1;
 let pile: 'draw' | 'discard' | null = null;
 let holdTimer = 0;
 let fxSeq = 0;
+let drift = 0;
 
 const seedFromUrl = (): number | null => {
   const raw = new URLSearchParams(location.search).get('seed');
   return raw ? hashSeed(raw) : null;
 };
 
-const view = (): View => ({ screen, run, combat, inspect, toast, pulse, shake });
+const view = (): View => ({ screen, run, combat, inspect, toast, pulse, shake, enemyPulse, float });
 
 function render(): void {
   root.innerHTML = pile && combat ? pileHtml(view(), pile) : renderShell(view());
   bind();
-  if (shake >= 0 || pulse.length) scheduleFxClear();
+  placeButterfly();
+  if (shake >= 0 || pulse.length || enemyPulse || float) scheduleFxClear();
 }
+
+// The butterfly lives in JS, so a re-render keeps it where it had drifted to
+// instead of putting it back on the left edge.
+function placeButterfly(): void {
+  const node = root.querySelector('.butterfly') as HTMLElement | null;
+  if (node) node.style.left = `${(drift * 116 - 8).toFixed(2)}%`;
+}
+
+function driftTick(): void {
+  drift = (drift + 0.004) % 1;
+  placeButterfly();
+}
+window.setInterval(driftTick, 140);
 
 // One clear timer, and only the newest one wins, so a run of renders cannot
 // pin a pulse or a toast on screen.
@@ -45,6 +62,8 @@ function scheduleFxClear(): void {
   window.setTimeout(() => {
     if (mine !== fxSeq) return;
     pulse = [];
+    enemyPulse = false;
+    float = null;
     shake = -1;
     render();
   }, 420);
@@ -73,8 +92,16 @@ function startBed(): void {
   render();
 }
 
+// Which of your own stats lights up when a card lands. A prune does not touch
+// your vitality: it lights the plant instead, and says what it did.
 const effectPulse: Record<string, string[]> = {
-  sun: ['stat--sun'], growth: ['stat--growth'], guard: ['stat--block'], prune: ['stat--vitality'],
+  sun: ['stat--sun'], growth: ['stat--growth'], guard: ['stat--block'],
+};
+
+const hitText = (h: HitReport): string => {
+  if (h.dealt > 0 && h.absorbed > 0) return `\u2212${h.dealt} (\u2212${h.absorbed} blocked)`;
+  if (h.dealt > 0) return `\u2212${h.dealt}`;
+  return `${h.absorbed} blocked`;
 };
 
 function playAt(index: number): void {
@@ -89,7 +116,13 @@ function playAt(index: number): void {
   }
   playCard(combat, index);
   run.vitality = combat.vitality;
-  if (checkBloom(run, combat.growth)) setToast('The sunflower opens \u2014 one more Sun each turn.');
+  enemyPulse = false;
+  float = null;
+  if (card.kind === 'prune' && combat.lastPlayerHit) {
+    enemyPulse = true;
+    float = { text: hitText(combat.lastPlayerHit), where: 'enemy' };
+  }
+  if (checkBloom(run, combat.growth, combat)) setToast('The sunflower opens \u2014 one more Sun each turn, from now.');
   pulse = effectPulse[card.kind] ?? [];
   render();
   if (combat.phase === 'won') finishBed();
@@ -101,11 +134,15 @@ function finishBed(): void {
   render();
 }
 
-function discardAt(index: number): void {
+// Drag a card down: it rests and you draw the next one, so a card you cannot
+// use still buys you a fresh draw.
+function restAt(index: number): void {
   if (!combat || screen !== 'combat') return;
-  const [id] = combat.hand.splice(index, 1);
-  combat.discard.push(id);
-  setToast(`${CARDS[id].name} rested for the turn`);
+  const id = restCard(combat, index);
+  if (!id) return;
+  const drawn = combat.hand[combat.hand.length - 1];
+  const tail = drawn && drawn !== id ? ` \u2014 drew ${CARDS[drawn].name}` : '';
+  setToast(`${CARDS[id].name} rested${tail}`);
   render();
 }
 
@@ -114,7 +151,13 @@ function doEndTurn(): void {
   const before = combat.vitality;
   endTurn(combat);
   run.vitality = combat.vitality;
-  if (combat.vitality < before) pulse = ['stat--vitality'];
+  pulse = [];
+  enemyPulse = false;
+  float = null;
+  if (combat.vitality < before) {
+    pulse = ['stat--vitality'];
+    float = { text: `\u2212${before - combat.vitality}`, where: 'self' };
+  }
   render();
   if (combat.phase === 'lost') { screen = 'lost'; render(); }
 }
@@ -167,7 +210,7 @@ function bindHand(): void {
     btn.addEventListener('pointerup', () => {
       window.clearTimeout(holdTimer);
       if (held) return;
-      if (drag < -40) discardAt(index);
+      if (drag < -40) restAt(index);
       else playAt(index);
     });
     btn.addEventListener('pointercancel', () => window.clearTimeout(holdTimer));

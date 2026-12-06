@@ -10,6 +10,12 @@ import type { Run } from './run.ts';
 
 export type Screen = 'start' | 'combat' | 'reward' | 'won' | 'lost';
 
+// A short-lived number that rises where it happened: what a blow did.
+export interface FloatText {
+  text: string;
+  where: 'enemy' | 'self';
+}
+
 export interface View {
   screen: Screen;
   run: Run;
@@ -18,6 +24,8 @@ export interface View {
   toast: string | null;
   pulse: string[];
   shake: number;
+  enemyPulse: boolean;
+  float: FloatText | null;
 }
 
 const esc = (text: string): string => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
@@ -58,7 +66,8 @@ const ART: Record<string, () => string> = {
 export const enemyArt = (id: string): string => `<svg viewBox="0 0 100 100" aria-hidden="true">${(ART[id] ?? ART.aphid)()}</svg>`;
 
 // An idle visitor: if you leave the greenhouse alone, a butterfly drifts
-// across the glass. Purely a thing to notice, it never gets in the way.
+// across the glass, behind the plant. main.ts keeps its place, so a re-render
+// does not send it back to the start.
 const butterfly = (): string => `<span class="butterfly" aria-hidden="true">
   <svg viewBox="0 0 32 24"><ellipse class="wing" cx="9" cy="12" rx="8" ry="10" fill="#eaa327"/>
   <ellipse class="wing" cx="23" cy="12" rx="8" ry="10" fill="#f0b429"/>
@@ -78,16 +87,19 @@ export function intentHtml(intent: Intent, growth: number): string {
   return `<span class="glyph">${glyph}</span>${intentText[intent.kind](shown)}`;
 }
 
-function enemyPanel(combat: CombatState, last: boolean): string {
+function enemyPanel(view: View, last: boolean): string {
+  const combat = view.combat as CombatState;
   const e = combat.enemy;
   const pct = Math.round((e.hp / e.maxHp) * 100);
   const note = last ? '<div class="enemy__note">the last bed</div>' : '';
-  return `<section class="field">${butterfly()}<div class="enemy">
+  const shield = e.block > 0 ? `<span class="enemy__shield" aria-label="shield ${e.block}">\u{1F6E1} ${e.block}</span>` : '';
+  const float = view.float && view.float.where === 'enemy' ? `<span class="float" data-float>${esc(view.float.text)}</span>` : '';
+  return `<section class="field">${butterfly()}<div class="enemy${view.enemyPulse ? ' pulse' : ''}">
     <div class="enemy__art">${enemyArt(e.def.art)}</div>
     <div class="enemy__name">${esc(e.def.name)}</div>
-    <div class="enemy__hp"><span>${e.hp}/${e.maxHp}</span><span class="enemy__bar"><span class="enemy__fill" style="width:${pct}%"></span></span></div>
+    <div class="enemy__hp"><span>${e.hp}/${e.maxHp}</span>${shield}<span class="enemy__bar"><span class="enemy__fill" style="width:${pct}%"></span></span></div>
     <div class="enemy__intent">${intentHtml(currentIntent(combat), e.growth)}</div>
-    ${note}</div></section>`;
+    ${note}${float}</div></section>`;
 }
 
 const pulseClass = (name: string, pulse: string[]): string => (pulse.includes(name) ? ' pulse' : '');
@@ -96,12 +108,15 @@ function stat(value: string | number, name: string, modifier: string, pulse: str
   return `<div class="stat ${modifier}${pulseClass(modifier, pulse)}"><div class="stat__value">${value}</div><div class="stat__name">${name}</div></div>`;
 }
 
-function statsRow(combat: CombatState, pulse: string[]): string {
+function statsRow(view: View): string {
+  const combat = view.combat as CombatState;
+  const float = view.float && view.float.where === 'self' ? `<span class="float float--self" data-float>${esc(view.float.text)}</span>` : '';
   return `<section class="stats">
-    ${stat(combat.vitality, 'vitality', 'stat--vitality', pulse)}
-    ${stat(combat.sun, 'sun', 'stat--sun', pulse)}
-    ${stat(combat.growth, 'growth', 'stat--growth', pulse)}
-    ${stat(combat.block, 'block', 'stat--block', pulse)}
+    ${stat(combat.vitality, 'vitality', 'stat--vitality', view.pulse)}
+    ${stat(combat.sun, 'sun', 'stat--sun', view.pulse)}
+    ${stat(combat.growth, 'growth', 'stat--growth', view.pulse)}
+    ${stat(combat.block, 'block', 'stat--block', view.pulse)}
+    ${float}
   </section>`;
 }
 
@@ -121,7 +136,7 @@ function hud(view: View): string {
 
 function combatScreen(view: View): string {
   const combat = view.combat as CombatState;
-  return `${hud(view)}${enemyPanel(combat, isLastBed(view.run))}${statsRow(combat, view.pulse)}
+  return `${hud(view)}${enemyPanel(view, isLastBed(view.run))}${statsRow(view)}
   ${handRow(view)}
   <footer class="bar">
     <button class="pile" type="button" data-pile="draw" aria-label="Your draw pile, ${combat.draw.length} cards">Draw ${combat.draw.length}</button>

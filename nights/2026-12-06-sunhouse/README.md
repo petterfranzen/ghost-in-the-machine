@@ -49,17 +49,21 @@ on a phone or narrow the window.
 - **Tap a card** to play it, if you can afford it. The Sun counter and the stat
   it touches reply at once.
 - **Drag a card up** onto the plant — it plays the same way, for a flick.
-- **Drag a card down** to *rest* it: the card leaves your hand for the turn
-  without costing Sun, when it is not the card you want.
+- **Drag a card down** to *rest* it: the card leaves your hand and you draw the
+  next one in its place, so a card you cannot use still buys you a fresh draw.
+  The rested pile grows by one in the footer.
 - **Hold a card** for half a second to open the reader: the full card, larger,
   in the middle of the screen.
 - **Tap End Turn** to let the plant act on the move it was telegraphing.
+- **Read the plant**: its health bar is drawn, and when it hardens, the shield
+  it is holding shows beside the health. Every prune says what it did — a
+  number rises where the blow landed, and the part a shield ate is named.
 - **Tap Draw** or **Rest** in the footer to see the cards still coming and the
   cards you have spent.
 - **Leave it alone**: a butterfly drifts across the glass every half a minute
-  or so. Nothing depends on it.
+  or so, behind the plant. Nothing depends on it.
 - **Watch for the bloom**: take your Growth to ten and a sunflower opens in the
-  header — one more Sun every turn for the rest of the run.
+  header — one more Sun every turn from that moment on, this fight included.
 
 A run ends when the last bed is cleared (*in bloom*) or your vitality reaches
 zero (*wilted*); either way a fresh greenhouse is one tap away.
@@ -100,7 +104,8 @@ The night is silent and calm on purpose.
 
 ## Tests and checks
 
-- `node --test 'tests/*.test.ts'` — the rules, the RNG, the run shape (19 tests).
+- `node --test 'tests/*.test.ts'` — the rules, the RNG, the run shape, and the
+  screen's own HTML (27 tests).
 - `NODE_PATH=/usr/local/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright node check.mjs`
   — serves `dist/` and plays it on a 390×844 phone: enters, plays, holds to
   read, rests a card, clears a bed, takes a reward.

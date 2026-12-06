@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { CARDS, STARTING_DECK } from '../src/cards.ts';
 import { ENEMIES, TIER_PLAN } from '../src/enemies.ts';
 import type { EnemyDef } from '../src/enemies.ts';
-import { canPlay, currentIntent, endTurn, makeCombat, playCard } from '../src/combat.ts';
+import { canPlay, currentIntent, endTurn, makeCombat, playCard, restCard } from '../src/combat.ts';
 import type { CombatState } from '../src/combat.ts';
 import { advance, checkBloom, generateBeds, newRun, offerRewards, VITALITY_MAX } from '../src/run.ts';
 import { hashSeed, mulberry32, shuffle } from '../src/rng.ts';
+import { renderShell } from '../src/render.ts';
+import type { View } from '../src/render.ts';
 
 const deck = [...STARTING_DECK];
 
@@ -166,6 +168,95 @@ test('the sunflower blooms once, at ten growth, and never unwinds', () => {
   assert.equal(checkBloom(run, 10), true);
   assert.equal(run.baseSun, 4);
   assert.equal(checkBloom(run, 40), false);
+});
+
+test('a prune says what it dealt and what a shield ate', () => {
+  const s = makeCombat(ENEMIES.thistle, deck, 60, mulberry32(9));
+  s.enemy.block = 12;
+  s.hand = ['prune'];
+  s.sun = 3;
+  playCard(s, 0);
+  const per = CARDS.prune.value;
+  assert.equal(s.lastPlayerHit?.absorbed, Math.min(12, per));
+  assert.equal(s.lastPlayerHit?.dealt, Math.max(0, per - 12));
+});
+
+test('an enemy hit records how much got through the block', () => {
+  const s = makeCombat(ENEMIES.aphid, deck, 60, mulberry32(5));
+  s.enemy.intentIndex = 0;
+  s.block = 2;
+  endTurn(s);
+  assert.equal(s.lastEnemyHit?.absorbed, 2);
+  assert.equal(s.lastEnemyHit?.dealt, ENEMIES.aphid.cycle[0].value - 2);
+});
+
+test('resting a card draws the next one in its place', () => {
+  const s = makeCombat(ENEMIES.aphid, deck, 60, mulberry32(4));
+  const first = s.hand[0];
+  const drawnBefore = s.draw.length;
+  assert.equal(restCard(s, 0), first);
+  assert.equal(s.hand.length, 5);
+  assert.ok(s.discard.includes(first));
+  assert.equal(s.draw.length, drawnBefore - 1);
+});
+
+test('the bloom lifts this fight\'s Sun too, from its next turn', () => {
+  const rng = mulberry32(3);
+  const run = newRun(3, rng);
+  const s = makeCombat(run.beds[0], run.deck, 60, rng, run.baseSun);
+  assert.equal(checkBloom(run, 10, s), true);
+  assert.equal(run.baseSun, 4);
+  assert.equal(s.sunBase, 4);
+  endTurn(s);
+  assert.equal(s.sun, 4);
+});
+
+// The screen has to show what the rules know. These render the real HTML (no
+// browser needed) and check the parts QA found missing.
+const viewOf = (combat: CombatState, over: Partial<View> = {}): View => ({
+  screen: 'combat',
+  run: newRun(1, mulberry32(1)),
+  combat,
+  inspect: null,
+  toast: null,
+  pulse: [],
+  shake: -1,
+  enemyPulse: false,
+  float: null,
+  ...over,
+});
+
+test('the health bar is drawn at a width that tracks hp', () => {
+  const s = makeCombat(ENEMIES.aphid, deck, 60, mulberry32(1));
+  assert.match(renderShell(viewOf(s)), /class="enemy__fill" style="width:100%"/);
+  s.enemy.hp = Math.round(s.enemy.maxHp / 2);
+  assert.match(renderShell(viewOf(s)), /class="enemy__fill" style="width:50%"/);
+});
+
+test('a hardened plant shows its shield beside its health', () => {
+  const s = makeCombat(ENEMIES.thistle, deck, 60, mulberry32(1));
+  assert.doesNotMatch(renderShell(viewOf(s)), /enemy__shield/);
+  s.enemy.block = 16;
+  const html = renderShell(viewOf(s));
+  assert.match(html, /class="enemy__shield"/);
+  assert.match(html, /16/);
+});
+
+test('a blow is drawn where it landed, and your vitality is left alone', () => {
+  const s = makeCombat(ENEMIES.aphid, deck, 60, mulberry32(1));
+  s.enemy.block = 7;
+  const hit = renderShell(viewOf(s, { float: { text: '5 (7 blocked)', where: 'enemy' }, enemyPulse: true }));
+  assert.match(hit, /class="float"[^>]*data-float/);
+  assert.match(hit, /5 \(7 blocked\)/);
+  assert.match(hit, /class="enemy pulse"/);
+  assert.doesNotMatch(hit, /stat--vitality pulse/);
+});
+
+test('taking a hit is drawn on your own vitality', () => {
+  const s = makeCombat(ENEMIES.aphid, deck, 60, mulberry32(1));
+  const html = renderShell(viewOf(s, { float: { text: '\u221212', where: 'self' }, pulse: ['stat--vitality'] }));
+  assert.match(html, /float--self/);
+  assert.match(html, /stat--vitality pulse/);
 });
 
 test('a greedy player can clear the first two beds from a seed', () => {

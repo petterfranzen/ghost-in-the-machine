@@ -79,7 +79,9 @@
       enemy: { def, hp: def.hp, maxHp: def.hp, growth: 0, block: 0, intentIndex: 0 },
       turn: 0,
       phase: "play",
-      log: []
+      log: [],
+      lastPlayerHit: null,
+      lastEnemyHit: null
     };
     beginTurn(s);
     return s;
@@ -120,6 +122,7 @@
     const card = CARDS[id];
     s.sun -= card.cost;
     s.hand.splice(index, 1);
+    s.lastPlayerHit = null;
     applyCard(s, card);
     s.discard.push(id);
     return true;
@@ -147,18 +150,33 @@
   }
   function prune(s, card) {
     const per = card.value + s.growth;
+    const report = s.lastPlayerHit ?? { dealt: 0, absorbed: 0 };
     for (let hit = 0; hit < card.hits; hit += 1) {
       const absorbed = Math.min(s.enemy.block, per);
+      const dealt = per - absorbed;
       s.enemy.block -= absorbed;
-      s.enemy.hp = Math.max(0, s.enemy.hp - (per - absorbed));
-      s.log.push(`${card.name} bites for ${per - absorbed}`);
+      s.enemy.hp = Math.max(0, s.enemy.hp - dealt);
+      report.dealt += dealt;
+      report.absorbed += absorbed;
+      s.log.push(`${card.name} bites for ${dealt}`);
     }
+    s.lastPlayerHit = report;
     if (s.enemy.hp <= 0) s.phase = "won";
+  }
+  function restCard(s, index) {
+    if (!isPlaying(s)) return null;
+    const id = s.hand[index];
+    if (!id) return null;
+    s.hand.splice(index, 1);
+    s.discard.push(id);
+    drawCards(s, 1);
+    return id;
   }
   function endTurn(s) {
     if (!isPlaying(s)) return;
     s.discard.push(...s.hand);
     s.hand = [];
+    s.lastPlayerHit = null;
     resolveEnemy(s);
     if (!isPlaying(s)) return;
     beginTurn(s);
@@ -191,9 +209,11 @@
   function bite(s, intent) {
     const incoming = intent.value + s.enemy.growth;
     const absorbed = Math.min(s.block, incoming);
+    const dealt = incoming - absorbed;
     s.block -= absorbed;
-    s.vitality -= incoming - absorbed;
-    s.log.push(`${s.enemy.def.name} hits for ${incoming - absorbed}`);
+    s.vitality -= dealt;
+    s.lastEnemyHit = { dealt, absorbed };
+    s.log.push(`${s.enemy.def.name} hits for ${dealt}`);
     if (s.vitality <= 0) {
       s.vitality = 0;
       s.phase = "lost";
@@ -226,6 +246,7 @@
   var VITALITY_MAX = 80;
   var HEAL_PER_BED = 8;
   var BLOOM_GROWTH = 10;
+  var BLOOM_SUN = 4;
   function generateBeds(rng2) {
     let previous = "";
     return TIER_PLAN.map((tier) => {
@@ -262,10 +283,11 @@
     run2.bed += 1;
     run2.rewards = offerRewards(rng2);
   }
-  function checkBloom(run2, growth) {
+  function checkBloom(run2, growth, combat2) {
     if (run2.bloomed || growth < BLOOM_GROWTH) return false;
     run2.bloomed = true;
-    run2.baseSun = 4;
+    run2.baseSun = BLOOM_SUN;
+    if (combat2) combat2.sunBase = BLOOM_SUN;
     return true;
   }
 
@@ -316,27 +338,33 @@
     const glyph = { attack: "\u2694", grow: "\u{1F33F}", block: "\u{1F6E1}", spread: "\u{1F331}", heal: "\u271A" }[intent.kind];
     return `<span class="glyph">${glyph}</span>${intentText[intent.kind](shown)}`;
   }
-  function enemyPanel(combat2, last) {
+  function enemyPanel(view2, last) {
+    const combat2 = view2.combat;
     const e = combat2.enemy;
     const pct = Math.round(e.hp / e.maxHp * 100);
     const note = last ? '<div class="enemy__note">the last bed</div>' : "";
-    return `<section class="field">${butterfly()}<div class="enemy">
+    const shield = e.block > 0 ? `<span class="enemy__shield" aria-label="shield ${e.block}">\u{1F6E1} ${e.block}</span>` : "";
+    const float2 = view2.float && view2.float.where === "enemy" ? `<span class="float" data-float>${esc(view2.float.text)}</span>` : "";
+    return `<section class="field">${butterfly()}<div class="enemy${view2.enemyPulse ? " pulse" : ""}">
     <div class="enemy__art">${enemyArt(e.def.art)}</div>
     <div class="enemy__name">${esc(e.def.name)}</div>
-    <div class="enemy__hp"><span>${e.hp}/${e.maxHp}</span><span class="enemy__bar"><span class="enemy__fill" style="width:${pct}%"></span></span></div>
+    <div class="enemy__hp"><span>${e.hp}/${e.maxHp}</span>${shield}<span class="enemy__bar"><span class="enemy__fill" style="width:${pct}%"></span></span></div>
     <div class="enemy__intent">${intentHtml(currentIntent(combat2), e.growth)}</div>
-    ${note}</div></section>`;
+    ${note}${float2}</div></section>`;
   }
   var pulseClass = (name, pulse2) => pulse2.includes(name) ? " pulse" : "";
   function stat(value, name, modifier, pulse2) {
     return `<div class="stat ${modifier}${pulseClass(modifier, pulse2)}"><div class="stat__value">${value}</div><div class="stat__name">${name}</div></div>`;
   }
-  function statsRow(combat2, pulse2) {
+  function statsRow(view2) {
+    const combat2 = view2.combat;
+    const float2 = view2.float && view2.float.where === "self" ? `<span class="float float--self" data-float>${esc(view2.float.text)}</span>` : "";
     return `<section class="stats">
-    ${stat(combat2.vitality, "vitality", "stat--vitality", pulse2)}
-    ${stat(combat2.sun, "sun", "stat--sun", pulse2)}
-    ${stat(combat2.growth, "growth", "stat--growth", pulse2)}
-    ${stat(combat2.block, "block", "stat--block", pulse2)}
+    ${stat(combat2.vitality, "vitality", "stat--vitality", view2.pulse)}
+    ${stat(combat2.sun, "sun", "stat--sun", view2.pulse)}
+    ${stat(combat2.growth, "growth", "stat--growth", view2.pulse)}
+    ${stat(combat2.block, "block", "stat--block", view2.pulse)}
+    ${float2}
   </section>`;
   }
   function handRow(view2) {
@@ -351,7 +379,7 @@
   }
   function combatScreen(view2) {
     const combat2 = view2.combat;
-    return `${hud(view2)}${enemyPanel(combat2, isLastBed(view2.run))}${statsRow(combat2, view2.pulse)}
+    return `${hud(view2)}${enemyPanel(view2, isLastBed(view2.run))}${statsRow(view2)}
   ${handRow(view2)}
   <footer class="bar">
     <button class="pile" type="button" data-pile="draw" aria-label="Your draw pile, ${combat2.draw.length} cards">Draw ${combat2.draw.length}</button>
@@ -410,26 +438,41 @@
   var inspect = null;
   var toast = null;
   var pulse = [];
+  var enemyPulse = false;
+  var float = null;
   var shake = -1;
   var pile = null;
   var holdTimer = 0;
   var fxSeq = 0;
+  var drift = 0;
   var seedFromUrl = () => {
     const raw = new URLSearchParams(location.search).get("seed");
     return raw ? hashSeed(raw) : null;
   };
-  var view = () => ({ screen, run, combat, inspect, toast, pulse, shake });
+  var view = () => ({ screen, run, combat, inspect, toast, pulse, shake, enemyPulse, float });
   function render() {
     root.innerHTML = pile && combat ? pileHtml(view(), pile) : renderShell(view());
     bind();
-    if (shake >= 0 || pulse.length) scheduleFxClear();
+    placeButterfly();
+    if (shake >= 0 || pulse.length || enemyPulse || float) scheduleFxClear();
   }
+  function placeButterfly() {
+    const node = root.querySelector(".butterfly");
+    if (node) node.style.left = `${(drift * 116 - 8).toFixed(2)}%`;
+  }
+  function driftTick() {
+    drift = (drift + 4e-3) % 1;
+    placeButterfly();
+  }
+  window.setInterval(driftTick, 140);
   function scheduleFxClear() {
     fxSeq += 1;
     const mine = fxSeq;
     window.setTimeout(() => {
       if (mine !== fxSeq) return;
       pulse = [];
+      enemyPulse = false;
+      float = null;
       shake = -1;
       render();
     }, 420);
@@ -459,8 +502,12 @@
   var effectPulse = {
     sun: ["stat--sun"],
     growth: ["stat--growth"],
-    guard: ["stat--block"],
-    prune: ["stat--vitality"]
+    guard: ["stat--block"]
+  };
+  var hitText = (h) => {
+    if (h.dealt > 0 && h.absorbed > 0) return `\u2212${h.dealt} (\u2212${h.absorbed} blocked)`;
+    if (h.dealt > 0) return `\u2212${h.dealt}`;
+    return `${h.absorbed} blocked`;
   };
   function playAt(index) {
     if (!combat || screen !== "combat") return;
@@ -474,7 +521,13 @@
     }
     playCard(combat, index);
     run.vitality = combat.vitality;
-    if (checkBloom(run, combat.growth)) setToast("The sunflower opens \u2014 one more Sun each turn.");
+    enemyPulse = false;
+    float = null;
+    if (card.kind === "prune" && combat.lastPlayerHit) {
+      enemyPulse = true;
+      float = { text: hitText(combat.lastPlayerHit), where: "enemy" };
+    }
+    if (checkBloom(run, combat.growth, combat)) setToast("The sunflower opens \u2014 one more Sun each turn, from now.");
     pulse = effectPulse[card.kind] ?? [];
     render();
     if (combat.phase === "won") finishBed();
@@ -488,11 +541,13 @@
     screen = "reward";
     render();
   }
-  function discardAt(index) {
+  function restAt(index) {
     if (!combat || screen !== "combat") return;
-    const [id] = combat.hand.splice(index, 1);
-    combat.discard.push(id);
-    setToast(`${CARDS[id].name} rested for the turn`);
+    const id = restCard(combat, index);
+    if (!id) return;
+    const drawn = combat.hand[combat.hand.length - 1];
+    const tail = drawn && drawn !== id ? ` \u2014 drew ${CARDS[drawn].name}` : "";
+    setToast(`${CARDS[id].name} rested${tail}`);
     render();
   }
   function doEndTurn() {
@@ -500,7 +555,13 @@
     const before = combat.vitality;
     endTurn(combat);
     run.vitality = combat.vitality;
-    if (combat.vitality < before) pulse = ["stat--vitality"];
+    pulse = [];
+    enemyPulse = false;
+    float = null;
+    if (combat.vitality < before) {
+      pulse = ["stat--vitality"];
+      float = { text: `\u2212${before - combat.vitality}`, where: "self" };
+    }
     render();
     if (combat.phase === "lost") {
       screen = "lost";
@@ -564,7 +625,7 @@
       btn.addEventListener("pointerup", () => {
         window.clearTimeout(holdTimer);
         if (held) return;
-        if (drag < -40) discardAt(index);
+        if (drag < -40) restAt(index);
         else playAt(index);
       });
       btn.addEventListener("pointercancel", () => window.clearTimeout(holdTimer));
