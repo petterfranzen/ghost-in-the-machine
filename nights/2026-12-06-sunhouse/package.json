@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "build": "esbuild src/main.ts --bundle --format=iife --target=es2020 --outfile=dist/app.js",
-    "test": "node --test tests/*.test.ts"
+    "test": "node --test tests/*.test.ts",
+    "sim": "node tools/simulate.ts 2000"
   },
   "devDependencies": {
     "esbuild": "0.28.1"
