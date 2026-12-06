@@ -1,11 +1,16 @@
-import type { Game } from './game.js';
+import type { Fit, Game } from './game.js';
 import { VIEW } from './types.js';
-import type { Plank, Vec } from './types.js';
+import type { Vec } from './types.js';
+
+/** The ramp being drafted: what would be laid, plus where the thumb really is. */
+export interface Draft extends Fit {
+  tip: Vec;
+}
 
 export interface InputOptions {
   canvas: HTMLCanvasElement;
   game: Game;
-  onDraft: (draft: Plank | null) => void;
+  onDraft: (draft: Draft | null) => void;
 }
 
 const TAP_MOVE = 8;
@@ -35,7 +40,9 @@ export function bindInput({ canvas, game, onDraft }: InputOptions): void {
     if (!start) return;
     const now = toVirtual(canvas, e.clientX, e.clientY);
     moved = Math.hypot(now.x - start.x, now.y - start.y);
-    onDraft(moved >= MIN_DRAW ? { a: start, b: now } : null);
+    const fit = moved >= MIN_DRAW ? game.fit(start, now) : null;
+    game.preview(fit);
+    onDraft(fit ? { ...fit, tip: now } : null);
   };
 
   const up = (e: PointerEvent): void => {
@@ -44,6 +51,7 @@ export function bindInput({ canvas, game, onDraft }: InputOptions): void {
     if (moved >= MIN_DRAW) game.draw(start, end);
     else if (moved <= TAP_MOVE) game.eraseAt(start);
     start = null;
+    game.preview(null);
     onDraft(null);
   };
 

@@ -2,7 +2,9 @@ import type { Game, HudState } from './game.js';
 
 export interface HudEls {
   level: HTMLElement;
+  ink: HTMLElement;
   inkbar: HTMLElement;
+  inkdraft: HTMLElement;
   hint: HTMLElement;
   undo: HTMLButtonElement;
   clear: HTMLButtonElement;
@@ -22,7 +24,9 @@ export function grabEls(doc: Document): HudEls {
   };
   return {
     level: q('level'),
+    ink: q('ink'),
     inkbar: q('inkbar'),
+    inkdraft: q('inkdraft'),
     hint: q('hint'),
     undo: q<HTMLButtonElement>('btnUndo'),
     clear: q<HTMLButtonElement>('btnClear'),
@@ -37,8 +41,13 @@ export function grabEls(doc: Document): HudEls {
 
 export function renderHud(els: HudEls, s: HudState): void {
   els.level.textContent = s.levelLabel;
-  const left = Math.max(0, s.budget - s.inkUsed);
-  els.inkbar.style.width = `${Math.round((left / s.budget) * 100)}%`;
+  // The bar is the ink left; while drafting, the draft's cost is carved off its end live.
+  const left = Math.max(0, s.budget - s.inkUsed - s.draftCost);
+  const pct = (v: number): string => `${((v / s.budget) * 100).toFixed(1)}%`;
+  els.inkbar.style.width = pct(left);
+  els.inkdraft.style.width = pct(s.draftCost);
+  els.ink.classList.toggle('over', s.draftOver);
+  els.ink.setAttribute('aria-label', `Ink: ${Math.round(left)} of ${s.budget} left`);
   els.hint.hidden = s.message.length === 0 && s.hint.length === 0;
   els.hint.textContent = s.message || s.hint;
   els.undo.disabled = !s.canEdit;

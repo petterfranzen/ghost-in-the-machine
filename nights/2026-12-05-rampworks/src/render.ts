@@ -1,6 +1,7 @@
-import { BALL_R } from './physics.js';
+import { BALL_R, PLANK } from './physics.js';
 import { PAL } from './palette.js';
 import type { Game } from './game.js';
+import type { Draft } from './input.js';
 import { VIEW } from './types.js';
 import type { Plank, Stone, Vec } from './types.js';
 
@@ -8,7 +9,7 @@ const W = VIEW.w;
 const H = VIEW.h;
 
 export interface RenderState {
-  draft: Plank | null;
+  draft: Draft | null;
   ground: readonly Vec[];
   goal: Vec;
   reduced: boolean;
@@ -43,56 +44,90 @@ function hills(ctx: CanvasRenderingContext2D): void {
   ctx.fill();
 }
 
+/**
+ * The hill is filled *below* its polyline, and the grass is stroked inside
+ * that fill, so the drawn surface is the polyline itself: exactly where the
+ * physics slabs put their top faces (physics.ts `leg`).
+ */
 function terrain(ctx: CanvasRenderingContext2D, pts: readonly Vec[]): void {
+  ctx.save();
+  outline(ctx, pts);
+  ctx.fillStyle = PAL.soil;
+  ctx.fill();
+  ctx.clip();
   ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
   ctx.strokeStyle = PAL.soilDark;
-  ctx.lineWidth = 40;
-  stroke(ctx, pts);
-  ctx.strokeStyle = PAL.soil;
-  ctx.lineWidth = 30;
-  stroke(ctx, pts);
+  ctx.lineWidth = 44;
+  line(ctx, pts);
   ctx.strokeStyle = PAL.grassDark;
-  ctx.lineWidth = 16;
-  stroke(ctx, pts);
+  ctx.lineWidth = 28;
+  line(ctx, pts);
   ctx.strokeStyle = PAL.grass;
-  ctx.lineWidth = 10;
-  ctx.translate(0, -3);
-  stroke(ctx, pts);
-  ctx.translate(0, 3);
+  ctx.lineWidth = 16;
+  line(ctx, pts);
+  ctx.restore();
 }
 
-function stroke(ctx: CanvasRenderingContext2D, pts: readonly Vec[]): void {
+function outline(ctx: CanvasRenderingContext2D, pts: readonly Vec[]): void {
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i].x, pts[i].y);
+  const floor = Math.max(H, ...pts.map((p) => p.y)) + 40;
+  ctx.lineTo(pts[pts.length - 1].x, floor);
+  ctx.lineTo(pts[0].x, floor);
+  ctx.closePath();
+}
+
+function line(ctx: CanvasRenderingContext2D, pts: readonly Vec[]): void {
   ctx.beginPath();
   ctx.moveTo(pts[0].x, pts[0].y);
   for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i].x, pts[i].y);
   ctx.stroke();
 }
 
+/** The hollow is dug into the surface the pebble rests on (BALL_R + 3 below the goal point). */
 function pocket(ctx: CanvasRenderingContext2D, goal: Vec): void {
+  const y = goal.y + BALL_R + 3;
   ctx.fillStyle = PAL.pocketRim;
   ctx.beginPath();
-  ctx.arc(goal.x, goal.y, 26, Math.PI, 0);
+  ctx.ellipse(goal.x, y, 26, 14, 0, 0, Math.PI);
   ctx.fill();
   ctx.fillStyle = PAL.pocket;
   ctx.beginPath();
-  ctx.arc(goal.x, goal.y + 2, 20, Math.PI, 0);
+  ctx.ellipse(goal.x, y, 20, 9, 0, 0, Math.PI);
   ctx.fill();
 }
 
-function ramp(ctx: CanvasRenderingContext2D, plank: Plank, ghost: boolean): void {
-  const { a, b } = plank;
+/** A plank drawn on the same side of its line as its physics slab, outer edge on the line. */
+function ramp(ctx: CanvasRenderingContext2D, plank: Plank, ghost: boolean, edge: string = PAL.woodEdge): void {
+  const [a, b] = plank.a.x <= plank.b.x ? [plank.a, plank.b] : [plank.b, plank.a];
   const ang = Math.atan2(b.y - a.y, b.x - a.x);
   const len = Math.hypot(b.x - a.x, b.y - a.y);
   ctx.save();
   ctx.translate((a.x + b.x) / 2, (a.y + b.y) / 2);
   ctx.rotate(ang);
-  ctx.globalAlpha = ghost ? 0.45 : 1;
+  ctx.globalAlpha = ghost ? 0.55 : 1;
   ctx.fillStyle = PAL.wood;
-  ctx.strokeStyle = PAL.woodEdge;
+  ctx.strokeStyle = edge;
   ctx.lineWidth = 3;
-  roundRect(ctx, -len / 2, -5, len, 14, 6);
+  roundRect(ctx, -len / 2 + 1.5, 1.5, len - 3, PLANK - 3, 4);
   ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** The draft: a ghost of what will be laid; past the ink left, a dashed warning tail to the thumb. */
+function draftRamp(ctx: CanvasRenderingContext2D, d: Draft): void {
+  if (d.placeable) ramp(ctx, d.plank, true, d.over ? PAL.warn : PAL.woodEdge);
+  if (!d.over) return;
+  ctx.save();
+  ctx.strokeStyle = PAL.warn;
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.setLineDash([8, 8]);
+  ctx.beginPath();
+  ctx.moveTo(d.plank.b.x, d.plank.b.y);
+  ctx.lineTo(d.tip.x, d.tip.y);
   ctx.stroke();
   ctx.restore();
 }
@@ -135,7 +170,8 @@ function stones(ctx: CanvasRenderingContext2D, list: readonly Stone[]): void {
     ctx.fillStyle = PAL.stone;
     ctx.strokeStyle = PAL.stoneEdge;
     ctx.lineWidth = 3;
-    roundRect(ctx, s.x - s.w / 2, s.y - s.h / 2, s.w, s.h, 8);
+    // Inset by half the edge stroke so the outer edge is the physics box (chamfer 6, physics.ts).
+    roundRect(ctx, s.x - s.w / 2 + 1.5, s.y - s.h / 2 + 1.5, s.w - 3, s.h - 3, 6);
     ctx.fill();
     ctx.stroke();
   }
@@ -151,7 +187,7 @@ export function render(ctx: CanvasRenderingContext2D, game: Game, s: RenderState
   pocket(ctx, s.goal);
   stones(ctx, game.stones);
   for (const plank of game.drawnPlanks) ramp(ctx, plank, false);
-  if (s.draft) ramp(ctx, s.draft, true);
+  if (s.draft) draftRamp(ctx, s.draft);
   pebble(ctx, game.ballPos, game.phase === 'plan');
   ctx.restore();
 }

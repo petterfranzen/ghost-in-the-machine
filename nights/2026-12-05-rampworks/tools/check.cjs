@@ -4,7 +4,7 @@
 const { chromium } = require('playwright');
 
 const URL = process.env.URL || 'http://127.0.0.1:8231/';
-const VIEW = { w: 900, h: 760, off: 200 };
+const VIEW = { w: 900, h: 760, off: 150 };
 const HILL1 = { start: { x: 70, y: 180 }, stroke: [[312, 432], [788, 516]] };
 const VIEWPORTS = [{ width: 390, height: 844 }, { width: 375, height: 667 }];
 

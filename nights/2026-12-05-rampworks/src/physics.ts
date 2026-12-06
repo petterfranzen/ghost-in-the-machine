@@ -3,11 +3,13 @@ import type { Plank, Stone, Vec } from './types.js';
 
 export const BALL_R = 12;
 const SOIL = 26;
-const PLANK = 9;
+export const PLANK = 12;
+/** Gravity and the pebble's feel, tuned in the real frame loop (see tools/validate.mjs). */
+export const GRAVITY = 1.3;
 
 export function createEngine(): Matter.Engine {
   const engine = Matter.Engine.create();
-  engine.gravity.y = 1;
+  engine.gravity.y = GRAVITY;
   return engine;
 }
 
@@ -56,10 +58,10 @@ export function stoneBody(stone: Stone): Matter.Body {
 
 export function ballBody(start: Vec): Matter.Body {
   const ball = Matter.Bodies.circle(start.x, start.y, BALL_R, {
-    restitution: 0.16,
-    friction: 0.05,
-    frictionStatic: 0.9,
-    frictionAir: 0.002,
+    restitution: 0.2,
+    friction: 0,
+    frictionStatic: 0,
+    frictionAir: 0.008,
     density: 0.0025,
   });
   ball.label = 'pebble';

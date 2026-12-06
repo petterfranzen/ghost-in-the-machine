@@ -3,18 +3,23 @@ import { levels } from './levels.js';
 import { render } from './render.js';
 import { bindInput } from './input.js';
 import { bindControls, grabEls, renderHud, type HudEls } from './ui.js';
-import type { Plank, Vec } from './types.js';
+import type { Draft } from './input.js';
+import type { Vec } from './types.js';
 
 const INTRO =
   'Draw wooden ramps with one thumb to guide the rolling pebble into the hollow. ' +
   'Tap a ramp to rub it out, and Release when you are ready. The ink bar is all you get.';
 
-const draft = { value: null as Plank | null };
+const draft = { value: null as Draft | null };
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const MAX_PASS = 12;
 let awaitingEnd = false;
 
+let remembered = '';
+
 function remember(hill: number, pass: number): void {
+  if (remembered === `${hill}/${pass}`) return;
+  remembered = `${hill}/${pass}`;
   try {
     const key = 'rampworks.best';
     const prev = JSON.parse(window.localStorage.getItem(key) ?? '{"hill":1,"pass":1}') as { hill: number; pass: number };
@@ -84,6 +89,8 @@ function main(): void {
   });
 
   bindInput({ canvas, game, onDraft: (d) => { draft.value = d; } });
+  // Test hook for the play-test (tools/check.cjs): ?debug exposes the live game.
+  if (new URLSearchParams(window.location.search).has('debug')) (window as unknown as { rampworks: Game }).rampworks = game;
   bindControls(els, game, () => overlay(els, 'How to play', INTRO, 'Got it', () => undefined));
 
   frameLoop(canvas, ctx, game, els);

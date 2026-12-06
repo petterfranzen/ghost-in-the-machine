@@ -1,94 +1,104 @@
-// Replays each hill's stored solution through the real physics to prove it is beatable.
-// Runs headless in node with the same matter.js build the browser uses.
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import Matter from '../src/vendor/matter.cjs';
+// Headless proof for every hill, run through the real game loop (src/game.ts,
+// the same Game class and fixed 60 Hz physics step the browser runs).
+// build.sh bundles this file with esbuild first, so run it via build.sh.
+//
+// 1. Each stored solution, drawn through Game.draw within the hill's ink
+//    budget, carries the pebble home; and with no ramps at all it does not.
+// 2. Surfaces: the pebble resting or rolling on every terrain leg and on a
+//    flat and a sloped ramp sits exactly BALL_R from the drawn line (within
+//    1 px). The renderer fills the hill below the same polyline, so this is
+//    "the pebble sits on the green, not inside it".
+import { Game } from '../src/game.ts';
+import { BALL_R } from '../src/physics.ts';
+import levels from '../src/levels.json';
 
-const SOIL = 26;
-const PLANK = 9;
-const BALL_R = 12;
-const WIN_R = 26;
-const STEP = 16;
-const LIMIT_MS = 12000;
+const DT = 1000 / 60;
+const LIMIT_MS = 20000;
+const TOLERANCE = 1;
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const levels = JSON.parse(fs.readFileSync(path.join(here, '..', 'src', 'levels.json'), 'utf8'));
+const ends = (stroke) => [stroke[0], stroke[stroke.length - 1]];
+const length = (strokes) => strokes.reduce((t, [a, b]) => t + Math.hypot(b.x - a.x, b.y - a.y), 0);
 
-/** A static slab whose top surface runs from a to b. */
-function leg(a, b, thickness) {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const len = Math.hypot(dx, dy) || 1;
-  const nx = -dy / len;
-  const ny = dx / len;
-  const body = Matter.Bodies.rectangle((a.x + b.x) / 2 + nx * (thickness / 2), (a.y + b.y) / 2 + ny * (thickness / 2), len, thickness, {
-    isStatic: true,
-    angle: Math.atan2(dy, dx),
-    friction: 0.9,
-  });
-  return body;
-}
-
-/** A plank's surface sits on the line whichever way it was drawn (see physics.ts). */
-const facing = (a, b) => (a.x <= b.x ? [a, b] : [b, a]);
-
-function ground(points) {
-  const out = [];
-  for (let i = 0; i < points.length - 1; i += 1) out.push(leg(points[i], points[i + 1], SOIL));
-  return out;
-}
-
-function build(level) {
-  const engine = Matter.Engine.create();
-  engine.gravity.y = 1;
-  const world = engine.world;
-  Matter.Composite.add(world, ground(level.ground));
-
-  for (const stone of level.stones ?? []) {
-    Matter.Composite.add(world, Matter.Bodies.rectangle(stone.x, stone.y, stone.w, stone.h, { isStatic: true, friction: 0.9 }));
+function play(level, strokes) {
+  const game = new Game([level], () => undefined);
+  for (const [a, b] of strokes) if (!game.draw(a, b)) return { won: false, why: 'ramp refused (over budget?)' };
+  game.release();
+  for (let t = 0; t < LIMIT_MS; t += DT) {
+    game.update(DT);
+    if (game.phase === 'won') return { won: true, ink: game.inkUsed };
+    if (game.phase === 'plan') return { won: false, why: 'reset' };
   }
-
-  for (const stroke of level.solution) {
-    for (let i = 0; i < stroke.length - 1; i += 1) {
-      Matter.Composite.add(world, leg(...facing(stroke[i], stroke[i + 1]), PLANK));
-    }
-  }
-
-  const ball = Matter.Bodies.circle(level.start.x, level.start.y, BALL_R, {
-    restitution: 0.16,
-    friction: 0.05,
-    frictionStatic: 0.9,
-    frictionAir: 0.002,
-    density: 0.0025,
-  });
-  Matter.Composite.add(world, ball);
-  return { engine, ball };
+  return { won: false, why: 'timeout' };
 }
 
-function nearest(level, ball) {
-  return Math.hypot(ball.position.x - level.goal.x, ball.position.y - level.goal.y);
+function distToSegment(p, a, b) {
+  const vx = b.x - a.x;
+  const vy = b.y - a.y;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / (vx * vx + vy * vy || 1)));
+  return Math.hypot(p.x - (a.x + t * vx), p.y - (a.y + t * vy));
 }
 
-function simulate(level) {
-  const { engine, ball } = build(level);
-  let best = Infinity;
-  for (let t = 0; t < LIMIT_MS; t += STEP) {
-    Matter.Engine.update(engine, STEP);
-    best = Math.min(best, nearest(level, ball));
-    if (best < WIN_R) return { ok: true, best };
+/** Drop the pebble onto the middle of segment a-b; worst |gap - BALL_R| over 30 frames of contact. */
+function surfaceError(ground, a, b, ramps = []) {
+  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  const level = { id: 0, hint: '', budget: 99999, start: { x: mid.x, y: mid.y - 40 }, goal: { x: -999, y: 0 }, ground, solution: [] };
+  const game = new Game([level], () => undefined);
+  for (const [p, q] of ramps) game.draw(p, q);
+  game.release();
+  let contact = 0;
+  let worst = 0;
+  for (let t = 0; t < 3000 && contact < 30; t += DT) {
+    game.update(DT);
+    const gap = distToSegment(game.ballPos, a, b);
+    if (gap > BALL_R + 3) continue;
+    contact += 1;
+    if (contact > 3) worst = Math.max(worst, Math.abs(gap - BALL_R));
   }
-  return { ok: false, best };
+  return contact >= 30 ? worst : Infinity;
 }
 
 let failed = 0;
+const fail = (msg) => {
+  failed += 1;
+  console.log(`FAIL  ${msg}`);
+};
+
 for (const level of levels) {
-  const { ok, best } = simulate(level);
-  if (!ok) failed += 1;
-  console.log(`${ok ? 'PASS' : 'FAIL'}  hill ${level.id}  closest ${best.toFixed(1)}px`);
+  const strokes = level.solution.map(ends);
+  const solved = play(level, strokes);
+  const bare = play(level, []);
+  const ink = Math.round(length(strokes));
+  if (!solved.won) fail(`hill ${level.id}: stored solution does not get home (${solved.why})`);
+  else if (bare.won) fail(`hill ${level.id}: wins with no ramps at all`);
+  else console.log(`PASS  hill ${level.id}  solution ${ink} ink of ${level.budget} (${(level.budget / ink).toFixed(2)}x)`);
+
+  let worst = 0;
+  for (let i = 0; i < level.ground.length - 1; i += 1) {
+    const [a, b] = [level.ground[i], level.ground[i + 1]];
+    // Cliff walls hold nothing up, and pit floors lie below the view (the pebble is lost there).
+    if (a.x === b.x || Math.max(a.y, b.y) > 600) continue;
+    worst = Math.max(worst, surfaceError(level.ground, a, b));
+  }
+  if (worst > TOLERANCE) fail(`hill ${level.id}: pebble sits ${worst.toFixed(2)}px off the drawn hill`);
+  else console.log(`PASS  hill ${level.id}  pebble on drawn hill within ${worst.toFixed(2)}px`);
 }
+
+// Ramps: a flat and a sloped plank, drawn in both directions, over a deep floor.
+const floor = [{ x: 0, y: 900 }, { x: 900, y: 900 }];
+const planks = [
+  [{ x: 300, y: 400 }, { x: 600, y: 400 }],
+  [{ x: 600, y: 400 }, { x: 300, y: 400 }],
+  [{ x: 250, y: 350 }, { x: 650, y: 420 }],
+  [{ x: 650, y: 420 }, { x: 250, y: 350 }],
+];
+for (const [a, b] of planks) {
+  const err = surfaceError(floor, a, b, [[a, b]]);
+  if (err > TOLERANCE) fail(`ramp ${JSON.stringify([a, b])}: pebble sits ${err.toFixed(2)}px off it`);
+  else console.log(`PASS  ramp (${a.x},${a.y})->(${b.x},${b.y})  pebble on drawn ramp within ${err.toFixed(2)}px`);
+}
+
 if (failed > 0) {
-  console.error(`${failed} hill(s) not provably beatable`);
+  console.error(`${failed} check(s) failed`);
   process.exit(1);
 }
-console.log(`all ${levels.length} hills beatable`);
+console.log(`all ${levels.length} hills beatable within budget; surfaces match`);

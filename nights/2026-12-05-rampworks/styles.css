@@ -4,6 +4,7 @@
   --edge: #d9c7a4;
   --primary: #4f8f5a;
   --primary-d: #3d7246;
+  --warn: #c4553a;
 }
 * { box-sizing: border-box; }
 html, body {
@@ -76,14 +77,25 @@ html, body {
   border: 2px solid var(--edge);
   border-radius: 999px;
   overflow: hidden;
+  display: flex;
 }
 #inkbar {
   display: block;
   height: 100%;
   width: 100%;
   background: linear-gradient(90deg, #7cbf72, #c9a24a);
-  transition: width 0.15s linear;
+  transition: width 0.08s linear;
 }
+/* The draft's cost, live while the thumb is down; warning colour once it runs out. */
+#inkdraft {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: repeating-linear-gradient(135deg, #c9a24a 0 5px, #e6d3a3 5px 10px);
+  transition: width 0.08s linear;
+}
+#ink.over { border-color: var(--warn); }
+#ink.over #inkdraft { background: repeating-linear-gradient(135deg, var(--warn) 0 5px, #e8a690 5px 10px); }
 #hint {
   pointer-events: none;
   align-self: center;
@@ -139,5 +151,5 @@ html, body {
 #panel p { margin: 0 0 18px; line-height: 1.5; }
 #panelBtn { width: 100%; flex: 0 0 auto; }
 @media (prefers-reduced-motion: reduce) {
-  #inkbar { transition: none; }
+  #inkbar, #inkdraft { transition: none; }
 }
