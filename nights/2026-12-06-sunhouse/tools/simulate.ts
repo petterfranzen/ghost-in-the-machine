@@ -175,39 +175,54 @@ function shop(run: Run, style: Style): void {
 
 // ---- a whole run
 
-export interface RunResult { won: boolean; steps: number; vitality: number; }
+// firstShop: what the run held on entering its first seed shop (null: no shop),
+// and whether that bought at least one item there.
+export interface RunResult { won: boolean; steps: number; vitality: number; firstShop: { seeds: number; afforded: boolean } | null; }
 
 export function playRun(seed: number, style: Style): RunResult {
   const run = newRun(seed);
   let steps = 0;
+  let firstShop: RunResult['firstShop'] = null;
+  const end = (won: boolean, vitality: number): RunResult => ({ won, steps, vitality, firstShop });
   for (;;) {
     const choices = nextChoices(run);
-    if (!choices.length) return { won: false, steps, vitality: run.vitality };
+    if (!choices.length) return end(false, run.vitality);
     const node = pickNode(choices, run);
     enterNode(run, node.id);
     steps += 1;
     if (node.type === 'rest') { rest(run, style); continue; }
-    if (node.type === 'shop') { shop(run, style); continue; }
+    if (node.type === 'shop') {
+      if (!firstShop) firstShop = { seeds: run.seeds, afforded: (run.shop?.stock ?? []).some((_, i) => canBuy(run, i)) || canRemove(run) };
+      shop(run, style);
+      continue;
+    }
     const s = makeCombat(enemyFor(node), run.deck, run.vitality, run.rng, 3, run.vitalityMax);
     for (let turn = 0; turn < 60 && s.phase === 'play'; turn += 1) playTurnFor(s, run, style);
-    if (s.phase !== 'won') return { won: false, steps, vitality: 0 };
+    if (s.phase !== 'won') return end(false, 0);
     winFight(run, s.vitality);
-    if (node.type === 'final') return { won: true, steps, vitality: run.vitality };
+    if (node.type === 'final') return end(true, run.vitality);
     takeReward(run, pickReward(run, style));
   }
 }
 
-export function simulate(runs: number): Record<Style, { wins: number; runs: number; avgSteps: number }> {
-  const out = {} as Record<Style, { wins: number; runs: number; avgSteps: number }>;
+export interface Tally { wins: number; runs: number; avgSteps: number; shops: number; shopSeeds: number; shopAfforded: number; }
+
+export function simulate(runs: number): Record<Style, Tally> {
+  const out = {} as Record<Style, Tally>;
   for (const style of STYLES) {
-    let wins = 0;
-    let steps = 0;
+    const t: Tally = { wins: 0, runs, avgSteps: 0, shops: 0, shopSeeds: 0, shopAfforded: 0 };
     for (let seed = 1; seed <= runs; seed += 1) {
       const r = playRun(seed, style);
-      if (r.won) wins += 1;
-      steps += r.steps;
+      if (r.won) t.wins += 1;
+      t.avgSteps += r.steps / runs;
+      if (r.firstShop) {
+        t.shops += 1;
+        t.shopSeeds += r.firstShop.seeds;
+        if (r.firstShop.afforded) t.shopAfforded += 1;
+      }
     }
-    out[style] = { wins, runs, avgSteps: steps / runs };
+    if (t.shops) t.shopSeeds /= t.shops;
+    out[style] = t;
   }
   return out;
 }
@@ -216,10 +231,11 @@ const isMain = typeof process !== 'undefined' && process.argv[1]?.endsWith('simu
 if (isMain) {
   const runs = Number(process.argv[2] ?? 2000);
   const table = simulate(runs);
-  console.log(`| Strategy | Runs | Wins | Win rate | Avg beds reached (of 8) |`);
-  console.log(`|---|---|---|---|---|`);
+  const pct = (n: number, d: number): string => `${((n / Math.max(1, d)) * 100).toFixed(1)}%`;
+  console.log(`| Strategy | Runs | Wins | Win rate | Avg beds reached (of 8) | Runs that met a shop | Seeds at first shop | First shop affordable |`);
+  console.log(`|---|---|---|---|---|---|---|---|`);
   for (const style of STYLES) {
     const r = table[style];
-    console.log(`| ${style} | ${r.runs} | ${r.wins} | ${((r.wins / r.runs) * 100).toFixed(1)}% | ${r.avgSteps.toFixed(2)} |`);
+    console.log(`| ${style} | ${r.runs} | ${r.wins} | ${pct(r.wins, r.runs)} | ${r.avgSteps.toFixed(2)} | ${pct(r.shops, r.runs)} | ${r.shopSeeds.toFixed(1)} | ${pct(r.shopAfforded, r.shops)} |`);
   }
 }

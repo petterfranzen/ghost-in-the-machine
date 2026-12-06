@@ -22,11 +22,15 @@ you hold it, hover it or focus it.
   intent is a real button: hover or keyboard focus shows a tooltip, a hold (or
   a tap on a stat or the intent) opens a sheet with the keywords explained
   (`src/glossary.ts`).
-- **Where am I going.** A seeded run map (`src/map.ts`): seven steps of two or
-  three different beds, then the final bed. Fight, tough fight (more seeds and
-  a rare card on offer), rest bed (heal 30% or upgrade a card), seed shop (buy
-  cards, or pay to take one out). Paths never cross; the same seed is always
-  the same map.
+- **Where am I going.** A seeded run map (`src/map.ts`): seven steps that
+  alternate between two and three beds, then the final bed. Fight, tough fight
+  (more seeds and a rare card on offer), rest bed (heal 30% or upgrade a card),
+  seed shop (buy cards, or pay to take one out). Paths never cross. Every bed
+  above a wider row forks, the middle bed above a narrower one forks, and a
+  player can always pick a path with a fork at every step. The first two steps
+  are all fights, so no shop comes before step 3 (you arrive with at least two
+  fights' seeds, enough for a card), and no shop follows another. The same seed
+  is always the same map.
 - **More decisions.** Cards with trade-offs (cost against size, *Compost*
   one-use cards, cards that cost Vitality, cards whose effect depends on the
   plant's intent or your Shield, Harvest that cashes in all your Growth),
@@ -112,10 +116,13 @@ each (`npm run sim`):
 
 | Strategy | Win rate |
 |---|---|
-| balanced (reads the intent: shields a strike that hurts, grows on safe turns) | 67% |
-| growth-only (grows first, never shields) | 19% |
-| attack-only (prunes everything) | 5% |
-| block-only (shields first) | 0.5% |
+| balanced (reads the intent: shields a strike that hurts, grows on safe turns) | 69% |
+| growth-only (grows first, never shields) | 20% |
+| attack-only (prunes everything) | 6% |
+| block-only (shields first) | 0.4% |
+
+It also reports the seeds each strategy holds at its first shop: every first
+shop had something affordable.
 
 With the old rule (Growth never fades) growth-only won 48% and balanced 85%.
 
@@ -139,8 +146,8 @@ The night is silent and calm on purpose.
 
 - `node --test 'tests/*.test.ts'` — the fight rules, the Growth rule, cards
   and upgrades, map determinism and connectivity, the shop economy, the
-  walkthrough's storage fallback, the screen's HTML, and the simulator's
-  balance targets on a small sample (47 tests).
+  map's forks and shop placement, the walkthrough's storage fallback, the screen's HTML, and the simulator's
+  balance targets on a small sample (50 tests).
 - `npm run sim` — the full balance table, 2000 runs per strategy.
 - `NODE_PATH=/usr/local/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright node check.mjs`
   — serves `dist/` and plays it by touch at 390×844 and with a mouse at

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CARDS, RARE_POOL, STARTING_DECK } from '../src/cards.ts';
 import { ENEMIES } from '../src/enemies.ts';
-import { CHOICE_ROWS, choicesFrom, generateMap, nodeById } from '../src/map.ts';
+import { CHOICE_ROWS, choicesFrom, FIRST_SHOP_ROW, generateMap, nodeById } from '../src/map.ts';
 import type { MapNode, RunMap } from '../src/map.ts';
 import {
   buyCard, canBuy, canRemove, enterNode, newRun, nextChoices, offerRewards, openShop, PRICE_COMMON, PRICE_RARE, PRICE_REMOVE,
@@ -71,7 +71,7 @@ test('each step offers different kinds of bed, and the map holds all four', () =
     const map = generateMap(seed);
     map.rows.forEach((row, r) => {
       assert.ok(row.some((n) => n.type === 'fight' || n.type === 'tough' || n.type === 'final'), `seed ${seed}: row ${r} has no fight`);
-      if (r === 0) assert.ok(row.every((n) => n.type === 'fight'));
+      if (r < FIRST_SHOP_ROW) assert.ok(row.every((n) => n.type === 'fight'));
       const kinds = row.filter((n) => n.type !== 'fight').map((n) => n.type);
       assert.equal(new Set(kinds).size, kinds.length, `seed ${seed}: row ${r} repeats a bed kind`);
     });
@@ -81,6 +81,67 @@ test('each step offers different kinds of bed, and the map holds all four', () =
     if (types.includes('tough')) toughs += 1;
   }
   assert.ok(shops > 280 && rests > 280 && toughs > 280, `${shops} ${rests} ${toughs}`);
+});
+
+const childrenOf = (map: RunMap, n: MapNode): MapNode[] => n.next.map((id) => nodeById(map, id) as MapNode);
+
+test('every bed forks wherever the next row is wider, and every two-bed row reaches a fork', () => {
+  let forks = 0;
+  let beds = 0;
+  for (let seed = 0; seed < 200; seed += 1) {
+    const map = generateMap(seed);
+    for (let r = 0; r < CHOICE_ROWS; r += 1) {
+      const row = map.rows[r];
+      const below = map.rows[r + 1];
+      for (const n of row) {
+        if (r < CHOICE_ROWS - 1) { beds += 1; if (n.next.length >= 2) forks += 1; }
+        // With paths that never cross, two ways on per bed needs a wider row below.
+        if (below.length > row.length) assert.ok(n.next.length >= 2, `seed ${seed}: ${n.id} has one exit`);
+        // From a two-bed row you can always step onto a bed that forks again
+        // (unless the step after that is the final bed).
+        if (row.length === 2 && r + 1 < CHOICE_ROWS - 1) {
+          assert.ok(childrenOf(map, n).some((c) => c.next.length >= 2), `seed ${seed}: ${n.id} cannot reach a fork`);
+        }
+      }
+      // Rows above a narrower one still fork once.
+      if (below.length > 1 && below.length <= row.length) assert.ok(row.filter((n) => n.next.length >= 2).length >= 1);
+    }
+  }
+  // Above the last step (which can only lead to the final bed), three in five
+  // beds fork, against one in three before.
+  assert.ok(forks / beds >= 0.59, `only ${(100 * forks / beds).toFixed(0)}% of beds fork`);
+});
+
+test('a player can choose a path with a fork at every step before the final', () => {
+  for (let seed = 0; seed < 200; seed += 1) {
+    const map = generateMap(seed);
+    const best = new Map<string, number>();
+    for (let r = CHOICE_ROWS - 1; r >= 0; r -= 1) {
+      for (const n of map.rows[r]) {
+        const after = Math.max(0, ...childrenOf(map, n).map((c) => best.get(c.id) ?? 0));
+        best.set(n.id, after + (n.next.length >= 2 ? 1 : 0));
+      }
+    }
+    const most = Math.max(...map.rows[0].map((n) => best.get(n.id) as number));
+    assert.equal(most, CHOICE_ROWS - 1, `seed ${seed}: best path has ${most} forks`);
+  }
+});
+
+test('no seed shop before row 3, none straight after another, and the first is affordable', () => {
+  for (let seed = 0; seed < 300; seed += 1) {
+    const map = generateMap(seed);
+    for (const n of allNodes(map)) {
+      if (n.type !== 'shop') continue;
+      assert.ok(n.row >= FIRST_SHOP_ROW, `seed ${seed}: shop at row ${n.row}`);
+      assert.ok(n.row >= 2, 'step 3 at the earliest');
+    }
+    for (const n of allNodes(map)) {
+      if (n.type === 'shop') assert.ok(childrenOf(map, n).every((c) => c.type !== 'shop'), `seed ${seed}: shops back to back`);
+    }
+    // Every path into a shop has won at least two fights first.
+    for (const n of map.rows.slice(0, FIRST_SHOP_ROW).flat()) assert.ok(n.type === 'fight');
+  }
+  assert.ok(2 * SEEDS_FIGHT >= PRICE_COMMON, 'two fights buy a card');
 });
 
 test('you can only step to a bed your current one leads to', () => {
@@ -171,15 +232,17 @@ test('the shop sells three cards and a rare at fixed prices, opened on entering'
   assert.deepEqual(openShop(mulberry32(5)), openShop(mulberry32(5)));
   for (let seed = 0; seed < 40; seed += 1) {
     const run = newRun(seed);
-    const shop = run.map.rows[1].find((n) => n.type === 'shop');
+    const shop = run.map.rows[2].find((n) => n.type === 'shop');
     if (!shop) continue;
-    const from = run.map.rows[0].find((n) => n.next.includes(shop.id)) as MapNode;
+    const from = run.map.rows[1].find((n) => n.next.includes(shop.id)) as MapNode;
+    const first = run.map.rows[0].find((n) => n.next.includes(from.id)) as MapNode;
+    enterNode(run, first.id);
     enterNode(run, from.id);
     enterNode(run, shop.id);
     assert.equal(run.shop?.stock.length, 4);
     return;
   }
-  assert.fail('no seed with a shop on step 2');
+  assert.fail('no seed with a shop on step 3');
 });
 
 function shopRun(seeds: number): Run {
@@ -214,7 +277,7 @@ test('removing a card costs seeds, once per shop, never below five cards', () =>
   assert.equal(canRemove(thin), false);
 });
 
-test('fight pay keeps the shop a choice: about one card per fight or two', () => {
+test('fight pay keeps the shop a choice: about one card per two fights', () => {
   // Two fights buy about one common card; a removal costs a bit more.
   assert.ok(SEEDS_FIGHT * 2 >= PRICE_COMMON && SEEDS_FIGHT < PRICE_COMMON);
   assert.ok(PRICE_REMOVE > PRICE_COMMON && PRICE_RARE > SEEDS_TOUGH);
@@ -255,4 +318,5 @@ test('the simulator keeps the balance targets (a small sample)', () => {
   const rate = (k: keyof typeof r): number => r[k].wins / r[k].runs;
   assert.ok(rate('balanced') > 0.55 && rate('balanced') < 0.8, `balanced ${rate('balanced')}`);
   for (const k of ['growth-only', 'attack-only', 'block-only'] as const) assert.ok(rate(k) < 0.25, `${k} ${rate(k)}`);
+  for (const k of Object.keys(r) as (keyof typeof r)[]) assert.equal(r[k].shopAfforded, r[k].shops, `${k}: a first shop with nothing affordable`);
 });

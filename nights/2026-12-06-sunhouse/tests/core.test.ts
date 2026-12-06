@@ -277,7 +277,7 @@ test('the intent explanation says what answers it', () => {
 
 const viewOf = (combat: CombatState, over: Partial<View> = {}): View => ({
   screen: 'combat', run: newRun(1), combat, sheet: null, toast: null, pulse: [], shake: -1, enemyPulse: false,
-  float: null, coach: null, picker: null, selected: null, pile: null, lastSeeds: 0, ...over,
+  float: null, coach: null, picker: null, selected: null, pile: null, lastSeeds: 0, finePointer: false, ...over,
 });
 
 test('the health bar is drawn at a width that tracks hp', () => {

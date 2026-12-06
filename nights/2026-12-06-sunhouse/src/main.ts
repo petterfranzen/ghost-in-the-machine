@@ -49,7 +49,10 @@ const seedFromUrl = (): number | null => {
 
 const view = (): View => ({
   screen, run, combat, sheet, toast, pulse, shake, enemyPulse, float, coach, picker, selected, pile, lastSeeds,
+  finePointer: finePointer.matches,
 });
+
+const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
 
 // ---- rendering, keeping focus and the map's scroll where they were
 
@@ -315,6 +318,7 @@ function playAt(index: number): void {
 function finishFight(): void {
   if (!combat) return;
   lastSeeds = winFight(run, combat.vitality);
+  setToast(null); // a fight's last toast must not sit over the reward
   if (run.rewards.length === 0) { screen = 'won'; render(); return; }
   screen = 'reward';
   render();
@@ -455,11 +459,12 @@ root.addEventListener('pointerup', (e) => {
   if (e.clientY - dragStartY > 40) swapAt(index);
   else if (Math.abs(e.clientY - dragStartY) < 30) playAt(index);
 });
-root.addEventListener('keydown', (e) => {
-  const card = (e.target as Element).closest('[data-hand] .card') as HTMLElement | null;
-  if (!card) return;
-  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); playAt(Number(card.dataset.i)); }
-  if (e.key === 'ArrowDown' || e.key === 's') { e.preventDefault(); swapAt(Number(card.dataset.i)); }
+// S (or the down arrow) swaps the focused card, or with a mouse the card under it.
+document.addEventListener('keydown', (e) => {
+  const focused = (e.target as Element).closest?.('[data-hand] .card') as HTMLElement | null;
+  if (focused && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); playAt(Number(focused.dataset.i)); return; }
+  const card = focused ?? root.querySelector<HTMLElement>('[data-hand] .card:hover');
+  if (card && (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S')) { e.preventDefault(); swapAt(Number(card.dataset.i)); }
 });
 
 render();

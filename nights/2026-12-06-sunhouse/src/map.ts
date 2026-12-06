@@ -22,12 +22,16 @@ export interface RunMap {
 
 export const CHOICE_ROWS = 7; // then the final bed: eight steps in all
 
+// The first row a seed shop may sit in. Rows 0 and 1 are all fights, so by
+// the time you reach a shop you have won at least two fights' worth of seeds:
+// enough for a card.
+export const FIRST_SHOP_ROW = 2;
+
 // What each row may hold. A row draws its beds without repeats, so every step
 // is a choice between different kinds of bed.
 function typesFor(row: number, width: number, rng: Rng): BedType[] {
-  if (row === 0) return Array.from({ length: width }, () => 'fight');
-  const bag: BedType[] = ['fight', 'fight', 'shop'];
-  if (row >= 2) bag.push('tough', 'rest', 'rest', 'tough');
+  if (row < FIRST_SHOP_ROW) return Array.from({ length: width }, () => 'fight');
+  const bag: BedType[] = ['fight', 'fight', 'shop', 'tough', 'rest', 'rest', 'tough'];
   const out: BedType[] = [];
   for (const type of shuffle(bag, rng)) {
     if (out.length === width) break;
@@ -45,57 +49,70 @@ const tierFor = (row: number, type: BedType): number => {
   return row < 3 ? 1 : 2;
 };
 
-const xOf = (col: number, width: number): number => (col + 0.5) / width;
-
-const crosses = (a: [number, number], b: [number, number]): boolean =>
-  (a[0] < b[0] && a[1] > b[1]) || (a[0] > b[0] && a[1] < b[1]);
-
-// Links between two rows: each bed leads to the nearest bed below, sometimes
-// also to a neighbour, and no two paths cross.
-function linkRows(width: number, below: number, rng: Rng): [number, number][] {
-  const nearest = (col: number): number => Math.min(below - 1, Math.max(0, Math.round(xOf(col, width) * below - 0.5)));
-  const edges: [number, number][] = [];
-  for (let col = 0; col < width; col += 1) edges.push([col, nearest(col)]);
-  for (let col = 0; col < width; col += 1) {
-    if (rng() < 0.5) continue;
-    const side = xOf(col, width) * below - 0.5 > nearest(col) ? 1 : -1;
-    const extra: [number, number] = [col, nearest(col) + side];
-    if (extra[1] < 0 || extra[1] >= below) continue;
-    if (edges.some((e) => crosses(e, extra) || (e[0] === extra[0] && e[1] === extra[1]))) continue;
-    edges.push(extra);
+// Rows alternate between two and three beds. Paths never cross, and with no
+// crossings a bed can only have two ways on when the row below is wider:
+//   two beds above three: both beds fork ([0,1] and [1,2]);
+//   three beds above two: the middle bed forks, the edges lead straight on.
+//     Both beds of a two-bed row lead to that middle bed, so from any two-bed
+//     row the player can always step onto the next fork.
+function linkRows(width: number, below: number): [number, number][] {
+  if (below === 1) return Array.from({ length: width }, (_, col) => [col, 0] as [number, number]);
+  if (below > width) {
+    return Array.from({ length: width }, (_, col) => [[col, col], [col, col + 1]] as [number, number][]).flat();
   }
-  // Any bed below with no way in gets one from the closest bed above.
-  for (let j = 0; j < below; j += 1) {
-    if (edges.some((e) => e[1] === j)) continue;
-    const order = Array.from({ length: width }, (_, i) => i)
-      .sort((p, q) => Math.abs(xOf(p, width) - xOf(j, below)) - Math.abs(xOf(q, width) - xOf(j, below)));
-    const from = order.find((i) => !edges.some((e) => crosses(e, [i, j]))) ?? order[0];
-    edges.push([from, j]);
+  // Three above two.
+  const fork = Math.floor(width / 2);
+  const edges: [number, number][] = [];
+  for (let col = 0; col < width; col += 1) {
+    if (col === fork) edges.push([col, 0], [col, 1]);
+    else edges.push([col, col < fork ? 0 : 1]);
   }
   return edges;
 }
 
 export function generateMap(seed: number): RunMap {
   const rng = mulberry32((seed ^ 0x5eed5) >>> 0);
-  const widths = Array.from({ length: CHOICE_ROWS }, (_, row) => (row === 0 ? 2 + Math.floor(rng() * 2) : rng() < 0.55 ? 3 : 2));
-  let previousEnemy = '';
-  const rows: MapNode[][] = widths.map((width, row) => typesFor(row, width, rng).map((type, col) => {
-    let enemy: string | null = null;
-    if (type === 'fight' || type === 'tough') {
-      const pool = BY_TIER[tierFor(row, type)];
-      const fresh = pool.filter((id) => id !== previousEnemy);
-      enemy = pick(fresh.length ? fresh : pool, rng);
-      previousEnemy = enemy;
-    }
-    return { id: `${row}-${col}`, row, col, type, enemy, next: [] };
-  }));
+  const start = rng() < 0.5 ? 2 : 3;
+  const widths = Array.from({ length: CHOICE_ROWS }, (_, row) => (row % 2 === 0 ? start : 5 - start));
+  const rows: MapNode[][] = widths.map((width, row) => typesFor(row, width, rng)
+    .map((type, col) => ({ id: `${row}-${col}`, row, col, type, enemy: null, next: [] })));
   const finalRow = CHOICE_ROWS;
   rows.push([{ id: `${finalRow}-0`, row: finalRow, col: 0, type: 'final', enemy: pick(BY_TIER[4], rng), next: [] }]);
   for (let row = 0; row < finalRow; row += 1) {
     const here = rows[row];
     const below = rows[row + 1];
-    for (const [from, to] of linkRows(here.length, below.length, rng)) here[from].next.push(below[to].id);
+    for (const [from, to] of linkRows(here.length, below.length)) here[from].next.push(below[to].id);
     here.forEach((n) => n.next.sort());
+  }
+  // No shop straight after a shop: the second becomes a fight.
+  for (const row of rows) {
+    for (const n of row) {
+      if (n.type !== 'shop') continue;
+      for (const id of n.next) {
+        const child = rows[n.row + 1].find((m) => m.id === id) as MapNode;
+        if (child.type === 'shop') child.type = 'fight';
+      }
+    }
+  }
+  // Every map holds a shop: if the draw left none, a fight in rows 2-5 (one
+  // its row can spare, next to no other shop) becomes one.
+  if (!rows.flat().some((n) => n.type === 'shop')) {
+    const near = (n: MapNode): MapNode[] => [
+      ...n.next.map((id) => rows[n.row + 1].find((m) => m.id === id) as MapNode),
+      ...(rows[n.row - 1] ?? []).filter((m) => m.next.includes(n.id)),
+    ];
+    const spots = rows.slice(FIRST_SHOP_ROW, CHOICE_ROWS - 1).flat()
+      .filter((n) => n.type === 'fight' && rows[n.row].filter((m) => m.type === 'fight' || m.type === 'tough').length > 1)
+      .filter((n) => near(n).every((m) => m.type !== 'shop'));
+    if (spots.length) pick(spots, rng).type = 'shop';
+  }
+  let previousEnemy = '';
+  for (const n of rows.flat()) {
+    if (n.type !== 'fight' && n.type !== 'tough') continue;
+    const pool = BY_TIER[tierFor(n.row, n.type)];
+    const fresh = pool.filter((id) => id !== previousEnemy);
+    n.enemy = pick(fresh.length ? fresh : pool, rng);
+    previousEnemy = n.enemy;
   }
   return { rows };
 }

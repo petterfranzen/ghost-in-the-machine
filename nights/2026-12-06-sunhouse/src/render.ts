@@ -36,6 +36,7 @@ export interface View {
   selected: string | null; // the map bed picked but not yet entered
   pile: 'draw' | 'discard' | null;
   lastSeeds: number;
+  finePointer: boolean; // a mouse: say "drag" and "press S", not "swipe"
 }
 
 export const esc = (text: string): string => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
@@ -183,10 +184,11 @@ function hud(view: View, title: string): string {
 
 function combatScreen(view: View): string {
   const c = view.combat as CombatState;
-  const swapHint = c.swaps > 0 ? `swipe one down to swap${SWAPS_PER_TURN > 1 ? ` (${SWAPS_PER_TURN})` : ''}` : 'swap used';
+  const how = view.finePointer ? 'drag one down or press S to swap' : 'swipe one down to swap';
+  const swapHint = c.swaps > 0 ? `${how}${SWAPS_PER_TURN > 1 ? ` (${SWAPS_PER_TURN})` : ''}` : 'swap used';
   return `${hud(view, 'Sunhouse')}${enemyPanel(view)}${statsRow(view)}
   ${handRow(view)}
-  <p class="hint">Hold a card to read it · ${swapHint}</p>
+  <p class="hint">${view.finePointer ? 'Hover' : 'Hold'} a card to read it · ${swapHint}</p>
   <footer class="bar">
     <button class="pile" type="button" data-pile="draw" aria-label="Draw pile, ${c.draw.length} cards">Draw ${c.draw.length}</button>
     <button class="end" type="button" data-end>End Turn</button>

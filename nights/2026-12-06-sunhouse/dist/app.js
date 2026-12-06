@@ -325,10 +325,10 @@
 
   // src/map.ts
   var CHOICE_ROWS = 7;
+  var FIRST_SHOP_ROW = 2;
   function typesFor(row, width, rng) {
-    if (row === 0) return Array.from({ length: width }, () => "fight");
-    const bag = ["fight", "fight", "shop"];
-    if (row >= 2) bag.push("tough", "rest", "rest", "tough");
+    if (row < FIRST_SHOP_ROW) return Array.from({ length: width }, () => "fight");
+    const bag = ["fight", "fight", "shop", "tough", "rest", "rest", "tough"];
     const out = [];
     for (const type of shuffle(bag, rng)) {
       if (out.length === width) break;
@@ -343,49 +343,56 @@
     if (type === "tough") return 3;
     return row < 3 ? 1 : 2;
   };
-  var xOf = (col, width) => (col + 0.5) / width;
-  var crosses = (a, b) => a[0] < b[0] && a[1] > b[1] || a[0] > b[0] && a[1] < b[1];
-  function linkRows(width, below, rng) {
-    const nearest = (col) => Math.min(below - 1, Math.max(0, Math.round(xOf(col, width) * below - 0.5)));
-    const edges = [];
-    for (let col = 0; col < width; col += 1) edges.push([col, nearest(col)]);
-    for (let col = 0; col < width; col += 1) {
-      if (rng() < 0.5) continue;
-      const side = xOf(col, width) * below - 0.5 > nearest(col) ? 1 : -1;
-      const extra = [col, nearest(col) + side];
-      if (extra[1] < 0 || extra[1] >= below) continue;
-      if (edges.some((e) => crosses(e, extra) || e[0] === extra[0] && e[1] === extra[1])) continue;
-      edges.push(extra);
+  function linkRows(width, below) {
+    if (below === 1) return Array.from({ length: width }, (_, col) => [col, 0]);
+    if (below > width) {
+      return Array.from({ length: width }, (_, col) => [[col, col], [col, col + 1]]).flat();
     }
-    for (let j = 0; j < below; j += 1) {
-      if (edges.some((e) => e[1] === j)) continue;
-      const order = Array.from({ length: width }, (_, i) => i).sort((p, q) => Math.abs(xOf(p, width) - xOf(j, below)) - Math.abs(xOf(q, width) - xOf(j, below)));
-      const from = order.find((i) => !edges.some((e) => crosses(e, [i, j]))) ?? order[0];
-      edges.push([from, j]);
+    const fork = Math.floor(width / 2);
+    const edges = [];
+    for (let col = 0; col < width; col += 1) {
+      if (col === fork) edges.push([col, 0], [col, 1]);
+      else edges.push([col, col < fork ? 0 : 1]);
     }
     return edges;
   }
   function generateMap(seed) {
     const rng = mulberry32((seed ^ 388821) >>> 0);
-    const widths = Array.from({ length: CHOICE_ROWS }, (_, row) => row === 0 ? 2 + Math.floor(rng() * 2) : rng() < 0.55 ? 3 : 2);
-    let previousEnemy = "";
-    const rows = widths.map((width, row) => typesFor(row, width, rng).map((type, col) => {
-      let enemy = null;
-      if (type === "fight" || type === "tough") {
-        const pool = BY_TIER[tierFor(row, type)];
-        const fresh = pool.filter((id) => id !== previousEnemy);
-        enemy = pick(fresh.length ? fresh : pool, rng);
-        previousEnemy = enemy;
-      }
-      return { id: `${row}-${col}`, row, col, type, enemy, next: [] };
-    }));
+    const start = rng() < 0.5 ? 2 : 3;
+    const widths = Array.from({ length: CHOICE_ROWS }, (_, row) => row % 2 === 0 ? start : 5 - start);
+    const rows = widths.map((width, row) => typesFor(row, width, rng).map((type, col) => ({ id: `${row}-${col}`, row, col, type, enemy: null, next: [] })));
     const finalRow = CHOICE_ROWS;
     rows.push([{ id: `${finalRow}-0`, row: finalRow, col: 0, type: "final", enemy: pick(BY_TIER[4], rng), next: [] }]);
     for (let row = 0; row < finalRow; row += 1) {
       const here = rows[row];
       const below = rows[row + 1];
-      for (const [from, to] of linkRows(here.length, below.length, rng)) here[from].next.push(below[to].id);
+      for (const [from, to] of linkRows(here.length, below.length)) here[from].next.push(below[to].id);
       here.forEach((n) => n.next.sort());
+    }
+    for (const row of rows) {
+      for (const n of row) {
+        if (n.type !== "shop") continue;
+        for (const id of n.next) {
+          const child = rows[n.row + 1].find((m) => m.id === id);
+          if (child.type === "shop") child.type = "fight";
+        }
+      }
+    }
+    if (!rows.flat().some((n) => n.type === "shop")) {
+      const near = (n) => [
+        ...n.next.map((id) => rows[n.row + 1].find((m) => m.id === id)),
+        ...(rows[n.row - 1] ?? []).filter((m) => m.next.includes(n.id))
+      ];
+      const spots = rows.slice(FIRST_SHOP_ROW, CHOICE_ROWS - 1).flat().filter((n) => n.type === "fight" && rows[n.row].filter((m) => m.type === "fight" || m.type === "tough").length > 1).filter((n) => near(n).every((m) => m.type !== "shop"));
+      if (spots.length) pick(spots, rng).type = "shop";
+    }
+    let previousEnemy = "";
+    for (const n of rows.flat()) {
+      if (n.type !== "fight" && n.type !== "tough") continue;
+      const pool = BY_TIER[tierFor(n.row, n.type)];
+      const fresh = pool.filter((id) => id !== previousEnemy);
+      n.enemy = pick(fresh.length ? fresh : pool, rng);
+      previousEnemy = n.enemy;
     }
     return { rows };
   }
@@ -728,10 +735,11 @@
   }
   function combatScreen(view2) {
     const c = view2.combat;
-    const swapHint = c.swaps > 0 ? `swipe one down to swap${SWAPS_PER_TURN > 1 ? ` (${SWAPS_PER_TURN})` : ""}` : "swap used";
+    const how = view2.finePointer ? "drag one down or press S to swap" : "swipe one down to swap";
+    const swapHint = c.swaps > 0 ? `${how}${SWAPS_PER_TURN > 1 ? ` (${SWAPS_PER_TURN})` : ""}` : "swap used";
     return `${hud(view2, "Sunhouse")}${enemyPanel(view2)}${statsRow(view2)}
   ${handRow(view2)}
-  <p class="hint">Hold a card to read it \xB7 ${swapHint}</p>
+  <p class="hint">${view2.finePointer ? "Hover" : "Hold"} a card to read it \xB7 ${swapHint}</p>
   <footer class="bar">
     <button class="pile" type="button" data-pile="draw" aria-label="Draw pile, ${c.draw.length} cards">Draw ${c.draw.length}</button>
     <button class="end" type="button" data-end>End Turn</button>
@@ -930,8 +938,10 @@
     picker,
     selected,
     pile,
-    lastSeeds
+    lastSeeds,
+    finePointer: finePointer.matches
   });
+  var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
   var lastDialog = "";
   function focusSelector(el) {
     if (!el || !root.contains(el)) return null;
@@ -1171,6 +1181,7 @@
   function finishFight() {
     if (!combat) return;
     lastSeeds = winFight(run, combat.vitality);
+    setToast(null);
     if (run.rewards.length === 0) {
       screen = "won";
       render();
@@ -1346,14 +1357,15 @@
     if (e.clientY - dragStartY > 40) swapAt(index);
     else if (Math.abs(e.clientY - dragStartY) < 30) playAt(index);
   });
-  root.addEventListener("keydown", (e) => {
-    const card = e.target.closest("[data-hand] .card");
-    if (!card) return;
-    if (e.key === "Enter" || e.key === " ") {
+  document.addEventListener("keydown", (e) => {
+    const focused = e.target.closest?.("[data-hand] .card");
+    if (focused && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
-      playAt(Number(card.dataset.i));
+      playAt(Number(focused.dataset.i));
+      return;
     }
-    if (e.key === "ArrowDown" || e.key === "s") {
+    const card = focused ?? root.querySelector("[data-hand] .card:hover");
+    if (card && (e.key === "ArrowDown" || e.key === "s" || e.key === "S")) {
       e.preventDefault();
       swapAt(Number(card.dataset.i));
     }
