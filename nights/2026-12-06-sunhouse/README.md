@@ -1,12 +1,46 @@
 # Sunhouse
 
-A small deck-building card game set in a sunlit greenhouse. Seven plants guard
-the beds; you carry one deck and one pool of vitality through all of them.
-Play **Sun** and **Water** to grow, **Prune** the blight, and out-grow each
-plant before it out-grows you.
+A small deck-building card game set in a sunlit greenhouse. You walk a
+branching path of beds down the greenhouse, carrying one deck and one pool of
+Vitality: prune back the plants that have run wild, rest, trade seeds for new
+cards, and clear the final bed.
 
-There are no timers, no scores and no tutorial. You learn the greenhouse by
-touching it.
+There are no timers and no scores. A short, skippable walkthrough on the first
+fight points at each stat, and every card, stat and intent explains itself when
+you hold it, hover it or focus it.
+
+## Iteration 1 (after Petter's verdict)
+
+> "Game is a decent Slay the Spire clone, needs a bit more decision-making and
+> an intro explanation of the stats and what cards do. Unknown where you are
+> going and growth is too strong. Good enough to pick up and keep working on."
+
+- **Intro and explanations.** A six-step first-run walkthrough (Sun, Vitality,
+  Shield, Growth, the plant's next move, your cards), remembered in
+  localStorage when the browser allows it (`src/intro.ts`; every storage call
+  is wrapped, so a blocked storage just shows it again). Every card, stat and
+  intent is a real button: hover or keyboard focus shows a tooltip, a hold (or
+  a tap on a stat or the intent) opens a sheet with the keywords explained
+  (`src/glossary.ts`).
+- **Where am I going.** A seeded run map (`src/map.ts`): seven steps of two or
+  three different beds, then the final bed. Fight, tough fight (more seeds and
+  a rare card on offer), rest bed (heal 30% or upgrade a card), seed shop (buy
+  cards, or pay to take one out). Paths never cross; the same seed is always
+  the same map.
+- **More decisions.** Cards with trade-offs (cost against size, *Compost*
+  one-use cards, cards that cost Vitality, cards whose effect depends on the
+  plant's intent or your Shield, Harvest that cashes in all your Growth),
+  upgrades at rest beds, removal at the shop, a pass on rewards, and one swap
+  a turn instead of unlimited free redraws. Plants telegraph intents that ask
+  for different answers: a heavy strike (shield now), growing (race it),
+  hardening or healing (a safe turn to set up), bristling (your hits prick you,
+  so grow and shield instead).
+- **Growth no longer snowballs.** Growth halves (rounding down) when your turn
+  ends, and the sunflower (+1 Sun a turn at 12 Growth at once) lasts one fight,
+  not the run. Tuned with `tools/simulate.ts` (below).
+- **Card titles fit.** Long names step down a size with the card's width
+  (container query clamp) and break at a soft hyphen; `check.mjs` renders every
+  card at phone and desktop size and fails if a title spills.
 
 ## The idea
 
@@ -17,11 +51,10 @@ turn is a real choice (grow now for a bigger Prune later, or guard the hit the
 plant is telegraphing?). Every plant shows its next move before it makes it,
 which turns the fight into a small plan two turns deep.
 
-The run is **procedurally assembled**: a tier plan picks the seven beds, so the
-greenhouse is a different shape every night, and no plant appears twice in a
-row. Growth is the whole economy: cards scale with your Growth counter, the
-plants grow too, and at ten Growth a hidden sunflower opens and gives you one
-extra Sun for the rest of the run.
+The run is **procedurally assembled** from its seed: the map's shape, the kind
+of each bed and the plant in each fight, so the greenhouse is a different shape
+every night. Growth is the turn's economy: every hit adds your Growth, but it
+halves when the turn ends, so you build it and spend it in the same turn.
 
 ## The language
 
@@ -46,26 +79,19 @@ on a phone or narrow the window.
 
 ## Every interaction
 
-- **Tap a card** to play it, if you can afford it. The Sun counter and the stat
-  it touches reply at once.
-- **Drag a card up** onto the plant — it plays the same way, for a flick.
-- **Drag a card down** to *rest* it: the card leaves your hand and you draw the
-  next one in its place, so a card you cannot use still buys you a fresh draw.
-  The rested pile grows by one in the footer.
-- **Hold a card** for half a second to open the reader: the full card, larger,
-  in the middle of the screen.
+- **Pick a bed** on the map (the glowing ones are reachable), read what it is in
+  the panel, then **Go**.
+- **Tap a card** to play it, if you can afford it. **Hold** it to read it.
+- **Swipe a card down** to swap it for the next one, once a turn.
+- **Tap a stat or the plant's next move** to read what it means; on a desktop,
+  hover it; with a keyboard, focus it (Tab) for the tooltip, Enter for the sheet.
 - **Tap End Turn** to let the plant act on the move it was telegraphing.
-- **Read the plant**: its health bar is drawn, and when it hardens, the shield
-  it is holding shows beside the health. Every prune says what it did — a
-  number rises where the blow landed, and the part a shield ate is named.
-- **Tap Draw** or **Rest** in the footer to see the cards still coming and the
-  cards you have spent.
-- **Leave it alone**: a butterfly drifts across the glass every half a minute
-  or so, behind the plant. Nothing depends on it.
-- **Watch for the bloom**: take your Growth to ten and a sunflower opens in the
-  header — one more Sun every turn from that moment on, this fight included.
+- **Draw** and **Spent** in the footer list the cards still coming and spent.
+- **Deck** and **?** in the header list your deck and replay the walkthrough.
+- After a fight: take one of three cards, or pass. At a rest bed: heal or tend
+  (upgrade) a card. At a seed shop: buy, take a card out, or leave.
 
-A run ends when the last bed is cleared (*in bloom*) or your vitality reaches
+A run ends when the final bed is cleared (*in bloom*) or your Vitality reaches
 zero (*wilted*); either way a fresh greenhouse is one tap away.
 
 ## How it was built
@@ -76,13 +102,22 @@ every shuffle, so the same seed always grows the same greenhouse. That made the
 fight testable without a browser (`node --test`), and a run shareable by URL:
 open the page with `?seed=anything` to replay a friend's greenhouse.
 
-The rules live in `combat.ts` as a pure state machine — `playCard`, `endTurn`,
-`currentIntent` — with no DOM in sight; `render.ts` turns a state into HTML and
+The rules live in `combat.ts` and `run.ts` as pure state machines —
+`playCard`, `endTurn`, `currentIntent`, `enterNode`, `buyCard`, `upgradeCard` —
+with no DOM in sight; `render.ts` turns a state into HTML and
 `main.ts` only turns gestures into calls. Splitting it that way is what let me
-tune **balance** against data: a throwaway simulation played a few hundred
-seeded runs with a greedy policy and reported beds cleared and turns per fight,
-which is how the fight lengths (~4 to ~7 turns, a real spike in the last third)
-and the win rate landed where they did.
+tune **balance** against data. `tools/simulate.ts` plays whole runs over the
+real rules (map, beds, shop, fights) with four strategies, 2000 seeded runs
+each (`npm run sim`):
+
+| Strategy | Win rate |
+|---|---|
+| balanced (reads the intent: shields a strike that hurts, grows on safe turns) | 67% |
+| growth-only (grows first, never shields) | 19% |
+| attack-only (prunes everything) | 5% |
+| block-only (shields first) | 0.5% |
+
+With the old rule (Growth never fades) growth-only won 48% and balanced 85%.
 
 What TypeScript made easy: tables of cards and plants that the compiler checks,
 and `import type` so the bundle carries no dead weight. What it made harder:
@@ -96,16 +131,19 @@ The night is silent and calm on purpose.
 
 ## What I'd do next
 
-- A second keyword or two (a "wilt" the plants put on your cards, a "dew" that
-  carries Sun between turns) for more interesting reward choices.
-- A visible deck-history, so a bad draw is explainable.
-- A gentle "your best bed" tally on the *wilted* screen, so the run itself
-  leaves a mark.
+- More plants per tier, and a second final bed per run shape.
+- A run summary on the end screen (cards taken, beds visited).
+- A peek at the plant's move after next, as a reward for upgrading.
 
 ## Tests and checks
 
-- `node --test 'tests/*.test.ts'` — the rules, the RNG, the run shape, and the
-  screen's own HTML (27 tests).
+- `node --test 'tests/*.test.ts'` — the fight rules, the Growth rule, cards
+  and upgrades, map determinism and connectivity, the shop economy, the
+  walkthrough's storage fallback, the screen's HTML, and the simulator's
+  balance targets on a small sample (47 tests).
+- `npm run sim` — the full balance table, 2000 runs per strategy.
 - `NODE_PATH=/usr/local/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright node check.mjs`
-  — serves `dist/` and plays it on a 390×844 phone: enters, plays, holds to
-  read, rests a card, clears a bed, takes a reward.
+  — serves `dist/` and plays it by touch at 390×844 and with a mouse at
+  1280×800: the map, the walkthrough (remembered, and fine with storage
+  blocked), explanations by tap, hold, hover and focus, the swap, a won fight
+  and its reward, and every card title fitting its card.
