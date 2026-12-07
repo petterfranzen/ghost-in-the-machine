@@ -1,12 +1,17 @@
-// Plain-words explanations for everything on screen: the keywords cards use,
-// your four stats, the plant's intent and the kinds of bed on the map. Pure
-// strings, so the tooltip, the hold-to-read sheet and the tests share them.
-import { CARDS } from './cards.ts';
-import type { CardDef } from './cards.ts';
-import { HEAVY_STRIKE } from './enemies.ts';
-import type { Intent } from './enemies.ts';
-import type { BedType } from './map.ts';
-import { BLOOM_GROWTH, PRICE_REMOVE, REST_HEAL } from './run.ts';
+// Plain-words explanations for everything on screen: the three bars, the
+// seasons and weather, cards, planters, the hedge, the regulars and their
+// orders, and the almanac pages. Pure strings, so the tooltip, the
+// hold-to-read sheet and the tests share them.
+import { CARDS, CROPS, GOOD_NAME, PAGES, PROCESS_MAX, yieldText } from './cards.ts';
+import type { CardDef, Good } from './cards.ts';
+import { SEASON_DAYS, SEASON_NAME, WEATHER_NAME } from './calendar.ts';
+import type { Season, Weather } from './calendar.ts';
+import {
+  BLIGHT_MAX, BLIGHT_SAFE, BLIGHT_SEASON_DROP, BLOOM_GOAL, FROST_MAX, FROST_PER_DAY, GALE_JUMP,
+  GALE_JUMP_PER_BLIGHT, HEDGE_FLOOR, HEDGE_GROWTH, HEDGE_YIELD, PLANTERS_MAX,
+} from './garden.ts';
+import { REGULAR_INFO } from './orders.ts';
+import type { Order, RegularId } from './orders.ts';
 
 export interface Tip {
   title: string;
@@ -15,74 +20,88 @@ export interface Tip {
 }
 
 export const KEYWORDS: Record<string, string> = {
-  Sun: 'Pays for cards. You get 3 at the start of each turn; what you do not spend is lost.',
-  Vitality: 'Your health for the whole run. It carries from bed to bed. At zero the run wilts.',
-  Shield: 'Soaks up a strike before your Vitality does. It falls away at the start of your next turn.',
-  Growth: `Adds to every hit you deal. It halves when your turn ends, so spend it while it is big. ${BLOOM_GROWTH} at once opens a sunflower: +1 Sun a turn for the rest of the fight.`,
-  Compost: 'One use: once played, the card is gone until this fight ends.',
-  Strength: "The plant's own growth: added to each of its strikes, for good.",
-  Weed: 'The plant sowed it into your deck for this fight. It does nothing; pay 1 Sun to pull it out.',
-  Seeds: 'Earned by winning fights. Spend them at a seed shop.',
+  Bloom: `The village’s goodwill. Delivered orders fill it. Fill it to ${BLOOM_GOAL} before the third winter and the run is won.`,
+  Frost: `The clock. It rises ${FROST_PER_DAY} every day and jumps when a Gale arrives. Every Bloom you deliver pushes it back 1 (never below 0). At ${FROST_MAX} the sunhouse sleeps and the run is lost.`,
+  Blight: `Rises 1 with every delivery and with the hedge. Above ${BLIGHT_SAFE}, every harvest yields 1 less of each good per level. When a Gale comes, each level withers one growing crop and adds ${GALE_JUMP_PER_BLIGHT} Frost.`,
+  Gale: `A short, bad season. On arrival Frost jumps ${GALE_JUMP} (plus ${GALE_JUMP_PER_BLIGHT} per Blight), ripe crops left in the ground rot, fresh goods spoil, and Blight withers growing crops. Nothing grows and nobody trades.`,
+  Hold: 'A filled order waits in your basket until you deliver it. Deliver when Frost is high enough to use the relief, and when Blight can take it.',
+  Fresh: 'Grain, fresh herbs and cut blooms. They spoil when the Gale comes.',
+  Processed: 'Flour, dried herbs and pressed flowers. They keep through the Gale and pay 2 Bloom each instead of 1.',
+  Hedge: `Once a year you may clear it for a new planter (up to ${PLANTERS_MAX}). Its ground grows crops ${HEDGE_GROWTH} faster a day and yields ${HEDGE_YIELD} more of each good. But old blight comes up: the first clearing raises Blight’s floor by ${HEDGE_FLOOR[0]}, the second by ${HEDGE_FLOOR[1]}.`,
+  Compost: 'Removes a card from your deck for good.',
+  Growth: 'A crop ripens when its growth reaches the number on its seed. A fair or rainy day gives 1, sun 2; cold nights and drought give 0.',
 };
 
-const KEYWORD_ORDER = ['Sun', 'Shield', 'Growth', 'Vitality', 'Compost', 'Weed'];
+const KEYWORD_ORDER = ['Bloom', 'Frost', 'Blight', 'Gale', 'Growth', 'Fresh', 'Processed', 'Compost', 'Hold', 'Hedge'];
 
 export function keywordsIn(text: string): [string, string][] {
-  return KEYWORD_ORDER.filter((k) => new RegExp(`\\b${k}\\b`, 'i').test(text)).map((k) => [k, KEYWORDS[k]]);
+  return KEYWORD_ORDER.filter((k) => new RegExp(`\\b${k}`, 'i').test(text)).map((k) => [k, KEYWORDS[k]]);
 }
 
 export function cardTip(card: CardDef): Tip {
-  const cost = card.cost === 0 ? 'Free to play.' : `Costs ${card.cost} Sun.`;
-  return { title: card.name, body: `${cost} ${card.text}`, keywords: keywordsIn(`Sun ${card.text}`) };
+  let body = card.text;
+  if (card.crop) body += ` ${CROPS[card.crop].uses}`;
+  const kind = card.kind === 'seed' ? 'Seed packet.' : card.kind === 'process' ? 'Processing.' : 'Practice.';
+  return { title: card.name, body: `${kind} ${body}`, keywords: keywordsIn(`${body} ${card.crop ? 'growth' : ''}`) };
 }
 
 export const cardTipById = (id: string): Tip => cardTip(CARDS[id]);
 
-export type StatName = 'vitality' | 'sun' | 'growth' | 'shield' | 'seeds';
+export type BarName = 'bloom' | 'frost' | 'blight';
 
-const STAT_TITLE: Record<StatName, string> = {
-  vitality: 'Vitality', sun: 'Sun', growth: 'Growth', shield: 'Shield', seeds: 'Seeds',
+export function barTip(bar: BarName): Tip {
+  const title = { bloom: 'Bloom', frost: 'Frost', blight: 'Blight' }[bar];
+  const extra = bar === 'blight' ? ` It fades ${BLIGHT_SEASON_DROP} each new Thaw and High summer; Prune, Compost and marigolds cut it. It never falls below its floor (the hedge raises it). Max ${BLIGHT_MAX}.` : '';
+  return { title, body: KEYWORDS[title] + extra };
+}
+
+export const SEASON_TIP: Record<Season, Tip> = {
+  thaw: { title: 'Thaw', body: `${SEASON_DAYS.thaw} days. Gentle weather, cold nights now and then. A seed draft, and the regulars write new orders. Each new year starts here with an almanac page.` },
+  summer: { title: 'High summer', body: `${SEASON_DAYS.summer} days. Sun ripens crops fast; drought stops them. A seed draft and new orders.` },
+  gale: { title: 'Gale', body: `${SEASON_DAYS.gale} days. ${KEYWORDS.Gale}` },
 };
 
-export function statTip(stat: StatName): Tip {
-  return { title: STAT_TITLE[stat], body: KEYWORDS[STAT_TITLE[stat]] };
-}
-
-// What the plant will do when you end your turn, and what answers it.
-export function intentSummary(intent: Intent, strength: number): string {
-  switch (intent.kind) {
-    case 'attack': {
-      const hit = intent.value + strength;
-      return hit >= HEAVY_STRIKE ? `Heavy strike: ${hit}` : `Strike: ${hit}`;
-    }
-    case 'grow': return `Grow: +${intent.value} Strength`;
-    case 'block': return `Harden: ${intent.value} shield`;
-    case 'heal': return `Heal: ${intent.value}`;
-    case 'bristle': return `Bristle: ${intent.value} per hit`;
-    default: return 'Sow a weed';
-  }
-}
-
-export function intentTip(intent: Intent, strength: number): Tip {
-  const hit = intent.value + strength;
-  const bodies: Record<string, string> = {
-    attack: `When you end your turn it strikes for ${hit}. Shield soaks it first. ${hit >= HEAVY_STRIKE ? 'A heavy one: shield up now.' : 'Small enough to take if you can finish it fast.'}`,
-    grow: `It gains ${intent.value} Strength for good: every strike after this hits harder. Race it down before it gets big.`,
-    block: `It hardens ${intent.value} shield for your next turn and does not strike. A safe turn to build Growth or keep Shield cards for later.`,
-    heal: `It heals ${intent.value} and does not strike. Hit hard now, or a safe turn to set up.`,
-    bristle: `Its thorns are out this turn: every hit you deal pricks you for ${intent.value} Vitality. It will not strike, so grow and shield instead of pruning.`,
-    spread: 'It sows a Weed into your discard pile and does not strike. A safe turn to set up.',
-  };
-  const keywords: [string, string][] = [['Strength', KEYWORDS.Strength]];
-  if (intent.kind === 'attack') keywords.unshift(['Shield', KEYWORDS.Shield]);
-  if (intent.kind === 'spread') keywords.unshift(['Weed', KEYWORDS.Weed]);
-  return { title: intentSummary(intent, strength), body: bodies[intent.kind], keywords };
-}
-
-export const BED_INFO: Record<BedType, Tip> = {
-  fight: { title: 'Fight', body: 'A plant to prune back. Win seeds and a choice of three cards.' },
-  tough: { title: 'Tough fight', body: 'A bigger plant. Win about twice the seeds and a card choice that always holds a rare card.' },
-  rest: { title: 'Rest bed', body: `Rest in the shade to heal ${Math.round(REST_HEAL * 100)}% of your Vitality, or tend one card to upgrade it for good.` },
-  shop: { title: 'Seed shop', body: `Spend seeds on new cards, or pay ${PRICE_REMOVE} to take one card out of your deck.` },
-  final: { title: 'Final bed', body: 'The oldest plant in the greenhouse. Clear it and the run is in bloom.' },
+const WEATHER_BODY: Record<Weather, string> = {
+  fair: 'Crops grow 1.',
+  sun: 'Crops grow 2.',
+  rain: 'Crops grow 1, and Water gives 2 today.',
+  frost: 'Crops do not grow, unless hardy or mulched (then 1).',
+  drought: 'Crops do not grow, unless mulched (then 1).',
+  gale: 'Nothing grows, and nobody trades.',
 };
+
+export function weatherTip(weather: Weather, season: Season, dayLabel: string): Tip {
+  return { title: `${dayLabel}: ${WEATHER_NAME[weather]}`, body: `${SEASON_NAME[season]}. ${WEATHER_BODY[weather]}` };
+}
+
+export const goodsText = (wants: Partial<Record<Good, number>>): string =>
+  Object.entries(wants).map(([g, n]) => `${n} ${GOOD_NAME[g as Good]}`).join(' and ');
+
+export function regularTip(id: RegularId): Tip {
+  const r = REGULAR_INFO[id];
+  return { title: `${r.name}, ${r.title}`, body: `Likes ${r.likes.toLowerCase()} Writes two orders each Thaw and High summer, a little bigger each year. Fill either or both from your larder; the rest are gone when the season ends.`, keywords: [['Hold', KEYWORDS.Hold]] };
+}
+
+export function orderTip(order: Order, held: boolean): Tip {
+  const r = REGULAR_INFO[order.regular];
+  const body = held
+    ? `Filled and waiting in your basket. Deliver it for ${order.bloom} Bloom: Frost falls by as much (not below 0), and Blight rises 1. Nobody trades in a Gale.`
+    : `${r.name} wants ${goodsText(order.wants)}. Fill it to put it in your basket; deliver it now or later for ${order.bloom} Bloom.`;
+  return { title: held ? `Held: ${order.bloom} Bloom` : `Order: ${order.bloom} Bloom`, body, keywords: keywordsIn('Bloom Frost Blight Hold') };
+}
+
+export function cropTip(cropId: string): Tip {
+  const c = CROPS[cropId];
+  return { title: c.name, body: `Ripe at ${c.days} growth: ${yieldText(c)}. ${c.uses}`, keywords: keywordsIn('Growth') };
+}
+
+export function pageTip(id: string): Tip {
+  return { title: `Almanac: ${PAGES[id].name}`, body: PAGES[id].text };
+}
+
+export const HEDGE_TIP: Tip = { title: 'The hedge', body: KEYWORDS.Hedge, keywords: keywordsIn('Blight') };
+
+export const GOOD_TIP = (g: Good): Tip => ({
+  title: GOOD_NAME[g][0].toUpperCase() + GOOD_NAME[g].slice(1),
+  body: ['grain', 'herbs', 'blooms'].includes(g) ? `${KEYWORDS.Fresh} Mill, Dry or Press turn up to ${PROCESS_MAX} into keeping goods.` : KEYWORDS.Processed,
+});

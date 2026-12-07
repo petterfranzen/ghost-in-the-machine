@@ -1,11 +1,12 @@
 // A smoke check for Sunhouse: serves dist/ and plays it on a 390x844 phone by
-// touch and on a 1280x800 desktop with a mouse: the run map, the first-run
-// walkthrough (and that it is remembered, and that the game works when storage
-// throws), hold-to-read, hover and focus explanations, the swap, a won fight
-// and its reward, and every card title fitting its card.
+// touch and on a 1280x800 desktop with a mouse and keyboard: the first-run
+// walkthrough (remembered, and fine when storage throws), the almanac page and
+// seed draft, explanations by tap, hold, hover and focus, sowing a seed,
+// filling and delivering an order, ending days through a Gale to the end of a
+// run and starting again by touch, and that every text fits its box.
 // Needs Playwright. Run:
-//   NODE_PATH=/usr/local/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright node check.mjs
-// (or PW_CHROMIUM_PATH=/path/to/chrome for an explicit browser binary).
+//   node check.mjs                      (with playwright resolvable)
+//   PW_CHROMIUM_PATH=/path/to/chrome node check.mjs
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { readFileSync, existsSync } from 'node:fs';
@@ -45,7 +46,7 @@ async function open(options, init) {
   page.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(base, { waitUntil: 'load' });
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(200);
   return { context, page };
 }
 
@@ -57,175 +58,224 @@ async function tap(page, selector) {
   const b = await locator.boundingBox();
   if (!b) return false;
   await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
-  await page.waitForTimeout(140);
+  await page.waitForTimeout(80);
   return true;
 }
 
 const count = (page, selector) => page.locator(selector).count();
+const text = async (page, selector) => (await page.locator(selector).first().textContent()) ?? '';
+const firstNumber = async (page, selector) => Number((await text(page, selector)).match(/-?\d+/)?.[0]);
 
-// From the start screen to the first fight, by touch.
-async function intoFirstFight(page) {
-  await tap(page, '[data-start]');
-  check(await page.locator('.map').isVisible(), 'no run map after entering');
-  const open = await count(page, '.bed.is-open');
-  check(open >= 2 && open <= 3, `the first step offers ${open} beds, not 2-3`);
-  check((await count(page, '.map .bed--final')) === 1, 'the map has no final bed');
-  await tap(page, '.bed.is-open');
-  check(await page.locator('[data-go]').isVisible(), 'picking a bed did not offer "Go"');
-  await tap(page, '[data-go]');
-  check(await page.locator('.enemy').isVisible(), 'no plant after going to a fight bed');
+// Every bit of text sits inside its box: no button or label spills.
+async function spills(page) {
+  return page.evaluate(() => [...document.querySelectorAll('button, .card__name, .bed__name, .bed__state, .ribbon__note, .hint, .order__foot, .held, .leaf__text')]
+    .filter((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0) return false;
+      return el.scrollWidth > el.clientWidth + 1 || r.right > window.innerWidth + 1;
+    })
+    .map((el) => `${el.className}: ${el.textContent.trim().slice(0, 30)}`));
+}
+
+// Every visible control hit-tests to itself at its centre (nothing drawn over it).
+async function unreachable(page) {
+  return page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => {
+    const r = b.getBoundingClientRect();
+    // Only the part of the page in view: the scrolling journal clips the rest.
+    const view = b.closest('[data-scroll]')?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
+    const y = r.top + r.height / 2;
+    if (r.width === 0 || y < view.top || y > view.bottom) return false;
+    const x = r.left + r.width / 2;
+    const hit = document.elementFromPoint(x, y);
+    return hit && !b.contains(hit) && !hit.closest('.layer, .coach');
+  }).map((b) => b.getAttribute('aria-label') || b.textContent.trim().slice(0, 30)));
+}
+
+// Make the opening choices: an almanac page, then a seed packet.
+async function makeChoices(page, tapFn) {
+  for (let i = 0; i < 3 && (await count(page, '[data-choose]')); i += 1) await tapFn(page, '[data-choose="0"]');
 }
 
 // ---------------------------------------------------------------- the phone
 
 const { context: phone, page } = await open(PHONE);
-await intoFirstFight(page);
+check((await count(page, '[data-start]')) === 1, 'no start button');
+await tap(page, '[data-start]');
 
-// The walkthrough opens on the first fight and points at each thing in turn.
+// The walkthrough points at each part in turn.
 check(await page.locator('.coach').isVisible(), 'the first-run walkthrough did not open');
 const targets = [];
-for (let i = 0; i < 6; i += 1) {
+for (let i = 0; i < 7; i += 1) {
   targets.push(await page.$eval('.coach-target', (n) => n.dataset.coach).catch(() => null));
   await tap(page, '[data-coach-next]');
 }
-check(targets.join() === 'sun,vitality,shield,growth,intent,hand', `the walkthrough pointed at ${targets.join()}`);
+check(targets.join() === 'bloom,frost,blight,almanac,garden,village,hand', `the walkthrough pointed at ${targets.join()}`);
 check((await count(page, '.coach')) === 0, 'the walkthrough did not close after its last step');
-check((await count(page, '[data-hand] .card')) === 5, 'hand is not five cards');
 
-// The health bar must be drawn.
-const barBox = await page.locator('.enemy__bar').evaluate((n) => n.clientWidth);
-const fillBox = await page.locator('.enemy__fill').evaluate((n) => n.clientWidth);
-check(fillBox > 0 && fillBox >= barBox * 0.9, `health bar fill is not drawn (${fillBox}px in ${barBox}px)`);
+// A new year opens with an almanac page, then a seed draft.
+check((await count(page, '.leaf')) === 3, 'the first almanac page does not offer three rules');
+await tap(page, '[data-choose="1"]');
+check((await count(page, '.sheet--choice .card')) === 3, 'the seed draft does not offer three packets');
+check((await count(page, '[data-skip-draft]')) === 1, 'the seed draft cannot be left');
+await page.screenshot({ path: join(HERE, 'phone-draft.png') });
+await tap(page, '[data-choose="0"]');
+check((await count(page, '[data-hand] .card')) >= 5, 'the hand is not five cards');
+check((await count(page, '.bed[data-planter]')) === 4, 'there are not four planters');
+check((await count(page, '.day')) === 4, 'the almanac strip does not show four days');
 
-// Tapping a stat or the intent explains it.
-await tap(page, '[data-tip="stat:growth"]');
-check((await page.locator('[data-sheet] h1').textContent()) === 'Growth', 'tapping Growth did not explain it');
-check(/halves/.test(await page.locator('[data-sheet]').textContent()), 'the Growth explanation does not say it halves');
+// Tapping a ribbon explains it.
+await tap(page, '[data-tip="bar:frost"]');
+check((await text(page, '[data-sheet] h1')) === 'Frost', 'tapping Frost did not explain it');
+check(/pushes it back/.test(await text(page, '[data-sheet]')), 'the Frost explanation does not say Bloom pushes it back');
 await tap(page, '[data-close]');
-await tap(page, '[data-tip="intent"]');
-check((await count(page, '[data-sheet]')) === 1, 'tapping the intent did not explain it');
-await tap(page, '[data-close]');
 
-// Hold a card to read it, keywords included; the hold must not play it.
-const sunBefore = await page.locator('.stat--sun .stat__value').textContent();
+// Hold a card to read it; the hold must not play it.
+const playsBefore = await count(page, '.plays__dots i.on');
 const card = await page.locator('[data-hand] .card').first().boundingBox();
 await page.mouse.move(card.x + card.width / 2, card.y + card.height / 2);
 await page.mouse.down();
 await page.waitForTimeout(650);
 await page.mouse.up();
-await page.waitForTimeout(200);
-check((await count(page, '[data-sheet] .list--kw li')) > 0, 'holding a card did not open it with its keywords');
-await page.click('[data-close]');
 await page.waitForTimeout(150);
-check((await page.locator('.stat--sun .stat__value').textContent()) === sunBefore, 'holding a card also played it');
+check((await count(page, '[data-sheet]')) === 1, 'holding a card did not open it');
+await page.click('[data-close]');
+await page.waitForTimeout(100);
+check((await count(page, '.plays__dots i.on')) === playsBefore, 'holding a card also played it');
+check((await count(page, '[data-hand] .card.is-selected')) === 0, 'holding a card also picked it');
 
-// Swipe a card down to swap it, once a turn.
-const pileCount = async (which) => Number((await page.locator(`[data-pile="${which}"]`).textContent()).replace(/[^0-9]/g, ''));
-async function swipeDown(selector) {
-  const b = await page.locator(selector).boundingBox();
-  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2 + 80, { steps: 6 });
-  await page.mouse.up();
-  await page.waitForTimeout(200);
-}
-const spentBefore = await pileCount('discard');
-await swipeDown('[data-hand] .card >> nth=-1');
-check((await count(page, '[data-hand] .card')) === 5, 'swapping a card did not draw a replacement');
-check((await pileCount('discard')) === spentBefore + 1, 'swapping a card did not move it to the spent pile');
-await swipeDown('[data-hand] .card >> nth=-1');
-check((await pileCount('discard')) === spentBefore + 1, 'a second swap in one turn was allowed');
-
-// Play out the bed, then take a reward.
-let sawFloat = false;
-let reachedReward = false;
-for (let turn = 0; turn < 40 && !reachedReward; turn += 1) {
-  for (let i = 0; i < 8; i += 1) {
-    if (!(await tap(page, '[data-hand] .card:not(.card--dim)'))) break;
-    if (await count(page, '[data-float]')) sawFloat = true;
-    if (await count(page, '[data-skip]')) break;
-  }
-  if (await count(page, '[data-skip]')) { reachedReward = true; break; }
-  if (await count(page, '[data-restart]')) break;
-  await tap(page, '[data-end]');
-}
-check(sawFloat, 'a prune never showed what it dealt');
-check(reachedReward, 'never reached a reward after 40 turns');
-if (reachedReward) {
-  check((await count(page, '.choices .card')) === 3, 'reward is not three cards');
-  check(/seeds/.test(await page.locator('.overlay p').first().textContent()), 'the reward does not say what seeds were earned');
-  await tap(page, '.choices .card');
-  check(await page.locator('.map').isVisible(), 'no map after taking a reward');
-  check((await page.locator('.hud__btn[data-deck-list]').textContent()).includes('11'), 'the reward card did not join the deck');
-  check((await count(page, '.bed.is-here')) === 1, 'the map does not show where you are');
-}
-check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'sideways scroll');
+// Sow a seed: tap the packet, then a glowing planter.
+const seedIndex = await page.$$eval('[data-hand] .card', (cards) => cards.findIndex((c) => c.classList.contains('card--seed')));
+check(seedIndex >= 0, 'no seed packet in the opening hand');
+await tap(page, `[data-card="${seedIndex}"]`);
+check((await count(page, '.bed.is-target')) === 4, 'a picked seed does not light up the four empty planters');
+await tap(page, '.bed.is-target');
+check((await count(page, '.bed.is-empty')) === 3, 'tapping a glowing planter did not sow it');
+check((await count(page, '.plays__dots i.on')) === playsBefore - 1, 'sowing did not use a play');
 await page.screenshot({ path: join(HERE, 'phone.png') });
+check((await spills(page)).length === 0, `text spills at 390px: ${(await spills(page)).join(' | ')}`);
+check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'sideways scroll');
+check((await unreachable(page)).length === 0, `controls covered at 390px: ${(await unreachable(page)).join(' | ')}`);
 
-// The walkthrough is remembered: a new run in the same browser skips it.
-await page.goto(base, { waitUntil: 'load' });
-await page.waitForTimeout(200);
-await intoFirstFight(page);
-check((await count(page, '.coach')) === 0, 'the walkthrough showed again after it was finished');
+// Play on by touch: sow, harvest, fill and deliver an order, see a Gale shut
+// the regulars in, and keep ending days until the run ends.
+let filled = false;
+let delivered = false;
+let sawGale = false;
+let ended = false;
+for (let day = 0; day < 60 && !ended; day += 1) {
+  await makeChoices(page, tap);
+  if (await count(page, '[data-restart]')) { ended = true; break; }
+  while (await count(page, '.bed.is-ripe')) await tap(page, '.bed.is-ripe');
+  for (let i = 0; i < 2; i += 1) {
+    const seed = await page.$$eval('[data-hand] .card', (cards) => cards.findIndex((c) => c.classList.contains('card--seed')));
+    if (seed < 0 || !(await count(page, '.bed.is-empty')) || !(await count(page, '.plays__dots i.on'))) break;
+    await tap(page, `[data-card="${seed}"]`);
+    await tap(page, '.bed.is-target');
+  }
+  if (await count(page, '.order.can-fill')) { await tap(page, '.order.can-fill'); filled = true; }
+  if (!delivered && (await count(page, '.held:not(.is-shut)'))) {
+    const bloom = await firstNumber(page, '.ribbon--bloom .ribbon__value');
+    await tap(page, '.held:not(.is-shut)');
+    delivered = (await firstNumber(page, '.ribbon--bloom .ribbon__value')) > bloom;
+  }
+  if (/Gale/.test(await text(page, '.when__season'))) {
+    sawGale = true;
+    check(/Shut in by the Gale/.test(await text(page, '.village')), 'the regulars still trade in a Gale');
+  }
+  await tap(page, '[data-end]');
+  if (await count(page, '[data-restart]')) ended = true;
+}
+check(filled, 'never filled an order');
+check(delivered, 'delivering a held order did not add Bloom');
+check(sawGale, 'never reached a Gale');
+check(ended, 'the run never ended');
+if (ended) {
+  await page.screenshot({ path: join(HERE, 'phone-end.png') });
+  await tap(page, '[data-restart]');
+  check((await count(page, '[data-restart]')) === 0 && (await count(page, '.ribbons')) === 1, 'tapping "Plant a new sunhouse" did not start a new run');
+  check((await count(page, '.coach')) === 0, 'the walkthrough showed again after it was finished');
+}
 await phone.close();
 
 // With storage that throws, the game still runs and shows the walkthrough.
 const blocked = await open(PHONE, () => {
   Object.defineProperty(window, 'localStorage', { get() { throw new Error('storage blocked'); } });
 });
-await intoFirstFight(blocked.page);
+await tap(blocked.page, '[data-start]');
 check(await blocked.page.locator('.coach').isVisible(), 'no walkthrough when storage is blocked');
 await tap(blocked.page, '[data-coach-skip]');
 check((await count(blocked.page, '.coach')) === 0, 'Skip did not close the walkthrough when storage is blocked');
+check((await count(blocked.page, '.leaf')) === 3, 'no almanac page after skipping the walkthrough');
 await blocked.context.close();
 
 // ---------------------------------------------------------------- the desktop
 
 const { context: wide, page: desk } = await open(DESKTOP);
 await desk.click('[data-start]');
-await desk.waitForTimeout(200);
-await desk.hover('.legend__label.bed--rest');
-check(await desk.locator('#tip').isVisible(), 'hovering a legend entry did not explain it');
-await desk.click('.bed.is-open');
-await desk.click('[data-go]');
-await desk.waitForTimeout(200);
 await desk.click('[data-coach-skip]');
+for (let i = 0; i < 3 && (await count(desk, '[data-choose]')); i += 1) await desk.click('[data-choose="0"]');
+await desk.hover('[data-tip="bar:blight"]');
+check(await desk.locator('#tip').isVisible(), 'hovering the Blight ribbon did not explain it');
 await desk.hover('[data-hand] .card');
 check(await desk.locator('#tip').isVisible(), 'hovering a card did not explain it');
-check(/Sun/.test(await desk.locator('#tip').textContent()), 'the card tooltip does not explain its keywords');
-// Keyboard: Tab onto a stat shows its explanation too.
+await desk.hover('.regular__who');
+check(/Mrs Pell/.test(await desk.locator('#tip').textContent()), 'hovering a regular did not name her');
+// Keyboard: Tab onto a ribbon shows its explanation too, and Enter plays a card.
 await desk.mouse.move(5, 5);
-await desk.focus('[data-tip="stat:vitality"]');
+await desk.focus('[data-tip="bar:bloom"]');
 await desk.keyboard.press('Tab');
 await desk.keyboard.press('Shift+Tab');
-check(await desk.locator('#tip').isVisible(), 'focusing a stat by keyboard did not explain it');
+check(await desk.locator('#tip').isVisible(), 'focusing a ribbon by keyboard did not explain it');
+const seedAt = await desk.$$eval('[data-hand] .card', (cards) => cards.findIndex((c) => c.classList.contains('card--seed')));
+await desk.focus(`[data-card="${seedAt}"]`);
+await desk.keyboard.press('Enter');
+check((await count(desk, '.bed.is-target')) === 4, 'Enter on a seed did not pick it');
+await desk.focus('.bed.is-target');
+await desk.keyboard.press('Enter');
+check((await count(desk, '.bed.is-empty')) === 3, 'Enter on a glowing planter did not sow it');
+await desk.keyboard.press('Escape');
+await desk.click('[data-end]');
+await desk.waitForTimeout(150);
+check(/day 2\//.test(await text(desk, '.when__season')), 'End the day did not move to day 2');
+await desk.mouse.move(5, 5);
 await desk.screenshot({ path: join(HERE, 'desktop.png') });
+check((await spills(desk)).length === 0, `text spills at 1280px: ${(await spills(desk)).join(' | ')}`);
 check(await desk.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'sideways scroll (desktop)');
+check((await unreachable(desk)).length === 0, `controls covered at 1280px: ${(await unreachable(desk)).join(' | ')}`);
+await wide.close();
 
-// Every card title fits its card, at phone and desktop size: render each card
-// with the real cardHtml (bundled on the fly) into the page and measure it.
+// Every card fits its box, in the hand and in a draft, at phone and desktop size.
 const esbuild = require('esbuild');
 const bundle = await esbuild.build({
-  stdin: { contents: "import { cardHtml } from './src/render.ts'; import { CARDS } from './src/cards.ts'; window.__allCards = () => Object.values(CARDS).map((c) => cardHtml(c, { id: c.id })).join('');", resolveDir: HERE, loader: 'ts' },
+  stdin: { contents: "import { cardHtml } from './src/render.ts'; import { CARDS } from './src/cards.ts'; window.__allCards = (draft) => Object.values(CARDS).map((c, i) => cardHtml(c, draft ? { choice: i } : { index: i })).join('');", resolveDir: HERE, loader: 'ts' },
   bundle: true, format: 'iife', write: false,
 });
 for (const options of [PHONE, DESKTOP]) {
   const { context, page: p } = await open(options);
   await p.addScriptTag({ content: bundle.outputFiles[0].text });
   const spill = await p.evaluate(() => {
-    document.getElementById('app').innerHTML = `<div class="hand">${window.__allCards()}</div><div class="choices">${window.__allCards()}</div>`;
-    return [...document.querySelectorAll('.card')].filter((c) => {
-      const name = c.querySelector('.card__name');
-      return name.scrollWidth > name.clientWidth + 1 || name.getBoundingClientRect().right > c.getBoundingClientRect().right - 2 || c.scrollWidth > c.clientWidth + 1;
-    }).map((c) => c.querySelector('.card__name').textContent);
+    const rows = [];
+    document.getElementById('app').innerHTML = `<footer class="hand-area"><div class="hand">${window.__allCards(false)}</div></footer><div class="sheet sheet--choice"><div class="choices">${window.__allCards(true)}</div></div>`;
+    // Lay them out five to a row, as in a real hand.
+    const hand = document.querySelector('.hand');
+    const cards = [...hand.children];
+    hand.innerHTML = '';
+    for (let i = 0; i < cards.length; i += 5) {
+      const row = document.createElement('div');
+      row.className = 'hand';
+      cards.slice(i, i + 5).forEach((c) => row.appendChild(c));
+      rows.push(row);
+    }
+    hand.replaceWith(...rows);
+    return [...document.querySelectorAll('.card')].filter((c) => [...c.children].some((k) => k.scrollWidth > k.clientWidth + 1 || k.getBoundingClientRect().bottom > c.getBoundingClientRect().bottom + 1))
+      .map((c) => c.querySelector('.card__name').textContent);
   });
-  check(spill.length === 0, `card titles spill out at ${options.viewport.width}px: ${[...new Set(spill)].join(', ')}`);
+  check(spill.length === 0, `cards spill at ${options.viewport.width}px: ${[...new Set(spill)].join(', ')}`);
   await context.close();
 }
-await wide.close();
 await browser.close();
 server.close();
 
 if (errors.length) { console.log('console errors:\n  ' + errors.join('\n  ')); process.exit(1); }
 if (fail.length) { console.log('FAILED:\n  ' + fail.join('\n  ')); process.exit(1); }
-console.log('smoke check passed: map, walkthrough (remembered, and fine without storage), explanations by tap, hold, hover and focus, swap, a won fight and reward, every card title fits');
+console.log('smoke check passed: walkthrough (remembered, and fine without storage), almanac and draft, explanations by tap, hold, hover and focus, sowing by touch and keyboard, an order filled and delivered, a Gale, a run to its end and a new one by touch, every text fits');

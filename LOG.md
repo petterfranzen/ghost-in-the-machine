@@ -49,6 +49,7 @@ Hard-won rules for the next night. Keep them short and general.
 
 | Date | Lesson | Source |
 |---|---|---|
+| 2026-12-07 | When an iteration is called a clone, change the core loop and the visual metaphor, not just the names, or it reads as a clone. | Sunhouse review, Petter |
 | 2026-12-06 | A game with stats and a run needs both explained on the first run: a skippable walkthrough that points at each stat and the enemy's intent, hold/hover/focus explanations on every card, stat and intent, and a visible map of where the run goes. And tune any stat that stacks with a simulator over the real rules: Growth that never faded let a growth-only player win 48% of runs; halving it each turn brought that to 19%. | Sunhouse review, 6 Dec |
 | 2026-12-06 | Draw a physics surface from the same line its body uses, and test it: a thick stroke *centred* on the terrain line put the drawn grass 20 px above the collision face, so the pebble sat inside the hill. Fill below the line, stroke the trim inside a clip, and assert in a headless run that a resting body sits its radius from the drawn line (within 1 px). | Rampworks review, 6 Dec |
 | 2026-12-06 | Any budget the player spends by drawing must show its cost live while drafting, and an over-budget stroke should be trimmed to fit, not refused: a silent refusal on release turns every attempt into a guess. And tune physics feel in the real frame loop (a headless run of the actual game class), not by guessing constants: matter.js friction warm-starting made a pebble stick on a 5° slope. | Rampworks review, 6 Dec |

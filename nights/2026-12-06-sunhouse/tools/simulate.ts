@@ -1,241 +1,226 @@
-// The balance simulator. It plays whole runs over the real rules (src/run.ts,
-// src/combat.ts, src/map.ts), one seed per run, with a few strategies:
+// The balance simulator. It plays whole runs over the real rules
+// (src/garden.ts), one seed per run, with one thoughtful strategy and five
+// one-note ones that each lean on a single habit:
 //
-//   balanced     reads the intent: shields a strike that would hurt, grows on
-//                safe turns, prunes otherwise, picks a mix of cards.
-//   growth-only  grows first every turn, prunes with what is left, never shields.
-//   attack-only  prunes every turn, never grows or shields.
-//   block-only   shields first every turn, prunes with what is left, never grows.
+//   thoughtful      reads the forecast, holds filled orders through the Gale
+//                   and delivers when Blight is low or Frost presses, clears
+//                   the hedge in the first two years, processes before Gales.
+//   never-deliver   fills orders but never hands them over.
+//   deliver-now     hands every order over the moment it is filled.
+//   never-clear     thoughtful, but leaves the hedge alone.
+//   always-clear    thoughtful, but clears the hedge every year at once.
+//   seeds-only      drafts and plays only seeds.
 //
-// Every strategy walks the map with the same path rule, so the difference is
-// how it plays and which cards it takes. Run:
-//
-//   node --experimental-strip-types tools/simulate.ts [runs-per-strategy]
-import { CARDS, upgradeOf } from '../src/cards.ts';
-import type { CardDef } from '../src/cards.ts';
-import { canPlay, currentIntent, endTurn, incomingDamage, makeCombat, playCard, shieldOf, strikeOf, swapCard } from '../src/combat.ts';
-import type { CombatState } from '../src/combat.ts';
-import type { MapNode } from '../src/map.ts';
+// Run:  node tools/simulate.ts [runs-per-strategy]
+import { CARDS, CROPS, PROCESSED_FROM } from '../src/cards.ts';
+import type { Good } from '../src/cards.ts';
+import { daysToGale, RUN_DAYS, SEASON_DAYS } from '../src/calendar.ts';
 import {
-  buyCard, canBuy, canRemove, checkBloom, enemyFor, enterNode, nextChoices, newRun, PRICE_COMMON, PRICE_REMOVE,
-  removeCard, restHeal, takeReward, upgradeCard, winFight,
-} from '../src/run.ts';
-import type { Run } from '../src/run.ts';
+  BLIGHT_SAFE, BLOOM_GOAL, canTrade, FROST_PER_DAY, galeJump, blockedReason, choose, clearHedge, deliver, deliveryBloom, endDay, fillOrder, FROST_MAX,
+  growthToday, harvest, hedgeAvailable, isRipe, newRun, playCard, playsLeft, targetsFor, today,
+} from '../src/garden.ts';
+import type { Run } from '../src/garden.ts';
+import { canFill, REGULARS } from '../src/orders.ts';
 
-type Style = 'balanced' | 'growth-only' | 'attack-only' | 'block-only';
-export const STYLES: Style[] = ['balanced', 'growth-only', 'attack-only', 'block-only'];
+export type Style = 'thoughtful' | 'never-deliver' | 'deliver-now' | 'never-clear' | 'always-clear' | 'seeds-only';
+export const STYLES: Style[] = ['thoughtful', 'never-deliver', 'deliver-now', 'never-clear', 'always-clear', 'seeds-only'];
 
-const base = (id: string): string => id.replace('+', '');
-const isDamage = (c: CardDef): boolean => c.damage !== undefined;
-const isShield = (c: CardDef): boolean => c.shield !== undefined && c.damage === undefined;
-const isGrowth = (c: CardDef): boolean => !!c.growth && c.damage === undefined && c.shield === undefined;
-const isUtility = (c: CardDef): boolean => c.kind === 'sun' || c.kind === 'draw';
-
-// ---- one turn
-
-function damageScore(s: CombatState, c: CardDef): number {
-  const { per, hits } = strikeOf(s, c);
-  let dmg = 0;
-  let block = s.enemy.block;
-  for (let i = 0; i < hits; i += 1) { const a = Math.min(block, per); block -= a; dmg += per - a; }
-  return Math.min(dmg, s.enemy.hp);
+export interface Result {
+  won: boolean;
+  days: number;
+  actions: number; // quick taps: harvests, orders, the hedge
+  plays: number; // cards played (pick the card, then its planter)
+  choices: number; // drafts and almanac pages
 }
 
-function affordableCount(s: CombatState, test: (c: CardDef) => boolean, sun: number, skip: number): number {
-  return s.hand.filter((id, i) => i !== skip && test(CARDS[id]) && CARDS[id].cost <= sun).length;
-}
+const PAGE_ORDER = ['patience', 'millwheel', 'coldframe', 'hardy', 'barrel', 'cellar', 'longlight', 'bees', 'earlythaw', 'manyhands'];
 
-function balancedScore(s: CombatState, i: number): number {
-  const c = CARDS[s.hand[i]];
-  const intent = currentIntent(s);
-  const need = Math.max(0, incomingDamage(s) - s.block);
-  const thorns = intent.kind === 'bristle' ? intent.value : 0;
-  const hurt = s.vitality < 25 ? 2.5 : 1.1;
-  let score = 0;
-  if (isDamage(c)) {
-    const dmg = damageScore(s, c);
-    if (dmg >= s.enemy.hp) return 1000;
-    score += dmg - thorns * strikeOf(s, c).hits * hurt * 1.5;
-    if (c.reap) score -= s.growth * Math.min(2, affordableCount(s, isDamage, s.sun - c.cost, i)) * 1.0;
+export function pickChoice(run: Run, style: Style): number | null {
+  const choice = run.pending[0];
+  if (choice.kind === 'almanac') {
+    return choice.options.indexOf([...choice.options].sort((a, b) => PAGE_ORDER.indexOf(a) - PAGE_ORDER.indexOf(b))[0]);
   }
-  if (c.shield !== undefined) {
-    const gain = shieldOf(s, c);
-    score += Math.min(gain, need) * (need >= s.vitality ? 3 : 2.2);
-  }
-  if (c.growth) {
-    const after = s.sun - c.cost + (c.sun ?? 0);
-    const later = Math.min(affordableCount(s, isDamage, after, i), Math.max(0, after));
-    score += c.growth * (later + 0.4) + (intent.kind !== 'attack' ? c.growth * 0.6 : 0);
-  }
-  if (c.sun) score += s.hand.some((id, j) => j !== i && CARDS[id].cost > s.sun - c.cost) ? 5 : 0.3;
-  if (c.draw) score += 3 * c.draw;
-  if (c.selfHarm) score -= c.selfHarm * hurt;
-  if (c.kind === 'junk') score += 0.4;
-  return score;
-}
-
-function singleScore(s: CombatState, i: number, style: Style): number {
-  const c = CARDS[s.hand[i]];
-  const dmg = isDamage(c) ? damageScore(s, c) : 0;
-  if (dmg >= s.enemy.hp) return 1000;
-  if (isUtility(c)) return 50;
-  if (style === 'attack-only') return isDamage(c) ? 10 + dmg : -1;
-  if (style === 'growth-only') return isGrowth(c) ? 100 + (c.growth ?? 0) : isDamage(c) ? 10 + dmg : -1;
-  return isShield(c) ? 100 + shieldOf(s, c) : isDamage(c) ? 10 + dmg : -1;
-}
-
-export function playTurnFor(s: CombatState, run: Run, style: Style): void {
-  if (style === 'balanced') {
-    const weed = s.hand.indexOf('weed');
-    if (weed >= 0) swapCard(s, weed);
-  }
-  for (let guard = 0; guard < 20 && s.phase === 'play'; guard += 1) {
-    let best = -1;
-    let bestValue = 0;
-    s.hand.forEach((_, i) => {
-      if (!canPlay(s, i)) return;
-      const raw = style === 'balanced' ? balancedScore(s, i) : singleScore(s, i, style);
-      if (raw <= 0) return;
-      const value = raw >= 1000 ? raw : raw / (CARDS[s.hand[i]].cost + 0.6);
-      if (value > bestValue) { bestValue = value; best = i; }
-    });
-    if (best < 0) break;
-    playCard(s, best);
-    checkBloom(s);
-  }
-  endTurn(s);
-}
-
-// ---- between fights
-
-const RATING: Record<string, number> = {
-  glare: 6, canopy: 4, root: 3, sprout: 4, shear: 5, bark: 4, harvest: 5, brace: 6, thornback: 5,
-  graft: 6, saptap: 3, sunburn: 4, sunbeam: 4, litter: 4, windfall: 5,
-  sunflower: 8, thornwall: 7, golden: 9, photosynth: 8,
-};
-
-const fits = (style: Style, c: CardDef): boolean =>
-  style === 'attack-only' ? isDamage(c) : style === 'growth-only' ? isGrowth(c) : isShield(c);
-
-function cardWorth(run: Run, id: string, style: Style): number {
-  const c = CARDS[id];
-  if (style !== 'balanced') return fits(style, c) ? 5 + (RATING[base(id)] ?? 0) : 0;
-  const shields = run.deck.filter((d) => isShield(CARDS[d])).length / run.deck.length;
-  let worth = RATING[base(id)] ?? 0;
-  if (isShield(c) && shields < 0.3) worth += 2;
-  if (isShield(c) && shields > 0.4) worth -= 3;
-  if (run.deck.length > 16) worth -= 2;
-  return worth;
-}
-
-function pickReward(run: Run, style: Style): string | null {
-  let best: string | null = null;
-  let bestWorth = 3.5;
-  for (const id of run.rewards) {
-    const w = cardWorth(run, id, style);
-    if (w > bestWorth) { bestWorth = w; best = id; }
-  }
-  return best;
-}
-
-function pickNode(choices: MapNode[], run: Run): MapNode {
-  const share = run.vitality / run.vitalityMax;
-  const score = (n: MapNode): number => {
-    if (n.type === 'rest') return share < 0.55 ? 10 : 2.5;
-    if (n.type === 'shop') return run.seeds >= PRICE_COMMON + 5 ? 6 : 1;
-    if (n.type === 'tough') return share > 0.75 ? 7 : 0;
-    return 5;
+  const count = (id: string): number => run.deck.filter((c) => c === id).length;
+  const score = (id: string): number => {
+    const card = CARDS[id];
+    if (style === 'seeds-only') return card.kind === 'seed' ? 1 + CROPS[id].days / 10 : -1;
+    if (card.kind === 'process') return count(id) === 0 ? 5 : 0.5;
+    if (id === 'prune') return count(id) === 0 ? 4.5 : 1;
+    if (id === 'cloche' || id === 'mulch' || id === 'feed') return count(id) === 0 ? 3 : 0.8;
+    if (card.kind === 'seed') {
+      const good = Object.keys(CROPS[id].yields)[0];
+      const same = run.deck.filter((c) => CARDS[c].crop && Object.keys(CROPS[c].yields).includes(good)).length;
+      return 3.5 - same * 0.4 + (CROPS[id].days <= 3 ? 0.5 : 0);
+    }
+    return 1;
   };
-  return [...choices].sort((a, b) => score(b) - score(a))[0];
+  let best = 0;
+  choice.options.forEach((id, i) => { if (score(id) > score(choice.options[best])) best = i; });
+  return score(choice.options[best]) < 0 ? null : best;
 }
 
-function rest(run: Run, style: Style): void {
-  const beforeFinal = nextChoices(run).some((n) => n.type === 'final');
-  if (run.vitality < run.vitalityMax * (beforeFinal ? 0.8 : 0.6)) { restHeal(run); return; }
-  let best = -1;
-  let bestWorth = -1;
-  run.deck.forEach((id, i) => {
-    if (!upgradeOf(id)) return;
-    const w = cardWorth(run, id, style) + (base(id) === 'prune' ? 1 : 0);
-    if (w > bestWorth) { bestWorth = w; best = i; }
+// What each good family (grain, herbs, blooms) is still short of, counting
+// the open orders against the larder and what is already growing.
+const FAMILY: Record<Good, Good> = { grain: 'grain', flour: 'grain', herbs: 'herbs', dried: 'herbs', blooms: 'blooms', pressed: 'blooms' };
+
+function shortfall(run: Run): Record<string, number> {
+  const d: Record<string, number> = { grain: 0, herbs: 0, blooms: 0 };
+  for (const r of REGULARS) for (const o of run.offers[r]) for (const [g, n] of Object.entries(o.wants)) d[FAMILY[g as Good]] += n ?? 0;
+  for (const [g, n] of Object.entries(run.larder)) d[FAMILY[g as Good]] -= n;
+  for (const p of run.planters) if (p.crop) for (const [g, n] of Object.entries(CROPS[p.crop].yields)) d[g] -= (n ?? 0) * 0.8;
+  return d;
+}
+
+function processedWanted(run: Run, into: Good): number {
+  let n = 0;
+  for (const r of REGULARS) for (const o of run.offers[r]) n += o.wants[into] ?? 0;
+  return n;
+}
+
+function cardScore(run: Run, index: number, target: number, style: Style): number {
+  const card = CARDS[run.hand[index]];
+  const info = today(run);
+  const toGale = daysToGale(run.day);
+  if (style === 'seeds-only' && card.kind !== 'seed') return -1;
+  const p = run.planters[target];
+  const forecast = run.weather.slice(run.day, run.day + 3);
+  if (card.kind === 'seed') {
+    const crop = CROPS[card.crop as string];
+    const short = shortfall(run);
+    const need = Object.keys(crop.yields).reduce((s, g) => s + Math.max(0, short[g]), 0);
+    let s = 3 + Math.min(need, 6) * 0.3 + Object.values(crop.yields).reduce((a, b) => a + (b ?? 0), 0) * 0.2;
+    if (info.season === 'gale') s -= 0.5;
+    else if (toGale < crop.days) s -= 1.2;
+    return s;
+  }
+  if (card.process) {
+    const n = run.larder[card.process];
+    const into = PROCESSED_FROM[card.process];
+    const wanted = processedWanted(run, into) - run.larder[into];
+    return Math.min(n, 3) * 0.6 + (toGale <= 2 && info.season !== 'gale' ? n : 0) + (wanted > 0 ? 1.2 + Math.min(wanted, n) * 0.5 : 0);
+  }
+  switch (card.id) {
+    case 'water': {
+      const crop = CROPS[p.crop as string];
+      return p.growth + 1 + growthToday(run, p, run.weather[run.day]) >= crop.days ? 2.6 : 1.4;
+    }
+    case 'mulch': return forecast.some((w) => w === 'frost' || w === 'drought') ? 1.8 : 0.4;
+    case 'cloche': return (toGale <= 3 && run.blight >= 1) || run.blight > BLIGHT_SAFE ? 2.8 : 0.5;
+    case 'feed': return p.growth >= 1 ? 2 : 1.2;
+    case 'prune': return run.blight > BLIGHT_SAFE ? 3.8 : run.blight >= BLIGHT_SAFE ? 2 : 0.6;
+    case 'compost': {
+      const gone = target >= 0 ? CARDS[run.hand[target]] : null;
+      const weak = gone && (gone.id === 'water' || gone.id === 'compost') ? 1 : gone && gone.kind === 'seed' && run.deck.filter((c) => c === gone.id).length > 2 ? 0.6 : -2;
+      return (run.blight >= 2 ? 1.6 : 0.6) + (gone ? weak : 0);
+    }
+  }
+  return 0;
+}
+
+// The card to play next and its target, or null to stop for the day.
+export function bestPlay(run: Run, style: Style): [number, number] | null {
+  let best: [number, number, number] | null = null;
+  run.hand.forEach((id, i) => {
+    if (blockedReason(run, i)) return;
+    const targets = CARDS[id].target === 'none' ? [-1] : targetsFor(run, i);
+    for (const t of targets.length ? targets : [-1]) {
+      const s = cardScore(run, i, t, style);
+      if (!best || s > best[2]) best = [i, t, s];
+    }
   });
-  if (best >= 0) upgradeCard(run, best); else restHeal(run);
+  if (!best || (best as [number, number, number])[2] < 0.9) return null;
+  const [i, t] = best as [number, number, number];
+  return [i, t];
 }
 
-function shop(run: Run, style: Style): void {
-  const stock = run.shop?.stock ?? [];
-  const order = stock.map((item, i) => ({ i, w: cardWorth(run, item.id, style) })).sort((a, b) => b.w - a.w);
-  for (const { i, w } of order) if (w > 4 && canBuy(run, i)) buyCard(run, i);
-  if (style === 'balanced' && canRemove(run) && run.seeds >= PRICE_REMOVE) {
-    const weakest = run.deck.findIndex((id) => id === 'mulch') >= 0 && run.deck.filter((d) => isShield(CARDS[d])).length > 3
-      ? run.deck.indexOf('mulch') : run.deck.indexOf('grow');
-    if (weakest >= 0) removeCard(run, weakest);
+// The next order to fill: the richest one the larder can fill, regular by regular.
+export function nextFill(run: Run): number | null {
+  for (const r of REGULARS) {
+    for (const o of [...run.offers[r]].sort((a, b) => b.bloom - a.bloom)) if (canFill(run.larder, o.wants)) return o.id;
   }
+  return null;
 }
 
-// ---- a whole run
+// The thoughtful player's habits, tuned by search over these knobs.
+const K = { danger: 10, hold: 1, waste: 3, clears: 1, blight: 0 };
 
-// firstShop: what the run held on entering its first seed shop (null: no shop),
-// and whether that bought at least one item there.
-export interface RunResult { won: boolean; steps: number; vitality: number; firstShop: { seeds: number; afforded: boolean } | null; }
+function shouldDeliver(run: Run, style: Style, bloom: number): boolean {
+  if (style === 'never-deliver') return false;
+  if (style === 'deliver-now') return true;
+  if (run.bloom + bloom >= BLOOM_GOAL) return true;
+  if (run.frost >= FROST_MAX - K.danger) return true;
+  const toGale = daysToGale(run.day);
+  if (toGale <= K.hold) {
+    // Hold through the Gale (Blight lets it in), unless the Gale would fill Frost.
+    const ahead = run.frost + (toGale + SEASON_DAYS.gale) * FROST_PER_DAY + galeJump(run);
+    return ahead >= FROST_MAX - K.danger / 2;
+  }
+  if (run.blight + 1 > BLIGHT_SAFE + K.blight) return false; // it would blight the next harvests
+  return run.frost >= bloom - K.waste; // otherwise the relief is wasted
+}
 
-export function playRun(seed: number, style: Style): RunResult {
+// The next held order to deliver, richest first, or null to keep holding.
+export function nextDelivery(run: Run, style: Style): number | null {
+  if (!canTrade(run)) return null;
+  for (const o of [...run.held].sort((a, b) => b.bloom - a.bloom)) if (shouldDeliver(run, style, deliveryBloom(run, o))) return o.id;
+  return null;
+}
+
+export function wantsHedge(run: Run, style: Style): boolean {
+  if (!hedgeAvailable(run) || style === 'never-clear') return false;
+  if (style === 'always-clear') return true;
+  return run.stats.cleared < K.clears && today(run).season !== 'gale';
+}
+
+export function playRun(seed: number, style: Style, trace?: (run: Run) => void): Result & { run: Run } {
   const run = newRun(seed);
-  let steps = 0;
-  let firstShop: RunResult['firstShop'] = null;
-  const end = (won: boolean, vitality: number): RunResult => ({ won, steps, vitality, firstShop });
-  for (;;) {
-    const choices = nextChoices(run);
-    if (!choices.length) return end(false, run.vitality);
-    const node = pickNode(choices, run);
-    enterNode(run, node.id);
-    steps += 1;
-    if (node.type === 'rest') { rest(run, style); continue; }
-    if (node.type === 'shop') {
-      if (!firstShop) firstShop = { seeds: run.seeds, afforded: (run.shop?.stock ?? []).some((_, i) => canBuy(run, i)) || canRemove(run) };
-      shop(run, style);
-      continue;
+  let actions = 0;
+  let plays = 0;
+  let choices = 0;
+  while (run.phase === 'play' && run.day < RUN_DAYS) {
+    while (run.pending.length) { choose(run, pickChoice(run, style)); choices += 1; }
+    if (wantsHedge(run, style) && clearHedge(run)) actions += 1;
+    for (let pass = 0; pass < 2 && run.phase === 'play'; pass += 1) {
+      run.planters.forEach((p, i) => { if (isRipe(p) && harvest(run, i)) actions += 1; });
+      for (let id = nextFill(run); id !== null && fillOrder(run, id); id = nextFill(run)) actions += 1;
+      for (let id = nextDelivery(run, style); id !== null && deliver(run, id); id = nextDelivery(run, style)) actions += 1;
+      for (let p = bestPlay(run, style); p && playsLeft(run) > 0 && playCard(run, p[0], p[1]); p = bestPlay(run, style)) plays += 1;
     }
-    const s = makeCombat(enemyFor(node), run.deck, run.vitality, run.rng, 3, run.vitalityMax);
-    for (let turn = 0; turn < 60 && s.phase === 'play'; turn += 1) playTurnFor(s, run, style);
-    if (s.phase !== 'won') return end(false, 0);
-    winFight(run, s.vitality);
-    if (node.type === 'final') return end(true, run.vitality);
-    takeReward(run, pickReward(run, style));
+    trace?.(run);
+    if (run.phase !== 'play') break;
+    endDay(run);
   }
+  return { won: run.phase === 'won', days: Math.min(run.day + 1, RUN_DAYS), actions, plays, choices, run };
 }
 
-export interface Tally { wins: number; runs: number; avgSteps: number; shops: number; shopSeeds: number; shopAfforded: number; }
+// Real minutes, estimated: reading the morning (bars, forecast, orders, hand)
+// about 10 s, each card played about 6 s (weigh it, pick it, pick its
+// planter), each quick tap about 3 s, each draft or almanac page about 20 s.
+export const estimateMinutes = (r: Result): number => (r.days * 10 + r.plays * 6 + r.actions * 3 + r.choices * 20) / 60;
 
-export function simulate(runs: number): Record<Style, Tally> {
-  const out = {} as Record<Style, Tally>;
-  for (const style of STYLES) {
-    const t: Tally = { wins: 0, runs, avgSteps: 0, shops: 0, shopSeeds: 0, shopAfforded: 0 };
-    for (let seed = 1; seed <= runs; seed += 1) {
-      const r = playRun(seed, style);
-      if (r.won) t.wins += 1;
-      t.avgSteps += r.steps / runs;
-      if (r.firstShop) {
-        t.shops += 1;
-        t.shopSeeds += r.firstShop.seeds;
-        if (r.firstShop.afforded) t.shopAfforded += 1;
-      }
-    }
-    if (t.shops) t.shopSeeds /= t.shops;
-    out[style] = t;
+const median = (xs: number[]): number => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+
+export function simulate(runs: number, styles: Style[] = STYLES): Record<Style, { winRate: number; medianDays: number; medianMinutes: number }> {
+  const out = {} as Record<Style, { winRate: number; medianDays: number; medianMinutes: number }>;
+  for (const style of styles) {
+    const results = Array.from({ length: runs }, (_, i) => playRun(1000 + i, style));
+    out[style] = {
+      winRate: results.filter((r) => r.won).length / runs,
+      medianDays: median(results.map((r) => r.days)),
+      medianMinutes: median(results.map(estimateMinutes)),
+    };
   }
   return out;
 }
 
-const isMain = typeof process !== 'undefined' && process.argv[1]?.endsWith('simulate.ts');
-if (isMain) {
+if (import.meta.url === `file://${process.argv[1]}`) {
   const runs = Number(process.argv[2] ?? 2000);
   const table = simulate(runs);
-  const pct = (n: number, d: number): string => `${((n / Math.max(1, d)) * 100).toFixed(1)}%`;
-  console.log(`| Strategy | Runs | Wins | Win rate | Avg beds reached (of 8) | Runs that met a shop | Seeds at first shop | First shop affordable |`);
-  console.log(`|---|---|---|---|---|---|---|---|`);
+  console.log(`${runs} runs per strategy (seeds 1000..${1000 + runs - 1}), goal ${BLOOM_GOAL} Bloom, Frost ${FROST_MAX}`);
+  console.log('| Strategy | Win rate | Median days | Est. minutes |');
+  console.log('|---|---|---|---|');
   for (const style of STYLES) {
     const r = table[style];
-    console.log(`| ${style} | ${r.runs} | ${r.wins} | ${pct(r.wins, r.runs)} | ${r.avgSteps.toFixed(2)} | ${pct(r.shops, r.runs)} | ${r.shopSeeds.toFixed(1)} | ${pct(r.shopAfforded, r.shops)} |`);
+    console.log(`| ${style} | ${(r.winRate * 100).toFixed(1)}% | ${r.medianDays} | ${r.medianMinutes.toFixed(1)} |`);
   }
 }
