@@ -32,9 +32,12 @@ core loop and the look, and keeps only the deck-building and the garden:
   (6) and Gale (3). The almanac strip shows today and the next three days of
   weather (fair, sun, rain, cold night, drought). It is drawn from the seed, so
   you can plan a sowing around a drought.
-- **Planters and the hedge.** Four planters. Once a year you can cut back the
-  hedge for a fifth and sixth bed that grow faster and yield more. Each cut
-  raises the floor that Blight can never drop below, so it is a real trade.
+- **Planters and the hedge.** Four planters. While the hedge stands uncut, its
+  wildlife adds 1 of each good to every harvest. Once a year you can cut it
+  back instead, for a fifth and sixth bed that grow faster and yield more. The
+  first cut drives the wildlife off, and each cut raises the floor that Blight
+  can never drop below. Clearing wins more often, but leaving it is a real
+  plan (44% against 68% in the simulator).
 - **A hand of three kinds of card.** Seed cards for eight crops, each with its
   own growing time, good and quirk: hardy, cleansing, or two goods at once.
   Practice cards: water, mulch, cloche, feed, prune, compost. Processing cards:
@@ -85,7 +88,9 @@ reproduces it byte for byte.
 - **Tap a card** to pick it, then tap a glowing planter (seeds and practices).
   Prune plays at once. Compost asks for a card from your hand to remove.
   **Hold** a card to read it.
-- **Tap a ripe planter** to harvest it into the larder.
+- **Tap a ripe planter** to harvest it into the larder. What just happened is
+  told in the line above your hand, so it never covers the page.
+- On a phone, the three numbers stay in sight in a row under the header.
 - **Tap an order** to fill it from the larder, then **tap a basket order** to
   deliver it.
 - **Cut back the hedge** from its bed. A sheet asks you to confirm.
@@ -109,7 +114,7 @@ rules with six strategies, 2000 seeded runs each (`npm run sim`):
 | thoughtful (plans with the forecast, holds for Frost, clears once) | 67.8% | 34 | 16.8 |
 | never-deliver | 0.0% | 13 | 6.3 |
 | deliver-now (never holds) | 18.9% | 17 | 8.4 |
-| never-clear (never cuts the hedge) | 16.5% | 31 | 14.1 |
+| never-clear (keeps the hedge and its wildlife) | 44.0% | 34 | 15.4 |
 | always-clear (cuts it every year) | 0.7% | 26 | 13.4 |
 | seeds-only (never plays a practice or processing card) | 0.7% | 26 | 11.0 |
 
@@ -120,13 +125,15 @@ won or lost. A run ends at day 42 if the Frost has not won first.
 Balance notes: Blight first slowed growth, which became a death spiral, so it
 now cuts harvest yields once it passes 2. The hedge was not worth cutting until
 hedge ground grew and yielded more. Blight eases each Thaw and High summer,
-not once a year.
+not once a year. After QA, leaving the hedge got its own reward (the wildlife
+bonus), which took never-clear from 16.5% to 44% and left the thoughtful
+player where it was.
 
 There is **no sound**. The house decided on quiet nights for now.
 
 ## Tests and checks
 
-- `node --test tests/*.test.ts` runs 34 tests. They cover the calendar and
+- `node --test tests/*.test.ts` runs 35 tests. They cover the calendar and
   seeded weather, sowing, growth, harvest and the Blight penalty, orders filled,
   held and delivered, Frost relief, the Gale, the hedge and its Blight floor,
   drafts and pages, wins and losses, the explanations, the walkthrough's
@@ -139,7 +146,10 @@ There is **no sound**. The house decided on quiet nights for now.
   storage blocked), the almanac page and the draft, explanations by tap, hold,
   hover and focus, sowing by touch and keyboard, an order filled and delivered,
   a Gale, a run to its end, and a new run started by touch. It fails on any
-  text that spills or any control that cannot be reached.
+  text that spills, any control that cannot be reached, a walkthrough box that
+  covers its target, the bars out of view after the walkthrough, and any card
+  or packet name that wraps inside a word (in hands of 5 and 6 at both sizes).
+  Long names may break only at a soft hyphen between syllables (Chamo-mile).
 
 ## Iteration 1 (kept for the record)
 

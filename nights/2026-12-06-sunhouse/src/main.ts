@@ -6,7 +6,7 @@ import type { Good } from './cards.ts';
 import { dayInfo } from './calendar.ts';
 import {
   blockedReason, choose, clearHedge, deliver, deliveryBloom, endDay, fillOrder, frostRelief, harvest, harvestYield,
-  hedgeAvailable, HEDGE_FLOOR, isRipe, needsTarget, newRun, playCard, targetsFor, today,
+  hedgeAvailable, HEDGE_FLOOR, HEDGE_POLLEN, isRipe, needsTarget, newRun, playCard, targetsFor, today,
 } from './garden.ts';
 import type { Run } from './garden.ts';
 import {
@@ -68,13 +68,14 @@ function render(): void {
   root.innerHTML = renderShell(view());
   hideTip();
   const newScroller = root.querySelector('[data-scroll]') as HTMLElement | null;
-  if (newScroller) newScroller.scrollTop = scrollTop;
+  if (newScroller) newScroller.scrollTop = backToTop ? 0 : scrollTop;
+  backToTop = false;
   if (coach !== null && screen === 'play') {
     const target = root.querySelector(`[data-coach="${INTRO_STEPS[coach].target}"]`) as HTMLElement | null;
     if (target) {
       target.classList.add('coach-target');
-      const tall = target.dataset.coach === 'garden' || target.dataset.coach === 'village';
-      target.scrollIntoView({ block: tall ? 'start' : 'nearest' });
+      const at = target.dataset.coach;
+      target.scrollIntoView({ block: at === 'garden' ? 'start' : at === 'village' ? 'end' : 'nearest' });
     }
   }
   // A dialog that just appeared takes focus; otherwise focus returns to the
@@ -95,6 +96,7 @@ function render(): void {
 }
 
 let toastTimer = 0;
+let backToTop = false;
 function setToast(message: string | null): void {
   toast = message;
   window.clearTimeout(toastTimer);
@@ -342,7 +344,7 @@ function askHedge(): void {
   sheet = {
     ...HEDGE_TIP,
     title: 'Clear the hedge?',
-    body: `You gain a planter on rich hedge ground. Blight rises 1 now, and its floor rises ${floor} for the rest of the run. Once a year.`,
+    body: `You gain a planter on rich hedge ground. Blight rises 1 now, and its floor rises ${floor} for the rest of the run.${run.stats.cleared === 0 ? ` The hedge’s wildlife leaves for good: harvests lose their +${HEDGE_POLLEN}.` : ''} Once a year.`,
     action: 'data-hedge-confirm', actionLabel: 'Clear it',
   };
   render();
@@ -365,6 +367,7 @@ function doEndDay(): void {
 
 function finishCoach(): void {
   coach = null;
+  backToTop = true; // the first real view starts at the three bars
   introDone = true;
   markIntroSeen(storage);
   render();

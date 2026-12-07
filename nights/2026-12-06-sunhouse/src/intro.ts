@@ -20,7 +20,7 @@ export const INTRO_STEPS: IntroStep[] = [
   { target: 'frost', title: 'Frost: the clock', body: 'It creeps up every day and leaps when a Gale comes. Each Bloom you deliver pushes it back. If it fills, the sunhouse sleeps.' },
   { target: 'blight', title: 'Blight: the catch', body: 'Every delivery feeds it. Too much and harvests shrink, and the Gale hits harder. So deliver when you need the warmth, not all at once.' },
   { target: 'almanac', title: 'The almanac strip', body: 'Today’s weather and the next three days. Watch for the Gale: ripe crops left out rot, and fresh goods spoil.' },
-  { target: 'garden', title: 'Your planters', body: 'Sow seeds here. Crops grow each evening with the weather. Tap a ripe one to harvest it. The hedge can be cleared for one more bed, once a year.' },
+  { target: 'garden', title: 'Your planters', body: 'Sow seeds here. Crops grow each evening with the weather. Tap a ripe one to harvest it. Left standing, the hedge’s wildlife adds to every harvest; cleared, it gives one more bed.' },
   { target: 'village', title: 'The regulars', body: 'Fill an order from your larder and it goes in your basket. Deliver it now, or hold it for when Frost presses.' },
   { target: 'hand', title: 'Your hand', body: 'Play up to two cards a day: tap one, then the planter it goes on. Hold any card, bar or order to read it. Then end the day.' },
 ];

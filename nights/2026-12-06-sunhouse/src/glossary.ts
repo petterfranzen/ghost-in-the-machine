@@ -8,7 +8,7 @@ import { SEASON_DAYS, SEASON_NAME, WEATHER_NAME } from './calendar.ts';
 import type { Season, Weather } from './calendar.ts';
 import {
   BLIGHT_MAX, BLIGHT_SAFE, BLIGHT_SEASON_DROP, BLOOM_GOAL, FROST_MAX, FROST_PER_DAY, GALE_JUMP,
-  GALE_JUMP_PER_BLIGHT, HEDGE_FLOOR, HEDGE_GROWTH, HEDGE_YIELD, PLANTERS_MAX,
+  GALE_JUMP_PER_BLIGHT, HEDGE_FLOOR, HEDGE_GROWTH, HEDGE_POLLEN, HEDGE_YIELD, PLANTERS_MAX,
 } from './garden.ts';
 import { REGULAR_INFO } from './orders.ts';
 import type { Order, RegularId } from './orders.ts';
@@ -27,7 +27,7 @@ export const KEYWORDS: Record<string, string> = {
   Hold: 'A filled order waits in your basket until you deliver it. Deliver when Frost is high enough to use the relief, and when Blight can take it.',
   Fresh: 'Grain, fresh herbs and cut blooms. They spoil when the Gale comes.',
   Processed: 'Flour, dried herbs and pressed flowers. They keep through the Gale and pay 2 Bloom each instead of 1.',
-  Hedge: `Once a year you may clear it for a new planter (up to ${PLANTERS_MAX}). Its ground grows crops ${HEDGE_GROWTH} faster a day and yields ${HEDGE_YIELD} more of each good. But old blight comes up: the first clearing raises Blight’s floor by ${HEDGE_FLOOR[0]}, the second by ${HEDGE_FLOOR[1]}.`,
+  Hedge: `While it stands uncut, its wildlife pollinates the sunhouse: every harvest yields ${HEDGE_POLLEN} more of each good. Or, once a year, clear it for a new planter (up to ${PLANTERS_MAX}). Its ground grows crops ${HEDGE_GROWTH} faster a day and yields ${HEDGE_YIELD} more of each good. But old blight comes up: the first clearing raises Blight’s floor by ${HEDGE_FLOOR[0]}, the second by ${HEDGE_FLOOR[1]}, and the first cut drives the wildlife off for good.`,
   Compost: 'Removes a card from your deck for good.',
   Growth: 'A crop ripens when its growth reaches the number on its seed. A fair or rainy day gives 1, sun 2; cold nights and drought give 0.',
 };

@@ -32,6 +32,10 @@ export const frostRelief = (bloom: number, frost: number): number => Math.min(fr
 export const HEDGE_YIELD = 2;
 export const HEDGE_GROWTH = 2;
 export const HEDGE_FLOOR = [1, 4];
+// While it stands uncut, the hedge is home to wild bees: every harvest
+// yields HEDGE_POLLEN more of each good. The first cut loses them for good.
+export const HEDGE_POLLEN = 1;
+export const hedgeStands = (run: Run): boolean => run.stats.cleared === 0;
 
 // ---- the garden
 
@@ -216,7 +220,7 @@ export function harvestYield(run: Run, p: Planter): Partial<Record<Good, number>
   if (!p.crop) return {};
   const out: Partial<Record<Good, number>> = {};
   for (const [g, n] of Object.entries(CROPS[p.crop].yields)) {
-    out[g as Good] = Math.max(0, (n ?? 0) + p.fed + (p.hedge ? HEDGE_YIELD : 0) - blightPenalty(run));
+    out[g as Good] = Math.max(0, (n ?? 0) + p.fed + (p.hedge ? HEDGE_YIELD : 0) + (hedgeStands(run) ? HEDGE_POLLEN : 0) - blightPenalty(run));
   }
   return out;
 }

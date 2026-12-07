@@ -189,6 +189,8 @@
   var HEDGE_YIELD = 2;
   var HEDGE_GROWTH = 2;
   var HEDGE_FLOOR = [1, 4];
+  var HEDGE_POLLEN = 1;
+  var hedgeStands = (run2) => run2.stats.cleared === 0;
   var HAND_SIZE = 5;
   var PLAYS_PER_DAY = 2;
   var PLANTERS_START = 4;
@@ -331,7 +333,7 @@
     if (!p.crop) return {};
     const out = {};
     for (const [g, n] of Object.entries(CROPS[p.crop].yields)) {
-      out[g] = Math.max(0, (n ?? 0) + p.fed + (p.hedge ? HEDGE_YIELD : 0) - blightPenalty(run2));
+      out[g] = Math.max(0, (n ?? 0) + p.fed + (p.hedge ? HEDGE_YIELD : 0) + (hedgeStands(run2) ? HEDGE_POLLEN : 0) - blightPenalty(run2));
     }
     return out;
   }
@@ -497,7 +499,7 @@
     Hold: "A filled order waits in your basket until you deliver it. Deliver when Frost is high enough to use the relief, and when Blight can take it.",
     Fresh: "Grain, fresh herbs and cut blooms. They spoil when the Gale comes.",
     Processed: "Flour, dried herbs and pressed flowers. They keep through the Gale and pay 2 Bloom each instead of 1.",
-    Hedge: `Once a year you may clear it for a new planter (up to ${PLANTERS_MAX}). Its ground grows crops ${HEDGE_GROWTH} faster a day and yields ${HEDGE_YIELD} more of each good. But old blight comes up: the first clearing raises Blight\u2019s floor by ${HEDGE_FLOOR[0]}, the second by ${HEDGE_FLOOR[1]}.`,
+    Hedge: `While it stands uncut, its wildlife pollinates the sunhouse: every harvest yields ${HEDGE_POLLEN} more of each good. Or, once a year, clear it for a new planter (up to ${PLANTERS_MAX}). Its ground grows crops ${HEDGE_GROWTH} faster a day and yields ${HEDGE_YIELD} more of each good. But old blight comes up: the first clearing raises Blight\u2019s floor by ${HEDGE_FLOOR[0]}, the second by ${HEDGE_FLOOR[1]}, and the first cut drives the wildlife off for good.`,
     Compost: "Removes a card from your deck for good.",
     Growth: "A crop ripens when its growth reaches the number on its seed. A fair or rainy day gives 1, sun 2; cold nights and drought give 0."
   };
@@ -563,7 +565,7 @@
     { target: "frost", title: "Frost: the clock", body: "It creeps up every day and leaps when a Gale comes. Each Bloom you deliver pushes it back. If it fills, the sunhouse sleeps." },
     { target: "blight", title: "Blight: the catch", body: "Every delivery feeds it. Too much and harvests shrink, and the Gale hits harder. So deliver when you need the warmth, not all at once." },
     { target: "almanac", title: "The almanac strip", body: "Today\u2019s weather and the next three days. Watch for the Gale: ripe crops left out rot, and fresh goods spoil." },
-    { target: "garden", title: "Your planters", body: "Sow seeds here. Crops grow each evening with the weather. Tap a ripe one to harvest it. The hedge can be cleared for one more bed, once a year." },
+    { target: "garden", title: "Your planters", body: "Sow seeds here. Crops grow each evening with the weather. Tap a ripe one to harvest it. Left standing, the hedge\u2019s wildlife adds to every harvest; cleared, it gives one more bed." },
     { target: "village", title: "The regulars", body: "Fill an order from your larder and it goes in your basket. Deliver it now, or hold it for when Frost presses." },
     { target: "hand", title: "Your hand", body: "Play up to two cards a day: tap one, then the planter it goes on. Hold any card, bar or order to read it. Then end the day." }
   ];
@@ -749,6 +751,8 @@
     }
     return SHORT[card.id] ?? "";
   }
+  var NAME_BREAKS = { Chamomile: "Chamo\xADmile", Marigold: "Mari\xADgold", Lavender: "Laven\xADder", Compost: "Com\xADpost", Cloche: "Clo\xADche" };
+  var cardName = (name) => esc(NAME_BREAKS[name] ?? name);
   function cardHtml(card, opts = {}) {
     let data = "";
     if (opts.index !== void 0) data = ` data-card="${opts.index}"`;
@@ -764,7 +768,7 @@
     const label = `${card.name}. ${card.text}`;
     return `<button class="${classes.join(" ")}" type="button"${data} data-tip="card:${esc(card.id)}" aria-label="${esc(label)}"${opts.selected ? ' aria-current="true"' : ""}>
     <span class="card__art">${art}</span>
-    <span class="card__name">${esc(card.name)}</span>
+    <span class="card__name">${cardName(card.name)}</span>
     <span class="card__short">${esc(cardShort(card))}</span>
   </button>`;
   }
@@ -837,8 +841,8 @@
     let hedge = "";
     if (r.planters.length < PLANTERS_MAX) {
       const open = hedgeAvailable(r);
-      hedge = `<button class="bed bed--wild${open ? "" : " is-done"}" type="button" data-hedge data-tip="hedge" aria-label="The hedge. ${open ? "Clear it for one more planter, raising Blight." : "Already cleared this year."}">
-      <span class="bed__art">${hedgeSvg()}</span><span class="bed__name">The hedge</span><span class="bed__state">${open ? "Clear for a planter" : "Cut back this year"}</span></button>`;
+      hedge = `<button class="bed bed--wild${open ? "" : " is-done"}" type="button" data-hedge data-tip="hedge" aria-label="The hedge. ${open ? `${r.stats.cleared === 0 ? `Its wildlife adds ${HEDGE_POLLEN} to every harvest. ` : ""}Clear it for one more planter, raising Blight.` : "Already cleared this year."}">
+      <span class="bed__art">${hedgeSvg()}</span><span class="bed__name">The hedge</span><span class="bed__state">${hedgeStands(r) ? `Uncut: harvests +${HEDGE_POLLEN}` : open ? "Clear for a planter" : "Cut back this year"}</span></button>`;
     }
     return `<section class="garden" data-coach="garden" aria-label="The planters"><h2 class="heading">The sunhouse</h2><div class="beds">${beds}${hedge}</div></section>`;
   }
@@ -898,16 +902,20 @@
     if (sel) hint = compostPick ? `${tap} a card to compost it for good, or ${tap.toLowerCase()} Compost again to cancel.` : `${tap} a glowing planter for ${sel.name}, or ${tap.toLowerCase()} the card again to cancel.`;
     else if (left === 0) hint = "No plays left. End the day when ready.";
     else hint = `${tap} a card to play it \xB7 hold it to read it`;
+    const news = Boolean(v.toast) && !r.pending.length && v.coach === null && v.screen === "play";
+    const away = v.coach !== null && INTRO_STEPS[v.coach].target !== "hand";
     const dots = Array.from({ length: playsPerDay(r) }, (_, k) => `<i class="${k < left ? "on" : ""}"></i>`).join("");
-    return `<footer class="hand-area" data-coach="hand">
-    ${v.toast && !r.pending.length && v.coach === null && v.screen === "play" ? `<div class="toast" role="status">${esc(v.toast)}</div>` : ""}
-    <p class="hint" aria-live="polite">${esc(hint)}</p>
+    return `<footer class="hand-area${away ? " is-away" : ""}" data-coach="hand">
+    <p class="hint${news ? " hint--news" : ""}" aria-live="polite">${esc(news ? v.toast ?? "" : hint)}</p>
     <div class="hand" data-hand>${cards || '<p class="hand__empty">No cards left in hand.</p>'}</div>
     <div class="actions">
       <span class="plays" aria-label="${plural(left, "play")} left today"><span class="plays__dots" aria-hidden="true">${dots}</span><span class="caption">${plural(left, "play")} left</span></span>
       <button class="primary" type="button" data-end>End the day</button>
     </div>
   </footer>`;
+  }
+  function tally(r) {
+    return `<p class="tally" aria-hidden="true"><span class="tally__bloom">Bloom <b>${r.bloom}</b>/${BLOOM_GOAL}</span><span class="tally__frost">Frost <b>${r.frost}</b>/${FROST_MAX}</span><span class="tally__blight">Blight <b>${r.blight}</b>/${BLIGHT_MAX}</span></p>`;
   }
   function header(r) {
     const info = dayInfo(r.day);
@@ -964,7 +972,7 @@
     if (v.coach === null) return "";
     const step = INTRO_STEPS[v.coach];
     const last = v.coach === INTRO_STEPS.length - 1;
-    const place = ["bloom", "frost", "blight", "almanac"].includes(step.target) ? " coach--low" : ["garden", "village"].includes(step.target) ? " coach--foot" : "";
+    const place = ["bloom", "frost", "blight", "almanac"].includes(step.target) ? " coach--low" : step.target === "garden" ? " coach--foot" : step.target === "village" ? " coach--village" : "";
     return `<div class="coach${place}" role="dialog" aria-modal="true" aria-labelledby="coach-title">
     <p class="coach__count caption">${v.coach + 1} of ${INTRO_STEPS.length}</p>
     <h1 id="coach-title">${esc(step.title)}</h1><p>${esc(step.body)}</p>
@@ -986,6 +994,7 @@
     return `<div class="layer"><div class="sheet sheet--end" role="dialog" aria-modal="true" aria-labelledby="end-title">
     <h1 id="end-title">${won ? "The village is in flower" : "The sunhouse sleeps"}</h1>
     <p>${won ? `Bloom reached ${BLOOM_GOAL} in year ${info.year}, ${SEASON_NAME[info.season]}.` : esc(r.notes[r.notes.length - 1] ?? "Frost reached the glass.")}</p>
+    ${won ? "" : `<p class="end__score">Bloom reached <b>${r.bloom}</b> of ${BLOOM_GOAL}: ${BLOOM_GOAL - r.bloom} short.</p>`}
     <ul class="kw">${lines}</ul>
     <div class="sheet__btns"><button class="primary" type="button" data-restart>Plant a new sunhouse</button></div></div></div>`;
   }
@@ -1002,7 +1011,7 @@
     if (v.screen === "start") return startScreen() + sheetLayer(v);
     const r = v.run;
     const layers = v.screen === "won" || v.screen === "lost" ? endLayer(v) : v.coach !== null ? coachLayer(v) : r.pending.length ? choiceLayer(r) : v.deckOpen ? deckLayer(r) : "";
-    return `${header(r)}<main class="page" data-scroll><div class="page__col">${ribbons(v)}${almanacStrip(r)}${garden(v)}</div><div class="page__col">${village(v)}</div></main>${handArea(v)}${layers}${sheetLayer(v)}`;
+    return `${header(r)}${tally(r)}<main class="page" data-scroll><div class="page__col">${ribbons(v)}${almanacStrip(r)}${garden(v)}</div><div class="page__col">${village(v)}</div></main>${handArea(v)}${layers}${sheetLayer(v)}`;
   }
 
   // src/main.ts
@@ -1041,13 +1050,14 @@
     root.innerHTML = renderShell(view());
     hideTip();
     const newScroller = root.querySelector("[data-scroll]");
-    if (newScroller) newScroller.scrollTop = scrollTop;
+    if (newScroller) newScroller.scrollTop = backToTop ? 0 : scrollTop;
+    backToTop = false;
     if (coach !== null && screen === "play") {
       const target = root.querySelector(`[data-coach="${INTRO_STEPS[coach].target}"]`);
       if (target) {
         target.classList.add("coach-target");
-        const tall = target.dataset.coach === "garden" || target.dataset.coach === "village";
-        target.scrollIntoView({ block: tall ? "start" : "nearest" });
+        const at = target.dataset.coach;
+        target.scrollIntoView({ block: at === "garden" ? "start" : at === "village" ? "end" : "nearest" });
       }
     }
     const dialogs = root.querySelectorAll('[role="dialog"]');
@@ -1070,6 +1080,7 @@
     }
   }
   var toastTimer = 0;
+  var backToTop = false;
   function setToast(message) {
     toast = message;
     window.clearTimeout(toastTimer);
@@ -1336,7 +1347,7 @@
     sheet = {
       ...HEDGE_TIP,
       title: "Clear the hedge?",
-      body: `You gain a planter on rich hedge ground. Blight rises 1 now, and its floor rises ${floor} for the rest of the run. Once a year.`,
+      body: `You gain a planter on rich hedge ground. Blight rises 1 now, and its floor rises ${floor} for the rest of the run.${run.stats.cleared === 0 ? ` The hedge\u2019s wildlife leaves for good: harvests lose their +${HEDGE_POLLEN}.` : ""} Once a year.`,
       action: "data-hedge-confirm",
       actionLabel: "Clear it"
     };
@@ -1358,6 +1369,7 @@
   }
   function finishCoach() {
     coach = null;
+    backToTop = true;
     introDone = true;
     markIntroSeen(storage);
     render();

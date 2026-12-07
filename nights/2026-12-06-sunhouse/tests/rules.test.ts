@@ -9,7 +9,7 @@ import { dayInfo, daysToGale, forecast, makeWeather, RUN_DAYS, SEASON_DAYS, YEAR
 import {
   BLIGHT_MAX, BLIGHT_SAFE, BLOOM_GOAL, choose, clearHedge, deliver, endDay, fillOrder, FROST_MAX, FROST_PER_DAY,
   frostRelief, GALE_JUMP, GALE_JUMP_PER_BLIGHT, galeJump, growthToday, harvest, harvestYield, HEDGE_FLOOR, HEDGE_GROWTH,
-  HEDGE_YIELD, hedgeAvailable, isRipe, newRun, PLANTERS_MAX, PLANTERS_START, playCard, playsLeft, blockedReason, targetsFor,
+  HEDGE_YIELD, HEDGE_POLLEN, hedgeStands, hedgeAvailable, isRipe, newRun, PLANTERS_MAX, PLANTERS_START, playCard, playsLeft, blockedReason, targetsFor,
 } from '../src/garden.ts';
 import type { Planter, Run } from '../src/garden.ts';
 import { canFill, makeOffers, missing, orderBloom, REGULARS } from '../src/orders.ts';
@@ -152,6 +152,7 @@ test('weather grows crops: fair 1, sun 2, frost and drought 0 unless hardy or mu
 test('a crop ripens at its growth and yields its goods, plus Feed and hedge ground, minus Blight above the line', () => {
   const run = fresh();
   run.blight = 0;
+  run.stats.cleared = 1; // the hedge is cut, so no wildlife bonus here
   run.planters[0] = planter('wheat', CROPS.wheat.days - 1);
   assert.equal(isRipe(run.planters[0]), false);
   run.planters[0].growth += 1;
@@ -165,6 +166,17 @@ test('a crop ripens at its growth and yields its goods, plus Feed and hedge grou
   assert.equal(run.larder.grain, 4);
   assert.equal(run.planters[0].crop, null);
   assert.equal(harvest(run, 0), false, 'an empty planter has nothing to harvest');
+});
+
+test('while the hedge stands uncut, its wildlife adds to every harvest; the first cut loses it', () => {
+  const run = fresh();
+  run.blight = 0;
+  run.planters[0] = planter('wheat', 9);
+  assert.ok(hedgeStands(run));
+  assert.deepEqual(harvestYield(run, run.planters[0]), { grain: 4 + HEDGE_POLLEN });
+  assert.ok(clearHedge(run));
+  assert.equal(hedgeStands(run), false);
+  assert.deepEqual(harvestYield(run, run.planters[0]), { grain: 4 });
 });
 
 test('every crop has two uses: sell it fresh, or process it into a keeping good worth double', () => {

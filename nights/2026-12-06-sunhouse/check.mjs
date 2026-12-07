@@ -77,6 +77,33 @@ async function spills(page) {
     .map((el) => `${el.className}: ${el.textContent.trim().slice(0, 30)}`));
 }
 
+// No card or packet name wraps inside a word, except at a soft hyphen (a
+// syllable break with a drawn hyphen), and no word is wider than its card.
+function brokenWordsIn() {
+  const out = [];
+  const plain = (t) => t.replace(/\u00ad/g, '');
+  for (const el of document.querySelectorAll('.card__name, .card__short')) {
+    if (el.getBoundingClientRect().width === 0) continue;
+    if (el.scrollWidth > el.clientWidth + 1) { out.push(`${plain(el.textContent)} (wider than its card)`); continue; }
+    const node = el.firstChild;
+    if (!node || node.nodeType !== 3) continue;
+    const t = node.textContent;
+    const range = document.createRange();
+    let lastTop = null;
+    for (let i = 0; i < t.length; i += 1) {
+      range.setStart(node, i); range.setEnd(node, i + 1);
+      const rect = [...range.getClientRects()].filter((r) => r.width > 0).pop(); // the glyph's own line, not a drawn hyphen before it
+      if (!rect) continue;
+      const wrapped = lastTop !== null && rect.top > lastTop + 2;
+      if (wrapped && i > 0 && /\S/.test(t[i]) && /[^\s\u00ad\-→·]/.test(t[i - 1])) out.push(`${plain(t)} (breaks at "${plain(t.slice(0, i))}/")`);
+      lastTop = rect.top;
+    }
+  }
+  return out;
+}
+const brokenWords = (page) => page.evaluate(brokenWordsIn);
+const nameSizes = (page) => page.evaluate(() => [...document.querySelectorAll('.card')].slice(0, 3).map((c) => `${c.getBoundingClientRect().width.toFixed(0)}px card, ${getComputedStyle(c.querySelector('.card__name')).fontSize} name`).join('; '));
+
 // Every visible control hit-tests to itself at its centre (nothing drawn over it).
 async function unreachable(page) {
   return page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => {
@@ -107,10 +134,23 @@ check(await page.locator('.coach').isVisible(), 'the first-run walkthrough did n
 const targets = [];
 for (let i = 0; i < 7; i += 1) {
   targets.push(await page.$eval('.coach-target', (n) => n.dataset.coach).catch(() => null));
+  // The box never hides what it explains.
+  const covered = await page.evaluate(() => {
+    const a = document.querySelector('.coach').getBoundingClientRect();
+    const b = document.querySelector('.coach-target').getBoundingClientRect();
+    return !(a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right);
+  });
+  check(!covered, `the walkthrough box covers its target on step ${i + 1}`);
   await tap(page, '[data-coach-next]');
 }
 check(targets.join() === 'bloom,frost,blight,almanac,garden,village,hand', `the walkthrough pointed at ${targets.join()}`);
 check((await count(page, '.coach')) === 0, 'the walkthrough did not close after its last step');
+check(await page.evaluate(() => {
+  const r = document.querySelector('.ribbons').getBoundingClientRect();
+  const v = document.querySelector('[data-scroll]').getBoundingClientRect();
+  return r.top >= v.top - 1 && r.bottom <= v.bottom + 1;
+}), 'after the walkthrough the three bars are not in view');
+check(/Bloom 0\/96/.test((await text(page, '.tally')).replace(/\s+/g, ' ')) && (await page.locator('.tally').isVisible()), 'no tally of the three bars under the header on a phone');
 
 // A new year opens with an almanac page, then a seed draft.
 check((await count(page, '.leaf')) === 3, 'the first almanac page does not offer three rules');
@@ -118,6 +158,7 @@ await tap(page, '[data-choose="1"]');
 check((await count(page, '.sheet--choice .card')) === 3, 'the seed draft does not offer three packets');
 check((await count(page, '[data-skip-draft]')) === 1, 'the seed draft cannot be left');
 await page.screenshot({ path: join(HERE, 'phone-draft.png') });
+check((await brokenWords(page)).length === 0, `packet names break inside a word at 390px: ${(await brokenWords(page)).join(' | ')}`);
 await tap(page, '[data-choose="0"]');
 check((await count(page, '[data-hand] .card')) >= 5, 'the hand is not five cards');
 check((await count(page, '.bed[data-planter]')) === 4, 'there are not four planters');
@@ -151,7 +192,9 @@ check((await count(page, '.bed.is-target')) === 4, 'a picked seed does not light
 await tap(page, '.bed.is-target');
 check((await count(page, '.bed.is-empty')) === 3, 'tapping a glowing planter did not sow it');
 check((await count(page, '.plays__dots i.on')) === playsBefore - 1, 'sowing did not use a play');
+check((await count(page, '.toast')) === 0 && /sown/i.test(await text(page, '.hint')), 'what just happened is not told in the hint line');
 await page.screenshot({ path: join(HERE, 'phone.png') });
+check((await brokenWords(page)).length === 0, `card names break inside a word at 390px: ${(await brokenWords(page)).join(' | ')}`);
 check((await spills(page)).length === 0, `text spills at 390px: ${(await spills(page)).join(' | ')}`);
 check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'sideways scroll');
 check((await unreachable(page)).length === 0, `controls covered at 390px: ${(await unreachable(page)).join(' | ')}`);
@@ -191,6 +234,8 @@ check(sawGale, 'never reached a Gale');
 check(ended, 'the run never ended');
 if (ended) {
   await page.screenshot({ path: join(HERE, 'phone-end.png') });
+  const endText = await text(page, '.sheet--end');
+  check(/in flower/.test(endText) || /Bloom reached \d+ of 96/.test(endText), 'the loss page does not say how much Bloom was reached');
   await tap(page, '[data-restart]');
   check((await count(page, '[data-restart]')) === 0 && (await count(page, '.ribbons')) === 1, 'tapping "Plant a new sunhouse" did not start a new run');
   check((await count(page, '.coach')) === 0, 'the walkthrough showed again after it was finished');
@@ -239,6 +284,8 @@ await desk.waitForTimeout(150);
 check(/day 2\//.test(await text(desk, '.when__season')), 'End the day did not move to day 2');
 await desk.mouse.move(5, 5);
 await desk.screenshot({ path: join(HERE, 'desktop.png') });
+check((await brokenWords(desk)).length === 0, `card names break inside a word at 1280px: ${(await brokenWords(desk)).join(' | ')}`);
+check(!(await desk.locator('.tally').isVisible()), 'the phone tally shows on the desktop');
 check((await spills(desk)).length === 0, `text spills at 1280px: ${(await spills(desk)).join(' | ')}`);
 check(await desk.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'sideways scroll (desktop)');
 check((await unreachable(desk)).length === 0, `controls covered at 1280px: ${(await unreachable(desk)).join(' | ')}`);
@@ -253,24 +300,28 @@ const bundle = await esbuild.build({
 for (const options of [PHONE, DESKTOP]) {
   const { context, page: p } = await open(options);
   await p.addScriptTag({ content: bundle.outputFiles[0].text });
-  const spill = await p.evaluate(() => {
+  for (const perRow of [5, 6]) {
+  const spill = await p.evaluate((perRow) => {
     const rows = [];
     document.getElementById('app').innerHTML = `<footer class="hand-area"><div class="hand">${window.__allCards(false)}</div></footer><div class="sheet sheet--choice"><div class="choices">${window.__allCards(true)}</div></div>`;
     // Lay them out five to a row, as in a real hand.
     const hand = document.querySelector('.hand');
     const cards = [...hand.children];
     hand.innerHTML = '';
-    for (let i = 0; i < cards.length; i += 5) {
+    for (let i = 0; i < cards.length; i += perRow) {
       const row = document.createElement('div');
       row.className = 'hand';
-      cards.slice(i, i + 5).forEach((c) => row.appendChild(c));
+      cards.slice(i, i + perRow).forEach((c) => row.appendChild(c));
       rows.push(row);
     }
     hand.replaceWith(...rows);
     return [...document.querySelectorAll('.card')].filter((c) => [...c.children].some((k) => k.scrollWidth > k.clientWidth + 1 || k.getBoundingClientRect().bottom > c.getBoundingClientRect().bottom + 1))
       .map((c) => c.querySelector('.card__name').textContent);
-  });
-  check(spill.length === 0, `cards spill at ${options.viewport.width}px: ${[...new Set(spill)].join(', ')}`);
+  }, perRow);
+  check(spill.length === 0, `cards spill at ${options.viewport.width}px, ${perRow} to a row: ${[...new Set(spill)].join(', ')}`);
+  const broken = await brokenWords(p);
+  check(broken.length === 0, `card names break inside a word at ${options.viewport.width}px, ${perRow} to a row: ${broken.join(' | ')} [${await nameSizes(p)}]`);
+  }
   await context.close();
 }
 await browser.close();
@@ -278,4 +329,4 @@ server.close();
 
 if (errors.length) { console.log('console errors:\n  ' + errors.join('\n  ')); process.exit(1); }
 if (fail.length) { console.log('FAILED:\n  ' + fail.join('\n  ')); process.exit(1); }
-console.log('smoke check passed: walkthrough (remembered, and fine without storage), almanac and draft, explanations by tap, hold, hover and focus, sowing by touch and keyboard, an order filled and delivered, a Gale, a run to its end and a new one by touch, every text fits');
+console.log('smoke check passed: walkthrough (never covering its target, remembered, and fine without storage), the phone tally, news in the hint line, no name broken inside a word, almanac and draft, explanations by tap, hold, hover and focus, sowing by touch and keyboard, an order filled and delivered, a Gale, a run to its end and a new one by touch, every text fits');

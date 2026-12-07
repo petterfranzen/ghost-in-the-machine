@@ -99,8 +99,11 @@ test('a selected seed lights up the empty planters; the choice layers and the en
 test('the simulator keeps the balance targets (a small sample)', () => {
   const r = simulate(300);
   assert.ok(r.thoughtful.winRate > 0.55 && r.thoughtful.winRate < 0.82, `thoughtful ${r.thoughtful.winRate}`);
-  for (const k of ['never-deliver', 'deliver-now', 'never-clear', 'always-clear', 'seeds-only'] as const) {
+  for (const k of ['never-deliver', 'deliver-now', 'always-clear', 'seeds-only'] as const) {
     assert.ok(r[k].winRate < 0.3, `${k} ${r[k].winRate}`);
     assert.ok(r[k].winRate < r.thoughtful.winRate - 0.3, `${k} is not clearly worse`);
   }
+  // Leaving the hedge is a real choice: viable, but clearing once still pays more often.
+  assert.ok(r['never-clear'].winRate > 0.3 && r['never-clear'].winRate < 0.55, `never-clear ${r['never-clear'].winRate}`);
+  assert.ok(r['never-clear'].winRate < r.thoughtful.winRate - 0.1, 'never-clear is not worse than clearing once');
 });
