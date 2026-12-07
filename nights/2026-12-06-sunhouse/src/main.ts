@@ -1,166 +1,147 @@
-// The controller: holds the run and the current fight, turns gestures into
-// calls on the pure modules, and re-renders. The rules live in combat.ts and
-// run.ts; the words live in glossary.ts.
-import { CARDS } from './cards.ts';
-import { canPlay, currentIntent, endTurn, makeCombat, playCard, swapCard } from './combat.ts';
-import type { CombatState, HitReport } from './combat.ts';
-import { BED_INFO, cardTipById, intentTip, KEYWORDS, statTip } from './glossary.ts';
-import type { StatName, Tip } from './glossary.ts';
-import { getStorage, INTRO_STEPS, introSeen, markIntroSeen } from './intro.ts';
-import type { BedType } from './map.ts';
-import { driftStep } from './motion.ts';
-import { hashSeed } from './rng.ts';
+// The controller: holds the run, turns taps into calls on the pure rules in
+// garden.ts, and re-renders. The words live in glossary.ts, the drawing in
+// render.ts and art.ts.
+import { CARDS, CROPS } from './cards.ts';
+import type { Good } from './cards.ts';
+import { dayInfo } from './calendar.ts';
 import {
-  buyCard, checkBloom, enemyFor, enterNode, newRun, removeCard, restHeal, takeReward, upgradeCard, winFight,
-} from './run.ts';
-import type { Run } from './run.ts';
+  blockedReason, choose, clearHedge, deliver, deliveryBloom, endDay, fillOrder, frostRelief, harvest, harvestYield,
+  hedgeAvailable, HEDGE_FLOOR, HEDGE_POLLEN, isRipe, needsTarget, newRun, playCard, targetsFor, today,
+} from './garden.ts';
+import type { Run } from './garden.ts';
+import {
+  barTip, cardTipById, cropTip, GOOD_TIP, goodsText, HEDGE_TIP, orderTip, pageTip, regularTip, SEASON_TIP, weatherTip,
+} from './glossary.ts';
+import type { BarName, Tip } from './glossary.ts';
+import { getStorage, INTRO_STEPS, introSeen, markIntroSeen } from './intro.ts';
+import { missing } from './orders.ts';
+import type { RegularId } from './orders.ts';
+import { hashSeed } from './rng.ts';
 import { esc, renderShell } from './render.ts';
-import type { FloatText, Picker, Screen, View } from './render.ts';
+import type { Screen, View } from './render.ts';
+import type { Season } from './calendar.ts';
 
 const root = document.getElementById('app') as HTMLElement;
 const tipBox = document.getElementById('tip') as HTMLElement;
 
 let run: Run = newRun(1);
-let combat: CombatState | null = null;
 let screen: Screen = 'start';
 let sheet: View['sheet'] = null;
 let toast: string | null = null;
-let pulse: string[] = [];
-let enemyPulse = false;
-let float: FloatText | null = null;
-let shake = -1;
-let pile: 'draw' | 'discard' | null = null;
-let picker: Picker = null;
-let selected: string | null = null;
 let coach: number | null = null;
-let lastSeeds = 0;
-let fxSeq = 0;
-let drift = 0;
+let selected: number | null = null;
+let deckOpen = false;
+let pulse: string[] = [];
 
 // The walkthrough is remembered when storage allows; otherwise only for this
 // visit, and the game works the same.
 const storage = getStorage(() => window.localStorage);
 let introDone = introSeen(storage);
 
+const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+
 const seedFromUrl = (): number | null => {
   const raw = new URLSearchParams(location.search).get('seed');
   return raw ? hashSeed(raw) : null;
 };
 
-const view = (): View => ({
-  screen, run, combat, sheet, toast, pulse, shake, enemyPulse, float, coach, picker, selected, pile, lastSeeds,
-  finePointer: finePointer.matches,
-});
+const view = (): View => ({ screen, run, sheet, toast, coach, selected, deckOpen, pulse, finePointer: finePointer.matches });
 
-const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
-
-// ---- rendering, keeping focus and the map's scroll where they were
+// ---- rendering, keeping focus and scroll where they were
 
 let lastDialog = '';
 
 function focusSelector(el: Element | null): string | null {
   if (!el || !root.contains(el)) return null;
-  for (const attr of ['data-i', 'data-node', 'data-deck', 'data-id', 'data-tip', 'data-pile']) {
+  for (const attr of ['data-card', 'data-planter', 'data-fill', 'data-deliver', 'data-choose', 'data-tip']) {
     const v = el.getAttribute(attr);
     if (v !== null) return `[${attr}="${CSS.escape(v)}"]`;
   }
-  for (const attr of ['data-end', 'data-go', 'data-heal', 'data-tend', 'data-leave', 'data-remove', 'data-help', 'data-deck-list']) {
-    if (el.hasAttribute(attr)) return `[${attr}]`;
-  }
+  for (const attr of ['data-end', 'data-hedge', 'data-help', 'data-deck-list']) if (el.hasAttribute(attr)) return `[${attr}]`;
   return null;
 }
 
 function render(): void {
-  const wasHand = document.activeElement?.closest('[data-hand]') != null;
   const focusSel = focusSelector(document.activeElement);
-  const scroller = root.querySelector('[data-map-scroll]') as HTMLElement | null;
-  const scrollTop = scroller ? scroller.scrollTop : -1;
+  const scroller = root.querySelector('[data-scroll]') as HTMLElement | null;
+  const scrollTop = scroller ? scroller.scrollTop : 0;
   root.innerHTML = renderShell(view());
-  placeButterfly();
-  if (shake >= 0 || pulse.length || enemyPulse || float) scheduleFxClear();
   hideTip();
-  if (coach !== null && screen === 'combat' && !sheet) {
-    root.querySelector(`[data-coach="${INTRO_STEPS[coach].target}"]`)?.classList.add('coach-target');
-  }
-  const newScroller = root.querySelector('[data-map-scroll]') as HTMLElement | null;
-  if (newScroller) {
-    if (scrollTop >= 0) newScroller.scrollTop = scrollTop;
-    else centreMap(newScroller);
+  const newScroller = root.querySelector('[data-scroll]') as HTMLElement | null;
+  if (newScroller) newScroller.scrollTop = backToTop ? 0 : scrollTop;
+  backToTop = false;
+  if (coach !== null && screen === 'play') {
+    const target = root.querySelector(`[data-coach="${INTRO_STEPS[coach].target}"]`) as HTMLElement | null;
+    if (target) {
+      target.classList.add('coach-target');
+      const at = target.dataset.coach;
+      target.scrollIntoView({ block: at === 'garden' ? 'start' : at === 'village' ? 'end' : 'nearest' });
+    }
   }
   // A dialog that just appeared takes focus; otherwise focus returns to the
   // control it was on, so a keyboard player never falls back to the page top.
   const dialogs = root.querySelectorAll('[role="dialog"]');
   const dialog = dialogs[dialogs.length - 1] as HTMLElement | undefined;
-  const dialogKey = dialog ? `${screen}|${dialog.querySelector('h1,h2')?.textContent ?? ''}` : '';
+  const dialogKey = dialog ? `${screen}|${dialog.querySelector('h1')?.textContent ?? ''}` : '';
   if (dialog && dialogKey !== lastDialog) {
-    const first = dialog.querySelector<HTMLElement>('.primary:not([disabled])') ?? dialog.querySelector<HTMLElement>('button:not([disabled])');
-    first?.focus({ preventScroll: true });
-  } else if (focusSel) {
-    const target = root.querySelector(focusSel) as HTMLButtonElement | null;
-    const fallback = wasHand ? (root.querySelector('[data-hand] .card') ?? root.querySelector('[data-end]')) : null;
-    const next = target && !target.disabled ? target : (fallback as HTMLElement | null);
-    next?.focus({ preventScroll: true });
+    (dialog.querySelector<HTMLElement>('.primary') ?? dialog.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true });
+  } else if (focusSel && !dialog) {
+    (root.querySelector(focusSel) as HTMLElement | null)?.focus({ preventScroll: true });
   }
   lastDialog = dialogKey;
-}
-
-function centreMap(scroller: HTMLElement): void {
-  const target = (scroller.querySelector('.bed.is-open') ?? scroller.querySelector('.bed.is-here')) as HTMLElement | null;
-  if (target) scroller.scrollTop = Math.max(0, target.offsetTop - scroller.clientHeight * 0.4);
-}
-
-// ---- the butterfly
-
-function placeButterfly(): void {
-  const node = root.querySelector('.butterfly') as HTMLElement | null;
-  if (node) node.style.left = `${(drift * 116 - 8).toFixed(2)}%`;
-}
-
-// Reduced motion is read live. The wings stop by CSS, but the drift is JS, so
-// it must be stopped here too.
-const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-let reduced = motionQuery.matches;
-motionQuery.addEventListener('change', (e) => { reduced = e.matches; });
-window.setInterval(() => { drift = driftStep(drift, reduced); placeButterfly(); }, 140);
-
-// One clear timer, and only the newest one wins.
-function scheduleFxClear(): void {
-  fxSeq += 1;
-  const mine = fxSeq;
-  window.setTimeout(() => {
-    if (mine !== fxSeq) return;
-    pulse = [];
-    enemyPulse = false;
-    float = null;
-    shake = -1;
-    render();
-  }, 900);
+  if (pulse.length) {
+    const mine = pulse;
+    window.setTimeout(() => { if (pulse === mine) { pulse = []; root.querySelectorAll('.pulse').forEach((n) => n.classList.remove('pulse')); } }, 900);
+  }
 }
 
 let toastTimer = 0;
+let backToTop = false;
 function setToast(message: string | null): void {
   toast = message;
   window.clearTimeout(toastTimer);
-  if (message) toastTimer = window.setTimeout(() => { toast = null; render(); }, 2200);
+  if (message) toastTimer = window.setTimeout(() => { toast = null; render(); }, 3200);
 }
 
 // ---- explanations: hover or focus shows a tooltip, hold or tap a sheet
 
-function tipFor(key: string): (Tip & { card?: string }) | null {
+function tipFor(key: string): Tip | null {
   const [kind, value] = key.split(':');
-  if (kind === 'card') return { ...cardTipById(value), card: value };
-  if (kind === 'stat') return statTip(value as StatName);
-  if (kind === 'bed') return BED_INFO[value as BedType];
-  if (kind === 'kw') return { title: value, body: KEYWORDS[value] };
-  if (kind === 'intent' && combat) return intentTip(currentIntent(combat), combat.enemy.strength);
+  const n = Number(value);
+  switch (kind) {
+    case 'card': return cardTipById(value);
+    case 'bar': return barTip(value as BarName);
+    case 'season': return SEASON_TIP[value as Season];
+    case 'weather': return weatherTip(run.weather[n], dayInfo(n).season, n === run.day ? 'Today' : `Day ${n + 1}`);
+    case 'regular': return regularTip(value as RegularId);
+    case 'good': return GOOD_TIP(value as Good);
+    case 'page': return pageTip(value);
+    case 'hedge': return HEDGE_TIP;
+    case 'order': {
+      const o = Object.values(run.offers).flat().find((x) => x.id === n);
+      return o ? orderTip(o, false) : null;
+    }
+    case 'held': {
+      const o = run.held.find((x) => x.id === n);
+      return o ? orderTip({ ...o, bloom: deliveryBloom(run, o) }, true) : null;
+    }
+    case 'planter': {
+      const p = run.planters[n];
+      if (!p) return null;
+      const where = p.hedge ? ' Hedge ground: grows faster and yields more.' : '';
+      if (!p.crop) return { title: `Planter ${n + 1}`, body: `Empty. Play a seed card, then tap this planter to sow it.${where}` };
+      const tip = cropTip(p.crop);
+      const flags = [p.mulch && 'Mulched.', p.cloche && 'Under a cloche.', p.fed && `Fed: +${p.fed} of each good.`].filter(Boolean).join(' ');
+      return { ...tip, body: `${tip.body} ${flags}${where}`.trim() };
+    }
+  }
   return null;
 }
 
 function showTip(el: HTMLElement): void {
   const tip = tipFor(el.dataset.tip as string);
   if (!tip) return;
-  const kws = (tip.keywords ?? []).map(([k, v]) => `<li><strong>${esc(k)}</strong>: ${esc(v)}</li>`).join('');
-  tipBox.innerHTML = `<strong>${esc(tip.title)}</strong><span>${esc(tip.body)}</span>${kws ? `<ul>${kws}</ul>` : ''}`;
+  tipBox.innerHTML = `<strong>${esc(tip.title)}</strong><span>${esc(tip.body)}</span>`;
   tipBox.hidden = false;
   el.setAttribute('aria-describedby', 'tip');
   const box = el.getBoundingClientRect();
@@ -188,9 +169,13 @@ root.addEventListener('pointerout', (e) => {
   const el = tipTarget(e);
   if (el && !el.contains(e.relatedTarget as Node | null)) hideTip();
 });
+// Focus shows the tooltip only for a keyboard player, not after a tap.
+let keyboard = false;
+document.addEventListener('keydown', (e) => { if (e.key === 'Tab' || e.key.startsWith('Arrow')) keyboard = true; });
+document.addEventListener('pointerdown', () => { keyboard = false; }, true);
 root.addEventListener('focusin', (e) => {
   const el = tipTarget(e);
-  if (el && el.matches(':focus-visible')) showTip(el); else hideTip();
+  if (el && keyboard) showTip(el); else hideTip();
 });
 root.addEventListener('focusout', hideTip);
 
@@ -217,13 +202,33 @@ root.addEventListener('pointermove', (e) => {
 const endPress = (): void => window.clearTimeout(pressTimer);
 root.addEventListener('pointerup', endPress);
 root.addEventListener('pointercancel', endPress);
-// The click that ends a long press must not also play, buy or close anything.
+// The click that ends a long press must not also play, harvest or close anything.
 root.addEventListener('click', (e) => {
   if (!longPressed) return;
   longPressed = false;
   e.preventDefault();
   e.stopPropagation();
 }, true);
+// iOS: a press on a hand card must not select, magnify or start a drag, so
+// its touchstart is cancelled and the tap is replayed as a click on release.
+let touchCard: HTMLElement | null = null;
+let touchX = 0;
+let touchY = 0;
+root.addEventListener('touchstart', (e) => {
+  const card = (e.target as Element).closest('[data-hand] .card') as HTMLElement | null;
+  if (!card || !e.cancelable || e.touches.length !== 1) return;
+  e.preventDefault();
+  touchCard = card;
+  touchX = e.touches[0].clientX;
+  touchY = e.touches[0].clientY;
+}, { passive: false });
+root.addEventListener('touchend', (e) => {
+  const card = touchCard;
+  touchCard = null;
+  const t = e.changedTouches[0];
+  if (!card || longPressed || !t || Math.hypot(t.clientX - touchX, t.clientY - touchY) > 12) return;
+  card.click();
+});
 
 function openSheet(key: string): void {
   const tip = tipFor(key);
@@ -237,140 +242,134 @@ function openSheet(key: string): void {
 function begin(): void {
   const seed = seedFromUrl() ?? (Date.now() & 0xffffffff);
   run = newRun(seed >>> 0);
-  combat = null;
+  screen = 'play';
   selected = null;
-  picker = null;
   sheet = null;
-  screen = 'map';
+  deckOpen = false;
+  coach = introDone ? null : 0;
+  setToast(null);
   render();
 }
 
-function selectNode(id: string): void {
-  selected = id;
+// Remember which bars moved, so they can pulse once.
+function withPulse(action: () => void): void {
+  const before = { bloom: run.bloom, frost: run.frost, blight: run.blight };
+  action();
+  pulse = (['bloom', 'frost', 'blight'] as const).filter((k) => run[k] !== before[k]);
+  if (run.phase !== 'play') screen = run.phase;
   render();
 }
 
-function goTo(id: string): void {
-  const node = enterNode(run, id);
-  if (!node) return;
-  selected = null;
-  if (node.type === 'rest') screen = 'rest';
-  else if (node.type === 'shop') screen = 'shop';
-  else {
-    combat = makeCombat(enemyFor(node), run.deck, run.vitality, run.rng, 3, run.vitalityMax);
-    screen = 'combat';
-    if (!introDone) coach = 0;
-  }
-  render();
-}
-
-function backToMap(message?: string): void {
-  screen = 'map';
-  picker = null;
-  combat = null;
-  if (message) setToast(message);
-  render();
-}
-
-// ---- the fight
-
-const effectPulse: Record<string, string[]> = {
-  sun: ['stat--sun'], growth: ['stat--growth'], guard: ['stat--shield'],
-};
-
-const hitText = (h: HitReport): string => {
-  if (h.dealt > 0 && h.absorbed > 0) return `−${h.dealt} (−${h.absorbed} blocked)`;
-  if (h.dealt > 0) return `−${h.dealt}`;
-  return `${h.absorbed} blocked`;
-};
-
-function playAt(index: number): void {
-  if (!combat || screen !== 'combat' || coach !== null) return;
-  const card = CARDS[combat.hand[index]];
+function tapCard(i: number): void {
+  if (run.pending.length || coach !== null) return;
+  const card = CARDS[run.hand[i]];
   if (!card) return;
-  if (!canPlay(combat, index)) {
-    shake = index;
-    setToast(`Not enough Sun for ${card.name} (costs ${card.cost})`);
+  // Choosing the card to compost.
+  if (selected !== null && CARDS[run.hand[selected]].target === 'hand' && i !== selected) {
+    const gone = CARDS[run.hand[i]].name;
+    const sel = selected;
+    selected = null;
+    withPulse(() => { if (playCard(run, sel, i)) setToast(`${gone} composted: it leaves your tin for good. Blight −1.`); });
+    return;
+  }
+  if (selected === i) { selected = null; render(); return; }
+  const reason = blockedReason(run, i);
+  if (reason) { selected = null; setToast(reason); render(); return; }
+  if (needsTarget(card, run, i)) { selected = i; render(); return; }
+  selected = null;
+  withPulse(() => {
+    const notes = run.notes.length;
+    if (playCard(run, i)) setToast(run.notes.length > notes ? run.notes[run.notes.length - 1] : `${card.name} played.`);
+  });
+}
+
+function tapPlanter(i: number): void {
+  if (run.pending.length || coach !== null) return;
+  const p = run.planters[i];
+  if (selected !== null) {
+    const card = CARDS[run.hand[selected]];
+    if (card.target === 'hand') { setToast('Pick a card in your hand to compost.'); render(); return; }
+    if (!targetsFor(run, selected).includes(i)) {
+      setToast(card.target === 'empty' ? 'Seeds go in an empty planter.' : `${card.name} goes on a growing crop.`);
+      render();
+      return;
+    }
+    const sel = selected;
+    selected = null;
+    withPulse(() => {
+      playCard(run, sel, i);
+      setToast(card.crop ? `${card.name} sown.` : `${card.name}: ${CROPS[p.crop as string].name}.`);
+    });
+    return;
+  }
+  if (isRipe(p)) {
+    const got = goodsText(harvestYield(run, p));
+    const name = CROPS[p.crop as string].name;
+    withPulse(() => { if (harvest(run, i)) setToast(`${name} harvested: ${got || 'nothing (Blight took it all)'}.`); });
+    return;
+  }
+  openSheet(`planter:${i}`);
+}
+
+function tapFill(id: number): void {
+  if (run.pending.length || coach !== null) return;
+  const o = Object.values(run.offers).flat().find((x) => x.id === id);
+  if (!o) return;
+  if (!fillOrder(run, id)) {
+    const short = missing(run.larder, o.wants);
+    setToast(Object.keys(short).length ? `Still need ${goodsText(short)}.` : 'Not now.');
     render();
     return;
   }
-  const before = combat.vitality;
-  playCard(combat, index);
-  enemyPulse = false;
-  float = null;
-  pulse = [...(effectPulse[card.kind] ?? [])];
-  if (card.damage !== undefined && combat.lastPlayerHit) {
-    enemyPulse = true;
-    float = { text: hitText(combat.lastPlayerHit), where: 'enemy' };
-  }
-  if (combat.vitality < before) {
-    pulse.push('stat--vitality');
-    if (!float) float = { text: `−${before - combat.vitality}`, where: 'self' };
-    if (combat.pricked > 0) setToast(`The thorns prick you for ${before - combat.vitality}`);
-  }
-  if (card.compost) setToast(`${card.name} composted: gone for this fight`);
-  if (checkBloom(combat)) setToast('A sunflower opens: +1 Sun each turn for the rest of this fight.');
-  render();
-  if (combat.phase === 'won') finishFight();
-  else if (combat.phase === 'lost') { screen = 'lost'; render(); }
-}
-
-function finishFight(): void {
-  if (!combat) return;
-  lastSeeds = winFight(run, combat.vitality);
-  setToast(null); // a fight's last toast must not sit over the reward
-  if (run.rewards.length === 0) { screen = 'won'; render(); return; }
-  screen = 'reward';
+  setToast(`Order filled: in your basket. Deliver it now or later for ${o.bloom} Bloom.`);
   render();
 }
 
-function swapAt(index: number): void {
-  if (!combat || screen !== 'combat' || coach !== null) return;
-  if (combat.swaps <= 0) { setToast('You have swapped a card this turn already'); render(); return; }
-  const id = swapCard(combat, index);
-  if (!id) return;
-  const drawn = combat.hand[combat.hand.length - 1];
-  setToast(`${CARDS[id].name} swapped${drawn && drawn !== id ? ` for ${CARDS[drawn].name}` : ''}`);
+function tapDeliver(id: number): void {
+  if (run.pending.length || coach !== null) return;
+  const o = run.held.find((x) => x.id === id);
+  if (!o) return;
+  if (today(run).season === 'gale') { setToast('Nobody trades in a Gale. Deliver it in the Thaw.'); render(); return; }
+  const bloom = deliveryBloom(run, o);
+  const relief = frostRelief(bloom, run.frost);
+  withPulse(() => {
+    if (deliver(run, id)) setToast(`Delivered: Bloom +${bloom}, Frost −${relief}${relief < bloom ? ' (it could not go lower)' : ''}, Blight +1.`);
+  });
+}
+
+function askHedge(): void {
+  if (run.pending.length || coach !== null) return;
+  if (!hedgeAvailable(run)) { openSheet('hedge'); return; }
+  const floor = HEDGE_FLOOR[run.stats.cleared];
+  sheet = {
+    ...HEDGE_TIP,
+    title: 'Clear the hedge?',
+    body: `You gain a planter on rich hedge ground. Blight rises 1 now, and its floor rises ${floor} for the rest of the run.${run.stats.cleared === 0 ? ` The hedge’s wildlife leaves for good: harvests lose their +${HEDGE_POLLEN}.` : ''} Once a year.`,
+    action: 'data-hedge-confirm', actionLabel: 'Clear it',
+  };
   render();
 }
 
-function doEndTurn(): void {
-  if (!combat || screen !== 'combat' || coach !== null) return;
-  const before = combat.vitality;
-  const growth = combat.growth;
-  endTurn(combat);
-  if (growth > 0) setToast(`Growth halves as the turn ends: ${growth} \u2192 ${combat.growth}`);
-  pulse = [];
-  enemyPulse = false;
-  float = null;
-  const hit = combat.lastEnemyHit;
-  if (combat.vitality < before) {
-    pulse = ['stat--vitality'];
-    float = { text: `−${before - combat.vitality}`, where: 'self' };
-  } else if (hit && hit.absorbed > 0) {
-    pulse = ['stat--shield'];
-    float = { text: `${hit.absorbed} blocked`, where: 'self' };
+function doEndDay(): void {
+  if (run.pending.length || coach !== null) return;
+  selected = null;
+  const day = run.day;
+  withPulse(() => { endDay(run); });
+  if (run.phase === 'play' && run.day > day) {
+    const info = dayInfo(run.day);
+    const head = info.dayOfSeason === 0 ? `Year ${info.year}: ${info.season === 'summer' ? 'High summer' : info.season === 'thaw' ? 'Thaw' : 'the Gale'} begins.` : '';
+    setToast([head, ...run.notes].filter(Boolean).join(' ') || null);
+    render();
   }
-  render();
-  if (combat.phase === 'lost') { screen = 'lost'; render(); }
 }
 
 // ---- the walkthrough
 
 function finishCoach(): void {
   coach = null;
+  backToTop = true; // the first real view starts at the three bars
   introDone = true;
   markIntroSeen(storage);
-  render();
-}
-
-function help(): void {
-  if (screen === 'combat') { coach = 0; render(); return; }
-  sheet = {
-    title: 'How a run works',
-    body: 'Each step down the greenhouse you choose one bed. Fights give seeds and a card; the walkthrough of Sun, Vitality, Shield, Growth and the plant’s next move plays in a fight (tap ? there).',
-    keywords: (['fight', 'tough', 'rest', 'shop', 'final'] as BedType[]).map((t) => [BED_INFO[t].title, BED_INFO[t].body]),
-  };
   render();
 }
 
@@ -378,8 +377,8 @@ function help(): void {
 
 function closeLayer(): void {
   if (sheet) sheet = null;
-  else if (pile) pile = null;
-  else if (picker) picker = null;
+  else if (deckOpen) deckOpen = false;
+  else if (selected !== null) selected = null;
   else if (coach !== null) { finishCoach(); return; }
   else return;
   render();
@@ -387,84 +386,44 @@ function closeLayer(): void {
 
 function onClick(e: MouseEvent): void {
   const el = (e.target as Element).closest('button');
-  if (!el || el.disabled) return;
+  if (!el) {
+    if ((e.target as Element).matches('[data-close-backdrop]')) closeLayer();
+    return;
+  }
+  if (el.disabled) return;
   const has = (attr: string): boolean => el.hasAttribute(attr);
+  const num = (attr: string): number => Number(el.getAttribute(attr));
   if (has('data-close')) return closeLayer();
   if (has('data-start') || has('data-restart')) return begin();
   if (has('data-coach-next')) { if (coach !== null && coach < INTRO_STEPS.length - 1) { coach += 1; render(); } else finishCoach(); return; }
   if (has('data-coach-back')) { if (coach) { coach -= 1; render(); } return; }
   if (has('data-coach-skip')) return finishCoach();
-  if (has('data-help')) return help();
-  if (has('data-deck-list')) { picker = 'deck'; render(); return; }
-  if (has('data-node')) return selectNode(el.dataset.node as string);
-  if (has('data-go') && selected) return goTo(selected);
-  if (has('data-end')) return doEndTurn();
-  if (has('data-pile')) { pile = el.dataset.pile as 'draw' | 'discard'; render(); return; }
-  if (has('data-heal')) { const n = restHeal(run); return backToMap(`You rest in the shade: +${n} Vitality`); }
-  if (has('data-tend')) { picker = 'upgrade'; render(); return; }
-  if (has('data-remove')) { picker = 'remove'; render(); return; }
-  if (has('data-leave')) return backToMap();
-  if (has('data-skip')) { takeReward(run, null); return backToMap('You passed: the deck stays lean'); }
-  if (has('data-deck')) return pickDeckCard(Number(el.dataset.deck));
-  if (el.closest('[data-buy]')) return buyAt(Number((el.closest('[data-buy]') as HTMLElement).dataset.buy));
-  if (screen === 'reward' && has('data-id')) {
-    const id = el.dataset.id as string;
-    takeReward(run, id);
-    return backToMap(`${CARDS[id].name} joins your deck`);
+  if (coach !== null) return;
+  if (has('data-hedge-confirm')) { sheet = null; withPulse(() => { if (clearHedge(run)) setToast('The hedge is cut back: a new planter on rich ground.'); }); return; }
+  if (sheet) return;
+  if (has('data-help')) { coach = 0; selected = null; deckOpen = false; render(); return; }
+  if (has('data-deck-list')) { deckOpen = true; render(); return; }
+  if (has('data-choose')) {
+    const i = num('data-choose');
+    const choice = run.pending[0];
+    const name = choice?.kind === 'draft' ? CARDS[choice.options[i]]?.name : null;
+    withPulse(() => { if (choose(run, i) && name) setToast(`${name} joins your tin, on top.`); });
+    return;
   }
-  if (has('data-tip') && !el.closest('[data-hand]')) openSheet(el.dataset.tip as string);
-}
-
-function pickDeckCard(index: number): void {
-  const id = run.deck[index];
-  if (picker === 'upgrade' && upgradeCard(run, index)) return backToMap(`${CARDS[id].name} tended: now ${CARDS[run.deck[index]].name}`);
-  if (picker === 'remove' && removeCard(run, index)) {
-    picker = null;
-    setToast(`${CARDS[id].name} taken out of your deck`);
-    render();
-  }
-}
-
-function buyAt(index: number): void {
-  const item = run.shop?.stock[index];
-  if (!item || !buyCard(run, index)) return;
-  setToast(`${CARDS[item.id].name} bought`);
-  render();
+  if (has('data-skip-draft')) { choose(run, null); render(); return; }
+  if (has('data-card')) return tapCard(num('data-card'));
+  if (has('data-planter')) return tapPlanter(num('data-planter'));
+  if (has('data-fill')) return tapFill(num('data-fill'));
+  if (has('data-deliver')) return tapDeliver(num('data-deliver'));
+  if (has('data-hedge')) return askHedge();
+  if (has('data-end')) return doEndDay();
+  // Anything else with an explanation opens it on a tap.
+  if (el.dataset.tip) openSheet(el.dataset.tip);
 }
 
 root.addEventListener('click', onClick);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeLayer();
-});
-
-// The hand: tap to play, swipe down to swap, hold to read (handled above).
-root.addEventListener('touchstart', (e) => {
-  if ((e.target as Element).closest('[data-hand]') && e.cancelable) e.preventDefault();
-}, { passive: false });
-
-let dragStartY = 0;
-let dragCard: HTMLElement | null = null;
-root.addEventListener('pointerdown', (e) => {
-  const card = (e.target as Element).closest('[data-hand] .card') as HTMLElement | null;
-  dragCard = card;
-  if (!card) return;
-  dragStartY = e.clientY;
-  card.setPointerCapture(e.pointerId);
-});
-root.addEventListener('pointerup', (e) => {
-  const card = dragCard;
-  dragCard = null;
-  if (!card || longPressed || !card.isConnected) return;
-  const index = Number(card.dataset.i);
-  if (e.clientY - dragStartY > 40) swapAt(index);
-  else if (Math.abs(e.clientY - dragStartY) < 30) playAt(index);
-});
-// S (or the down arrow) swaps the focused card, or with a mouse the card under it.
-document.addEventListener('keydown', (e) => {
-  const focused = (e.target as Element).closest?.('[data-hand] .card') as HTMLElement | null;
-  if (focused && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); playAt(Number(focused.dataset.i)); return; }
-  const card = focused ?? root.querySelector<HTMLElement>('[data-hand] .card:hover');
-  if (card && (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S')) { e.preventDefault(); swapAt(Number(card.dataset.i)); }
 });
 
 render();

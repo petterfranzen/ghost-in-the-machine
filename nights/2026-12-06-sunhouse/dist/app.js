@@ -1,98 +1,71 @@
 "use strict";
 (() => {
   // src/cards.ts
-  var ROWS = [
-    // The starting three.
-    { id: "prune", name: "Prune", cost: 1, fx: { damage: 6 }, up: { damage: 9 } },
-    { id: "grow", name: "Grow", cost: 1, fx: { growth: 3 }, up: { growth: 5 } },
-    { id: "mulch", name: "Mulch", cost: 1, fx: { shield: 6 }, up: { shield: 9 } },
-    // Plain trade-offs: cost against size.
-    { id: "glare", name: "Glare", cost: 2, fx: { damage: 13 }, up: { damage: 18 } },
-    { id: "canopy", name: "Canopy", cost: 2, fx: { shield: 13 }, up: { shield: 18 } },
-    { id: "root", name: "Deep Root", cost: 2, fx: { growth: 6 }, up: { growth: 9 } },
-    { id: "sprout", name: "Sprout", cost: 0, fx: { draw: 1 }, up: { draw: 2 } },
-    // Growth payoffs (Growth halves each turn, so these want it now).
-    { id: "shear", name: "Shear", cost: 1, fx: { damage: 3, hits: 2 }, up: { damage: 5 } },
-    { id: "bark", name: "Bark", cost: 1, fx: { shield: 3, scaled: true }, up: { shield: 6 } },
-    { id: "harvest", name: "Harvest", cost: 1, fx: { damage: 4, reap: 2 }, up: { damage: 8 } },
-    // Conditional.
-    { id: "brace", name: "Brace", cost: 1, fx: { shield: 4, ifStrike: 6 }, up: { shield: 6, ifStrike: 8 } },
-    { id: "thornback", name: "Thornback", cost: 1, fx: { damage: 4, twiceIfShield: true }, up: { damage: 6 } },
-    // Power for a price in Vitality.
-    { id: "graft", name: "Thorn Graft", cost: 1, fx: { damage: 11, selfHarm: 3 }, up: { damage: 15 } },
-    { id: "saptap", name: "Sap Tap", cost: 0, fx: { growth: 3, selfHarm: 2 }, up: { growth: 5 } },
-    { id: "sunburn", name: "Sunburn", cost: 0, fx: { sun: 2, selfHarm: 3 }, up: { selfHarm: 1 } },
-    // Compost: one use a fight.
-    { id: "sunbeam", name: "Sunbeam", cost: 0, fx: { sun: 2, compost: true }, up: { sun: 3 } },
-    { id: "litter", name: "Leaf Litter", cost: 0, fx: { shield: 8, compost: true }, up: { shield: 12 } },
-    { id: "windfall", name: "Windfall", cost: 1, fx: { damage: 16, flat: true, compost: true }, up: { damage: 22 } },
-    // Rare.
-    { id: "sunflower", name: "Sunflower", cost: 1, fx: { growth: 4, draw: 1 }, up: { growth: 7 }, rare: true },
-    { id: "thornwall", name: "Thornwall", cost: 2, fx: { shield: 7, scaled: true }, up: { shield: 11 }, rare: true },
-    { id: "golden", name: "Golden Shears", cost: 2, fx: { damage: 8, hits: 2 }, up: { damage: 11 }, rare: true },
-    { id: "photosynth", name: "Photosynthesis", cost: 0, fx: { sun: 1, draw: 1 }, up: { sun: 2 }, rare: true },
-    // The plants' gift.
-    { id: "weed", name: "Weed", cost: 1, fx: { compost: true }, up: {}, note: "A weed. Play it to pull it out." }
-  ];
-  var plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-  function describe(fx, note) {
-    const parts = [];
-    if (note) parts.push(note);
-    if (fx.sun) parts.push(`Gain ${fx.sun} Sun.`);
-    if (fx.growth) parts.push(`Gain ${fx.growth} Growth.`);
-    if (fx.shield !== void 0) {
-      if (fx.ifStrike) parts.push(`Gain ${fx.shield} Shield, or ${fx.shield + fx.ifStrike} if the plant will strike.`);
-      else parts.push(`Gain ${fx.shield}${fx.scaled ? " + Growth" : ""} Shield.`);
-    }
-    if (fx.reap) parts.push(`Spend all Growth: deal ${fx.damage} + ${fx.reap} per Growth spent.`);
-    else if (fx.damage !== void 0) {
-      const twice = (fx.hits ?? 1) > 1 ? ", twice" : "";
-      parts.push(`Deal ${fx.damage}${fx.flat ? "" : " + Growth"}${twice}.`);
-      if (fx.twiceIfShield) parts.push("Twice if you have Shield.");
-    }
-    if (fx.draw) parts.push(`Draw ${plural(fx.draw, "card", "cards")}.`);
-    if (fx.selfHarm) parts.push(`Lose ${fx.selfHarm} Vitality.`);
-    if (fx.compost && !note) parts.push("Compost.");
-    return parts.join(" ");
+  var GOODS = ["grain", "flour", "herbs", "dried", "blooms", "pressed"];
+  var RAW = ["grain", "herbs", "blooms"];
+  var PROCESSED_FROM = { grain: "flour", herbs: "dried", blooms: "pressed" };
+  var isRaw = (g) => RAW.includes(g);
+  var GOOD_NAME = {
+    grain: "grain",
+    flour: "flour",
+    herbs: "fresh herbs",
+    dried: "dried herbs",
+    blooms: "cut blooms",
+    pressed: "pressed flowers"
+  };
+  var CROPS = {
+    wheat: { id: "wheat", name: "Wheat", days: 6, yields: { grain: 4 }, uses: "Sell as grain, or mill it into flour." },
+    rye: { id: "rye", name: "Rye", days: 4, yields: { grain: 3 }, hardy: true, uses: "Sell as grain, or mill it into flour. Cold nights do not stop it." },
+    chamomile: { id: "chamomile", name: "Chamomile", days: 4, yields: { herbs: 3 }, uses: "Sell as fresh herbs, or dry them for the apothecary." },
+    sage: { id: "sage", name: "Sage", days: 6, yields: { herbs: 4 }, hardy: true, uses: "Sell as fresh herbs, or dry them. Cold nights do not stop it." },
+    sweetpea: { id: "sweetpea", name: "Sweet pea", days: 4, yields: { blooms: 3 }, uses: "Sell as cut blooms, or press them." },
+    poppy: { id: "poppy", name: "Poppy", days: 6, yields: { blooms: 5 }, uses: "Sell as cut blooms, or press them." },
+    marigold: { id: "marigold", name: "Marigold", days: 3, yields: { blooms: 2 }, cleansing: true, uses: "Cut blooms, and its harvest lowers Blight by 1." },
+    lavender: { id: "lavender", name: "Lavender", days: 7, yields: { herbs: 3, blooms: 3 }, uses: "Gives both herbs and blooms: dry one, press the other." }
+  };
+  var seed = (crop) => ({
+    id: crop.id,
+    name: crop.name,
+    kind: "seed",
+    target: "empty",
+    crop: crop.id,
+    text: `Sow in an empty planter. Ripe in ${crop.days} growth. ${yieldText(crop)}.`
+  });
+  function yieldText(crop) {
+    return Object.entries(crop.yields).map(([g, n]) => `${n} ${GOOD_NAME[g]}`).join(" and ");
   }
-  function kindOf(fx) {
-    if (fx.damage !== void 0) return "prune";
-    if (fx.shield !== void 0) return "guard";
-    if (fx.growth) return "growth";
-    if (fx.sun) return "sun";
-    if (fx.draw) return "draw";
-    return "junk";
-  }
-  function toDef(row, upgraded) {
-    const { cost: upCost, ...upFx } = row.up;
-    const fx = upgraded ? { ...row.fx, ...upFx } : row.fx;
-    return {
-      ...fx,
-      id: upgraded ? `${row.id}+` : row.id,
-      name: upgraded ? `${row.name}+` : row.name,
-      cost: upgraded && upCost !== void 0 ? upCost : row.cost,
-      kind: kindOf(fx),
-      rare: row.rare === true,
-      upgraded,
-      text: describe(fx, row.note)
-    };
-  }
-  var canUpgradeRow = (row) => Object.keys(row.up).length > 0;
-  var CARDS = Object.fromEntries(
-    ROWS.flatMap((row) => [toDef(row, false), ...canUpgradeRow(row) ? [toDef(row, true)] : []]).map((d) => [d.id, d])
-  );
-  function upgradeOf(id) {
-    if (id.endsWith("+")) return null;
-    return CARDS[`${id}+`] ? `${id}+` : null;
-  }
-  var STARTERS = ["prune", "grow", "mulch", "weed"];
-  var REWARD_POOL = ROWS.filter((r) => !r.rare && !STARTERS.includes(r.id)).map((r) => r.id);
-  var RARE_POOL = ROWS.filter((r) => r.rare).map((r) => r.id);
-  var STARTING_DECK = ["prune", "prune", "prune", "prune", "prune", "grow", "grow", "mulch", "mulch", "mulch"];
+  var PROCESS_MAX = 3;
+  var CARDS = {
+    ...Object.fromEntries(Object.values(CROPS).map((c) => [c.id, seed(c)])),
+    water: { id: "water", name: "Water", kind: "practice", target: "crop", text: "A growing crop gains 1 growth now, or 2 on a rainy day." },
+    mulch: { id: "mulch", name: "Mulch", kind: "practice", target: "crop", text: "Until harvest, cold nights and drought still grow this crop 1." },
+    cloche: { id: "cloche", name: "Cloche", kind: "practice", target: "crop", text: "Until harvest, Blight cannot wither or slow this crop." },
+    feed: { id: "feed", name: "Feed", kind: "practice", target: "crop", text: "This crop yields 1 more of each good at harvest." },
+    prune: { id: "prune", name: "Prune", kind: "practice", target: "none", text: "Cut out the blight: Blight \u22122." },
+    compost: { id: "compost", name: "Compost", kind: "practice", target: "hand", text: "Blight \u22121, and compost another card in your hand: it leaves your deck for good." },
+    mill: { id: "mill", name: "Mill", kind: "process", target: "none", process: "grain", text: `Mill up to ${PROCESS_MAX} grain into flour.` },
+    dry: { id: "dry", name: "Dry", kind: "process", target: "none", process: "herbs", text: `Dry up to ${PROCESS_MAX} fresh herbs.` },
+    press: { id: "press", name: "Press", kind: "process", target: "none", process: "blooms", text: `Press up to ${PROCESS_MAX} cut blooms.` }
+  };
+  var STARTING_DECK = ["wheat", "wheat", "chamomile", "chamomile", "sweetpea", "sweetpea", "water", "water", "mill", "compost"];
+  var DRAFT_SEEDS = ["wheat", "rye", "chamomile", "sage", "sweetpea", "poppy", "marigold", "lavender"];
+  var DRAFT_TOOLS = ["water", "mulch", "cloche", "feed", "prune", "compost", "mill", "dry", "press"];
+  var PAGES = {
+    longlight: { id: "longlight", name: "Long light", text: "Draw 6 cards a day. Each Gale day adds 1 more Frost." },
+    manyhands: { id: "manyhands", name: "Many hands", text: "Play 3 cards a day. Blight +2 now, and its floor rises 1." },
+    millwheel: { id: "millwheel", name: "Mill wheel", text: "Mill, Dry and Press turn up to 5 goods." },
+    patience: { id: "patience", name: "Patient village", text: "A held order pays 2 more Bloom when you deliver it." },
+    coldframe: { id: "coldframe", name: "Cold frames", text: "Cold nights grow every crop 1." },
+    hardy: { id: "hardy", name: "Hardy stock", text: "The Gale\u2019s blight strike withers 1 fewer crop." },
+    bees: { id: "bees", name: "Bee skeps", text: "Sunny days grow crops 3. Blight +1 now." },
+    cellar: { id: "cellar", name: "Root cellar", text: "Fresh goods no longer spoil when the Gale comes." },
+    barrel: { id: "barrel", name: "Rain barrel", text: "Water is free: it does not count as one of your plays." },
+    earlythaw: { id: "earlythaw", name: "Early thaw", text: "Frost \u22125 now. Every Gale from now on jumps 2 more." }
+  };
 
   // src/rng.ts
-  function mulberry32(seed) {
-    let a = seed >>> 0;
+  function mulberry32(seed2) {
+    let a = seed2 >>> 0;
     return () => {
       a = a + 1831565813 >>> 0;
       let t = a;
@@ -109,9 +82,6 @@
     }
     return out;
   }
-  function pick(items, rng) {
-    return items[Math.floor(rng() * items.length)];
-  }
   function pickN(items, n, rng) {
     return shuffle(items, rng).slice(0, n);
   }
@@ -124,476 +94,480 @@
     return h >>> 0;
   }
 
-  // src/combat.ts
-  var HAND_SIZE = 5;
-  var SWAPS_PER_TURN = 1;
-  var fadeGrowth = (growth) => Math.floor(growth / 2);
-  function makeCombat(def, deck, vitality, rng, sunBase = 3, vitalityMax = vitality) {
-    const s = {
-      rng,
-      sunBase,
-      sun: 0,
-      vitality,
-      vitalityMax,
-      growth: 0,
-      block: 0,
-      draw: shuffle(deck, rng),
-      hand: [],
-      discard: [],
-      composted: [],
-      swaps: 0,
-      enemy: { def, hp: def.hp, maxHp: def.hp, strength: 0, block: 0, intentIndex: 0 },
-      turn: 0,
-      phase: "play",
-      lastPlayerHit: null,
-      lastEnemyHit: null,
-      pricked: 0
-    };
-    beginTurn(s);
-    return s;
-  }
-  function currentIntent(s) {
-    const cycle = s.enemy.def.cycle;
-    return cycle[s.enemy.intentIndex % cycle.length];
-  }
-  function reshuffle(s) {
-    s.draw = shuffle(s.discard, s.rng);
-    s.discard = [];
-  }
-  function drawCards(s, n) {
-    for (let i = 0; i < n; i += 1) {
-      if (s.draw.length === 0) {
-        if (s.discard.length === 0) return;
-        reshuffle(s);
-      }
-      s.hand.push(s.draw.shift());
-    }
-  }
-  function beginTurn(s) {
-    s.turn += 1;
-    s.sun = s.sunBase;
-    s.block = 0;
-    s.swaps = SWAPS_PER_TURN;
-    s.pricked = 0;
-    s.hand = [];
-    drawCards(s, HAND_SIZE);
-  }
-  function canPlay(s, index) {
-    if (s.phase !== "play") return false;
-    const id = s.hand[index];
-    if (!id) return false;
-    return CARDS[id].cost <= s.sun;
-  }
-  function strikeOf(s, card) {
-    if (card.damage === void 0) return { per: 0, hits: 0 };
-    if (card.reap) return { per: card.damage + card.reap * s.growth, hits: 1 };
-    const per = card.damage + (card.flat ? 0 : s.growth);
-    const hits = (card.hits ?? 1) * (card.twiceIfShield && s.block > 0 ? 2 : 1);
-    return { per, hits };
-  }
-  function shieldOf(s, card) {
-    if (card.shield === void 0) return 0;
-    let gain = card.shield + (card.scaled ? s.growth : 0);
-    if (card.ifStrike && currentIntent(s).kind === "attack") gain += card.ifStrike;
-    return gain;
-  }
-  function playCard(s, index) {
-    if (!canPlay(s, index)) return false;
-    const id = s.hand[index];
-    const card = CARDS[id];
-    s.sun -= card.cost;
-    s.hand.splice(index, 1);
-    s.lastPlayerHit = null;
-    applyCard(s, card);
-    if (card.compost) s.composted.push(id);
-    else s.discard.push(id);
-    return true;
-  }
-  function applyCard(s, card) {
-    if (card.sun) s.sun += card.sun;
-    if (card.growth) s.growth += card.growth;
-    if (card.shield !== void 0) s.block += shieldOf(s, card);
-    if (card.damage !== void 0) prune(s, card);
-    if (card.draw) drawCards(s, card.draw);
-    if (card.selfHarm) loseVitality(s, card.selfHarm);
-  }
-  function loseVitality(s, amount) {
-    s.vitality = Math.max(0, s.vitality - amount);
-    if (s.vitality <= 0 && s.phase === "play") s.phase = "lost";
-  }
-  function prune(s, card) {
-    const { per, hits } = strikeOf(s, card);
-    if (card.reap) s.growth = 0;
-    const report = { dealt: 0, absorbed: 0 };
-    const thorns = currentIntent(s).kind === "bristle" ? currentIntent(s).value : 0;
-    for (let hit = 0; hit < hits; hit += 1) {
-      const absorbed = Math.min(s.enemy.block, per);
-      const dealt = per - absorbed;
-      s.enemy.block -= absorbed;
-      s.enemy.hp = Math.max(0, s.enemy.hp - dealt);
-      report.dealt += dealt;
-      report.absorbed += absorbed;
-      if (thorns) {
-        s.pricked += thorns;
-        loseVitality(s, thorns);
-      }
-    }
-    s.lastPlayerHit = report;
-    if (s.enemy.hp <= 0) s.phase = "won";
-  }
-  function swapCard(s, index) {
-    if (s.phase !== "play" || s.swaps <= 0) return null;
-    const id = s.hand[index];
-    if (!id) return null;
-    s.swaps -= 1;
-    s.hand.splice(index, 1);
-    s.discard.push(id);
-    drawCards(s, 1);
-    return id;
-  }
-  function endTurn(s) {
-    if (s.phase !== "play") return;
-    s.discard.push(...s.hand);
-    s.hand = [];
-    s.lastPlayerHit = null;
-    s.growth = fadeGrowth(s.growth);
-    resolveEnemy(s);
-    if (s.phase !== "play") return;
-    beginTurn(s);
-  }
-  function resolveEnemy(s) {
-    const intent = currentIntent(s);
-    s.enemy.block = 0;
-    s.lastEnemyHit = null;
-    applyIntent(s, intent);
-    s.enemy.intentIndex = (s.enemy.intentIndex + 1) % s.enemy.def.cycle.length;
-  }
-  function applyIntent(s, intent) {
-    if (intent.kind === "attack") return bite(s, intent);
-    if (intent.kind === "grow") {
-      s.enemy.strength += intent.value;
-      return;
-    }
-    if (intent.kind === "block") {
-      s.enemy.block += intent.value;
-      return;
-    }
-    if (intent.kind === "spread") {
-      s.discard.push("weed");
-      return;
-    }
-    if (intent.kind === "heal") s.enemy.hp = Math.min(s.enemy.maxHp, s.enemy.hp + intent.value);
-  }
-  function bite(s, intent) {
-    const incoming = intent.value + s.enemy.strength;
-    const absorbed = Math.min(s.block, incoming);
-    const dealt = incoming - absorbed;
-    s.block -= absorbed;
-    s.lastEnemyHit = { dealt, absorbed };
-    loseVitality(s, dealt);
-  }
-
-  // src/enemies.ts
-  var A = (value) => ({ kind: "attack", value });
-  var G = (value) => ({ kind: "grow", value });
-  var B = (value) => ({ kind: "block", value });
-  var S = () => ({ kind: "spread", value: 1 });
-  var H = (value) => ({ kind: "heal", value });
-  var T = (value) => ({ kind: "bristle", value });
-  var HEAVY_STRIKE = 16;
-  var ROWS2 = [
-    { id: "aphid", name: "Aphid Nymph", hp: 34, tier: 1, art: "aphid", cycle: [A(7), S(), A(7)] },
-    { id: "hopper", name: "Leafhopper", hp: 38, tier: 1, art: "hopper", cycle: [A(6), G(2), A(6)] },
-    { id: "nettle", name: "Nettle", hp: 36, tier: 1, art: "nettle", cycle: [T(3), A(11), A(5)] },
-    { id: "thistle", name: "Thistle", hp: 64, tier: 2, art: "thistle", cycle: [G(2), A(10), B(12)] },
-    { id: "mildew", name: "Mildew Patch", hp: 58, tier: 2, art: "mildew", cycle: [S(), H(8), A(13)] },
-    { id: "vine", name: "Creeper Vine", hp: 56, tier: 2, art: "vine", cycle: [G(3), A(7), A(7)] },
-    { id: "bramble", name: "Bramble", hp: 66, tier: 2, art: "bramble", cycle: [A(5), A(18), B(8)] },
-    { id: "queen", name: "Aphid Queen", hp: 86, tier: 3, art: "queen", cycle: [A(10), G(2), S(), A(10)] },
-    { id: "dodder", name: "Dodder", hp: 90, tier: 3, art: "dodder", cycle: [T(4), G(3), A(14)] },
-    { id: "hogweed", name: "Giant Hogweed", hp: 86, tier: 3, art: "hogweed", cycle: [A(6), A(20), H(8)] },
-    { id: "blight", name: "Blight Bloom", hp: 120, tier: 4, art: "blight", cycle: [A(11), G(3), T(4), A(18), H(10)] },
-    { id: "fig", name: "Strangler Fig", hp: 124, tier: 4, art: "fig", cycle: [G(2), A(10), B(14), A(20)] }
-  ];
-  var ENEMIES = Object.fromEntries(ROWS2.map((e) => [e.id, e]));
-  var BY_TIER = {
-    1: ROWS2.filter((e) => e.tier === 1).map((e) => e.id),
-    2: ROWS2.filter((e) => e.tier === 2).map((e) => e.id),
-    3: ROWS2.filter((e) => e.tier === 3).map((e) => e.id),
-    4: ROWS2.filter((e) => e.tier === 4).map((e) => e.id)
+  // src/calendar.ts
+  var SEASONS = ["thaw", "summer", "gale"];
+  var SEASON_DAYS = { thaw: 5, summer: 6, gale: 3 };
+  var YEARS = 3;
+  var YEAR_DAYS = SEASON_DAYS.thaw + SEASON_DAYS.summer + SEASON_DAYS.gale;
+  var RUN_DAYS = YEARS * YEAR_DAYS;
+  var FORECAST_DAYS = 4;
+  var SEASON_NAME = { thaw: "Thaw", summer: "High summer", gale: "Gale" };
+  var WEATHER_NAME = {
+    fair: "Fair",
+    sun: "Sun",
+    rain: "Rain",
+    frost: "Cold night",
+    drought: "Drought",
+    gale: "Gale"
   };
-
-  // src/map.ts
-  var CHOICE_ROWS = 7;
-  var FIRST_SHOP_ROW = 2;
-  function typesFor(row, width, rng) {
-    if (row < FIRST_SHOP_ROW) return Array.from({ length: width }, () => "fight");
-    const bag = ["fight", "fight", "shop", "tough", "rest", "rest", "tough"];
-    const out = [];
-    for (const type of shuffle(bag, rng)) {
-      if (out.length === width) break;
-      if (!out.includes(type)) out.push(type);
+  function dayInfo(day) {
+    const d = Math.min(Math.max(day, 0), RUN_DAYS - 1);
+    const year = Math.floor(d / YEAR_DAYS) + 1;
+    let rest = d % YEAR_DAYS;
+    for (const season of SEASONS) {
+      if (rest < SEASON_DAYS[season]) return { day: d, year, season, dayOfSeason: rest, seasonLength: SEASON_DAYS[season] };
+      rest -= SEASON_DAYS[season];
     }
-    while (out.length < width) out.push("fight");
-    if (!out.some((t) => t === "fight" || t === "tough")) out[Math.floor(rng() * width)] = "fight";
+    throw new Error("unreachable");
+  }
+  var isSeasonStart = (day) => day < RUN_DAYS && dayInfo(day).dayOfSeason === 0;
+  var isYearStart = (day) => day < RUN_DAYS && day % YEAR_DAYS === 0;
+  var WEATHER_TABLE = {
+    thaw: [["fair", 4], ["rain", 3], ["sun", 1], ["frost", 2]],
+    summer: [["sun", 3], ["fair", 3], ["rain", 1], ["drought", 2]],
+    gale: [["gale", 1]]
+  };
+  function draw(table, rng) {
+    const total = table.reduce((s, [, w]) => s + w, 0);
+    let r = rng() * total;
+    for (const [weather, w] of table) {
+      r -= w;
+      if (r < 0) return weather;
+    }
+    return table[table.length - 1][0];
+  }
+  function makeWeather(seed2) {
+    const rng = mulberry32(seed2 ^ 388821);
+    return Array.from({ length: RUN_DAYS }, (_, d) => draw(WEATHER_TABLE[dayInfo(d).season], rng));
+  }
+  function forecast(weather, day) {
+    const out = [];
+    for (let d = day; d < Math.min(RUN_DAYS, day + FORECAST_DAYS); d += 1) out.push({ day: d, weather: weather[d], info: dayInfo(d) });
     return out;
   }
-  var tierFor = (row, type) => {
-    if (type === "final") return 4;
-    if (type === "tough") return 3;
-    return row < 3 ? 1 : 2;
+
+  // src/orders.ts
+  var REGULARS = ["baker", "apothecary", "florist"];
+  var REGULAR_INFO = {
+    baker: { id: "baker", name: "Mrs Pell", title: "the baker", raw: "grain", processed: "flour", likes: "Grain and flour." },
+    apothecary: { id: "apothecary", name: "Mr Aske", title: "the apothecary", raw: "herbs", processed: "dried", likes: "Fresh and dried herbs." },
+    florist: { id: "florist", name: "Wren", title: "the florist", raw: "blooms", processed: "pressed", likes: "Cut blooms and pressed flowers." }
   };
-  function linkRows(width, below) {
-    if (below === 1) return Array.from({ length: width }, (_, col) => [col, 0]);
-    if (below > width) {
-      return Array.from({ length: width }, (_, col) => [[col, col], [col, col + 1]]).flat();
-    }
-    const fork = Math.floor(width / 2);
-    const edges = [];
-    for (let col = 0; col < width; col += 1) {
-      if (col === fork) edges.push([col, 0], [col, 1]);
-      else edges.push([col, col < fork ? 0 : 1]);
-    }
-    return edges;
+  function orderBloom(wants) {
+    return 1 + Object.entries(wants).reduce((s, [g, n]) => s + (n ?? 0) * (isRaw(g) ? 1 : 2), 0);
   }
-  function generateMap(seed) {
-    const rng = mulberry32((seed ^ 388821) >>> 0);
-    const start = rng() < 0.5 ? 2 : 3;
-    const widths = Array.from({ length: CHOICE_ROWS }, (_, row) => row % 2 === 0 ? start : 5 - start);
-    const rows = widths.map((width, row) => typesFor(row, width, rng).map((type, col) => ({ id: `${row}-${col}`, row, col, type, enemy: null, next: [] })));
-    const finalRow = CHOICE_ROWS;
-    rows.push([{ id: `${finalRow}-0`, row: finalRow, col: 0, type: "final", enemy: pick(BY_TIER[4], rng), next: [] }]);
-    for (let row = 0; row < finalRow; row += 1) {
-      const here = rows[row];
-      const below = rows[row + 1];
-      for (const [from, to] of linkRows(here.length, below.length)) here[from].next.push(below[to].id);
-      here.forEach((n) => n.next.sort());
-    }
-    for (const row of rows) {
-      for (const n of row) {
-        if (n.type !== "shop") continue;
-        for (const id of n.next) {
-          const child = rows[n.row + 1].find((m) => m.id === id);
-          if (child.type === "shop") child.type = "fight";
-        }
-      }
-    }
-    if (!rows.flat().some((n) => n.type === "shop")) {
-      const near = (n) => [
-        ...n.next.map((id) => rows[n.row + 1].find((m) => m.id === id)),
-        ...(rows[n.row - 1] ?? []).filter((m) => m.next.includes(n.id))
-      ];
-      const spots = rows.slice(FIRST_SHOP_ROW, CHOICE_ROWS - 1).flat().filter((n) => n.type === "fight" && rows[n.row].filter((m) => m.type === "fight" || m.type === "tough").length > 1).filter((n) => near(n).every((m) => m.type !== "shop"));
-      if (spots.length) pick(spots, rng).type = "shop";
-    }
-    let previousEnemy = "";
-    for (const n of rows.flat()) {
-      if (n.type !== "fight" && n.type !== "tough") continue;
-      const pool = BY_TIER[tierFor(n.row, n.type)];
-      const fresh = pool.filter((id) => id !== previousEnemy);
-      n.enemy = pick(fresh.length ? fresh : pool, rng);
-      previousEnemy = n.enemy;
-    }
-    return { rows };
+  function makeOffers(regular, year, rng, nextId) {
+    const r = REGULAR_INFO[regular];
+    const extra = rng() < 0.5 ? 0 : 1;
+    const rawWants = { [r.raw]: 3 + year + extra };
+    const procWants = year === 1 ? { [r.processed]: 3 } : { [r.processed]: 1 + year, [r.raw]: year - 1 + (1 - extra) };
+    return [rawWants, procWants].map((wants, i) => ({ id: nextId + i, regular, wants, bloom: orderBloom(wants) }));
   }
-  function nodeById(map, id) {
-    const row = Number(id.split("-")[0]);
-    return map.rows[row]?.find((n) => n.id === id);
+  var emptyLarder = () => Object.fromEntries(GOODS.map((g) => [g, 0]));
+  function canFill(larder, wants) {
+    return Object.entries(wants).every(([g, n]) => larder[g] >= (n ?? 0));
   }
-  function choicesFrom(map, at) {
-    if (at === null) return map.rows[0];
-    const node = nodeById(map, at);
-    if (!node) return [];
-    return node.next.map((id) => nodeById(map, id));
+  function missing(larder, wants) {
+    const out = {};
+    for (const [g, n] of Object.entries(wants)) {
+      const short = (n ?? 0) - larder[g];
+      if (short > 0) out[g] = short;
+    }
+    return out;
   }
 
-  // src/run.ts
-  var VITALITY_MAX = 70;
-  var BLOOM_GROWTH = 12;
-  var BLOOM_SUN = 4;
-  var REST_HEAL = 0.3;
-  var SEEDS_FIGHT = 11;
-  var SEEDS_TOUGH = 24;
-  var PRICE_COMMON = 15;
-  var PRICE_RARE = 28;
-  var PRICE_REMOVE = 20;
-  function newRun(seed) {
-    return {
-      seed,
-      rng: mulberry32(seed),
-      map: generateMap(seed),
-      at: null,
-      path: [],
+  // src/garden.ts
+  var BLOOM_GOAL = 96;
+  var FROST_MAX = 30;
+  var FROST_PER_DAY = 2;
+  var GALE_JUMP = 3;
+  var GALE_JUMP_PER_BLIGHT = 3;
+  var BLIGHT_MAX = 6;
+  var BLIGHT_SAFE = 2;
+  var BLIGHT_SEASON_DROP = 1;
+  var frostRelief = (bloom, frost) => Math.min(frost, bloom);
+  var HEDGE_YIELD = 2;
+  var HEDGE_GROWTH = 2;
+  var HEDGE_FLOOR = [1, 4];
+  var HEDGE_POLLEN = 1;
+  var hedgeStands = (run2) => run2.stats.cleared === 0;
+  var HAND_SIZE = 5;
+  var PLAYS_PER_DAY = 2;
+  var PLANTERS_START = 4;
+  var PLANTERS_MAX = 6;
+  var emptyPlanter = (hedge = false) => ({ crop: null, growth: 0, mulch: false, cloche: false, fed: 0, hedge });
+  function newRun(seed2) {
+    const rng = mulberry32(seed2);
+    const run2 = {
+      seed: seed2,
+      rng,
+      day: 0,
+      bloom: 0,
+      frost: 0,
+      blight: 0,
+      blightFloor: 0,
       deck: [...STARTING_DECK],
-      vitality: VITALITY_MAX,
-      vitalityMax: VITALITY_MAX,
-      seeds: 0,
-      rewards: [],
-      shop: null
+      draw: shuffle(STARTING_DECK, rng),
+      hand: [],
+      discard: [],
+      plays: 0,
+      planters: Array.from({ length: PLANTERS_START }, () => emptyPlanter()),
+      clearedYear: 0,
+      larder: emptyLarder(),
+      offers: { baker: [], apothecary: [], florist: [] },
+      held: [],
+      weather: makeWeather(seed2),
+      pages: [],
+      pending: [],
+      phase: "play",
+      notes: [],
+      stats: { delivered: 0, heldDeliveries: 0, cleared: 0, withered: 0, spoiled: 0, rotted: 0 },
+      nextId: 1
     };
+    beginDay(run2);
+    return run2;
   }
-  var currentNode = (run2) => run2.at ? nodeById(run2.map, run2.at) ?? null : null;
-  var nextChoices = (run2) => choicesFrom(run2.map, run2.at);
-  var stepNumber = (run2) => run2.at === null ? 0 : currentNode(run2).row + 1;
-  var totalSteps = (run2) => run2.map.rows.length;
-  function enterNode(run2, id) {
-    const node = nextChoices(run2).find((n) => n.id === id);
-    if (!node) return null;
-    run2.at = id;
-    run2.path.push(id);
-    run2.rewards = [];
-    run2.shop = node.type === "shop" ? openShop(run2.rng) : null;
-    return node;
+  var has = (run2, page) => run2.pages.includes(page);
+  var handSize = (run2) => HAND_SIZE + (has(run2, "longlight") ? 1 : 0);
+  var playsPerDay = (run2) => PLAYS_PER_DAY + (has(run2, "manyhands") ? 1 : 0);
+  var playsLeft = (run2) => Math.max(0, playsPerDay(run2) - run2.plays);
+  var processMax = (run2) => has(run2, "millwheel") ? 5 : PROCESS_MAX;
+  var today = (run2) => dayInfo(run2.day);
+  var isRipe = (p) => p.crop !== null && p.growth >= CROPS[p.crop].days;
+  var isGrowing = (p) => p.crop !== null && !isRipe(p);
+  var canTrade = (run2) => run2.phase === "play" && today(run2).season !== "gale";
+  var busy = (run2) => run2.phase !== "play" || run2.pending.length > 0;
+  function setBlight(run2, value) {
+    run2.blight = Math.min(BLIGHT_MAX, Math.max(run2.blightFloor, value));
   }
-  function enemyFor(node) {
-    return ENEMIES[node.enemy];
+  function checkEnd(run2) {
+    if (run2.phase !== "play") return;
+    if (run2.bloom >= BLOOM_GOAL) {
+      run2.phase = "won";
+      run2.notes.push("The Bloom ribbon is full: the village is in flower.");
+    } else if (run2.frost >= FROST_MAX) {
+      run2.frost = FROST_MAX;
+      run2.phase = "lost";
+      run2.notes.push("Frost has reached the glass before the village was in flower.");
+    }
   }
-  function offerRewards(rng, tough) {
-    if (tough || rng() < 0.12) return shuffle([...pickN(REWARD_POOL, 2, rng), pick(RARE_POOL, rng)], rng);
-    return pickN(REWARD_POOL, 3, rng);
+  function drawCards(run2, n) {
+    for (let i = 0; i < n; i += 1) {
+      if (run2.draw.length === 0) {
+        if (run2.discard.length === 0) return;
+        run2.draw = shuffle(run2.discard, run2.rng);
+        run2.discard = [];
+      }
+      run2.hand.push(run2.draw.pop());
+    }
   }
-  var seedsFor = (node, rng) => (node.type === "tough" ? SEEDS_TOUGH : SEEDS_FIGHT) + Math.floor(rng() * 5);
-  function winFight(run2, vitality) {
-    const node = currentNode(run2);
-    run2.vitality = vitality;
-    const seeds = seedsFor(node, run2.rng);
-    run2.seeds += seeds;
-    run2.rewards = node.type === "final" ? [] : offerRewards(run2.rng, node.type === "tough");
-    return seeds;
+  function blockedReason(run2, index) {
+    const card = CARDS[run2.hand[index]];
+    if (!card || busy(run2)) return "Not now.";
+    const free = card.id === "water" && has(run2, "barrel");
+    if (!free && playsLeft(run2) === 0) return `You have played ${playsPerDay(run2)} cards today. End the day.`;
+    if (card.target === "empty" && !run2.planters.some((p) => p.crop === null)) return "Every planter is full. Harvest one first.";
+    if (card.target === "crop" && !run2.planters.some(isGrowing)) return "Nothing is growing to tend.";
+    if (card.process && run2.larder[card.process] === 0) return `You have no ${card.process === "herbs" ? "fresh herbs" : card.process === "blooms" ? "cut blooms" : "grain"} to ${card.name.toLowerCase()}.`;
+    if (card.id === "prune" && run2.blight <= run2.blightFloor) return "There is no blight to cut out.";
+    return null;
   }
-  function takeReward(run2, id) {
-    if (id !== null && run2.rewards.includes(id)) run2.deck.push(id);
-    run2.rewards = [];
+  function targetsFor(run2, index) {
+    const card = CARDS[run2.hand[index]];
+    if (!card) return [];
+    if (card.target === "empty") return run2.planters.flatMap((p, i) => p.crop === null ? [i] : []);
+    if (card.target === "crop") return run2.planters.flatMap((p, i) => isGrowing(p) ? [i] : []);
+    if (card.target === "hand") return run2.hand.flatMap((_, i) => i !== index ? [i] : []);
+    return [];
   }
-  var restHealAmount = (run2) => Math.round(run2.vitalityMax * REST_HEAL);
-  function restHeal(run2) {
-    const before = run2.vitality;
-    run2.vitality = Math.min(run2.vitalityMax, run2.vitality + restHealAmount(run2));
-    return run2.vitality - before;
-  }
-  function upgradeCard(run2, deckIndex) {
-    const id = run2.deck[deckIndex];
-    const up = id ? upgradeOf(id) : null;
-    if (!up) return false;
-    run2.deck[deckIndex] = up;
+  var needsTarget = (card, run2, index) => card.target === "empty" || card.target === "crop" || card.target === "hand" && targetsFor(run2, index).length > 0;
+  function playCard(run2, index, target = -1) {
+    const card = CARDS[run2.hand[index]];
+    if (!card || blockedReason(run2, index)) return false;
+    if (needsTarget(card, run2, index) && !targetsFor(run2, index).includes(target)) return false;
+    const planter = run2.planters[target];
+    switch (card.id) {
+      case "water":
+        planter.growth += run2.weather[run2.day] === "rain" ? 2 : 1;
+        break;
+      case "mulch":
+        planter.mulch = true;
+        break;
+      case "cloche":
+        planter.cloche = true;
+        break;
+      case "feed":
+        planter.fed += 1;
+        break;
+      case "prune":
+        setBlight(run2, run2.blight - 2);
+        break;
+      case "compost": {
+        setBlight(run2, run2.blight - 1);
+        if (target >= 0) {
+          const gone = run2.hand[target];
+          run2.deck.splice(run2.deck.indexOf(gone), 1);
+          run2.hand.splice(target, 1);
+          if (target < index) index -= 1;
+          run2.notes.push(`${CARDS[gone].name} composted: it leaves your deck.`);
+        }
+        break;
+      }
+      default:
+        if (card.kind === "seed") Object.assign(planter, emptyPlanter(planter.hedge), { crop: card.crop, growth: 0 });
+        if (card.process) {
+          const n = Math.min(run2.larder[card.process], processMax(run2));
+          const into = PROCESSED_FROM[card.process];
+          run2.larder[card.process] -= n;
+          run2.larder[into] += n;
+          run2.notes.push(`${card.name}: ${n} ${card.process} \u2192 ${n} ${into}.`);
+        }
+    }
+    if (!(card.id === "water" && has(run2, "barrel"))) run2.plays += 1;
+    run2.hand.splice(index, 1);
+    run2.discard.push(card.id);
     return true;
   }
-  function openShop(rng) {
-    const commons = pickN(REWARD_POOL, 3, rng).map((id) => ({ id, price: PRICE_COMMON, sold: false }));
-    const rare = { id: pick(RARE_POOL, rng), price: PRICE_RARE, sold: false };
-    return { stock: [...commons, rare], removed: false };
+  var blightPenalty = (run2) => Math.max(0, run2.blight - BLIGHT_SAFE);
+  function harvestYield(run2, p) {
+    if (!p.crop) return {};
+    const out = {};
+    for (const [g, n] of Object.entries(CROPS[p.crop].yields)) {
+      out[g] = Math.max(0, (n ?? 0) + p.fed + (p.hedge ? HEDGE_YIELD : 0) + (hedgeStands(run2) ? HEDGE_POLLEN : 0) - blightPenalty(run2));
+    }
+    return out;
   }
-  function canBuy(run2, index) {
-    const item = run2.shop?.stock[index];
-    return !!item && !item.sold && run2.seeds >= item.price;
-  }
-  function buyCard(run2, index) {
-    if (!canBuy(run2, index)) return false;
-    const item = run2.shop.stock[index];
-    run2.seeds -= item.price;
-    item.sold = true;
-    run2.deck.push(item.id);
+  function harvest(run2, index) {
+    const p = run2.planters[index];
+    if (!p || !isRipe(p) || busy(run2)) return false;
+    const crop = CROPS[p.crop];
+    for (const [g, n] of Object.entries(harvestYield(run2, p))) run2.larder[g] += n ?? 0;
+    if (crop.cleansing) setBlight(run2, run2.blight - 1);
+    Object.assign(p, emptyPlanter(p.hedge));
     return true;
   }
-  var canRemove = (run2) => !!run2.shop && !run2.shop.removed && run2.seeds >= PRICE_REMOVE && run2.deck.length > 5;
-  function removeCard(run2, deckIndex) {
-    if (!canRemove(run2) || !run2.deck[deckIndex]) return false;
-    run2.seeds -= PRICE_REMOVE;
-    run2.shop.removed = true;
-    run2.deck.splice(deckIndex, 1);
+  var hedgeAvailable = (run2) => !busy(run2) && run2.clearedYear < today(run2).year && run2.planters.length < PLANTERS_MAX;
+  function clearHedge(run2) {
+    if (!hedgeAvailable(run2)) return false;
+    run2.planters.push(emptyPlanter(true));
+    run2.clearedYear = today(run2).year;
+    run2.blightFloor += HEDGE_FLOOR[run2.stats.cleared];
+    setBlight(run2, run2.blight + 1);
+    run2.stats.cleared += 1;
     return true;
   }
-  function checkBloom(combat2) {
-    if (combat2.sunBase >= BLOOM_SUN || combat2.growth < BLOOM_GROWTH) return false;
-    combat2.sunBase = BLOOM_SUN;
+  function fillOrder(run2, id) {
+    if (!canTrade(run2) || busy(run2)) return false;
+    for (const regular of REGULARS) {
+      const order = run2.offers[regular].find((o) => o.id === id);
+      if (!order) continue;
+      if (!canFill(run2.larder, order.wants)) return false;
+      for (const [g, n] of Object.entries(order.wants)) run2.larder[g] -= n ?? 0;
+      run2.offers[regular] = run2.offers[regular].filter((o) => o.id !== id);
+      run2.held.push({ ...order, filledDay: run2.day });
+      return true;
+    }
+    return false;
+  }
+  var deliveryBloom = (run2, order) => order.bloom + (has(run2, "patience") && order.filledDay < run2.day ? 2 : 0);
+  function deliver(run2, id) {
+    const i = run2.held.findIndex((o) => o.id === id);
+    if (i < 0 || !canTrade(run2) || busy(run2)) return false;
+    const order = run2.held[i];
+    const bloom = deliveryBloom(run2, order);
+    run2.held.splice(i, 1);
+    run2.bloom = Math.min(BLOOM_GOAL, run2.bloom + bloom);
+    run2.frost -= frostRelief(bloom, run2.frost);
+    setBlight(run2, run2.blight + 1);
+    run2.stats.delivered += 1;
+    if (order.filledDay < run2.day) run2.stats.heldDeliveries += 1;
+    checkEnd(run2);
     return true;
   }
-  function deckCounts(deck) {
-    const counts = /* @__PURE__ */ new Map();
-    deck.forEach((id) => counts.set(id, (counts.get(id) ?? 0) + 1));
-    return [...counts].sort((a, b) => CARDS[a[0]].name.localeCompare(CARDS[b[0]].name));
+  function choose(run2, option) {
+    const choice = run2.pending[0];
+    if (!choice || run2.phase !== "play") return false;
+    if (choice.kind === "almanac") {
+      const page = choice.options[option ?? -1];
+      if (!page) return false;
+      run2.pages.push(page);
+      if (page === "manyhands") {
+        run2.blightFloor += 1;
+        setBlight(run2, run2.blight + 2);
+      }
+      if (page === "bees") setBlight(run2, run2.blight + 1);
+      if (page === "earlythaw") run2.frost = Math.max(0, run2.frost - 5);
+    } else if (option !== null) {
+      const card = choice.options[option];
+      if (!card) return false;
+      run2.deck.push(card);
+      run2.draw.push(card);
+    }
+    run2.pending.shift();
+    if (run2.pending.length === 0 && run2.hand.length === 0) drawCards(run2, handSize(run2));
+    return true;
+  }
+  function draftOptions(rng) {
+    const seeds = pickN(DRAFT_SEEDS, 2, rng);
+    return shuffle([...seeds, pickN(DRAFT_TOOLS, 1, rng)[0]], rng);
+  }
+  function almanacOptions(run2) {
+    return pickN(Object.keys(PAGES).filter((p) => !run2.pages.includes(p)), 3, run2.rng);
+  }
+  var galeJump = (run2) => GALE_JUMP + run2.blight * GALE_JUMP_PER_BLIGHT + (has(run2, "earlythaw") ? 2 : 0);
+  function beginDay(run2) {
+    const info = today(run2);
+    if (isSeasonStart(run2.day)) {
+      if (run2.day > 0 && info.season !== "gale") setBlight(run2, run2.blight - BLIGHT_SEASON_DROP);
+      if (isYearStart(run2.day)) {
+        run2.pending.push({ kind: "almanac", options: almanacOptions(run2) });
+      }
+      if (info.season === "gale") galeArrives(run2);
+      else {
+        for (const r of REGULARS) {
+          run2.offers[r] = makeOffers(r, info.year, run2.rng, run2.nextId);
+          run2.nextId += 2;
+        }
+        run2.pending.push({ kind: "draft", options: draftOptions(run2.rng) });
+      }
+    }
+    checkEnd(run2);
+    if (run2.pending.length === 0 && run2.phase === "play") drawCards(run2, handSize(run2));
+  }
+  function galeArrives(run2) {
+    run2.frost += galeJump(run2);
+    for (const r of REGULARS) run2.offers[r] = [];
+    let rotted = 0;
+    for (const p of run2.planters) if (isRipe(p) && !p.cloche) {
+      Object.assign(p, emptyPlanter(p.hedge));
+      rotted += 1;
+    }
+    let spoiled = 0;
+    if (!has(run2, "cellar")) for (const g of RAW) {
+      spoiled += run2.larder[g];
+      run2.larder[g] = 0;
+    }
+    const strike = Math.max(0, run2.blight - (has(run2, "hardy") ? 1 : 0));
+    const exposed = shuffle(run2.planters.filter((p) => isGrowing(p) && !p.cloche), run2.rng).slice(0, strike);
+    for (const p of exposed) Object.assign(p, emptyPlanter(p.hedge));
+    run2.stats.rotted += rotted;
+    run2.stats.spoiled += spoiled;
+    run2.stats.withered += exposed.length;
+    run2.notes.push(`The Gale arrives: Frost +${galeJump(run2)}.`);
+    if (rotted) run2.notes.push(`${rotted} ripe crop${rotted > 1 ? "s" : ""} left out rotted.`);
+    if (spoiled) run2.notes.push(`${spoiled} fresh good${spoiled > 1 ? "s" : ""} spoiled.`);
+    if (exposed.length) run2.notes.push(`Blight withered ${exposed.length} growing crop${exposed.length > 1 ? "s" : ""}.`);
+  }
+  function growthToday(run2, p, weather) {
+    if (!isGrowing(p)) return 0;
+    const crop = CROPS[p.crop];
+    let g = { fair: 1, sun: has(run2, "bees") ? 3 : 2, rain: 1, frost: 0, drought: 0, gale: 0 }[weather];
+    if (weather === "frost" && (crop.hardy || p.mulch || has(run2, "coldframe"))) g = 1;
+    if (weather === "drought" && p.mulch) g = 1;
+    if (p.hedge && weather !== "gale") g += HEDGE_GROWTH;
+    return Math.max(0, g);
+  }
+  function frostToday(run2, weather) {
+    return FROST_PER_DAY + (weather === "gale" && has(run2, "longlight") ? 1 : 0);
+  }
+  function endDay(run2) {
+    if (busy(run2)) return false;
+    run2.notes = [];
+    const weather = run2.weather[run2.day];
+    for (const p of run2.planters) p.growth += growthToday(run2, p, weather);
+    run2.frost += frostToday(run2, weather);
+    run2.discard.push(...run2.hand);
+    run2.hand = [];
+    run2.plays = 0;
+    run2.day += 1;
+    if (run2.day >= RUN_DAYS) {
+      run2.phase = "lost";
+      run2.notes.push("The third winter came before the village was in flower.");
+      return true;
+    }
+    checkEnd(run2);
+    if (run2.phase === "play") beginDay(run2);
+    return true;
   }
 
   // src/glossary.ts
   var KEYWORDS = {
-    Sun: "Pays for cards. You get 3 at the start of each turn; what you do not spend is lost.",
-    Vitality: "Your health for the whole run. It carries from bed to bed. At zero the run wilts.",
-    Shield: "Soaks up a strike before your Vitality does. It falls away at the start of your next turn.",
-    Growth: `Adds to every hit you deal. It halves when your turn ends, so spend it while it is big. ${BLOOM_GROWTH} at once opens a sunflower: +1 Sun a turn for the rest of the fight.`,
-    Compost: "One use: once played, the card is gone until this fight ends.",
-    Strength: "The plant's own growth: added to each of its strikes, for good.",
-    Weed: "The plant sowed it into your deck for this fight. It does nothing; pay 1 Sun to pull it out.",
-    Seeds: "Earned by winning fights. Spend them at a seed shop."
+    Bloom: `The village\u2019s goodwill. Delivered orders fill it. Fill it to ${BLOOM_GOAL} before the third winter and the run is won.`,
+    Frost: `The clock. It rises ${FROST_PER_DAY} every day and jumps when a Gale arrives. Every Bloom you deliver pushes it back 1 (never below 0). At ${FROST_MAX} the sunhouse sleeps and the run is lost.`,
+    Blight: `Rises 1 with every delivery and with the hedge. Above ${BLIGHT_SAFE}, every harvest yields 1 less of each good per level. When a Gale comes, each level withers one growing crop and adds ${GALE_JUMP_PER_BLIGHT} Frost.`,
+    Gale: `A short, bad season. On arrival Frost jumps ${GALE_JUMP} (plus ${GALE_JUMP_PER_BLIGHT} per Blight), ripe crops left in the ground rot, fresh goods spoil, and Blight withers growing crops. Nothing grows and nobody trades.`,
+    Hold: "A filled order waits in your basket until you deliver it. Deliver when Frost is high enough to use the relief, and when Blight can take it.",
+    Fresh: "Grain, fresh herbs and cut blooms. They spoil when the Gale comes.",
+    Processed: "Flour, dried herbs and pressed flowers. They keep through the Gale and pay 2 Bloom each instead of 1.",
+    Hedge: `While it stands uncut, its wildlife pollinates the sunhouse: every harvest yields ${HEDGE_POLLEN} more of each good. Or, once a year, clear it for a new planter (up to ${PLANTERS_MAX}). Its ground grows crops ${HEDGE_GROWTH} faster a day and yields ${HEDGE_YIELD} more of each good. But old blight comes up: the first clearing raises Blight\u2019s floor by ${HEDGE_FLOOR[0]}, the second by ${HEDGE_FLOOR[1]}, and the first cut drives the wildlife off for good.`,
+    Compost: "Removes a card from your deck for good.",
+    Growth: "A crop ripens when its growth reaches the number on its seed. A fair or rainy day gives 1, sun 2; cold nights and drought give 0."
   };
-  var KEYWORD_ORDER = ["Sun", "Shield", "Growth", "Vitality", "Compost", "Weed"];
+  var KEYWORD_ORDER = ["Bloom", "Frost", "Blight", "Gale", "Growth", "Fresh", "Processed", "Compost", "Hold", "Hedge"];
   function keywordsIn(text) {
-    return KEYWORD_ORDER.filter((k) => new RegExp(`\\b${k}\\b`, "i").test(text)).map((k) => [k, KEYWORDS[k]]);
+    return KEYWORD_ORDER.filter((k) => new RegExp(`\\b${k}`, "i").test(text)).map((k) => [k, KEYWORDS[k]]);
   }
   function cardTip(card) {
-    const cost = card.cost === 0 ? "Free to play." : `Costs ${card.cost} Sun.`;
-    return { title: card.name, body: `${cost} ${card.text}`, keywords: keywordsIn(`Sun ${card.text}`) };
+    let body = card.text;
+    if (card.crop) body += ` ${CROPS[card.crop].uses}`;
+    const kind = card.kind === "seed" ? "Seed packet." : card.kind === "process" ? "Processing." : "Practice.";
+    return { title: card.name, body: `${kind} ${body}`, keywords: keywordsIn(`${body} ${card.crop ? "growth" : ""}`) };
   }
   var cardTipById = (id) => cardTip(CARDS[id]);
-  var STAT_TITLE = {
-    vitality: "Vitality",
-    sun: "Sun",
-    growth: "Growth",
-    shield: "Shield",
-    seeds: "Seeds"
+  function barTip(bar) {
+    const title = { bloom: "Bloom", frost: "Frost", blight: "Blight" }[bar];
+    const extra = bar === "blight" ? ` It fades ${BLIGHT_SEASON_DROP} each new Thaw and High summer; Prune, Compost and marigolds cut it. It never falls below its floor (the hedge raises it). Max ${BLIGHT_MAX}.` : "";
+    return { title, body: KEYWORDS[title] + extra };
+  }
+  var SEASON_TIP = {
+    thaw: { title: "Thaw", body: `${SEASON_DAYS.thaw} days. Gentle weather, cold nights now and then. A seed draft, and the regulars write new orders. Each new year starts here with an almanac page.` },
+    summer: { title: "High summer", body: `${SEASON_DAYS.summer} days. Sun ripens crops fast; drought stops them. A seed draft and new orders.` },
+    gale: { title: "Gale", body: `${SEASON_DAYS.gale} days. ${KEYWORDS.Gale}` }
   };
-  function statTip(stat2) {
-    return { title: STAT_TITLE[stat2], body: KEYWORDS[STAT_TITLE[stat2]] };
-  }
-  function intentSummary(intent, strength) {
-    switch (intent.kind) {
-      case "attack": {
-        const hit = intent.value + strength;
-        return hit >= HEAVY_STRIKE ? `Heavy strike: ${hit}` : `Strike: ${hit}`;
-      }
-      case "grow":
-        return `Grow: +${intent.value} Strength`;
-      case "block":
-        return `Harden: ${intent.value} shield`;
-      case "heal":
-        return `Heal: ${intent.value}`;
-      case "bristle":
-        return `Bristle: ${intent.value} per hit`;
-      default:
-        return "Sow a weed";
-    }
-  }
-  function intentTip(intent, strength) {
-    const hit = intent.value + strength;
-    const bodies = {
-      attack: `When you end your turn it strikes for ${hit}. Shield soaks it first. ${hit >= HEAVY_STRIKE ? "A heavy one: shield up now." : "Small enough to take if you can finish it fast."}`,
-      grow: `It gains ${intent.value} Strength for good: every strike after this hits harder. Race it down before it gets big.`,
-      block: `It hardens ${intent.value} shield for your next turn and does not strike. A safe turn to build Growth or keep Shield cards for later.`,
-      heal: `It heals ${intent.value} and does not strike. Hit hard now, or a safe turn to set up.`,
-      bristle: `Its thorns are out this turn: every hit you deal pricks you for ${intent.value} Vitality. It will not strike, so grow and shield instead of pruning.`,
-      spread: "It sows a Weed into your discard pile and does not strike. A safe turn to set up."
-    };
-    const keywords = [["Strength", KEYWORDS.Strength]];
-    if (intent.kind === "attack") keywords.unshift(["Shield", KEYWORDS.Shield]);
-    if (intent.kind === "spread") keywords.unshift(["Weed", KEYWORDS.Weed]);
-    return { title: intentSummary(intent, strength), body: bodies[intent.kind], keywords };
-  }
-  var BED_INFO = {
-    fight: { title: "Fight", body: "A plant to prune back. Win seeds and a choice of three cards." },
-    tough: { title: "Tough fight", body: "A bigger plant. Win about twice the seeds and a card choice that always holds a rare card." },
-    rest: { title: "Rest bed", body: `Rest in the shade to heal ${Math.round(REST_HEAL * 100)}% of your Vitality, or tend one card to upgrade it for good.` },
-    shop: { title: "Seed shop", body: `Spend seeds on new cards, or pay ${PRICE_REMOVE} to take one card out of your deck.` },
-    final: { title: "Final bed", body: "The oldest plant in the greenhouse. Clear it and the run is in bloom." }
+  var WEATHER_BODY = {
+    fair: "Crops grow 1.",
+    sun: "Crops grow 2.",
+    rain: "Crops grow 1, and Water gives 2 today.",
+    frost: "Crops do not grow, unless hardy or mulched (then 1).",
+    drought: "Crops do not grow, unless mulched (then 1).",
+    gale: "Nothing grows, and nobody trades."
   };
+  function weatherTip(weather, season, dayLabel) {
+    return { title: `${dayLabel}: ${WEATHER_NAME[weather]}`, body: `${SEASON_NAME[season]}. ${WEATHER_BODY[weather]}` };
+  }
+  var goodsText = (wants) => Object.entries(wants).map(([g, n]) => `${n} ${GOOD_NAME[g]}`).join(" and ");
+  function regularTip(id) {
+    const r = REGULAR_INFO[id];
+    return { title: `${r.name}, ${r.title}`, body: `Likes ${r.likes.toLowerCase()} Writes two orders each Thaw and High summer, a little bigger each year. Fill either or both from your larder; the rest are gone when the season ends.`, keywords: [["Hold", KEYWORDS.Hold]] };
+  }
+  function orderTip(order, held) {
+    const r = REGULAR_INFO[order.regular];
+    const body = held ? `Filled and waiting in your basket. Deliver it for ${order.bloom} Bloom: Frost falls by as much (not below 0), and Blight rises 1. Nobody trades in a Gale.` : `${r.name} wants ${goodsText(order.wants)}. Fill it to put it in your basket; deliver it now or later for ${order.bloom} Bloom.`;
+    return { title: held ? `Held: ${order.bloom} Bloom` : `Order: ${order.bloom} Bloom`, body, keywords: keywordsIn("Bloom Frost Blight Hold") };
+  }
+  function cropTip(cropId) {
+    const c = CROPS[cropId];
+    return { title: c.name, body: `Ripe at ${c.days} growth: ${yieldText(c)}. ${c.uses}`, keywords: keywordsIn("Growth") };
+  }
+  function pageTip(id) {
+    return { title: `Almanac: ${PAGES[id].name}`, body: PAGES[id].text };
+  }
+  var HEDGE_TIP = { title: "The hedge", body: KEYWORDS.Hedge, keywords: keywordsIn("Blight") };
+  var GOOD_TIP = (g) => ({
+    title: GOOD_NAME[g][0].toUpperCase() + GOOD_NAME[g].slice(1),
+    body: ["grain", "herbs", "blooms"].includes(g) ? `${KEYWORDS.Fresh} Mill, Dry or Press turn up to ${PROCESS_MAX} into keeping goods.` : KEYWORDS.Processed
+  });
 
   // src/intro.ts
-  var INTRO_KEY = "sunhouse.intro.v1";
+  var INTRO_KEY = "sunhouse.intro.v2";
   var INTRO_STEPS = [
-    { target: "sun", title: "Sun", body: "Sun pays for cards. You get 3 each turn, and the number in a card\u2019s corner is its cost. Unspent Sun is lost." },
-    { target: "vitality", title: "Vitality", body: "Your health for the whole run. It carries from bed to bed. Reach zero and the run wilts." },
-    { target: "shield", title: "Shield", body: "Shield soaks up the plant\u2019s strike before your Vitality does. It falls away when your next turn starts." },
-    { target: "growth", title: "Growth", body: "Growth adds to every hit you deal. It halves when your turn ends, so build it and spend it in the same turn." },
-    { target: "intent", title: "The plant\u2019s next move", body: "This is what the plant does when you end your turn. A strike? Shield up. Growing? Race it. Hardening or bristling? A safe turn to grow." },
-    { target: "hand", title: "Your cards", body: "Tap a card to play it. Hold it, hover it or focus it to read it. Swipe one down to swap it, once a turn. Then End Turn." }
+    { target: "bloom", title: "Bloom: the goal", body: "The village\u2019s goodwill. Every order you deliver adds to it. Fill this ribbon before the third winter." },
+    { target: "frost", title: "Frost: the clock", body: "It creeps up every day and leaps when a Gale comes. Each Bloom you deliver pushes it back. If it fills, the sunhouse sleeps." },
+    { target: "blight", title: "Blight: the catch", body: "Every delivery feeds it. Too much and harvests shrink, and the Gale hits harder. So deliver when you need the warmth, not all at once." },
+    { target: "almanac", title: "The almanac strip", body: "Today\u2019s weather and the next three days. Watch for the Gale: ripe crops left out rot, and fresh goods spoil." },
+    { target: "garden", title: "Your planters", body: "Sow seeds here. Crops grow each evening with the weather. Tap a ripe one to harvest it. Left standing, the hedge\u2019s wildlife adds to every harvest; cleared, it gives one more bed." },
+    { target: "village", title: "The regulars", body: "Fill an order from your larder and it goes in your basket. Deliver it now, or hold it for when Frost presses." },
+    { target: "hand", title: "Your hand", body: "Play up to two cards a day: tap one, then the planter it goes on. Hold any card, bar or order to read it. Then end the day." }
   ];
   function getStorage(source) {
     try {
@@ -620,423 +594,545 @@
     }
   }
 
-  // src/motion.ts
-  var DRIFT_STEP = 4e-3;
-  var driftStep = (drift2, reduced2) => reduced2 ? drift2 : (drift2 + DRIFT_STEP) % 1;
+  // src/art.ts
+  var svg = (box, body, cls = "ink") => `<svg class="${cls}" viewBox="${box}" aria-hidden="true" focusable="false">${body}</svg>`;
+  var HEAD = {
+    wheat: ["ear", "ochre"],
+    rye: ["ear", "rust"],
+    chamomile: ["daisy", "cream"],
+    marigold: ["daisy", "ochre"],
+    sage: ["leafy", "sage"],
+    sweetpea: ["pea", "rose"],
+    poppy: ["cup", "rust"],
+    lavender: ["spike", "violet"]
+  };
+  function stageOf(growth, days, ripe) {
+    if (ripe) return 4;
+    return Math.min(3, Math.floor(growth / days * 4));
+  }
+  var leaf = (x, y, dir, size = 7) => `<path class="wash-sage" d="M${x} ${y} q${dir * size} ${-size * 0.9} ${dir * size * 1.6} ${-size * 0.2} q${-dir * size * 0.7} ${size * 0.9} ${-dir * size * 1.6} ${size * 0.2}z"/>`;
+  function head(kind, wash, x, y) {
+    switch (kind) {
+      case "ear": {
+        let g = `<path d="M${x} ${y + 12} L${x} ${y - 6}"/>`;
+        for (let i = 0; i < 5; i += 1) {
+          const yy = y + 8 - i * 3.5;
+          g += `<ellipse class="wash-${wash}" cx="${x - 2.4}" cy="${yy}" rx="2" ry="3" transform="rotate(-25 ${x - 2.4} ${yy})"/>`;
+          g += `<ellipse class="wash-${wash}" cx="${x + 2.4}" cy="${yy}" rx="2" ry="3" transform="rotate(25 ${x + 2.4} ${yy})"/>`;
+        }
+        return g + `<path d="M${x} ${y - 6} l-2 -6 M${x} ${y - 6} l2 -6"/>`;
+      }
+      case "daisy": {
+        let g = "";
+        for (let a = 0; a < 360; a += 40) g += `<ellipse class="wash-${wash}" cx="${x}" cy="${y - 6}" rx="2.4" ry="5.4" transform="rotate(${a} ${x} ${y})"/>`;
+        return g + `<circle class="wash-ochre" cx="${x}" cy="${y}" r="3.2"/>`;
+      }
+      case "leafy": {
+        let g = "";
+        for (let i = 0; i < 4; i += 1) g += leaf(x, y + 6 - i * 5, i % 2 ? 1 : -1, 6) + leaf(x, y + 4 - i * 5, i % 2 ? -1 : 1, 5);
+        return g + `<path d="M${x} ${y + 10} L${x} ${y - 12}"/>`;
+      }
+      case "pea": {
+        const flower = (fx, fy) => `<path class="wash-${wash}" d="M${fx} ${fy} c-6 -1 -7 -8 -1 -9 c2 0 3 2 1 4 c4 -4 8 0 4 4z"/>`;
+        return `<path d="M${x} ${y + 8} c6 -4 -4 -10 2 -16 c3 -3 7 0 5 3"/>${flower(x - 5, y + 2)}${flower(x + 6, y - 4)}${flower(x - 2, y - 10)}`;
+      }
+      case "cup":
+        return `<path class="wash-${wash}" d="M${x - 9} ${y - 4} q1 10 9 11 q8 -1 9 -11 q-4 3 -9 -1 q-5 4 -9 1z"/><circle class="wash-ink" cx="${x}" cy="${y + 1}" r="2.2"/>`;
+      case "spike": {
+        let g = `<path d="M${x} ${y + 12} L${x} ${y - 12}"/>`;
+        for (let i = 0; i < 7; i += 1) g += `<ellipse class="wash-${wash}" cx="${x + (i % 2 ? 2 : -2)}" cy="${y + 8 - i * 3}" rx="2.2" ry="1.8"/>`;
+        return g;
+      }
+    }
+  }
+  function plantSvg(cropId, growth, ripe) {
+    const crop = CROPS[cropId];
+    const stage = stageOf(growth, crop.days, ripe);
+    const [kind, wash] = HEAD[cropId];
+    const ground = '<path d="M6 62 q24 -5 48 0" class="soil"/><path d="M12 64 l3 -1 M30 63 l2 1 M44 64 l3 -1" />';
+    let body = ground;
+    if (stage === 0) body += '<ellipse class="wash-ochre" cx="30" cy="58" rx="3" ry="2"/>';
+    if (stage >= 1) {
+      const top = [0, 50, 40, 30, 26][stage];
+      body += `<path d="M30 60 C29 ${top + 14} 31 ${top + 8} 30 ${top}"/>`;
+      body += leaf(30, 54, -1, 6) + leaf(30, 54, 1, 6);
+      if (stage >= 2) body += leaf(30, 46, -1, 8) + leaf(30, 44, 1, 8);
+      if (stage >= 3) body += leaf(30, 38, -1, 7) + leaf(30, 36, 1, 7);
+      if (stage === 3) body += `<ellipse class="wash-${wash}" cx="30" cy="${top - 2}" rx="3.4" ry="5"/>`;
+      if (stage === 4) body += head(kind, wash, 30, 18);
+    }
+    return svg("0 0 60 70", body, `ink plant plant--s${stage}`);
+  }
+  function portraitSvg(id) {
+    const face = '<circle class="wash-cream" cx="30" cy="25" r="11"/><path d="M26 25 h.1 M34 25 h.1" class="dots"/><path d="M27 30 q3 2 6 0"/>';
+    const shoulders = (wash) => `<path class="wash-${wash}" d="M10 58 q2 -18 20 -20 q18 2 20 20z"/>`;
+    if (id === "baker") {
+      return svg("0 0 60 60", `${shoulders("cream")}<path class="wash-ochre" d="M18 44 h24 v14 h-24z"/>${face}<path class="wash-rust" d="M18 20 q12 -14 24 0 q-12 -5 -24 0z"/><circle class="wash-rust" cx="30" cy="10" r="4"/>`);
+    }
+    if (id === "apothecary") {
+      return svg("0 0 60 60", `${shoulders("slate")}<path d="M27 40 l3 6 l3 -6"/>${face}<circle cx="25.5" cy="25" r="3"/><circle cx="34.5" cy="25" r="3"/><path d="M28.5 25 h3"/><path class="wash-cream" d="M21 31 q9 12 18 0 q-9 4 -18 0z"/><path d="M20 19 q10 -9 20 0"/>`);
+    }
+    return svg("0 0 60 60", `${shoulders("sage")}${face}<path class="wash-ochre" d="M12 18 q18 -8 36 0 q-18 4 -36 0z"/><path class="wash-ochre" d="M21 16 q9 -12 18 0z"/><circle class="wash-rose" cx="40" cy="13" r="3.4"/><path d="M38 15 l-3 3"/>`);
+  }
+  function weatherSvg(w) {
+    const sun = (cx, cy, r) => {
+      let rays = "";
+      for (let a = 0; a < 360; a += 45) {
+        const rad = a * Math.PI / 180;
+        rays += `<path d="M${(cx + Math.cos(rad) * (r + 2)).toFixed(1)} ${(cy + Math.sin(rad) * (r + 2)).toFixed(1)} L${(cx + Math.cos(rad) * (r + 5)).toFixed(1)} ${(cy + Math.sin(rad) * (r + 5)).toFixed(1)}"/>`;
+      }
+      return `<circle class="wash-ochre" cx="${cx}" cy="${cy}" r="${r}"/>${rays}`;
+    };
+    const cloud = (dx, dy) => `<path class="wash-cloud" transform="translate(${dx} ${dy})" d="M8 22 q-5 0 -5 -4 q0 -4 5 -4 q1 -6 8 -6 q6 0 8 5 q5 0 5 5 q0 4 -5 4z"/>`;
+    const body = {
+      sun: sun(16, 16, 6),
+      fair: sun(11, 11, 4.5) + cloud(2, 4),
+      rain: cloud(0, -2) + '<path d="M10 24 l-2 5 M16 24 l-2 5 M22 24 l-2 5" class="rain"/>',
+      frost: '<path d="M16 4 v24 M5.6 10 l20.8 12 M5.6 22 l20.8 -12" class="frostline"/><path d="M13 6 l3 3 l3 -3 M13 26 l3 -3 l3 3" class="frostline"/>',
+      drought: sun(16, 11, 5) + '<path d="M4 26 h24 M10 26 l2 -3 l3 3 M19 26 l2 -2 l2 2" class="crack"/>',
+      gale: '<path d="M3 10 h16 q5 0 5 -4 q0 -3 -3 -3" /><path d="M3 17 h22 q4 0 4 4 q0 3 -3 3"/><path d="M6 24 h10"/><path class="wash-slate" d="M20 8 q4 4 0 8 q6 -2 6 -4z"/>'
+    };
+    return svg("0 0 32 32", body[w], `ink weather weather--${w}`);
+  }
+  function goodSvg(g) {
+    const body = {
+      grain: '<path d="M12 22 V6"/><ellipse class="wash-ochre" cx="10" cy="9" rx="1.6" ry="2.6"/><ellipse class="wash-ochre" cx="14" cy="9" rx="1.6" ry="2.6"/><ellipse class="wash-ochre" cx="10" cy="14" rx="1.6" ry="2.6"/><ellipse class="wash-ochre" cx="14" cy="14" rx="1.6" ry="2.6"/>',
+      flour: '<path class="wash-cream" d="M6 21 q-1 -10 3 -13 l-1 -3 h8 l-1 3 q4 3 3 13z"/><path d="M8 8 h8"/>',
+      herbs: '<path d="M12 22 V8"/><path class="wash-sage" d="M12 12 q-6 -1 -6 -6 q5 1 6 6z"/><path class="wash-sage" d="M12 16 q6 -1 6 -6 q-5 1 -6 6z"/>',
+      dried: '<path d="M9 22 L12 6 M12 22 V6 M15 22 L12 6"/><path class="wash-ochre" d="M8 14 h8 v2 h-8z"/><path class="wash-sage" d="M12 6 q-4 1 -5 4 M12 6 q4 1 5 4"/>',
+      blooms: '<path d="M12 22 V12"/><circle class="wash-rose" cx="12" cy="8" r="4"/><circle class="wash-ochre" cx="12" cy="8" r="1.4"/>',
+      pressed: '<path class="wash-cream" d="M4 4 h16 v16 h-16z"/><circle class="wash-rose" cx="12" cy="11" r="3.4"/><path d="M12 14 v4"/>'
+    };
+    return svg("0 0 24 24", body[g], "ink good");
+  }
+  function hedgeSvg() {
+    let bush = "";
+    for (let i = 0; i < 7; i += 1) bush += `<circle class="wash-sage" cx="${10 + i * 12}" cy="${26 - i % 2 * 5}" r="9"/>`;
+    return svg("0 0 92 44", `${bush}<path d="M2 40 q46 -6 88 0" class="soil"/><path d="M20 30 l2 -4 M44 26 l2 -3 M70 30 l-2 -4"/>`, "ink hedge-art");
+  }
+  function pressedFlowerSvg(wash) {
+    let petals = "";
+    for (let a = 0; a < 360; a += 72) petals += `<ellipse class="wash-${wash}" cx="10" cy="5.5" rx="3" ry="4.4" transform="rotate(${a} 10 10)"/>`;
+    return svg("0 0 20 20", `${petals}<circle class="wash-ochre" cx="10" cy="10" r="2"/>`, "ink pressed");
+  }
+  function basketSvg() {
+    return svg("0 0 32 24", '<path class="wash-ochre" d="M3 9 h26 l-3 13 h-20z"/><path d="M8 9 q8 -12 16 0"/><path d="M6 14 h20 M7 18 h18"/>', "ink basket-art");
+  }
+  function toolSvg(id) {
+    const body = {
+      water: '<path class="wash-slate" d="M8 14 h14 v14 h-14z"/><path d="M22 18 l8 -6 l1 2 M8 17 q-5 0 -5 5 M10 14 q5 -6 10 0"/><path d="M31 15 l2 1 M31 13 l2 -1" class="rain"/>',
+      mulch: '<path class="wash-ochre" d="M3 28 q15 -14 30 0z"/><path d="M8 25 l5 -3 M14 22 l6 2 M20 20 l5 4 M10 27 l7 -2 M18 26 l8 -1"/>',
+      cloche: '<path class="wash-cloud" d="M7 28 q0 -20 11 -20 q11 0 11 20z"/><path d="M18 8 v-3 M15 5 h6 M4 28 h28"/><path d="M18 26 v-6" /><path class="wash-sage" d="M18 22 q-4 -1 -4 -4 q4 1 4 4z"/>',
+      feed: '<path class="wash-cream" d="M9 30 q-3 -12 2 -18 l-1 -4 h14 l-1 4 q5 6 2 18z"/><path d="M11 12 h12 M14 20 h6 M17 17 v6"/>',
+      prune: '<circle cx="11" cy="26" r="4"/><circle cx="23" cy="26" r="4"/><path d="M13 23 L24 6 M21 23 L10 6"/><path class="wash-rust" d="M24 6 l-3 6 l2 1z"/>',
+      compost: '<path class="wash-ochre" d="M4 30 q14 -22 28 0z"/><path d="M10 26 q2 -3 4 0 M18 22 q2 -3 4 0 M22 27 q2 -3 4 0"/><path class="wash-sage" d="M16 14 q-3 -4 0 -7 q3 3 0 7z"/>'
+    };
+    return svg("0 0 36 34", body[id] ?? "", "ink tool");
+  }
 
   // src/render.ts
   var esc = (text) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  var kindLabel = { sun: "sun", growth: "grow", prune: "prune", guard: "shield", draw: "dig", junk: "weed" };
-  var LONG_NAME = 11;
-  var softHyphenate = (name) => name.split(" ").map((w) => w.length >= 12 ? `${w.slice(0, 5)}\xAD${w.slice(5)}` : w).join(" ");
+  var plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  var SHORT = {
+    water: "+1 growth, +2 in rain",
+    mulch: "beats cold and drought",
+    cloche: "shelter from blight",
+    feed: "+1 of each good",
+    prune: "Blight \u22122",
+    compost: "Blight \u22121, lose a card",
+    mill: "grain \u2192 flour",
+    dry: "herbs \u2192 dried",
+    press: "blooms \u2192 pressed"
+  };
+  function cardShort(card) {
+    if (card.crop) {
+      const c = CROPS[card.crop];
+      return `${c.days} growth \xB7 ${Object.entries(c.yields).map(([g, n]) => `${n} ${g}`).join(" + ")}`;
+    }
+    return SHORT[card.id] ?? "";
+  }
+  var NAME_BREAKS = { Chamomile: "Chamo\xADmile", Marigold: "Mari\xADgold", Lavender: "Laven\xADder", Compost: "Com\xADpost", Cloche: "Clo\xADche" };
+  var cardName = (name) => esc(NAME_BREAKS[name] ?? name);
   function cardHtml(card, opts = {}) {
-    let data = ` data-id="${esc(card.id)}"`;
-    if (opts.index !== void 0) data = ` data-i="${opts.index}"`;
-    if (opts.deck !== void 0) data = ` data-deck="${opts.deck}"`;
-    const classes = ["card"];
-    if (card.rare) classes.push("card--rare");
-    if (card.upgraded) classes.push("card--up");
-    if (card.kind === "junk") classes.push("card--junk");
-    if (opts.ready === false) classes.push("card--dim");
-    if (opts.shake) classes.push("shake");
-    const nameClass = card.name.length >= LONG_NAME ? "card__name card__name--long" : "card__name";
-    const price = opts.price ? `<span class="card__price">${esc(opts.price)}</span>` : "";
-    const label = `${card.name}. Costs ${card.cost} Sun. ${card.text}${opts.price ? ` ${opts.price}.` : ""}`;
-    return `<button class="${classes.join(" ")}" type="button"${data} data-tip="card:${esc(card.id)}"${opts.disabled ? " disabled" : ""} aria-label="${esc(label)}">
-    <span class="card__top"><span class="card__cost" aria-hidden="true">${card.cost}</span><span class="card__kind">${kindLabel[card.kind]}</span></span>
-    <span class="${nameClass}">${esc(softHyphenate(card.name))}</span>
-    <span class="card__text">${esc(card.text)}</span>${price}
+    let data = "";
+    if (opts.index !== void 0) data = ` data-card="${opts.index}"`;
+    if (opts.choice !== void 0) data = ` data-choose="${opts.choice}"`;
+    const classes = ["card", `card--${card.kind}`];
+    if (opts.selected) classes.push("is-selected");
+    if (opts.dim) classes.push("is-dim");
+    if (opts.target) classes.push("is-target");
+    let art = "";
+    if (card.crop) art = plantSvg(card.crop, 99, true);
+    else if (card.process) art = goodSvg(card.process === "grain" ? "flour" : card.process === "herbs" ? "dried" : "pressed");
+    else art = toolSvg(card.id);
+    const label = `${card.name}. ${card.text}`;
+    return `<button class="${classes.join(" ")}" type="button"${data} data-tip="card:${esc(card.id)}" aria-label="${esc(label)}"${opts.selected ? ' aria-current="true"' : ""}>
+    <span class="card__art">${art}</span>
+    <span class="card__name">${cardName(card.name)}</span>
+    <span class="card__short">${esc(cardShort(card))}</span>
   </button>`;
   }
-  var PETALS = [0, 60, 120, 180, 240, 300];
-  function bloom(body, flower, centre) {
-    const petals = PETALS.map((a) => `<ellipse cx="50" cy="26" rx="10" ry="16" fill="${flower}" transform="rotate(${a} 50 50)"/>`).join("");
-    return `${petals}<circle cx="50" cy="50" r="13" fill="${centre}"/><rect x="47" y="58" width="6" height="30" rx="3" fill="${body}"/>`;
+  function ribbon(name, label, value, max, note, pulse2, extra = "") {
+    const pct = Math.max(0, Math.min(100, value / max * 100));
+    const wash = { bloom: "sage", frost: "slate", blight: "rust" }[name];
+    return `<button class="ribbon ribbon--${name}${pulse2 ? " pulse" : ""}" type="button" data-tip="bar:${name}" data-coach="${name}" aria-label="${label}: ${value} of ${max}. ${esc(note)}">
+    <span class="ribbon__head"><span class="ribbon__label">${label}</span><span class="ribbon__value">${value}<small> / ${max}</small></span></span>
+    <span class="ribbon__track">${extra}<span class="ribbon__fill" style="width:${pct.toFixed(1)}%"></span><span class="ribbon__flower" style="left:${pct.toFixed(1)}%">${pressedFlowerSvg(wash)}</span></span>
+    <span class="ribbon__note">${esc(note)}</span>
+  </button>`;
   }
-  var ART = {
-    aphid: () => `<circle cx="52" cy="52" r="20" fill="#8bc46a"/><circle cx="40" cy="40" r="5" fill="#5a8f42"/><path d="M40 34 L30 24 M64 34 L74 24" stroke="#3f7038" stroke-width="3" fill="none"/>`,
-    hopper: () => `<ellipse cx="52" cy="50" rx="24" ry="16" fill="#a9d07f"/><circle cx="30" cy="46" r="9" fill="#7fb35a"/><path d="M46 64 L38 80 M58 64 L66 80" stroke="#5a8f42" stroke-width="3" fill="none"/>`,
-    nettle: () => `<path d="M50 90 L50 30" stroke="#4f7d3a" stroke-width="5"/><path d="M50 40 L28 26 L34 46 Z M50 40 L72 26 L66 46 Z M50 60 L26 50 L36 68 Z M50 60 L74 50 L64 68 Z" fill="#6c9e4c"/><path d="M30 30 l-4 -3 M70 30 l4 -3 M28 52 l-5 -1 M72 52 l5 -1" stroke="#2f5426" stroke-width="2"/>`,
-    thistle: () => bloom("#5a8f42", "#a874c9", "#f0d27a"),
-    mildew: () => `<ellipse cx="50" cy="44" rx="30" ry="20" fill="#bfc3ad"/><ellipse cx="50" cy="60" rx="24" ry="16" fill="#d6d8c8"/><circle cx="40" cy="40" r="4" fill="#9a9e88"/><circle cx="60" cy="46" r="4" fill="#9a9e88"/>`,
-    vine: () => `<path d="M20 78 C40 70 30 44 48 40 C68 36 60 20 74 18" stroke="#5a8f42" stroke-width="7" fill="none" stroke-linecap="round"/><circle cx="48" cy="40" r="8" fill="#8bc46a"/><circle cx="74" cy="18" r="7" fill="#8bc46a"/>`,
-    bramble: () => `<path d="M18 80 C30 40 70 60 82 22" stroke="#7a4b5c" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M34 56 l-8 -6 M50 52 l2 -10 M66 42 l8 2 M42 66 l6 8" stroke="#5a3344" stroke-width="3"/><circle cx="82" cy="22" r="8" fill="#5b2a4a"/><circle cx="74" cy="28" r="6" fill="#6e3a5c"/>`,
-    queen: () => `<circle cx="52" cy="54" r="26" fill="#6f9c4a"/><path d="M32 30 L40 18 L52 30 L64 18 L72 30 Z" fill="#f0b429"/><circle cx="42" cy="48" r="5" fill="#3f7038"/><circle cx="62" cy="48" r="5" fill="#3f7038"/>`,
-    dodder: () => `<path d="M14 70 C30 20 50 90 62 40 S86 30 88 60" stroke="#e39a3b" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M22 50 C40 70 56 20 80 46" stroke="#f0b459" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="62" cy="40" r="6" fill="#fff1d6"/><circle cx="30" cy="40" r="5" fill="#fff1d6"/>`,
-    hogweed: () => `<rect x="47" y="40" width="6" height="52" rx="3" fill="#5a8f42"/><path d="M50 40 L20 22 M50 40 L35 14 M50 40 L50 10 M50 40 L65 14 M50 40 L80 22" stroke="#5a8f42" stroke-width="3"/><g fill="#f4f1e0"><circle cx="20" cy="22" r="8"/><circle cx="35" cy="14" r="8"/><circle cx="50" cy="10" r="8"/><circle cx="65" cy="14" r="8"/><circle cx="80" cy="22" r="8"/></g>`,
-    blight: () => bloom("#5a3f6b", "#7b4a8f", "#e0b84d"),
-    fig: () => `<path d="M30 92 C26 60 40 40 36 14 M50 92 C52 64 46 40 54 12 M70 92 C76 60 60 40 66 14" stroke="#7c5a3a" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M30 60 C44 52 56 66 70 56 M34 36 C46 30 56 42 66 34" stroke="#9a7650" stroke-width="4" fill="none"/><ellipse cx="50" cy="16" rx="22" ry="12" fill="#5a8f42"/>`
-  };
-  var enemyArt = (id) => `<svg viewBox="0 0 100 100" aria-hidden="true">${(ART[id] ?? ART.aphid)()}</svg>`;
-  var butterfly = () => `<span class="butterfly" aria-hidden="true">
-  <svg viewBox="0 0 32 24"><ellipse class="wing" cx="9" cy="12" rx="8" ry="10" fill="#eaa327"/>
-  <ellipse class="wing" cx="23" cy="12" rx="8" ry="10" fill="#f0b429"/>
-  <rect x="15" y="4" width="2" height="16" rx="1" fill="#4a4a3a"/></svg></span>`;
-  var ICON = {
-    attack: '<path d="M4 20 L16 8 M12 4 L20 12 M14 6 L18 2 L22 6 L18 10" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
-    grow: '<path d="M12 22 V10 M12 14 C6 14 4 10 4 6 C9 6 12 9 12 14 M12 11 C12 6 15 3 20 3 C20 8 17 11 12 11" stroke="currentColor" stroke-width="2" fill="none"/>',
-    block: '<path d="M12 2 L20 6 V12 C20 17 16 20 12 22 C8 20 4 17 4 12 V6 Z" stroke="currentColor" stroke-width="2" fill="none"/>',
-    heal: '<path d="M12 5 V19 M5 12 H19" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>',
-    bristle: '<circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1 V5 M12 19 V23 M1 12 H5 M19 12 H23 M4 4 L7 7 M17 17 L20 20 M20 4 L17 7 M4 20 L7 17" stroke="currentColor" stroke-width="2"/>',
-    spread: '<path d="M6 20 C8 12 10 10 12 4 C14 10 16 12 18 20 M12 4 V22" stroke="currentColor" stroke-width="2" fill="none"/>',
-    fight: '<path d="M12 22 V8 M12 12 C7 12 5 8 5 4 C10 4 12 8 12 12 M12 10 L17 5 M16 9 L20 8" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>',
-    tough: '<path d="M12 22 V9 M6 6 L12 9 L18 6 M8 2 L12 6 L16 2 M9 14 L5 12 M15 14 L19 12" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/><circle cx="12" cy="7" r="2.5" fill="currentColor"/>',
-    rest: '<path d="M3 14 H21 M5 14 V19 M19 14 V19 M6 14 C6 8 18 8 18 14" stroke="currentColor" stroke-width="2" fill="none"/><path d="M12 3 C10 6 14 6 12 9" stroke="currentColor" stroke-width="1.6" fill="none"/>',
-    shop: '<path d="M6 3 H18 V21 H6 Z" stroke="currentColor" stroke-width="2" fill="none"/><circle cx="12" cy="10" r="3" fill="currentColor"/><path d="M9 16 H15" stroke="currentColor" stroke-width="2"/>',
-    final: '<path d="M3 21 V11 C3 5 21 5 21 11 V21 Z M12 5 V21 M3 13 H21" stroke="currentColor" stroke-width="2" fill="none"/>'
-  };
-  var icon = (name, cls = "icon") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[name] ?? ""}</svg>`;
-  function enemyPanel(view2) {
-    const combat2 = view2.combat;
-    const e = combat2.enemy;
-    const intent = currentIntent(combat2);
-    const pct = Math.round(e.hp / e.maxHp * 100);
-    const shield = e.block > 0 ? `<span class="enemy__shield" aria-label="shield ${e.block}">${icon("block", "icon icon--sm")} ${e.block}</span>` : "";
-    const strength = e.strength > 0 ? `<span class="enemy__strength chip" data-tip="kw:Strength">+${e.strength} strength</span>` : "";
-    const float2 = view2.float && view2.float.where === "enemy" ? `<span class="float" data-float>${esc(view2.float.text)}</span>` : "";
-    const heavy = intent.kind === "attack" && intent.value + e.strength >= HEAVY_STRIKE ? " intent--heavy" : "";
-    return `<section class="field">${butterfly()}<div class="enemy${view2.enemyPulse ? " pulse" : ""}">
-    <div class="enemy__art">${enemyArt(e.def.art)}</div>
-    <div class="enemy__name">${esc(e.def.name)} ${strength}</div>
-    <div class="enemy__hp"><span class="enemy__label">${e.hp}/${e.maxHp}</span>${shield}<span class="enemy__bar"><span class="enemy__fill" style="width:${pct}%"></span></span></div>
-    <button class="intent intent--${intent.kind}${heavy}" type="button" data-tip="intent" data-coach="intent" aria-label="Next move: ${esc(intentSummary(intent, e.strength))}. Tap to read.">
-      ${icon(intent.kind === "attack" ? "attack" : intent.kind, "icon")}<span>${esc(intentSummary(intent, e.strength))}</span><span class="intent__q" aria-hidden="true">?</span>
-    </button>
-    ${float2}</div></section>`;
-  }
-  var pulseClass = (name, pulse2) => pulse2.includes(name) ? " pulse" : "";
-  function stat(value, name, key, pulse2) {
-    return `<button class="stat stat--${key}${pulseClass(`stat--${key}`, pulse2)}" type="button" data-tip="stat:${key}" data-coach="${key}" aria-label="${name}: ${value.replace(/<[^>]+>/g, "")}. Tap to read.">
-    <span class="stat__value">${value}</span><span class="stat__name">${name}</span></button>`;
-  }
-  function statsRow(view2) {
-    const c = view2.combat;
-    const float2 = view2.float && view2.float.where === "self" ? `<span class="float float--self" data-float>${esc(view2.float.text)}</span>` : "";
-    return `<section class="stats">
-    ${stat(`${c.vitality}<small>/${c.vitalityMax}</small>`, "Vitality", "vitality", view2.pulse)}
-    ${stat(`${c.sun}${c.sunBase > 3 ? "<small> \u{1F33B}</small>" : ""}`, "Sun", "sun", view2.pulse)}
-    ${stat(`${c.growth}`, "Growth", "growth", view2.pulse)}
-    ${stat(`${c.block}`, "Shield", "shield", view2.pulse)}
-    ${float2}
+  function ribbons(v) {
+    const r = v.run;
+    const info = today(r);
+    const nextGale = r.weather.findIndex((w, d) => d >= r.day && w === "gale");
+    const frostNote = info.season === "gale" ? `The Gale blows: +${frostToday(r, "gale")} a day` : nextGale > 0 ? `Gale in ${plural(nextGale - r.day, "day")}: +${galeJump(r)} on arrival` : `+${frostToday(r, "fair")} a day`;
+    const blightNote = r.blight > BLIGHT_SAFE ? `Harvests \u2212${r.blight - BLIGHT_SAFE} each` : r.blightFloor ? `Floor ${r.blightFloor} \xB7 safe up to ${BLIGHT_SAFE}` : `Safe up to ${BLIGHT_SAFE}`;
+    const floor = r.blightFloor ? `<span class="ribbon__floor" style="width:${(r.blightFloor / BLIGHT_MAX * 100).toFixed(1)}%"></span>` : "";
+    const safe = `<span class="ribbon__safe" style="left:${(BLIGHT_SAFE / BLIGHT_MAX * 100).toFixed(1)}%"></span>`;
+    return `<section class="ribbons" aria-label="The three bars">
+    ${ribbon("bloom", "Bloom", r.bloom, BLOOM_GOAL, `${BLOOM_GOAL - r.bloom} to go`, v.pulse.includes("bloom"))}
+    ${ribbon("frost", "Frost", r.frost, FROST_MAX, frostNote, v.pulse.includes("frost"))}
+    ${ribbon("blight", "Blight", r.blight, BLIGHT_MAX, blightNote, v.pulse.includes("blight"), floor + safe)}
   </section>`;
   }
-  function handRow(view2) {
-    const c = view2.combat;
-    const cards = c.hand.map((id, i) => cardHtml(CARDS[id], { index: i, ready: CARDS[id].cost <= c.sun, shake: view2.shake === i })).join("");
-    return `<section class="hand" data-hand data-coach="hand" aria-label="Your hand">${cards}</section>`;
+  function almanacStrip(r) {
+    const days = forecast(r.weather, r.day).map((f, i) => {
+      const label = i === 0 ? "Today" : `Day ${f.day + 1}`;
+      const season = f.info.dayOfSeason === 0 && i > 0 ? `<span class="day__season">${SEASON_NAME[f.info.season]}</span>` : "";
+      return `<button class="day day--${f.weather}${i === 0 ? " day--today" : ""}" type="button" data-tip="weather:${f.day}" aria-label="${label}: ${WEATHER_NAME[f.weather]}, ${SEASON_NAME[f.info.season]}">
+      ${season}<span class="day__when">${label}</span>${weatherSvg(f.weather)}<span class="day__what">${WEATHER_NAME[f.weather]}</span>
+    </button>`;
+    }).join("");
+    const pages = r.pages.map((p) => `<button class="page-chip" type="button" data-tip="page:${p}">${esc(PAGES[p].name)}</button>`).join("");
+    return `<section class="almanac" data-coach="almanac" aria-label="The almanac: the weather ahead">
+    <div class="almanac__days">${days}</div>
+    ${pages ? `<div class="almanac__pages"><span class="caption">Almanac pages</span>${pages}</div>` : ""}
+  </section>`;
   }
-  function hud(view2, title) {
-    const run2 = view2.run;
-    return `<header class="hud"><div class="hud__title">${esc(title)}</div>
-    <div class="hud__right"><span class="hud__chip">Step ${Math.max(1, stepNumber(run2))} / ${totalSteps(run2)}</span>
-    <span class="hud__chip" data-tip="stat:seeds">${run2.seeds} seeds</span>
-    <button class="hud__btn" type="button" data-deck-list aria-label="Your deck, ${run2.deck.length} cards">Deck ${run2.deck.length}</button>
-    <button class="hud__btn" type="button" data-help aria-label="How to play">?</button></div></header>`;
+  function planterHtml(r, p, i, targets) {
+    const target = targets.includes(i);
+    const ripe = isRipe(p);
+    const classes = ["bed"];
+    if (p.hedge) classes.push("bed--hedge");
+    if (ripe) classes.push("is-ripe");
+    if (target) classes.push("is-target");
+    if (!p.crop) classes.push("is-empty");
+    let inner;
+    let label;
+    if (!p.crop) {
+      inner = `<span class="bed__art bed__art--empty">${plantSvg("wheat", 0, false).replace("plant--s0", "plant--soil")}</span><span class="bed__name">Empty</span><span class="bed__state">${target ? "Sow here" : "Ready to sow"}</span>`;
+      label = `Planter ${i + 1}${p.hedge ? " (hedge ground)" : ""}: empty.`;
+    } else {
+      const crop = CROPS[p.crop];
+      const flags = [p.mulch && "mulch", p.cloche && "cloche", p.fed && `fed +${p.fed}`].filter(Boolean).join(" \xB7 ");
+      const yields = Object.entries(harvestYield(r, p)).map(([g, n]) => `${n} ${g}`).join(" + ");
+      const state = ripe ? `Ripe: harvest ${yields}` : `${Math.min(p.growth, crop.days)} / ${crop.days} growth`;
+      const pips = Array.from({ length: crop.days }, (_, k) => `<i class="${k < p.growth ? "on" : ""}"></i>`).join("");
+      inner = `<span class="bed__art">${plantSvg(p.crop, p.growth, ripe)}</span><span class="bed__name">${esc(crop.name)}</span>
+      <span class="bed__state">${esc(state)}</span><span class="bed__pips" aria-hidden="true">${pips}</span>${flags ? `<span class="bed__flags">${esc(flags)}</span>` : ""}`;
+      label = `Planter ${i + 1}${p.hedge ? " (hedge ground)" : ""}: ${crop.name}, ${state}${flags ? `, ${flags}` : ""}.`;
+    }
+    return `<button class="${classes.join(" ")}" type="button" data-planter="${i}" data-tip="planter:${i}" aria-label="${esc(label)}">${inner}</button>`;
   }
-  function combatScreen(view2) {
-    const c = view2.combat;
-    const how = view2.finePointer ? "drag one down or press S to swap" : "swipe one down to swap";
-    const swapHint = c.swaps > 0 ? `${how}${SWAPS_PER_TURN > 1 ? ` (${SWAPS_PER_TURN})` : ""}` : "swap used";
-    return `${hud(view2, "Sunhouse")}${enemyPanel(view2)}${statsRow(view2)}
-  ${handRow(view2)}
-  <p class="hint">${view2.finePointer ? "Hover" : "Hold"} a card to read it \xB7 ${swapHint}</p>
-  <footer class="bar">
-    <button class="pile" type="button" data-pile="draw" aria-label="Draw pile, ${c.draw.length} cards">Draw ${c.draw.length}</button>
-    <button class="end" type="button" data-end>End Turn</button>
-    <button class="pile" type="button" data-pile="discard" aria-label="Spent pile, ${c.discard.length} cards">Spent ${c.discard.length}</button>
+  function garden(v) {
+    const r = v.run;
+    const targets = v.selected !== null && CARDS[r.hand[v.selected]]?.target !== "hand" ? targetsFor(r, v.selected) : [];
+    const beds = r.planters.map((p, i) => planterHtml(r, p, i, targets)).join("");
+    let hedge = "";
+    if (r.planters.length < PLANTERS_MAX) {
+      const open = hedgeAvailable(r);
+      hedge = `<button class="bed bed--wild${open ? "" : " is-done"}" type="button" data-hedge data-tip="hedge" aria-label="The hedge. ${open ? `${r.stats.cleared === 0 ? `Its wildlife adds ${HEDGE_POLLEN} to every harvest. ` : ""}Clear it for one more planter, raising Blight.` : "Already cleared this year."}">
+      <span class="bed__art">${hedgeSvg()}</span><span class="bed__name">The hedge</span><span class="bed__state">${hedgeStands(r) ? `Uncut: harvests +${HEDGE_POLLEN}` : open ? "Clear for a planter" : "Cut back this year"}</span></button>`;
+    }
+    return `<section class="garden" data-coach="garden" aria-label="The planters"><h2 class="heading">The sunhouse</h2><div class="beds">${beds}${hedge}</div></section>`;
+  }
+  function orderHtml(r, o) {
+    const ok = canFill(r.larder, o.wants);
+    const want = Object.entries(o.wants).map(([g, n]) => {
+      const short = (missing(r.larder, o.wants)[g] ?? 0) > 0;
+      return `<span class="want${short ? " want--short" : ""}">${goodSvg(g)}<span>${n}</span></span>`;
+    }).join("");
+    return `<button class="order${ok ? " can-fill" : ""}" type="button" data-fill="${o.id}" data-tip="order:${o.id}" aria-label="${esc(`Order: ${goodsText(o.wants)} for ${o.bloom} Bloom. ${ok ? "Tap to fill." : "Not enough in the larder yet."}`)}">
+    <span class="order__wants">${want}</span><span class="order__foot"><span class="order__pay">${o.bloom} Bloom</span><span class="order__act">${ok ? "Fill" : "need more"}</span></span>
+  </button>`;
+  }
+  function village(v) {
+    const r = v.run;
+    const trading = canTrade(r);
+    const gale = today(r).season === "gale";
+    const regs = REGULARS.map((id) => {
+      const info = REGULAR_INFO[id];
+      const orders = r.offers[id];
+      const body = gale ? '<p class="regular__note">Shut in by the Gale.</p>' : orders.length ? orders.map((o) => orderHtml(r, o)).join("") : '<p class="regular__note">Nothing more this season.</p>';
+      return `<article class="regular">
+      <button class="regular__who" type="button" data-tip="regular:${id}" aria-label="${esc(`${info.name}, ${info.title}. Likes ${info.likes}`)}">${portraitSvg(id)}<span class="regular__name">${esc(info.name)}</span><span class="regular__title">${esc(info.title)}</span></button>
+      <div class="regular__orders">${body}</div>
+    </article>`;
+    }).join("");
+    const held = r.held.map((o) => {
+      const bloom = deliveryBloom(r, o);
+      const relief = frostRelief(bloom, r.frost);
+      return `<button class="held${trading ? "" : " is-shut"}" type="button" data-deliver="${o.id}" data-tip="held:${o.id}" aria-label="${esc(`Held for ${REGULAR_INFO[o.regular].name}: deliver for ${bloom} Bloom, Frost minus ${relief}, Blight plus 1.`)}">
+      <span class="held__who">${esc(REGULAR_INFO[o.regular].name)}</span><span class="held__pay">+${bloom} Bloom</span><span class="held__fx">Frost \u2212${relief} \xB7 Blight +1</span><span class="held__act">${trading ? "Deliver" : "After the Gale"}</span>
+    </button>`;
+    }).join("");
+    const larder = GOODS.map((g) => `<button class="good${r.larder[g] ? "" : " is-none"}" type="button" data-tip="good:${g}" aria-label="${r.larder[g]} ${GOOD_NAME[g]}">${goodSvg(g)}<span>${r.larder[g]}</span></button>`).join("");
+    return `<section class="village" data-coach="village" aria-label="The village">
+    <h2 class="heading">The regulars</h2>
+    <div class="regulars">${regs}</div>
+    <div class="store">
+      <div class="basket"><h3 class="subheading">${basketSvg()} Basket</h3>${held || '<p class="basket__empty">Filled orders wait here until you deliver them.</p>'}</div>
+      <div class="larder"><h3 class="subheading">Larder</h3><div class="larder__goods">${larder}</div></div>
+    </div>
+  </section>`;
+  }
+  function handArea(v) {
+    const r = v.run;
+    const left = playsLeft(r);
+    const sel = v.selected !== null ? CARDS[r.hand[v.selected]] : null;
+    const compostPick = sel?.target === "hand";
+    const cards = r.hand.map((id, i) => cardHtml(CARDS[id], {
+      index: i,
+      selected: v.selected === i,
+      target: compostPick && i !== v.selected,
+      dim: v.selected === null && left === 0 && !(id === "water" && r.pages.includes("barrel"))
+    })).join("");
+    const tap = v.finePointer ? "Click" : "Tap";
+    let hint;
+    if (sel) hint = compostPick ? `${tap} a card to compost it for good, or ${tap.toLowerCase()} Compost again to cancel.` : `${tap} a glowing planter for ${sel.name}, or ${tap.toLowerCase()} the card again to cancel.`;
+    else if (left === 0) hint = "No plays left. End the day when ready.";
+    else hint = `${tap} a card to play it \xB7 hold it to read it`;
+    const news = Boolean(v.toast) && !r.pending.length && v.coach === null && v.screen === "play";
+    const away = v.coach !== null && INTRO_STEPS[v.coach].target !== "hand";
+    const dots = Array.from({ length: playsPerDay(r) }, (_, k) => `<i class="${k < left ? "on" : ""}"></i>`).join("");
+    return `<footer class="hand-area${away ? " is-away" : ""}" data-coach="hand">
+    <p class="hint${news ? " hint--news" : ""}" aria-live="polite">${esc(news ? v.toast ?? "" : hint)}</p>
+    <div class="hand" data-hand>${cards || '<p class="hand__empty">No cards left in hand.</p>'}</div>
+    <div class="actions">
+      <span class="plays" aria-label="${plural(left, "play")} left today"><span class="plays__dots" aria-hidden="true">${dots}</span><span class="caption">${plural(left, "play")} left</span></span>
+      <button class="primary" type="button" data-end>End the day</button>
+    </div>
   </footer>`;
   }
-  var ROW_H = 68;
-  function mapScreen(view2) {
-    const run2 = view2.run;
-    const rows = run2.map.rows;
-    const open = new Set(nextChoices(run2).map((n) => n.id));
-    const past = new Set(run2.path);
-    const height = rows.length * ROW_H;
-    const pos = (n) => [(n.col + 0.5) / rows[n.row].length * 100, n.row * ROW_H + ROW_H / 2];
-    const lines = [];
-    rows.flat().forEach((n) => n.next.forEach((id) => {
-      const to = rows.flat().find((m) => m.id === id);
-      const [x1, y1] = pos(n);
-      const [x2, y2] = pos(to);
-      const cls = past.has(n.id) && past.has(id) ? "taken" : n.id === run2.at && open.has(id) ? "open" : "";
-      lines.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${cls}"/>`);
-    }));
-    const nodes = rows.flat().map((n) => {
-      const [x, y] = pos(n);
-      const state = n.id === run2.at ? "here" : open.has(n.id) ? "open" : past.has(n.id) ? "past" : n.row <= stepNumber(run2) - 1 ? "gone" : "ahead";
-      const info = BED_INFO[n.type];
-      const where = state === "here" ? "you are here" : state === "open" ? "you can go here" : state === "past" ? "visited" : state === "ahead" ? "ahead" : "passed by";
-      const sel = view2.selected === n.id ? " is-selected" : "";
-      return `<button class="bed bed--${n.type} is-${state}${sel}" type="button" data-node="${n.id}" style="left:${x}%;top:${y}px"
-      ${state === "open" ? "" : "disabled"} data-tip="bed:${n.type}" aria-label="Step ${n.row + 1}: ${info.title}, ${where}">${icon(n.type)}</button>`;
-    }).join("");
-    const short = { fight: "Fight", tough: "Tough", rest: "Rest", shop: "Shop", final: "Final" };
-    const legend = Object.keys(short).map((t) => `<span class="legend__label bed--${t}" data-tip="bed:${t}">${icon(t, "icon icon--sm")}${short[t]}</span>`).join("");
-    return `${hud(view2, "Sunhouse")}
-  <div class="legend">${legend}</div>
-  <section class="map-scroll" data-map-scroll><div class="map" style="height:${height}px">
-    <svg class="map__paths" viewBox="0 0 100 ${height}" preserveAspectRatio="none" aria-hidden="true">${lines.join("")}</svg>
-    ${nodes}</div></section>
-  ${mapPanel(view2)}`;
+  function tally(r) {
+    return `<p class="tally" aria-hidden="true"><span class="tally__bloom">Bloom <b>${r.bloom}</b>/${BLOOM_GOAL}</span><span class="tally__frost">Frost <b>${r.frost}</b>/${FROST_MAX}</span><span class="tally__blight">Blight <b>${r.blight}</b>/${BLIGHT_MAX}</span></p>`;
   }
-  function mapPanel(view2) {
-    const run2 = view2.run;
-    const node = view2.selected ? nextChoices(run2).find((n) => n.id === view2.selected) : void 0;
-    const vit = `<span class="panel__vit">Vitality ${run2.vitality}/${run2.vitalityMax}</span>`;
-    if (!node) {
-      const first = run2.at === null ? "Your path through the greenhouse. " : "";
-      return `<footer class="panel" aria-live="polite"><p>${first}Pick one of the glowing beds; the lines show where each one leads. ${vit}</p></footer>`;
+  function header(r) {
+    const info = dayInfo(r.day);
+    return `<header class="top">
+    <span class="title">Sunhouse</span>
+    <button class="when" type="button" data-tip="season:${info.season}" aria-label="Year ${info.year}, ${SEASON_NAME[info.season]}, day ${info.dayOfSeason + 1} of ${info.seasonLength}">
+      <span class="when__year">Year ${info.year} of 3</span><span class="when__season">${SEASON_NAME[info.season]} \xB7 day ${info.dayOfSeason + 1}/${info.seasonLength}</span>
+    </button>
+    <span class="top__btns">
+      <button class="top__btn" type="button" data-deck-list aria-label="Your seed tin: ${r.deck.length} cards">Tin ${r.deck.length}</button>
+      <button class="top__btn" type="button" data-help aria-label="How to play">?</button>
+    </span>
+  </header>`;
+  }
+  var notes = (r) => r.notes.length ? `<p class="sheet__note">${esc(r.notes.join(" "))}</p>` : "";
+  function choiceLayer(r) {
+    const choice = r.pending[0];
+    if (!choice) return "";
+    if (choice.kind === "almanac") {
+      const year = dayInfo(r.day).year;
+      const pages = choice.options.map((id, i) => `<button class="leaf" type="button" data-choose="${i}" data-tip="page:${id}">
+      <span class="leaf__name">${esc(PAGES[id].name)}</span><span class="leaf__text">${esc(PAGES[id].text)}</span></button>`).join("");
+      return `<div class="layer"><div class="sheet sheet--choice" role="dialog" aria-modal="true" aria-labelledby="choice-title">
+      ${notes(r)}<h1 id="choice-title">Year ${year}: an almanac page</h1>
+      <p>Choose one rule for the rest of the run. Some carry a cost.</p>
+      <div class="leaves">${pages}</div></div></div>`;
     }
-    const info = BED_INFO[node.type];
-    const plant = node.enemy ? `<strong>${esc(ENEMIES[node.enemy].name)}</strong>, ${ENEMIES[node.enemy].hp} health. ` : "";
-    return `<footer class="panel" aria-live="polite"><h2>${icon(node.type, "icon icon--sm")} ${esc(info.title)}</h2>
-    <p>${plant}${esc(info.body)} ${vit}</p>
-    <button class="primary" type="button" data-go>Go to this bed</button></footer>`;
+    const info = dayInfo(r.day);
+    const packets = choice.options.map((id, i) => cardHtml(CARDS[id], { choice: i })).join("");
+    return `<div class="layer"><div class="sheet sheet--choice" role="dialog" aria-modal="true" aria-labelledby="choice-title">
+    ${notes(r)}<h1 id="choice-title">${SEASON_NAME[info.season]} seed draft</h1>
+    <p>Pick one packet for your tin. It goes on top, so you draw it today.</p>
+    <div class="choices">${packets}</div>
+    <button class="quiet" type="button" data-skip-draft>Leave them</button></div></div>`;
   }
-  function overlay(inner, extra = "") {
-    return `<div class="overlay" role="dialog" aria-modal="true" ${extra}>${inner}</div>`;
+  function sheetLayer(v) {
+    const s = v.sheet;
+    if (!s) return "";
+    const kws = (s.keywords ?? []).map(([k, d]) => `<li><strong>${esc(k)}</strong>: ${esc(d)}</li>`).join("");
+    const action = s.action ? `<button class="primary" type="button" ${s.action}>${esc(s.actionLabel ?? "OK")}</button>` : "";
+    return `<div class="layer" data-close-backdrop><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" data-sheet>
+    <h1 id="sheet-title">${esc(s.title)}</h1><p>${esc(s.body)}</p>${kws ? `<ul class="kw">${kws}</ul>` : ""}
+    <div class="sheet__btns">${action}<button class="${action ? "quiet" : "primary"}" type="button" data-close>${action ? "Not now" : "Close"}</button></div></div></div>`;
   }
-  var startScreen = () => overlay(`<h1>Sunhouse</h1>
-  <p>Walk a winding path of greenhouse beds. Prune back the plants that have run wild, gather seeds, grow your deck, and clear the final bed.</p>
-  <button class="primary" type="button" data-start>Enter the greenhouse</button>`);
-  var lostScreen = (view2) => overlay(`<h1>Wilted</h1>
-  <p>You reached step ${stepNumber(view2.run)} of ${totalSteps(view2.run)}. Nothing lost: a new greenhouse is already growing.</p>
-  <button class="primary" type="button" data-restart>Grow again</button>`);
-  var wonScreen = (view2) => overlay(`<h1>In bloom</h1>
-  <p>The final bed is yours, with ${view2.run.vitality} Vitality to spare. The whole greenhouse is warm and green.</p>
-  <button class="primary" type="button" data-restart>Another greenhouse</button>`);
-  var rewardScreen = (view2) => overlay(`<h1>Bed cleared</h1>
-  <p>+${view2.lastSeeds} seeds (${view2.run.seeds} in all). Tap a card to take it (hold to read it), or pass to keep your deck lean.</p>
-  <div class="choices">${view2.run.rewards.map((id) => cardHtml(CARDS[id], { id })).join("")}</div>
-  <button class="secondary" type="button" data-skip>Pass</button>`);
-  var restScreen = (view2) => overlay(`<h1>Rest bed</h1>
-  <p>A bench in the shade. Choose one.</p>
-  <div class="options">
-    <button class="option" type="button" data-heal><strong>Rest</strong><span>Heal ${restHealAmount(view2.run)} Vitality (now ${view2.run.vitality}/${view2.run.vitalityMax})</span></button>
-    <button class="option" type="button" data-tend><strong>Tend a card</strong><span>Upgrade one card for the rest of the run</span></button>
-  </div>`);
-  function shopScreen(view2) {
-    const run2 = view2.run;
-    const shop = run2.shop;
-    if (!shop) return "";
-    const stock = shop.stock.map((item, i) => {
-      const price = item.sold ? "Sold" : `${item.price} seeds`;
-      return `<div class="stock" data-buy="${i}">${cardHtml(CARDS[item.id], { id: item.id, disabled: item.sold || !canBuy(run2, i), price })}</div>`;
-    }).join("");
-    const removeText = shop.removed ? "Already took one out here" : `Take a card out \u2014 ${PRICE_REMOVE} seeds`;
-    return overlay(`<h1>Seed shop</h1>
-    <p>You have <strong>${run2.seeds} seeds</strong>. Tap a card to buy it.</p>
-    <div class="choices">${stock}</div>
-    <div class="options">
-      <button class="secondary" type="button" data-remove ${canRemove(run2) ? "" : "disabled"}>${removeText}</button>
-      <button class="primary" type="button" data-leave>Leave the shop</button>
-    </div>`);
+  function deckLayer(r) {
+    const counts = /* @__PURE__ */ new Map();
+    for (const id of r.deck) counts.set(id, (counts.get(id) ?? 0) + 1);
+    const rows = [...counts.entries()].sort((a, b) => CARDS[a[0]].kind.localeCompare(CARDS[b[0]].kind) || a[0].localeCompare(b[0])).map(([id, n]) => `<li><strong>${n} \xD7 ${esc(CARDS[id].name)}</strong> <span>${esc(CARDS[id].text)}</span></li>`).join("");
+    return `<div class="layer" data-close-backdrop><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="deck-title">
+    <h1 id="deck-title">Your seed tin</h1><p>${plural(r.deck.length, "card")}: ${r.draw.length} still to draw, ${r.discard.length} used.</p>
+    <ul class="tin">${rows}</ul><div class="sheet__btns"><button class="primary" type="button" data-close>Close</button></div></div></div>`;
   }
-  function pickerScreen(view2) {
-    const run2 = view2.run;
-    if (view2.picker === "deck") {
-      const list = deckCounts(run2.deck).map(([id, n]) => `<li>${esc(CARDS[id].name)} \xD7 ${n}</li>`).join("");
-      return overlay(`<h1>Your deck</h1><ul class="list">${list}</ul><button class="primary" type="button" data-close>Back</button>`);
-    }
-    const upgrading = view2.picker === "upgrade";
-    const cards = run2.deck.map((id, i) => {
-      const up = upgrading ? upgradeOf(id) : id;
-      return up && run2.deck.indexOf(id) === i ? cardHtml(CARDS[up], { deck: i }) : "";
-    }).join("");
-    const title = upgrading ? "Tend a card" : "Take a card out";
-    const help2 = upgrading ? "Each card is shown upgraded. Tap the one to keep." : `Tap the card to take out of your deck (${PRICE_REMOVE} seeds).`;
-    return overlay(`<h1>${title}</h1><p>${help2}</p><div class="choices choices--deck">${cards || "<p>Nothing left to upgrade.</p>"}</div>
-    <button class="secondary" type="button" data-close>Back</button>`);
+  function coachLayer(v) {
+    if (v.coach === null) return "";
+    const step = INTRO_STEPS[v.coach];
+    const last = v.coach === INTRO_STEPS.length - 1;
+    const place = ["bloom", "frost", "blight", "almanac"].includes(step.target) ? " coach--low" : step.target === "garden" ? " coach--foot" : step.target === "village" ? " coach--village" : "";
+    return `<div class="coach${place}" role="dialog" aria-modal="true" aria-labelledby="coach-title">
+    <p class="coach__count caption">${v.coach + 1} of ${INTRO_STEPS.length}</p>
+    <h1 id="coach-title">${esc(step.title)}</h1><p>${esc(step.body)}</p>
+    <div class="coach__btns">
+      <button class="quiet" type="button" data-coach-skip>Skip</button>
+      ${v.coach > 0 ? '<button class="quiet" type="button" data-coach-back>Back</button>' : ""}
+      <button class="primary" type="button" data-coach-next>${last ? "Start gardening" : "Next"}</button>
+    </div></div>`;
   }
-  var sheetScreen = (view2) => {
-    const sheet2 = view2.sheet;
-    const card = sheet2.card ? `<div class="choices">${cardHtml(CARDS[sheet2.card], { id: sheet2.card, disabled: true })}</div>` : "";
-    const kws = (sheet2.keywords ?? []).map(([k, v]) => `<li><strong>${esc(k)}</strong>: ${esc(v)}</li>`).join("");
-    return overlay(`<h1>${esc(sheet2.title)}</h1>${card}<p>${esc(sheet2.body)}</p>${kws ? `<ul class="list list--kw">${kws}</ul>` : ""}
-    <button class="primary" type="button" data-close>Close</button>`, "data-sheet");
-  };
-  function pileScreen(view2) {
-    const c = view2.combat;
-    const ids = view2.pile === "draw" ? c.draw : c.discard;
-    const list = deckCounts(ids).map(([id, n]) => `<li>${esc(CARDS[id].name)} \xD7 ${n}</li>`).join("") || "<li>Empty.</li>";
-    const composted = view2.pile === "discard" && c.composted.length ? `<p>Composted this fight: ${deckCounts(c.composted).map(([id, n]) => `${esc(CARDS[id].name)} \xD7 ${n}`).join(", ")}</p>` : "";
-    const note = view2.pile === "draw" ? "<p>Shown in no particular order.</p>" : "<p>Shuffled back in when the draw pile runs out.</p>";
-    return overlay(`<h1>${view2.pile === "draw" ? "To draw" : "Spent"}</h1>${note}<ul class="list">${list}</ul>${composted}
-    <button class="primary" type="button" data-close>Back</button>`);
+  function endLayer(v) {
+    const r = v.run;
+    const won = v.screen === "won";
+    const info = dayInfo(Math.min(r.day, RUN_DAYS - 1));
+    const lines = [
+      `${plural(r.stats.delivered, "order")} delivered (${r.stats.heldDeliveries} held first)`,
+      r.stats.cleared ? `Hedge cleared ${r.stats.cleared === 1 ? "once" : "twice"}` : "Hedge never cleared",
+      `${plural(r.stats.withered, "crop")} withered, ${plural(r.stats.spoiled, "fresh good")} spoiled`
+    ].map((l) => `<li>${esc(l)}</li>`).join("");
+    return `<div class="layer"><div class="sheet sheet--end" role="dialog" aria-modal="true" aria-labelledby="end-title">
+    <h1 id="end-title">${won ? "The village is in flower" : "The sunhouse sleeps"}</h1>
+    <p>${won ? `Bloom reached ${BLOOM_GOAL} in year ${info.year}, ${SEASON_NAME[info.season]}.` : esc(r.notes[r.notes.length - 1] ?? "Frost reached the glass.")}</p>
+    ${won ? "" : `<p class="end__score">Bloom reached <b>${r.bloom}</b> of ${BLOOM_GOAL}: ${BLOOM_GOAL - r.bloom} short.</p>`}
+    <ul class="kw">${lines}</ul>
+    <div class="sheet__btns"><button class="primary" type="button" data-restart>Plant a new sunhouse</button></div></div></div>`;
   }
-  function coachHtml(step) {
-    const s = INTRO_STEPS[step];
-    const last = step === INTRO_STEPS.length - 1;
-    const top = s.target === "hand" ? " coach--top" : "";
-    return `<div class="coach-layer" role="dialog" aria-modal="true" aria-labelledby="coach-title"><div class="coach-dim" aria-hidden="true"></div>
-  <div class="coach${top}" data-coach-box>
-    <div class="coach__count">${step + 1} of ${INTRO_STEPS.length}</div>
-    <h2 id="coach-title">${esc(s.title)}</h2><p>${esc(s.body)}</p>
-    <div class="coach__buttons">
-      <button class="secondary" type="button" data-coach-skip>Skip</button>
-      ${step > 0 ? '<button class="secondary" type="button" data-coach-back>Back</button>' : ""}
-      <button class="primary" type="button" data-coach-next>${last ? "Start" : "Next"}</button>
-    </div></div></div>`;
+  function startScreen() {
+    return `<main class="start">
+    <div class="start__art">${plantSvg("lavender", 9, true)}${plantSvg("wheat", 9, true)}${plantSvg("poppy", 9, true)}</div>
+    <h1 class="start__title">Sunhouse</h1>
+    <p class="start__lede">A field journal of three years in a small glasshouse. Grow for the village, keep the Frost off the glass, and mind the Blight.</p>
+    <p class="start__how">Bloom against Frost: every order you deliver warms the sunhouse, and feeds the blight.</p>
+    <button class="primary" type="button" data-start>Open the journal</button>
+  </main>`;
   }
-  function renderShell(view2) {
-    const toast2 = view2.toast ? `<div class="toast show" data-toast role="status">${esc(view2.toast)}</div>` : "";
-    let base = "";
-    if (view2.screen === "start") base = startScreen();
-    else if (view2.screen === "lost") base = lostScreen(view2);
-    else if (view2.screen === "won") base = wonScreen(view2);
-    else if (view2.screen === "map") base = mapScreen(view2);
-    else if (view2.screen === "rest") base = restScreen(view2);
-    else if (view2.screen === "shop") base = shopScreen(view2);
-    else {
-      base = combatScreen(view2);
-      if (view2.screen === "reward") base += rewardScreen(view2);
-    }
-    if (view2.picker) base += pickerScreen(view2);
-    if (view2.pile && view2.combat) base += pileScreen(view2);
-    if (view2.sheet) base += sheetScreen(view2);
-    else if (view2.coach !== null && view2.screen === "combat") base += coachHtml(view2.coach);
-    return base + toast2;
+  function renderShell(v) {
+    if (v.screen === "start") return startScreen() + sheetLayer(v);
+    const r = v.run;
+    const layers = v.screen === "won" || v.screen === "lost" ? endLayer(v) : v.coach !== null ? coachLayer(v) : r.pending.length ? choiceLayer(r) : v.deckOpen ? deckLayer(r) : "";
+    return `${header(r)}${tally(r)}<main class="page" data-scroll><div class="page__col">${ribbons(v)}${almanacStrip(r)}${garden(v)}</div><div class="page__col">${village(v)}</div></main>${handArea(v)}${layers}${sheetLayer(v)}`;
   }
 
   // src/main.ts
   var root = document.getElementById("app");
   var tipBox = document.getElementById("tip");
   var run = newRun(1);
-  var combat = null;
   var screen = "start";
   var sheet = null;
   var toast = null;
-  var pulse = [];
-  var enemyPulse = false;
-  var float = null;
-  var shake = -1;
-  var pile = null;
-  var picker = null;
-  var selected = null;
   var coach = null;
-  var lastSeeds = 0;
-  var fxSeq = 0;
-  var drift = 0;
+  var selected = null;
+  var deckOpen = false;
+  var pulse = [];
   var storage = getStorage(() => window.localStorage);
   var introDone = introSeen(storage);
+  var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
   var seedFromUrl = () => {
     const raw = new URLSearchParams(location.search).get("seed");
     return raw ? hashSeed(raw) : null;
   };
-  var view = () => ({
-    screen,
-    run,
-    combat,
-    sheet,
-    toast,
-    pulse,
-    shake,
-    enemyPulse,
-    float,
-    coach,
-    picker,
-    selected,
-    pile,
-    lastSeeds,
-    finePointer: finePointer.matches
-  });
-  var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
+  var view = () => ({ screen, run, sheet, toast, coach, selected, deckOpen, pulse, finePointer: finePointer.matches });
   var lastDialog = "";
   function focusSelector(el) {
     if (!el || !root.contains(el)) return null;
-    for (const attr of ["data-i", "data-node", "data-deck", "data-id", "data-tip", "data-pile"]) {
+    for (const attr of ["data-card", "data-planter", "data-fill", "data-deliver", "data-choose", "data-tip"]) {
       const v = el.getAttribute(attr);
       if (v !== null) return `[${attr}="${CSS.escape(v)}"]`;
     }
-    for (const attr of ["data-end", "data-go", "data-heal", "data-tend", "data-leave", "data-remove", "data-help", "data-deck-list"]) {
-      if (el.hasAttribute(attr)) return `[${attr}]`;
-    }
+    for (const attr of ["data-end", "data-hedge", "data-help", "data-deck-list"]) if (el.hasAttribute(attr)) return `[${attr}]`;
     return null;
   }
   function render() {
-    const wasHand = document.activeElement?.closest("[data-hand]") != null;
     const focusSel = focusSelector(document.activeElement);
-    const scroller = root.querySelector("[data-map-scroll]");
-    const scrollTop = scroller ? scroller.scrollTop : -1;
+    const scroller = root.querySelector("[data-scroll]");
+    const scrollTop = scroller ? scroller.scrollTop : 0;
     root.innerHTML = renderShell(view());
-    placeButterfly();
-    if (shake >= 0 || pulse.length || enemyPulse || float) scheduleFxClear();
     hideTip();
-    if (coach !== null && screen === "combat" && !sheet) {
-      root.querySelector(`[data-coach="${INTRO_STEPS[coach].target}"]`)?.classList.add("coach-target");
-    }
-    const newScroller = root.querySelector("[data-map-scroll]");
-    if (newScroller) {
-      if (scrollTop >= 0) newScroller.scrollTop = scrollTop;
-      else centreMap(newScroller);
+    const newScroller = root.querySelector("[data-scroll]");
+    if (newScroller) newScroller.scrollTop = backToTop ? 0 : scrollTop;
+    backToTop = false;
+    if (coach !== null && screen === "play") {
+      const target = root.querySelector(`[data-coach="${INTRO_STEPS[coach].target}"]`);
+      if (target) {
+        target.classList.add("coach-target");
+        const at = target.dataset.coach;
+        target.scrollIntoView({ block: at === "garden" ? "start" : at === "village" ? "end" : "nearest" });
+      }
     }
     const dialogs = root.querySelectorAll('[role="dialog"]');
     const dialog = dialogs[dialogs.length - 1];
-    const dialogKey = dialog ? `${screen}|${dialog.querySelector("h1,h2")?.textContent ?? ""}` : "";
+    const dialogKey = dialog ? `${screen}|${dialog.querySelector("h1")?.textContent ?? ""}` : "";
     if (dialog && dialogKey !== lastDialog) {
-      const first = dialog.querySelector(".primary:not([disabled])") ?? dialog.querySelector("button:not([disabled])");
-      first?.focus({ preventScroll: true });
-    } else if (focusSel) {
-      const target = root.querySelector(focusSel);
-      const fallback = wasHand ? root.querySelector("[data-hand] .card") ?? root.querySelector("[data-end]") : null;
-      const next = target && !target.disabled ? target : fallback;
-      next?.focus({ preventScroll: true });
+      (dialog.querySelector(".primary") ?? dialog.querySelector("button"))?.focus({ preventScroll: true });
+    } else if (focusSel && !dialog) {
+      root.querySelector(focusSel)?.focus({ preventScroll: true });
     }
     lastDialog = dialogKey;
-  }
-  function centreMap(scroller) {
-    const target = scroller.querySelector(".bed.is-open") ?? scroller.querySelector(".bed.is-here");
-    if (target) scroller.scrollTop = Math.max(0, target.offsetTop - scroller.clientHeight * 0.4);
-  }
-  function placeButterfly() {
-    const node = root.querySelector(".butterfly");
-    if (node) node.style.left = `${(drift * 116 - 8).toFixed(2)}%`;
-  }
-  var motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-  var reduced = motionQuery.matches;
-  motionQuery.addEventListener("change", (e) => {
-    reduced = e.matches;
-  });
-  window.setInterval(() => {
-    drift = driftStep(drift, reduced);
-    placeButterfly();
-  }, 140);
-  function scheduleFxClear() {
-    fxSeq += 1;
-    const mine = fxSeq;
-    window.setTimeout(() => {
-      if (mine !== fxSeq) return;
-      pulse = [];
-      enemyPulse = false;
-      float = null;
-      shake = -1;
-      render();
-    }, 900);
+    if (pulse.length) {
+      const mine = pulse;
+      window.setTimeout(() => {
+        if (pulse === mine) {
+          pulse = [];
+          root.querySelectorAll(".pulse").forEach((n) => n.classList.remove("pulse"));
+        }
+      }, 900);
+    }
   }
   var toastTimer = 0;
+  var backToTop = false;
   function setToast(message) {
     toast = message;
     window.clearTimeout(toastTimer);
     if (message) toastTimer = window.setTimeout(() => {
       toast = null;
       render();
-    }, 2200);
+    }, 3200);
   }
   function tipFor(key) {
     const [kind, value] = key.split(":");
-    if (kind === "card") return { ...cardTipById(value), card: value };
-    if (kind === "stat") return statTip(value);
-    if (kind === "bed") return BED_INFO[value];
-    if (kind === "kw") return { title: value, body: KEYWORDS[value] };
-    if (kind === "intent" && combat) return intentTip(currentIntent(combat), combat.enemy.strength);
+    const n = Number(value);
+    switch (kind) {
+      case "card":
+        return cardTipById(value);
+      case "bar":
+        return barTip(value);
+      case "season":
+        return SEASON_TIP[value];
+      case "weather":
+        return weatherTip(run.weather[n], dayInfo(n).season, n === run.day ? "Today" : `Day ${n + 1}`);
+      case "regular":
+        return regularTip(value);
+      case "good":
+        return GOOD_TIP(value);
+      case "page":
+        return pageTip(value);
+      case "hedge":
+        return HEDGE_TIP;
+      case "order": {
+        const o = Object.values(run.offers).flat().find((x) => x.id === n);
+        return o ? orderTip(o, false) : null;
+      }
+      case "held": {
+        const o = run.held.find((x) => x.id === n);
+        return o ? orderTip({ ...o, bloom: deliveryBloom(run, o) }, true) : null;
+      }
+      case "planter": {
+        const p = run.planters[n];
+        if (!p) return null;
+        const where = p.hedge ? " Hedge ground: grows faster and yields more." : "";
+        if (!p.crop) return { title: `Planter ${n + 1}`, body: `Empty. Play a seed card, then tap this planter to sow it.${where}` };
+        const tip = cropTip(p.crop);
+        const flags = [p.mulch && "Mulched.", p.cloche && "Under a cloche.", p.fed && `Fed: +${p.fed} of each good.`].filter(Boolean).join(" ");
+        return { ...tip, body: `${tip.body} ${flags}${where}`.trim() };
+      }
+    }
     return null;
   }
   function showTip(el) {
     const tip = tipFor(el.dataset.tip);
     if (!tip) return;
-    const kws = (tip.keywords ?? []).map(([k, v]) => `<li><strong>${esc(k)}</strong>: ${esc(v)}</li>`).join("");
-    tipBox.innerHTML = `<strong>${esc(tip.title)}</strong><span>${esc(tip.body)}</span>${kws ? `<ul>${kws}</ul>` : ""}`;
+    tipBox.innerHTML = `<strong>${esc(tip.title)}</strong><span>${esc(tip.body)}</span>`;
     tipBox.hidden = false;
     el.setAttribute("aria-describedby", "tip");
     const box = el.getBoundingClientRect();
@@ -1061,9 +1157,16 @@
     const el = tipTarget(e);
     if (el && !el.contains(e.relatedTarget)) hideTip();
   });
+  var keyboard = false;
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Tab" || e.key.startsWith("Arrow")) keyboard = true;
+  });
+  document.addEventListener("pointerdown", () => {
+    keyboard = false;
+  }, true);
   root.addEventListener("focusin", (e) => {
     const el = tipTarget(e);
-    if (el && el.matches(":focus-visible")) showTip(el);
+    if (el && keyboard) showTip(el);
     else hideTip();
   });
   root.addEventListener("focusout", hideTip);
@@ -1095,6 +1198,24 @@
     e.preventDefault();
     e.stopPropagation();
   }, true);
+  var touchCard = null;
+  var touchX = 0;
+  var touchY = 0;
+  root.addEventListener("touchstart", (e) => {
+    const card = e.target.closest("[data-hand] .card");
+    if (!card || !e.cancelable || e.touches.length !== 1) return;
+    e.preventDefault();
+    touchCard = card;
+    touchX = e.touches[0].clientX;
+    touchY = e.touches[0].clientY;
+  }, { passive: false });
+  root.addEventListener("touchend", (e) => {
+    const card = touchCard;
+    touchCard = null;
+    const t = e.changedTouches[0];
+    if (!card || longPressed || !t || Math.hypot(t.clientX - touchX, t.clientY - touchY) > 12) return;
+    card.click();
+  });
   function openSheet(key) {
     const tip = tipFor(key);
     if (!tip) return;
@@ -1102,153 +1223,161 @@
     render();
   }
   function begin() {
-    const seed = seedFromUrl() ?? Date.now() & 4294967295;
-    run = newRun(seed >>> 0);
-    combat = null;
+    const seed2 = seedFromUrl() ?? Date.now() & 4294967295;
+    run = newRun(seed2 >>> 0);
+    screen = "play";
     selected = null;
-    picker = null;
     sheet = null;
-    screen = "map";
-    render();
-  }
-  function selectNode(id) {
-    selected = id;
-    render();
-  }
-  function goTo(id) {
-    const node = enterNode(run, id);
-    if (!node) return;
-    selected = null;
-    if (node.type === "rest") screen = "rest";
-    else if (node.type === "shop") screen = "shop";
-    else {
-      combat = makeCombat(enemyFor(node), run.deck, run.vitality, run.rng, 3, run.vitalityMax);
-      screen = "combat";
-      if (!introDone) coach = 0;
-    }
-    render();
-  }
-  function backToMap(message) {
-    screen = "map";
-    picker = null;
-    combat = null;
-    if (message) setToast(message);
-    render();
-  }
-  var effectPulse = {
-    sun: ["stat--sun"],
-    growth: ["stat--growth"],
-    guard: ["stat--shield"]
-  };
-  var hitText = (h) => {
-    if (h.dealt > 0 && h.absorbed > 0) return `\u2212${h.dealt} (\u2212${h.absorbed} blocked)`;
-    if (h.dealt > 0) return `\u2212${h.dealt}`;
-    return `${h.absorbed} blocked`;
-  };
-  function playAt(index) {
-    if (!combat || screen !== "combat" || coach !== null) return;
-    const card = CARDS[combat.hand[index]];
-    if (!card) return;
-    if (!canPlay(combat, index)) {
-      shake = index;
-      setToast(`Not enough Sun for ${card.name} (costs ${card.cost})`);
-      render();
-      return;
-    }
-    const before = combat.vitality;
-    playCard(combat, index);
-    enemyPulse = false;
-    float = null;
-    pulse = [...effectPulse[card.kind] ?? []];
-    if (card.damage !== void 0 && combat.lastPlayerHit) {
-      enemyPulse = true;
-      float = { text: hitText(combat.lastPlayerHit), where: "enemy" };
-    }
-    if (combat.vitality < before) {
-      pulse.push("stat--vitality");
-      if (!float) float = { text: `\u2212${before - combat.vitality}`, where: "self" };
-      if (combat.pricked > 0) setToast(`The thorns prick you for ${before - combat.vitality}`);
-    }
-    if (card.compost) setToast(`${card.name} composted: gone for this fight`);
-    if (checkBloom(combat)) setToast("A sunflower opens: +1 Sun each turn for the rest of this fight.");
-    render();
-    if (combat.phase === "won") finishFight();
-    else if (combat.phase === "lost") {
-      screen = "lost";
-      render();
-    }
-  }
-  function finishFight() {
-    if (!combat) return;
-    lastSeeds = winFight(run, combat.vitality);
+    deckOpen = false;
+    coach = introDone ? null : 0;
     setToast(null);
-    if (run.rewards.length === 0) {
-      screen = "won";
+    render();
+  }
+  function withPulse(action) {
+    const before = { bloom: run.bloom, frost: run.frost, blight: run.blight };
+    action();
+    pulse = ["bloom", "frost", "blight"].filter((k) => run[k] !== before[k]);
+    if (run.phase !== "play") screen = run.phase;
+    render();
+  }
+  function tapCard(i) {
+    if (run.pending.length || coach !== null) return;
+    const card = CARDS[run.hand[i]];
+    if (!card) return;
+    if (selected !== null && CARDS[run.hand[selected]].target === "hand" && i !== selected) {
+      const gone = CARDS[run.hand[i]].name;
+      const sel = selected;
+      selected = null;
+      withPulse(() => {
+        if (playCard(run, sel, i)) setToast(`${gone} composted: it leaves your tin for good. Blight \u22121.`);
+      });
+      return;
+    }
+    if (selected === i) {
+      selected = null;
       render();
       return;
     }
-    screen = "reward";
-    render();
-  }
-  function swapAt(index) {
-    if (!combat || screen !== "combat" || coach !== null) return;
-    if (combat.swaps <= 0) {
-      setToast("You have swapped a card this turn already");
+    const reason = blockedReason(run, i);
+    if (reason) {
+      selected = null;
+      setToast(reason);
       render();
       return;
     }
-    const id = swapCard(combat, index);
-    if (!id) return;
-    const drawn = combat.hand[combat.hand.length - 1];
-    setToast(`${CARDS[id].name} swapped${drawn && drawn !== id ? ` for ${CARDS[drawn].name}` : ""}`);
+    if (needsTarget(card, run, i)) {
+      selected = i;
+      render();
+      return;
+    }
+    selected = null;
+    withPulse(() => {
+      const notes2 = run.notes.length;
+      if (playCard(run, i)) setToast(run.notes.length > notes2 ? run.notes[run.notes.length - 1] : `${card.name} played.`);
+    });
+  }
+  function tapPlanter(i) {
+    if (run.pending.length || coach !== null) return;
+    const p = run.planters[i];
+    if (selected !== null) {
+      const card = CARDS[run.hand[selected]];
+      if (card.target === "hand") {
+        setToast("Pick a card in your hand to compost.");
+        render();
+        return;
+      }
+      if (!targetsFor(run, selected).includes(i)) {
+        setToast(card.target === "empty" ? "Seeds go in an empty planter." : `${card.name} goes on a growing crop.`);
+        render();
+        return;
+      }
+      const sel = selected;
+      selected = null;
+      withPulse(() => {
+        playCard(run, sel, i);
+        setToast(card.crop ? `${card.name} sown.` : `${card.name}: ${CROPS[p.crop].name}.`);
+      });
+      return;
+    }
+    if (isRipe(p)) {
+      const got = goodsText(harvestYield(run, p));
+      const name = CROPS[p.crop].name;
+      withPulse(() => {
+        if (harvest(run, i)) setToast(`${name} harvested: ${got || "nothing (Blight took it all)"}.`);
+      });
+      return;
+    }
+    openSheet(`planter:${i}`);
+  }
+  function tapFill(id) {
+    if (run.pending.length || coach !== null) return;
+    const o = Object.values(run.offers).flat().find((x) => x.id === id);
+    if (!o) return;
+    if (!fillOrder(run, id)) {
+      const short = missing(run.larder, o.wants);
+      setToast(Object.keys(short).length ? `Still need ${goodsText(short)}.` : "Not now.");
+      render();
+      return;
+    }
+    setToast(`Order filled: in your basket. Deliver it now or later for ${o.bloom} Bloom.`);
     render();
   }
-  function doEndTurn() {
-    if (!combat || screen !== "combat" || coach !== null) return;
-    const before = combat.vitality;
-    const growth = combat.growth;
-    endTurn(combat);
-    if (growth > 0) setToast(`Growth halves as the turn ends: ${growth} \u2192 ${combat.growth}`);
-    pulse = [];
-    enemyPulse = false;
-    float = null;
-    const hit = combat.lastEnemyHit;
-    if (combat.vitality < before) {
-      pulse = ["stat--vitality"];
-      float = { text: `\u2212${before - combat.vitality}`, where: "self" };
-    } else if (hit && hit.absorbed > 0) {
-      pulse = ["stat--shield"];
-      float = { text: `${hit.absorbed} blocked`, where: "self" };
+  function tapDeliver(id) {
+    if (run.pending.length || coach !== null) return;
+    const o = run.held.find((x) => x.id === id);
+    if (!o) return;
+    if (today(run).season === "gale") {
+      setToast("Nobody trades in a Gale. Deliver it in the Thaw.");
+      render();
+      return;
     }
+    const bloom = deliveryBloom(run, o);
+    const relief = frostRelief(bloom, run.frost);
+    withPulse(() => {
+      if (deliver(run, id)) setToast(`Delivered: Bloom +${bloom}, Frost \u2212${relief}${relief < bloom ? " (it could not go lower)" : ""}, Blight +1.`);
+    });
+  }
+  function askHedge() {
+    if (run.pending.length || coach !== null) return;
+    if (!hedgeAvailable(run)) {
+      openSheet("hedge");
+      return;
+    }
+    const floor = HEDGE_FLOOR[run.stats.cleared];
+    sheet = {
+      ...HEDGE_TIP,
+      title: "Clear the hedge?",
+      body: `You gain a planter on rich hedge ground. Blight rises 1 now, and its floor rises ${floor} for the rest of the run.${run.stats.cleared === 0 ? ` The hedge\u2019s wildlife leaves for good: harvests lose their +${HEDGE_POLLEN}.` : ""} Once a year.`,
+      action: "data-hedge-confirm",
+      actionLabel: "Clear it"
+    };
     render();
-    if (combat.phase === "lost") {
-      screen = "lost";
+  }
+  function doEndDay() {
+    if (run.pending.length || coach !== null) return;
+    selected = null;
+    const day = run.day;
+    withPulse(() => {
+      endDay(run);
+    });
+    if (run.phase === "play" && run.day > day) {
+      const info = dayInfo(run.day);
+      const head2 = info.dayOfSeason === 0 ? `Year ${info.year}: ${info.season === "summer" ? "High summer" : info.season === "thaw" ? "Thaw" : "the Gale"} begins.` : "";
+      setToast([head2, ...run.notes].filter(Boolean).join(" ") || null);
       render();
     }
   }
   function finishCoach() {
     coach = null;
+    backToTop = true;
     introDone = true;
     markIntroSeen(storage);
     render();
   }
-  function help() {
-    if (screen === "combat") {
-      coach = 0;
-      render();
-      return;
-    }
-    sheet = {
-      title: "How a run works",
-      body: "Each step down the greenhouse you choose one bed. Fights give seeds and a card; the walkthrough of Sun, Vitality, Shield, Growth and the plant\u2019s next move plays in a fight (tap ? there).",
-      keywords: ["fight", "tough", "rest", "shop", "final"].map((t) => [BED_INFO[t].title, BED_INFO[t].body])
-    };
-    render();
-  }
   function closeLayer() {
     if (sheet) sheet = null;
-    else if (pile) pile = null;
-    else if (picker) picker = null;
+    else if (deckOpen) deckOpen = false;
+    else if (selected !== null) selected = null;
     else if (coach !== null) {
       finishCoach();
       return;
@@ -1257,118 +1386,76 @@
   }
   function onClick(e) {
     const el = e.target.closest("button");
-    if (!el || el.disabled) return;
-    const has = (attr) => el.hasAttribute(attr);
-    if (has("data-close")) return closeLayer();
-    if (has("data-start") || has("data-restart")) return begin();
-    if (has("data-coach-next")) {
+    if (!el) {
+      if (e.target.matches("[data-close-backdrop]")) closeLayer();
+      return;
+    }
+    if (el.disabled) return;
+    const has2 = (attr) => el.hasAttribute(attr);
+    const num = (attr) => Number(el.getAttribute(attr));
+    if (has2("data-close")) return closeLayer();
+    if (has2("data-start") || has2("data-restart")) return begin();
+    if (has2("data-coach-next")) {
       if (coach !== null && coach < INTRO_STEPS.length - 1) {
         coach += 1;
         render();
       } else finishCoach();
       return;
     }
-    if (has("data-coach-back")) {
+    if (has2("data-coach-back")) {
       if (coach) {
         coach -= 1;
         render();
       }
       return;
     }
-    if (has("data-coach-skip")) return finishCoach();
-    if (has("data-help")) return help();
-    if (has("data-deck-list")) {
-      picker = "deck";
+    if (has2("data-coach-skip")) return finishCoach();
+    if (coach !== null) return;
+    if (has2("data-hedge-confirm")) {
+      sheet = null;
+      withPulse(() => {
+        if (clearHedge(run)) setToast("The hedge is cut back: a new planter on rich ground.");
+      });
+      return;
+    }
+    if (sheet) return;
+    if (has2("data-help")) {
+      coach = 0;
+      selected = null;
+      deckOpen = false;
       render();
       return;
     }
-    if (has("data-node")) return selectNode(el.dataset.node);
-    if (has("data-go") && selected) return goTo(selected);
-    if (has("data-end")) return doEndTurn();
-    if (has("data-pile")) {
-      pile = el.dataset.pile;
+    if (has2("data-deck-list")) {
+      deckOpen = true;
       render();
       return;
     }
-    if (has("data-heal")) {
-      const n = restHeal(run);
-      return backToMap(`You rest in the shade: +${n} Vitality`);
+    if (has2("data-choose")) {
+      const i = num("data-choose");
+      const choice = run.pending[0];
+      const name = choice?.kind === "draft" ? CARDS[choice.options[i]]?.name : null;
+      withPulse(() => {
+        if (choose(run, i) && name) setToast(`${name} joins your tin, on top.`);
+      });
+      return;
     }
-    if (has("data-tend")) {
-      picker = "upgrade";
+    if (has2("data-skip-draft")) {
+      choose(run, null);
       render();
       return;
     }
-    if (has("data-remove")) {
-      picker = "remove";
-      render();
-      return;
-    }
-    if (has("data-leave")) return backToMap();
-    if (has("data-skip")) {
-      takeReward(run, null);
-      return backToMap("You passed: the deck stays lean");
-    }
-    if (has("data-deck")) return pickDeckCard(Number(el.dataset.deck));
-    if (el.closest("[data-buy]")) return buyAt(Number(el.closest("[data-buy]").dataset.buy));
-    if (screen === "reward" && has("data-id")) {
-      const id = el.dataset.id;
-      takeReward(run, id);
-      return backToMap(`${CARDS[id].name} joins your deck`);
-    }
-    if (has("data-tip") && !el.closest("[data-hand]")) openSheet(el.dataset.tip);
-  }
-  function pickDeckCard(index) {
-    const id = run.deck[index];
-    if (picker === "upgrade" && upgradeCard(run, index)) return backToMap(`${CARDS[id].name} tended: now ${CARDS[run.deck[index]].name}`);
-    if (picker === "remove" && removeCard(run, index)) {
-      picker = null;
-      setToast(`${CARDS[id].name} taken out of your deck`);
-      render();
-    }
-  }
-  function buyAt(index) {
-    const item = run.shop?.stock[index];
-    if (!item || !buyCard(run, index)) return;
-    setToast(`${CARDS[item.id].name} bought`);
-    render();
+    if (has2("data-card")) return tapCard(num("data-card"));
+    if (has2("data-planter")) return tapPlanter(num("data-planter"));
+    if (has2("data-fill")) return tapFill(num("data-fill"));
+    if (has2("data-deliver")) return tapDeliver(num("data-deliver"));
+    if (has2("data-hedge")) return askHedge();
+    if (has2("data-end")) return doEndDay();
+    if (el.dataset.tip) openSheet(el.dataset.tip);
   }
   root.addEventListener("click", onClick);
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") closeLayer();
-  });
-  root.addEventListener("touchstart", (e) => {
-    if (e.target.closest("[data-hand]") && e.cancelable) e.preventDefault();
-  }, { passive: false });
-  var dragStartY = 0;
-  var dragCard = null;
-  root.addEventListener("pointerdown", (e) => {
-    const card = e.target.closest("[data-hand] .card");
-    dragCard = card;
-    if (!card) return;
-    dragStartY = e.clientY;
-    card.setPointerCapture(e.pointerId);
-  });
-  root.addEventListener("pointerup", (e) => {
-    const card = dragCard;
-    dragCard = null;
-    if (!card || longPressed || !card.isConnected) return;
-    const index = Number(card.dataset.i);
-    if (e.clientY - dragStartY > 40) swapAt(index);
-    else if (Math.abs(e.clientY - dragStartY) < 30) playAt(index);
-  });
-  document.addEventListener("keydown", (e) => {
-    const focused = e.target.closest?.("[data-hand] .card");
-    if (focused && (e.key === "Enter" || e.key === " ")) {
-      e.preventDefault();
-      playAt(Number(focused.dataset.i));
-      return;
-    }
-    const card = focused ?? root.querySelector("[data-hand] .card:hover");
-    if (card && (e.key === "ArrowDown" || e.key === "s" || e.key === "S")) {
-      e.preventDefault();
-      swapAt(Number(card.dataset.i));
-    }
   });
   render();
 })();

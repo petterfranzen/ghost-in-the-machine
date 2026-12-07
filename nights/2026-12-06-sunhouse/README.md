@@ -1,156 +1,169 @@
 # Sunhouse
 
-A small deck-building card game set in a sunlit greenhouse. You walk a
-branching path of beds down the greenhouse, carrying one deck and one pool of
-Vitality: prune back the plants that have run wild, rest, trade seeds for new
-cards, and clear the final bed.
+A garden deck-builder written up as a botanical field journal. Over three years
+of Thaw, High summer and Gale you sow, tend and process crops in a small
+sunhouse, fill orders for three village regulars, and race the village's
+**Bloom** against the **Frost** creeping up the glass. Every Bloom you bank
+pushes the Frost back; **Blight** in the beds is the third pressure, and it
+makes each Gale bite harder.
 
 There are no timers and no scores. A short, skippable walkthrough on the first
-fight points at each stat, and every card, stat and intent explains itself when
-you hold it, hover it or focus it.
+day points at each ribbon, the almanac, the planters, the regulars and the
+hand, and every card, ribbon, day, regular, order and almanac page explains
+itself when you hold it, hover it or focus it.
 
-## Iteration 1 (after Petter's verdict)
+## Iteration 2 (after Petter's second look)
 
-> "Game is a decent Slay the Spire clone, needs a bit more decision-making and
-> an intro explanation of the stats and what cards do. Unknown where you are
-> going and growth is too strong. Good enough to pick up and keep working on."
+> "cannot copy slay the spire either, it needs distinct look and gameplay"
+>
+> "Reminds me of plants vs zombies. Research 'against the storm' for
+> mechanics. But keep the garden theme and the deckbuilding elements."
 
-- **Intro and explanations.** A six-step first-run walkthrough (Sun, Vitality,
-  Shield, Growth, the plant's next move, your cards), remembered in
-  localStorage when the browser allows it (`src/intro.ts`; every storage call
-  is wrapped, so a blocked storage just shows it again). Every card, stat and
-  intent is a real button: hover or keyboard focus shows a tooltip, a hold (or
-  a tap on a stat or the intent) opens a sheet with the keywords explained
-  (`src/glossary.ts`).
-- **Where am I going.** A seeded run map (`src/map.ts`): seven steps that
-  alternate between two and three beds, then the final bed. Fight, tough fight
-  (more seeds and a rare card on offer), rest bed (heal 30% or upgrade a card),
-  seed shop (buy cards, or pay to take one out). Paths never cross. Every bed
-  above a wider row forks, the middle bed above a narrower one forks, and a
-  player can always pick a path with a fork at every step. The first two steps
-  are all fights, so no shop comes before step 3 (you arrive with at least two
-  fights' seeds, enough for a card), and no shop follows another. The same seed
-  is always the same map.
-- **More decisions.** Cards with trade-offs (cost against size, *Compost*
-  one-use cards, cards that cost Vitality, cards whose effect depends on the
-  plant's intent or your Shield, Harvest that cashes in all your Growth),
-  upgrades at rest beds, removal at the shop, a pass on rewards, and one swap
-  a turn instead of unlimited free redraws. Plants telegraph intents that ask
-  for different answers: a heavy strike (shield now), growing (race it),
-  hardening or healing (a safe turn to set up), bristling (your hits prick you,
-  so grow and shield instead).
-- **Growth no longer snowballs.** Growth halves (rounding down) when your turn
-  ends, and the sunflower (+1 Sun a turn at 12 Growth at once) lasts one fight,
-  not the run. Tuned with `tools/simulate.ts` (below).
-- **Card titles fit.** Long names step down a size with the card's width
-  (container query clamp) and break at a soft hyphen; `check.mjs` renders every
-  card at phone and desktop size and fails if a title spills.
+Iteration 1 was a card duel: an enemy with intents, energy, block and a node
+map. Renaming that duel would still read as a copy, so iteration 2 changes the
+core loop and the look, and keeps only the deck-building and the garden:
+
+- **A race, not a duel.** Nothing attacks you, and there are no lanes and no
+  edge attackers. Frost rises 2 a day, and every Gale adds a jump of 3 plus 3
+  for each point of Blight. Delivering an order adds Bloom and pushes the Frost
+  back by the same amount, capped at what is there. Reach 96 Bloom before the
+  Frost reaches 30 or the third Gale ends.
+- **A calendar you can read ahead.** Three years of Thaw (5 days), High summer
+  (6) and Gale (3). The almanac strip shows today and the next three days of
+  weather (fair, sun, rain, cold night, drought). It is drawn from the seed, so
+  you can plan a sowing around a drought.
+- **Planters and the hedge.** Four planters. While the hedge stands uncut, its
+  wildlife adds 1 of each good to every harvest. Once a year you can cut it
+  back instead, for a fifth and sixth bed that grow faster and yield more. The
+  first cut drives the wildlife off, and each cut raises the floor that Blight
+  can never drop below. Clearing wins more often, but leaving it is a real
+  plan (44% against 68% in the simulator).
+- **A hand of three kinds of card.** Seed cards for eight crops, each with its
+  own growing time, good and quirk: hardy, cleansing, or two goods at once.
+  Practice cards: water, mulch, cloche, feed, prune, compost. Processing cards:
+  mill, dry, press. You get two plays a day. Harvesting a ripe planter, filling
+  an order and delivering are free.
+- **Regulars, held orders.** Mrs Pell the baker, Mr Aske the apothecary and
+  Wren the florist each offer a raw order and a processed one. Fill one from
+  the larder and it waits in the basket. Deliver it now, or hold it for when
+  the Frost presses. Every delivery adds a point of Blight, so timing matters.
+  A Gale shuts the village, clears the offers, spoils raw goods and rots ripe
+  crops left uncovered.
+- **Seed drafts and almanac pages.** Every season starts with a seed draft
+  (two seeds and a tool, or pass). Every year starts with an almanac page, a
+  rule for the rest of the run: longer light, many hands, the millwheel,
+  patience, a cold frame, hardy stock, bees, a cellar, a rain barrel, an early
+  thaw.
+- **The field-journal look.** Ruled cream paper, ink line drawings of every
+  crop at five growth stages, watercolour washes, ribbon gauges, and cards
+  drawn as seed envelopes (seeds), garden tags (practices) and jar labels
+  (processing). There is no dark board and nothing glows.
+
+None of Against the Storm's names or structures were borrowed. From it come
+the ideas of a slow pressure you push back by delivering goods, seasonal
+storms that punish what you left exposed, and a yearly rule choice.
 
 ## The idea
 
-Deck-building is the one genre none of the previous nights touched, and it is
-built for a phone: a handful of big cards, one thumb, short turns. Each turn
-you have three Sun and a hand of five cards, and each card costs Sun — so a
-turn is a real choice (grow now for a bigger Prune later, or guard the hit the
-plant is telegraphing?). Every plant shows its next move before it makes it,
-which turns the fight into a small plan two turns deep.
-
-The run is **procedurally assembled** from its seed: the map's shape, the kind
-of each bed and the plant in each fight, so the greenhouse is a different shape
-every night. Growth is the turn's economy: every hit adds your Growth, but it
-halves when the turn ends, so you build it and spend it in the same turn.
-
-## The language
-
-TypeScript, because the game is a small state machine over a few tables
-(plants, cards, one run, one fight) and types make that state cheap to trust
-and to test. It compiles to one plain script with **esbuild**, so the whole
-game is a static site with no runtime framework — three files in `dist/`.
-
-Pinned with **mise** (`mise.toml`: Node 24.22.2, TypeScript 5.7.2).
+A deck-builder is built for a phone: a handful of big cards, one thumb, short
+days. The decision each day is how to spend two plays and a ripe harvest
+against a forecast you can read: sow now or tend what is growing, process
+for a better order or deliver raw before the Gale, hold Bloom for when the
+Frost presses or bank it before Blight builds up. The run is seeded: the same
+`?seed=anything` always brings the same sky, offers and shuffles.
 
 ## Build and run
 
 ```bash
 mise install            # Node + TypeScript from mise.toml
-npm install             # esbuild
-bash build.sh           # bundles src/main.ts → dist/app.js, copies html/css
+bash build.sh           # npm ci, bundles src/main.ts into dist/app.js, copies html/css
 npx serve dist          # or any static server, then open the page
 ```
 
-`dist/index.html` is committed, and that is exactly what is published. Open it
-on a phone or narrow the window.
+`dist/` is committed, and that is exactly what is published. `build.sh`
+reproduces it byte for byte.
 
 ## Every interaction
 
-- **Pick a bed** on the map (the glowing ones are reachable), read what it is in
-  the panel, then **Go**.
-- **Tap a card** to play it, if you can afford it. **Hold** it to read it.
-- **Swipe a card down** to swap it for the next one, once a turn.
-- **Tap a stat or the plant's next move** to read what it means; on a desktop,
-  hover it; with a keyboard, focus it (Tab) for the tooltip, Enter for the sheet.
-- **Tap End Turn** to let the plant act on the move it was telegraphing.
-- **Draw** and **Spent** in the footer list the cards still coming and spent.
-- **Deck** and **?** in the header list your deck and replay the walkthrough.
-- After a fight: take one of three cards, or pass. At a rest bed: heal or tend
-  (upgrade) a card. At a seed shop: buy, take a card out, or leave.
-
-A run ends when the final bed is cleared (*in bloom*) or your Vitality reaches
-zero (*wilted*); either way a fresh greenhouse is one tap away.
+- **Tap a card** to pick it, then tap a glowing planter (seeds and practices).
+  Prune plays at once. Compost asks for a card from your hand to remove.
+  **Hold** a card to read it.
+- **Tap a ripe planter** to harvest it into the larder. What just happened is
+  told in the line above your hand, so it never covers the page.
+- On a phone, the three numbers stay in sight in a row under the header.
+- **Tap an order** to fill it from the larder, then **tap a basket order** to
+  deliver it.
+- **Cut back the hedge** from its bed. A sheet asks you to confirm.
+- **Tap a ribbon, a day, a regular or a page** to read what it means. On a
+  desktop, hover it. With a keyboard, Tab to it for the tooltip, then press
+  Enter for the sheet.
+- **End the day** to grow everything by the day's weather.
+- **Deck** (the tin) and **?** in the header list your cards and replay the
+  walkthrough. Escape closes any sheet.
 
 ## How it was built
 
-The interesting choice was to make the run **seeded and deterministic**. A
-`mulberry32` generator is threaded through bed generation, reward offers and
-every shuffle, so the same seed always grows the same greenhouse. That made the
-fight testable without a browser (`node --test`), and a run shareable by URL:
-open the page with `?seed=anything` to replay a friend's greenhouse.
+The rules are pure functions over one run state (`src/garden.ts`, with
+`calendar.ts`, `orders.ts` and `cards.ts` for the tables). `render.ts` turns
+the state into HTML, `art.ts` draws the ink SVGs, and `main.ts` turns gestures
+into calls. That split let `tools/simulate.ts` play whole runs over the real
+rules with six strategies, 2000 seeded runs each (`npm run sim`):
 
-The rules live in `combat.ts` and `run.ts` as pure state machines —
-`playCard`, `endTurn`, `currentIntent`, `enterNode`, `buyCard`, `upgradeCard` —
-with no DOM in sight; `render.ts` turns a state into HTML and
-`main.ts` only turns gestures into calls. Splitting it that way is what let me
-tune **balance** against data. `tools/simulate.ts` plays whole runs over the
-real rules (map, beds, shop, fights) with four strategies, 2000 seeded runs
-each (`npm run sim`):
+| Strategy | Win rate | Median days | Est. minutes |
+|---|---|---|---|
+| thoughtful (plans with the forecast, holds for Frost, clears once) | 67.8% | 34 | 16.8 |
+| never-deliver | 0.0% | 13 | 6.3 |
+| deliver-now (never holds) | 18.9% | 17 | 8.4 |
+| never-clear (keeps the hedge and its wildlife) | 44.0% | 34 | 15.4 |
+| always-clear (cuts it every year) | 0.7% | 26 | 13.4 |
+| seeds-only (never plays a practice or processing card) | 0.7% | 26 | 11.0 |
 
-| Strategy | Win rate |
-|---|---|
-| balanced (reads the intent: shields a strike that hurts, grows on safe turns) | 69% |
-| growth-only (grows first, never shields) | 20% |
-| attack-only (prunes everything) | 6% |
-| block-only (shields first) | 0.4% |
+Estimated minutes count 10 s a day, 6 s a card play, 3 s for each harvest, fill
+or delivery and 20 s for each draft or page. Median days are for the whole run,
+won or lost. A run ends at day 42 if the Frost has not won first.
 
-It also reports the seeds each strategy holds at its first shop: every first
-shop had something affordable.
+Balance notes: Blight first slowed growth, which became a death spiral, so it
+now cuts harvest yields once it passes 2. The hedge was not worth cutting until
+hedge ground grew and yielded more. Blight eases each Thaw and High summer,
+not once a year. After QA, leaving the hedge got its own reward (the wildlife
+bonus), which took never-clear from 16.5% to 44% and left the thoughtful
+player where it was.
 
-With the old rule (Growth never fades) growth-only won 48% and balanced 85%.
-
-What TypeScript made easy: tables of cards and plants that the compiler checks,
-and `import type` so the bundle carries no dead weight. What it made harder:
-very little — the rough edge was esbuild wanting type-only imports to be
-explicit, which `tsconfig.json` now enforces. The small annoyance was that a
-plain `file://` open blocks ES modules, so the bundle is built as a classic
-script (`iife`) and loads straight from disk.
-
-There is **no sound** this time; the house decided on quiet nights for now.
-The night is silent and calm on purpose.
-
-## What I'd do next
-
-- More plants per tier, and a second final bed per run shape.
-- A run summary on the end screen (cards taken, beds visited).
-- A peek at the plant's move after next, as a reward for upgrading.
+There is **no sound**. The house decided on quiet nights for now.
 
 ## Tests and checks
 
-- `node --test 'tests/*.test.ts'` — the fight rules, the Growth rule, cards
-  and upgrades, map determinism and connectivity, the shop economy, the
-  map's forks and shop placement, the walkthrough's storage fallback, the screen's HTML, and the simulator's
-  balance targets on a small sample (50 tests).
-- `npm run sim` — the full balance table, 2000 runs per strategy.
-- `NODE_PATH=/usr/local/lib/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright node check.mjs`
-  — serves `dist/` and plays it by touch at 390×844 and with a mouse at
-  1280×800: the map, the walkthrough (remembered, and fine with storage
-  blocked), explanations by tap, hold, hover and focus, the swap, a won fight
-  and its reward, and every card title fitting its card.
+- `node --test tests/*.test.ts` runs 35 tests. They cover the calendar and
+  seeded weather, sowing, growth, harvest and the Blight penalty, orders filled,
+  held and delivered, Frost relief, the Gale, the hedge and its Blight floor,
+  drafts and pages, wins and losses, the explanations, the walkthrough's
+  storage fallback, the screen's HTML, and the balance targets on a small
+  sample.
+- `npm run sim` prints the full balance table, 2000 runs per strategy.
+- `NODE_PATH=/opt/node-tools/node_modules PW_CHROMIUM_PATH=/opt/pw-browsers/chromium node check.mjs`
+  serves `dist/` and plays it by touch at 390×844 and with a mouse and
+  keyboard at 1280×800. It covers the walkthrough (remembered, and fine with
+  storage blocked), the almanac page and the draft, explanations by tap, hold,
+  hover and focus, sowing by touch and keyboard, an order filled and delivered,
+  a Gale, a run to its end, and a new run started by touch. It fails on any
+  text that spills, any control that cannot be reached, a walkthrough box that
+  covers its target, the bars out of view after the walkthrough, and any card
+  or packet name that wraps inside a word (in hands of 5 and 6 at both sizes).
+  Long names may break only at a soft hyphen between syllables (Chamo-mile).
+
+## Iteration 1 (kept for the record)
+
+> "Game is a decent Slay the Spire clone, needs a bit more decision-making and
+> an intro explanation of the stats and what cards do. Unknown where you are
+> going and growth is too strong. Good enough to pick up and keep working on."
+
+Iteration 1 added the walkthrough and explanations, a seeded run map, and
+trade-off cards. It also tuned Growth with a simulator. Iteration 2 keeps the
+walkthrough, the explanations, the seeded rng and the tooling, and replaces the
+rest.
+
+## What I'd do next
+
+- A run summary on the end page: orders delivered per regular, Bloom by year.
+- A fourth regular who arrives in year 2 with mixed orders.
+- A pressed-flower margin that fills in as you deliver, as a record of the run.

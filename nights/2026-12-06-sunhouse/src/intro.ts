@@ -1,8 +1,8 @@
-// The first-run walkthrough: six short steps, each pointing at the thing it
+// The first-run walkthrough: seven short steps, each pointing at the thing it
 // explains. Whether it has been seen is remembered in localStorage when the
 // browser allows it; every storage call is wrapped, so a private window, a
 // blocked storage or a throwing accessor just means it shows again next time.
-export const INTRO_KEY = 'sunhouse.intro.v1';
+export const INTRO_KEY = 'sunhouse.intro.v2';
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -16,12 +16,13 @@ export interface IntroStep {
 }
 
 export const INTRO_STEPS: IntroStep[] = [
-  { target: 'sun', title: 'Sun', body: 'Sun pays for cards. You get 3 each turn, and the number in a card’s corner is its cost. Unspent Sun is lost.' },
-  { target: 'vitality', title: 'Vitality', body: 'Your health for the whole run. It carries from bed to bed. Reach zero and the run wilts.' },
-  { target: 'shield', title: 'Shield', body: 'Shield soaks up the plant’s strike before your Vitality does. It falls away when your next turn starts.' },
-  { target: 'growth', title: 'Growth', body: 'Growth adds to every hit you deal. It halves when your turn ends, so build it and spend it in the same turn.' },
-  { target: 'intent', title: 'The plant’s next move', body: 'This is what the plant does when you end your turn. A strike? Shield up. Growing? Race it. Hardening or bristling? A safe turn to grow.' },
-  { target: 'hand', title: 'Your cards', body: 'Tap a card to play it. Hold it, hover it or focus it to read it. Swipe one down to swap it, once a turn. Then End Turn.' },
+  { target: 'bloom', title: 'Bloom: the goal', body: 'The village’s goodwill. Every order you deliver adds to it. Fill this ribbon before the third winter.' },
+  { target: 'frost', title: 'Frost: the clock', body: 'It creeps up every day and leaps when a Gale comes. Each Bloom you deliver pushes it back. If it fills, the sunhouse sleeps.' },
+  { target: 'blight', title: 'Blight: the catch', body: 'Every delivery feeds it. Too much and harvests shrink, and the Gale hits harder. So deliver when you need the warmth, not all at once.' },
+  { target: 'almanac', title: 'The almanac strip', body: 'Today’s weather and the next three days. Watch for the Gale: ripe crops left out rot, and fresh goods spoil.' },
+  { target: 'garden', title: 'Your planters', body: 'Sow seeds here. Crops grow each evening with the weather. Tap a ripe one to harvest it. Left standing, the hedge’s wildlife adds to every harvest; cleared, it gives one more bed.' },
+  { target: 'village', title: 'The regulars', body: 'Fill an order from your larder and it goes in your basket. Deliver it now, or hold it for when Frost presses.' },
+  { target: 'hand', title: 'Your hand', body: 'Play up to two cards a day: tap one, then the planter it goes on. Hold any card, bar or order to read it. Then end the day.' },
 ];
 
 // Returns null when the page may not touch storage at all.
