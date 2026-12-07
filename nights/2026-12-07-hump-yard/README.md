@@ -1,0 +1,127 @@
+# Hump Yard
+
+A daylight shunting yard. Wagons are pushed over the hump at the top and roll
+down the rails, gathering speed, toward the sheds at the foot of the yard. You
+build track brakes on the ballast beside the line — wheel chocks, a magnet crane,
+sand drags, fog signals — and you stop them, wagon by wagon, wave by wave. There
+is no clock and nothing to click in a hurry: the run starts when you send a wave,
+and it ends the moment the sheds take more than they can hold.
+
+Every wagon is a small puzzle of weight and armour, and the rails double back on
+themselves, so where you build matters more than how much you build. Nothing is
+scored except the one thing you want to know: **Best**, the most waves you have
+ever cleared.
+
+## The language, and why
+
+**TypeScript**, compiled by esbuild into one plain `dist/app.js`. This was a
+revision of an earlier night on the same branch, so the language stayed put; it
+earns its keep here because the whole yard is one typed state object. `GameState`
+is checked at every seam — the headless simulator, the unit tests and the page all
+drive the *same* `step()`, so a rule cannot quietly mean two different things in
+two places. The bits that would be fiddly in a dynamic language are the bits this
+game is made of: the four machine kinds, the four wagon kinds and their specs are
+all keyed maps, so adding a wagon is a line of data, not a new branch.
+
+## Build and run
+
+```bash
+npm install
+npm run build      # esbuild -> dist/ (index.html, styles.css, app.js)
+python3 -m http.server 8000 -d dist
+```
+
+Or just open `dist/index.html` — `dist/` is committed and Pages serves it as is.
+
+```bash
+npm run typecheck  # tsc --noEmit
+npm test           # node --test: nine rules checks, no browser needed
+npm run sim 300    # headless balance runs
+```
+
+`?seed=<anything>` in the URL deals a different run of wagons; the simulator
+uses the same seeds.
+
+## Everything you can touch
+
+| What | What happens |
+| --- | --- |
+| **Tap a ballast square** | Picks it out; the square rings in brass. |
+| **Tap a machine card** | Builds on the picked square (or arms the card, so the next squares you tap get that machine). |
+| **Tap a machine in the yard** | Inspects it: its reach appears, its upgrade price, and what it is for. |
+| **Upgrade** | Spends brass for more damage and reach — four marks. |
+| **Scrap** | Refunds a little over half of everything you put in. |
+| **Long press the yard** | Shows every machine's reach at once, until you let go. |
+| **Send wave** | Pushes the next wave over the hump. The gap between waves is yours. |
+| **Ledger** | The card for every machine and every wagon, on screen, always. |
+
+The first visit also opens a short walkthrough pointing at each counter; it is
+skippable, and it will not come back once skipped.
+
+## Something to discover
+
+- **Armour.** A plate wagon eats 3 points of every hit and a bogie van 6, so
+  chocks and fog signals barely scratch them — a magnet crane's heavy arcs are
+  what gets through. The Ledger says so, and the game introduces each wagon the
+  first time it rolls on.
+- **Reach.** The rails run out and back down the yard, so a machine built on the
+  ballast between two runs covers both. The best yards are built in the middle.
+- **Sand drags do no damage at all.** They halve the speed of everything crossing
+  them, which doubles the reach of every other machine. They are the multiplier,
+  not the damage.
+- **A brass special every fifth wave**: a gold-coloured wagon worth six times the
+  brass, and faster than anything else on the rails.
+- **The sheds' lamp** goes amber-to-red as the sheds fill up, so you can read the
+  danger without reading the number.
+
+## Machines and wagons
+
+| Machine | Cost | Does |
+| --- | --- | --- |
+| Wheel chock | 25 | Quick throws at the nearest wheel; cheap, and it pays for itself early. |
+| Magnet crane | 50 | Long reach, heavy arcs; the answer to armour. |
+| Sand drag | 40 | No damage: sands the rails so everything crossing crawls at half speed. |
+| Fog signal | 65 | Detonating cap that bursts across a cluster, but only fires slowly. |
+
+| Wagon | Comes from | Does |
+| --- | --- | --- |
+| Skate | wave 1 | Fast, flimsy, and there are a lot of them. |
+| Box wagon | wave 3 | Solid and unhurried; nothing special but the weight. |
+| Plate wagon | wave 5 | Armour 3; light hits are eaten by the plate. |
+| Bogie van | wave 8 | A slow wall of rivets, armour 6. |
+| Brass special | every 5th | Six times the brass, and quick. |
+
+## How it was built
+
+The yard is a pure function. `src/state.ts` holds the whole game in one plain
+object and the moves that change it; `src/update.ts` is a single `step(state, dt)`
+that releases wagons from the wave's timetable, moves them, applies the sand
+drags, fires the machines, flies the shots, takes the leaks and pays out a cleared
+wave. Nothing in there touches the DOM or a canvas. `src/render.ts` and
+`src/sprites.ts` are a read-only pass over that same state, and
+`tools/simulate.ts` drives the identical `step()` headlessly — which is how the
+curve got tuned, and how I knew a first layout left almost nowhere to build.
+
+Two smaller choices worth naming. The rails are a list of corner cells in
+`src/config.ts`; `src/field.ts` walks that list into a route, mills the route into
+a distance-in-pixels lookup (`pointAt(dist)`), floods the grid for rail cells and
+hands back the ballast squares. So a wagon's whole existence is one number — how
+far along the rails it has come — and the renderer, the shots, the sand drags and
+the simulator all agree about where that is. And when the sheds fill up, the run
+resets *in place* (`Object.assign` onto the same object, `src/state.ts`), so every
+holder of the state — the frame loop, the HUD, the pointer handlers — keeps
+working without a single re-registration: no game-over screen, no button, the next
+run is already running.
+
+## What I would do next
+
+- A **scrap yard**: some runs, a wagon you stop stays on the ballast as an
+  obstacle, so the yard slowly fills with the things you beat.
+- A second reason to build a **sand drag** beyond slowing things: a sanded wagon
+  could take more damage from chocks, which would make the two work together
+  rather than simply stack.
+- **Signals you set yourself**: a lever machine that holds a wagon at a signal
+  until you say go, turning the wave into something you conduct rather than
+  merely survive.
+- A quiet **trailing wagon** that drops brass as it goes, so the middle of a wave
+  has its own small decision in it.

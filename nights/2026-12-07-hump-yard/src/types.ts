@@ -1,8 +1,8 @@
-// Shared shapes for Seedguard. Kept tiny; the data lives in config.ts.
+// Shared shapes for Hump Yard. Kept tiny; the data lives in config.ts.
 
-export type TowerKey = 'thorn' | 'sundew' | 'bramble' | 'wasp';
-export type EnemyKey = 'aphid' | 'caterpillar' | 'beetle' | 'snail';
-export type Phase = 'rest' | 'wave' | 'lost';
+export type MachineKey = 'chock' | 'magnet' | 'sander' | 'fog';
+export type WagonKey = 'skate' | 'box' | 'plate' | 'bogie';
+export type Phase = 'rest' | 'wave';
 
 /** A grid cell, integer column and row. */
 export interface Cell {
@@ -10,14 +10,14 @@ export interface Cell {
   row: number;
 }
 
-/** A point in field pixels. */
+/** A point in yard pixels. */
 export interface Vec {
   x: number;
   y: number;
 }
 
-export interface TowerSpec {
-  key: TowerKey;
+export interface MachineSpec {
+  key: MachineKey;
   name: string;
   cost: number;
   range: number;
@@ -25,11 +25,13 @@ export interface TowerSpec {
   dmg: number;
   splash: number;
   slow: number;
+  colour: string;
+  brief: string;
   role: string;
 }
 
-export interface EnemySpec {
-  key: EnemyKey;
+export interface WagonSpec {
+  key: WagonKey;
   name: string;
   hp: number;
   speed: number;
@@ -37,12 +39,14 @@ export interface EnemySpec {
   armor: number;
   leak: number;
   colour: string;
+  brief: string;
+  role: string;
 }
 
-/** An enemy walking the path; `dist` is how far along it has come, in tiles. */
-export interface Enemy {
+/** A wagon rolling down the rails; `dist` is how far along it has come, in cells. */
+export interface Wagon {
   id: number;
-  key: EnemyKey;
+  key: WagonKey;
   dist: number;
   hp: number;
   maxHp: number;
@@ -51,9 +55,9 @@ export interface Enemy {
   golden: boolean;
 }
 
-export interface Tower {
+export interface Machine {
   id: number;
-  key: TowerKey;
+  key: MachineKey;
   cell: Cell;
   level: number;
   cooldown: number;
@@ -69,19 +73,13 @@ export interface Shot {
   dmg: number;
   splash: number;
   colour: string;
+  kind: MachineKey;
 }
 
-/** A seed pod that falls on a plot; tap it for nectar. */
-export interface Pod {
-  id: number;
-  cell: Cell;
-  life: number;
-}
-
-/** One enemy waiting to walk on at a set time after the wave began. */
+/** One wagon waiting to roll on at a set time after the wave began. */
 export interface Spawn {
   at: number;
-  key: EnemyKey;
+  key: WagonKey;
   golden: boolean;
 }
 

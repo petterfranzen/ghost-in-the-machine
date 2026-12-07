@@ -1,8 +1,8 @@
-// The field: turn the path's corner cells into a walkable route, a set of
-// path cells and the plots you may plant on, plus a lookup from a distance
+// The yard: turn the rails' corner cells into a runnable route, a set of rail
+// cells and the ballast squares you may build on, plus a lookup from a distance
 // along the route to a point in pixels.
 
-import { GRID, PATH_POINTS, cellCentre, HEART } from './config.ts';
+import { GRID, PATH_POINTS, SHEDS, cellCentre } from './config.ts';
 import type { Cell, Vec } from './types.ts';
 
 export const TILE = GRID.tile;
@@ -32,9 +32,9 @@ for (let i = 1; i < PATH_POINTS.length; i += 1) {
 
 export const isPath = (col: number, row: number): boolean => pathSet.has(key(col, row));
 
-export const heartCentre: Vec = cellCentre(HEART.col, HEART.row);
+export const shedsCentre: Vec = cellCentre(SHEDS.col, SHEDS.row);
 
-/** Every cell that is not on the path — the grass you may plant on. */
+/** Every cell that is not rail — the ballast you may build on. */
 export function plots(): Cell[] {
   const out: Cell[] = [];
   for (let row = 0; row < GRID.rows; row += 1) {
