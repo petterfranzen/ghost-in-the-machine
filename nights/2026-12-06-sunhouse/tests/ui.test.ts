@@ -8,7 +8,7 @@ import { choose, newRun } from '../src/garden.ts';
 import { barTip, cardTipById, KEYWORDS, orderTip, pageTip, SEASON_TIP } from '../src/glossary.ts';
 import { getStorage, INTRO_KEY, INTRO_STEPS, introSeen, markIntroSeen } from '../src/intro.ts';
 import type { StorageLike } from '../src/intro.ts';
-import { cardHtml, renderShell } from '../src/render.ts';
+import { cardHtml, cardShort, renderShell } from '../src/render.ts';
 import type { View } from '../src/render.ts';
 import { REGULAR_INFO } from '../src/orders.ts';
 import { playRun, simulate } from '../tools/simulate.ts';
@@ -104,6 +104,21 @@ test('the end page sums the run up: orders per regular, Bloom by year, one New s
   assert.equal((end.match(/data-restart/g) ?? []).length, 1);
   // a number never sits loose from its noun, so it cannot wrap away from it
   assert.match(end, /[0-9]\u00a0(order|orders|grain|herbs|Bloom)/);
+});
+
+test('a card subtitle keeps each number with the noun after it', () => {
+  const chamomile = cardShort(CARDS.chamomile); // "4 growth · 3 herbs"
+  assert.ok(chamomile.includes('4\u00A0growth'), chamomile);
+  assert.ok(chamomile.includes('3\u00A0herbs'), chamomile);
+  assert.ok(!chamomile.includes('3 herbs'), chamomile);
+  const lavender = cardShort(CARDS.lavender); // two goods joined by " + "
+  assert.ok(lavender.includes('3\u00A0herbs + 3\u00A0blooms'), lavender);
+  // The fixed subtitles of the non-crop cards too (Togusa's QA on #104: Water wrapped).
+  for (const card of Object.values(CARDS)) {
+    const short = cardShort(card);
+    // no number with a plain space after it, and no "Blight −2" split before a signed number
+    assert.ok(!/[0-9] /.test(short) && !/[A-Za-z] [−-][0-9]/.test(short), `${card.id}: "${short}"`);
+  }
 });
 
 // ---- balance
