@@ -1,4 +1,4 @@
-// Shared shapes for Hump Yard. Kept tiny; the data lives in config.ts.
+// Shared shapes for Switchyard. Kept tiny; the data lives in config.ts.
 
 export type MachineKey = 'chock' | 'magnet' | 'sander' | 'fog';
 export type WagonKey = 'skate' | 'box' | 'plate' | 'bogie';

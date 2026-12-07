@@ -90,8 +90,8 @@ function paintRails(ctx: Ctx): void {
   }
 }
 
-/** The hump the wagons are pushed over, at the top of the entry line. */
-function paintHump(ctx: Ctx): void {
+/** The incline the wagons are pushed over, at the top of the entry line. */
+function paintIncline(ctx: Ctx): void {
   const top = routePoints()[1];
   ctx.fillStyle = RUST;
   ctx.beginPath();
@@ -184,7 +184,7 @@ export function render(ctx: Ctx, state: GameState, reduced: boolean): void {
   paintGround(ctx);
   paintBallast(ctx);
   paintRails(ctx);
-  paintHump(ctx);
+  paintIncline(ctx);
   paintSheds(ctx, state);
   paintSelected(ctx, state);
   if (state.showRanges) paintRanges(ctx, state);

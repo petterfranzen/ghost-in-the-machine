@@ -45,8 +45,8 @@ function writeStore(key: string, value: string): void {
   }
 }
 
-const seed = new URLSearchParams(location.search).get('seed') ?? 'hump-yard';
-let best = Number(readStore('humpyard.best', '0')) || 0;
+const seed = new URLSearchParams(location.search).get('seed') ?? 'switchyard';
+let best = Number(readStore('switchyard.best', '0')) || 0;
 const state: GameState = newGame(seed, 0, best);
 let held = false;
 let holdTimer = 0;
@@ -101,7 +101,7 @@ function paint(): void {
   paintSend();
   if (state.best > best) {
     best = state.best;
-    writeStore('humpyard.best', String(best));
+    writeStore('switchyard.best', String(best));
   }
 }
 
@@ -165,7 +165,7 @@ function closeTour(): void {
   document.querySelectorAll('.touring').forEach((node) => node.classList.remove('touring'));
   tour.hidden = true;
   tourAt = -1;
-  writeStore('humpyard.toured', '1');
+  writeStore('switchyard.toured', '1');
 }
 
 function openTour(): void {
@@ -261,6 +261,6 @@ buildPalette();
 buildLedger();
 wire();
 paint();
-if (readStore('humpyard.toured', '') === '') openTour();
+if (readStore('switchyard.toured', '') === '') openTour();
 fit();
 requestAnimationFrame((t) => frame(t));
