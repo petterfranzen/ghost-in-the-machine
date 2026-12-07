@@ -283,6 +283,8 @@ body {
 
 .tour__card {
   pointer-events: auto;
+  align-self: center;
+  width: min(420px, 100%);
   padding: 14px;
   background: var(--panel);
   border: 1px solid var(--edge);
@@ -297,6 +299,12 @@ body {
 .tour__foot {
   display: flex;
   gap: 8px;
+  justify-content: flex-end;
+}
+
+.tour__foot .send {
+  flex: 0 0 auto;
+  min-width: 96px;
 }
 
 .touring {
