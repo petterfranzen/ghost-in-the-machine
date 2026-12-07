@@ -7,6 +7,7 @@ import { createServer } from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { resolve, extname } from 'node:path';
 import { checkTapReach } from './night-a11y-reach.mjs';
+import { layoutChecks } from './night-layout.mjs';
 
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
@@ -250,15 +251,38 @@ export const BROWSER_CHECKS = [
   checkConsole, checkScroll, checkSoundAtLoad, checkTapTargets, checkTapReach, checkTextSize, checkSoundToggle, checkLongPress,
 ];
 
+// The layout rules run at a second, desktop size too: a control that fills a
+// 390 px phone can swallow a 1280 px window, and vice versa. A fresh context
+// (no touch) is opened for it, so the phone page's taps and long presses cannot
+// perturb the measurement.
+const DESKTOP = {
+  viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, hasTouch: false, isMobile: false,
+};
+
+async function layoutAtDesktop(browser, url, report) {
+  const ctx = await browser.newContext(DESKTOP);
+  const page = await ctx.newPage();
+  try {
+    await page.goto(url, { waitUntil: 'load' });
+    await page.waitForTimeout(1000); // the first frame after load, as a thumbnail sees it
+    await layoutChecks(page, report, '1280x800');
+  } finally {
+    await ctx.close().catch(() => {});
+  }
+}
+
 export async function browserChecks(chromium, distDir, report) {
   const server = await startServer(distDir);
   const browser = await launchBrowser(chromium, report);
   if (!browser) { server.close(); return; }
+  const url = `http://127.0.0.1:${server.address().port}/index.html`;
   const { page, consoleErrors } = await openPage(browser);
   try {
-    await page.goto(`http://127.0.0.1:${server.address().port}/index.html`, { waitUntil: 'load' });
+    await page.goto(url, { waitUntil: 'load' });
     await page.waitForTimeout(1500); // let load-time timers run, so autoplay shows
+    await layoutChecks(page, report, '390x844');
     for (const check of BROWSER_CHECKS) await check({ page, consoleErrors, report });
+    await layoutAtDesktop(browser, url, report);
   } finally {
     await browser.close().catch(() => {});
     server.close();
