@@ -145,7 +145,7 @@ function buildLedger(): void {
 }
 
 const TOUR: { text: string; target: string | null }[] = [
-  { text: 'This is the yard. Anything that gets past your machines takes a bite out of Sheds; when that is empty the run restarts at once and Best keeps your high-water mark.', target: '#hud-wave' },
+  { text: 'This is the yard. Anything that gets past your machines takes a bite out of Sheds; when that is empty the sheds refill and the next run waits for you to send a wave, while Best keeps your high-water mark.', target: '#hud-sheds' },
   { text: 'Brass is what you build with. It comes from wrecking wagons and from clearing waves \u2014 there is nothing to pick up off the ground.', target: '#hud-brass' },
   { text: 'Tap a square of ballast, then a machine \u2014 or pick the machine first and tap squares after. Long press the yard to see every machine\u2019s reach.', target: '#palette' },
   { text: 'Every wagon is different: some are armoured, some are fast, some are just heavy. The Ledger lists them, and the game names each one the first time it rolls on.', target: '#ledger-btn' },

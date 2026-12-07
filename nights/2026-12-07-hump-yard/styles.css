@@ -92,11 +92,16 @@ body {
 
 .inspect {
   position: absolute;
-  right: 8px;
+  right: auto;
   bottom: 8px;
   left: 8px;
   display: flex;
-  gap: 8px;
+  flex-direction: column;
+  gap: 6px;
+  padding: 5px;
+  background: rgba(35, 40, 43, 0.88);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
 }
 
 .hint {

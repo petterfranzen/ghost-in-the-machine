@@ -34,7 +34,7 @@ export const MACHINES: Record<MachineKey, MachineSpec> = {
     key: 'magnet', name: 'Magnet crane', cost: 50, range: 4, rate: 1.5, dmg: 34, splash: 0, slow: 0,
     colour: '#5f8fbe',
     brief: 'Long reach, heavy arcs \u2014 the answer to armour.',
-    role: 'Long reach, heavy arcs. The only bite that gets through a plate wagon\u2019s armour.',
+    role: 'Long reach, heavy arcs. Armour takes 3 off every hit, so a magnet still bites hard where a light throw is mostly wasted.',
   },
   sander: {
     key: 'sander', name: 'Sand drag', cost: 40, range: 2.6, rate: 0.5, dmg: 0, splash: 0, slow: 0.5,
@@ -67,12 +67,12 @@ export const WAGONS: Record<WagonKey, WagonSpec> = {
   plate: {
     key: 'plate', name: 'Plate wagon', hp: 120, speed: 0.75, reward: 19, armor: 3, leak: 11,
     colour: '#9aa3ab', brief: 'Armour 3 \u2014 light hits are eaten by the plate; a magnet bites through.',
-    role: 'Armoured: 3 points of every hit are eaten by its plate, so chocks and fog signals barely scratch it. A magnet crane bites straight through.',
+    role: 'Armoured: 3 points come off every hit, so a chock throws 6 where it would throw 9. Heavy arcs lose the least to the plate.',
   },
   bogie: {
     key: 'bogie', name: 'Bogie van', hp: 210, speed: 0.6, reward: 28, armor: 6, leak: 16,
     colour: '#6d7a6a', brief: 'A slow wall of rivets, armour 6. Slow it and take your time.',
-    role: 'A slow wall of rivets. Slow it and take your time.',
+    role: 'A slow wall of rivets, armour 6. Slow it and take your time.',
   },
 };
 

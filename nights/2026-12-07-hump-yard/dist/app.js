@@ -48,7 +48,7 @@
       slow: 0,
       colour: "#5f8fbe",
       brief: "Long reach, heavy arcs \u2014 the answer to armour.",
-      role: "Long reach, heavy arcs. The only bite that gets through a plate wagon\u2019s armour."
+      role: "Long reach, heavy arcs. Armour takes 3 off every hit, so a magnet still bites hard where a light throw is mostly wasted."
     },
     sander: {
       key: "sander",
@@ -113,7 +113,7 @@
       leak: 11,
       colour: "#9aa3ab",
       brief: "Armour 3 \u2014 light hits are eaten by the plate; a magnet bites through.",
-      role: "Armoured: 3 points of every hit are eaten by its plate, so chocks and fog signals barely scratch it. A magnet crane bites straight through."
+      role: "Armoured: 3 points come off every hit, so a chock throws 6 where it would throw 9. Heavy arcs lose the least to the plate."
     },
     bogie: {
       key: "bogie",
@@ -125,7 +125,7 @@
       leak: 16,
       colour: "#6d7a6a",
       brief: "A slow wall of rivets, armour 6. Slow it and take your time.",
-      role: "A slow wall of rivets. Slow it and take your time."
+      role: "A slow wall of rivets, armour 6. Slow it and take your time."
     }
   };
   var WAVE_TYPES = [
@@ -1111,7 +1111,7 @@
     el("#ledger-body").innerHTML = `<h2 class="panel__h">Machines you build</h2><ul class="rows">${machines}</ul><h2 class="panel__h">What rolls down the rails</h2><ul class="rows">${wagons}</ul>`;
   }
   var TOUR = [
-    { text: "This is the yard. Anything that gets past your machines takes a bite out of Sheds; when that is empty the run restarts at once and Best keeps your high-water mark.", target: "#hud-wave" },
+    { text: "This is the yard. Anything that gets past your machines takes a bite out of Sheds; when that is empty the sheds refill and the next run waits for you to send a wave, while Best keeps your high-water mark.", target: "#hud-sheds" },
     { text: "Brass is what you build with. It comes from wrecking wagons and from clearing waves \u2014 there is nothing to pick up off the ground.", target: "#hud-brass" },
     { text: "Tap a square of ballast, then a machine \u2014 or pick the machine first and tap squares after. Long press the yard to see every machine\u2019s reach.", target: "#palette" },
     { text: "Every wagon is different: some are armoured, some are fast, some are just heavy. The Ledger lists them, and the game names each one the first time it rolls on.", target: "#ledger-btn" },

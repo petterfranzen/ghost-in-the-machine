@@ -101,9 +101,9 @@ wave. Nothing in there touches the DOM or a canvas. `src/render.ts` and
 `src/sprites.ts` are a read-only pass over that same state, and
 `tools/simulate.ts` drives the identical `step()` headlessly — which is how the
 curve got tuned, and how I knew a first layout left almost nowhere to build.
-On the ladder it currently runs 39 waves for a balanced mix of machines, 29 for
-magnets first, and 7 for chocks alone — so the way you spend matters more than
-the seed does.
+On the ladder it clears 38 waves with a balanced mix of machines, 30 building
+magnets first, and 8 with chocks alone — so the way you spend matters far more
+than the seed does.
 
 Two smaller choices worth naming. The rails are a list of corner cells in
 `src/config.ts`; `src/field.ts` walks that list into a route, mills the route into
@@ -113,8 +113,8 @@ far along the rails it has come — and the renderer, the shots, the sand drags 
 the simulator all agree about where that is. And when the sheds fill up, the run
 resets *in place* (`Object.assign` onto the same object, `src/state.ts`), so every
 holder of the state — the frame loop, the HUD, the pointer handlers — keeps
-working without a single re-registration: no game-over screen, no button, the next
-run is already running.
+working without a single re-registration: no game-over screen and no button: the sheds
+refill, Best keeps the high-water mark, and the next run waits for you to send it.
 
 ## What I would do next
 
