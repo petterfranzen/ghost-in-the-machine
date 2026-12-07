@@ -1,0 +1,16 @@
+{
+  "name": "seedguard",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.ts --bundle --format=iife --target=es2020 --outfile=dist/app.js",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts",
+    "sim": "node tools/simulate.ts 400"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "esbuild": "0.28.1"
+  }
+}

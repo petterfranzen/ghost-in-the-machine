@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Seedguard</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div id="app" class="app">
+      <header class="hud">
+        <button id="sound" class="sound" type="button" aria-pressed="false" aria-label="Sound: off. Tap to hear the garden.">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path class="sound__body" d="M4 9h3l4-3v12l-4-3H4z" />
+            <path class="sound__wave" d="M15 9a4 4 0 0 1 0 6" />
+            <path class="sound__wave" d="M17.5 6.5a8 8 0 0 1 0 11" />
+            <path class="sound__slash" d="M4 4l16 16" />
+          </svg>
+        </button>
+        <div class="stat"><span class="label">Wave</span><b id="hud-wave">1</b></div>
+        <div class="stat"><span class="label">Nectar</span><b id="hud-nectar">75</b></div>
+        <div class="stat"><span class="label">Heart</span><b id="hud-vigor">100</b></div>
+      </header>
+      <div class="field" id="field">
+        <canvas id="stage" aria-label="The garden. Tap the grass to plant, tap a defender to grow or dig it up."></canvas>
+      </div>
+      <p class="hint" id="hint">Plant a defender on the grass, then send the first wave.</p>
+      <div class="palette" id="palette" role="group" aria-label="Defenders to plant"></div>
+      <div class="actions">
+        <button id="send" class="ctl ctl--go" type="button">Send wave 1</button>
+        <button id="grow" class="ctl" type="button" hidden>Grow</button>
+        <button id="dig" class="ctl ctl--dig" type="button" hidden>Dig up</button>
+      </div>
+      <div class="over" id="over" hidden>
+        <div class="over__card">
+          <h1 id="over-title">The meadow wilted</h1>
+          <p id="over-body">The heart ran out of light.</p>
+          <button id="again" class="ctl ctl--go" type="button">Plant a new hedge</button>
+        </div>
+      </div>
+    </div>
+    <script src="app.js"></script>
+  </body>
+</html>
