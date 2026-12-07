@@ -39,8 +39,8 @@ npm test           # node --test: nine rules checks, no browser needed
 npm run sim 300    # headless balance runs
 ```
 
-`?seed=<anything>` in the URL deals a different run of wagons; the simulator
-uses the same seeds.
+`?seed=<anything>` in the URL changes the order the wagons come in — the same
+yard, a different roll of it. The simulator uses the same seeds.
 
 ## Everything you can touch
 
@@ -101,6 +101,9 @@ wave. Nothing in there touches the DOM or a canvas. `src/render.ts` and
 `src/sprites.ts` are a read-only pass over that same state, and
 `tools/simulate.ts` drives the identical `step()` headlessly — which is how the
 curve got tuned, and how I knew a first layout left almost nowhere to build.
+On the ladder it currently runs 39 waves for a balanced mix of machines, 29 for
+magnets first, and 7 for chocks alone — so the way you spend matters more than
+the seed does.
 
 Two smaller choices worth naming. The rails are a list of corner cells in
 `src/config.ts`; `src/field.ts` walks that list into a route, mills the route into
