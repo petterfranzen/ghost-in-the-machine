@@ -8,7 +8,7 @@ import { choose, newRun } from '../src/garden.ts';
 import { barTip, cardTipById, KEYWORDS, orderTip, pageTip, SEASON_TIP } from '../src/glossary.ts';
 import { getStorage, INTRO_KEY, INTRO_STEPS, introSeen, markIntroSeen } from '../src/intro.ts';
 import type { StorageLike } from '../src/intro.ts';
-import { cardHtml, renderShell } from '../src/render.ts';
+import { cardHtml, cardShort, renderShell } from '../src/render.ts';
 import type { View } from '../src/render.ts';
 import { simulate } from '../tools/simulate.ts';
 
@@ -92,6 +92,15 @@ test('a selected seed lights up the empty planters; the choice layers and the en
   assert.equal((almanac.match(/class="leaf"/g) ?? []).length, 3);
   assert.ok(renderShell({ ...v, screen: 'won' }).includes('data-restart'));
   assert.ok(cardHtml(CARDS.wheat, { index: 0 }).includes('data-tip="card:wheat"'));
+});
+
+test('a card subtitle keeps each number with the noun after it', () => {
+  const chamomile = cardShort(CARDS.chamomile); // "4 growth · 3 herbs"
+  assert.ok(chamomile.includes('4\u00A0growth'), chamomile);
+  assert.ok(chamomile.includes('3\u00A0herbs'), chamomile);
+  assert.ok(!chamomile.includes('3 herbs'), chamomile);
+  const lavender = cardShort(CARDS.lavender); // two goods joined by " + "
+  assert.ok(lavender.includes('3\u00A0herbs + 3\u00A0blooms'), lavender);
 });
 
 // ---- balance
