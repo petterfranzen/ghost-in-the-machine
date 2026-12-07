@@ -1,6 +1,6 @@
-# Hump Yard
+# Switchyard
 
-A daylight shunting yard. Wagons are pushed over the hump at the top and roll
+A daylight shunting yard. Wagons are pushed over the incline at the top and roll
 down the rails, gathering speed, toward the sheds at the foot of the yard. You
 build track brakes on the ballast beside the line — wheel chocks, a magnet crane,
 sand drags, fog signals — and you stop them, wagon by wagon, wave by wave. There
@@ -52,7 +52,7 @@ yard, a different roll of it. The simulator uses the same seeds.
 | **Upgrade** | Spends brass for more damage and reach — four marks. |
 | **Scrap** | Refunds a little over half of everything you put in. |
 | **Long press the yard** | Shows every machine's reach at once, until you let go. |
-| **Send wave** | Pushes the next wave over the hump. The gap between waves is yours. |
+| **Send wave** | Pushes the next wave over the incline. The gap between waves is yours. |
 | **Ledger** | The card for every machine and every wagon, on screen, always. |
 
 The first visit also opens a short walkthrough pointing at each counter; it is

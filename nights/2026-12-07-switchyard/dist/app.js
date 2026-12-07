@@ -315,7 +315,7 @@
     state2.spawnIndex = 0;
     state2.waveTime = 0;
     state2.phase = "wave";
-    state2.hint = `Wave ${state2.wave}: ${state2.spawns.length} wagons on the hump.`;
+    state2.hint = `Wave ${state2.wave}: ${state2.spawns.length} wagons on the incline.`;
   }
 
   // src/input.ts
@@ -706,7 +706,7 @@
       railLine(ctx2, route2[i - 1], route2[i], -6);
     }
   }
-  function paintHump(ctx2) {
+  function paintIncline(ctx2) {
     const top = routePoints()[1];
     ctx2.fillStyle = RUST;
     ctx2.beginPath();
@@ -792,7 +792,7 @@
     paintGround(ctx2);
     paintBallast(ctx2);
     paintRails(ctx2);
-    paintHump(ctx2);
+    paintIncline(ctx2);
     paintSheds(ctx2, state2);
     paintSelected(ctx2, state2);
     if (state2.showRanges) paintRanges(ctx2, state2);
@@ -1024,8 +1024,8 @@
     } catch {
     }
   }
-  var seed = new URLSearchParams(location.search).get("seed") ?? "hump-yard";
-  var best = Number(readStore("humpyard.best", "0")) || 0;
+  var seed = new URLSearchParams(location.search).get("seed") ?? "switchyard";
+  var best = Number(readStore("switchyard.best", "0")) || 0;
   var state = newGame(seed, 0, best);
   var held = false;
   var holdTimer = 0;
@@ -1073,7 +1073,7 @@
     paintSend();
     if (state.best > best) {
       best = state.best;
-      writeStore("humpyard.best", String(best));
+      writeStore("switchyard.best", String(best));
     }
   }
   function buildPalette() {
@@ -1129,7 +1129,7 @@
     document.querySelectorAll(".touring").forEach((node) => node.classList.remove("touring"));
     tour.hidden = true;
     tourAt = -1;
-    writeStore("humpyard.toured", "1");
+    writeStore("switchyard.toured", "1");
   }
   function openTour() {
     tour.hidden = false;
@@ -1218,7 +1218,7 @@
   buildLedger();
   wire();
   paint();
-  if (readStore("humpyard.toured", "") === "") openTour();
+  if (readStore("switchyard.toured", "") === "") openTour();
   fit();
   requestAnimationFrame((t) => frame(t));
 })();

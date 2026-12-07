@@ -126,5 +126,5 @@ export function sendWave(state: GameState): void {
   state.spawnIndex = 0;
   state.waveTime = 0;
   state.phase = 'wave';
-  state.hint = `Wave ${state.wave}: ${state.spawns.length} wagons on the hump.`;
+  state.hint = `Wave ${state.wave}: ${state.spawns.length} wagons on the incline.`;
 }
