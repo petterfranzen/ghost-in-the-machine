@@ -12,12 +12,12 @@ else still applies: QA, night-a11y, visual QA at 390x844 and 1280x800, no audio,
 one-handed, code quality, the README's "How it was built" section.
 
 The Major keeps this file current: the **Next up** line, the backlogs and Petter's
-verdicts. Agents don't edit it, except to tick off an item in the PR that does it.
+verdicts. Agents don't edit it.
 
 ## Next up
 
-**Next up: Hivewarden, iteration 1 (the core loop).** After that, the rotation is
-Sunhouse → Switchyard → Hivewarden. If the project named here already has an open
+**Next up: Honeywatch, iteration 1 (the core loop).** After that, the rotation is
+Sunhouse → Switchyard → Honeywatch. If the project named here already has an open
 PR, take the next one in the rotation instead.
 
 ## How an iteration works
@@ -25,15 +25,19 @@ PR, take the next one in the rotation instead.
 1. Read this file, the project's README and `night.json`, and its open board tasks.
 2. Take the **top one or two backlog items** of the project, no more. A finished,
    polished item beats three half-done ones.
-3. Branch `project/<slug>-YYYY-MM-DD` and work only inside the project's folder.
-   Open a PR titled `<Name>: <what this iteration adds>`.
+3. Branch `night/YYYY-MM-DD-<slug>`, with tonight's date and the project's slug
+   (for example `night/2026-12-10-sunhouse`), and work only inside the project's
+   folder. Open a PR titled `Night YYYY-MM-DD: <Name>, <what this iteration adds>`.
+   This keeps the brief's claim search and CI's lane check working.
 4. In the README, add a dated line under a `## Iterations` heading saying what
    changed and why. Keep `night.json`'s date (the project's first night). Set its
    verdict back to `"pending review"` and keep the previous verdict text in the
    README's iteration notes.
-5. Playtest at both sizes, then run night-a11y and `visual-qa`. Note the screenshots
+5. Keep the project's language and idea. The brief's "new genre, mechanic,
+   setting and language every night" rules are for new projects only.
+6. Playtest at both sizes, then run night-a11y and `visual-qa`. Note the screenshots
    you opened in the PR.
-6. Don't change the core idea or the name without the Major. The backlog is the
+7. Don't change the core idea or the name without the Major. The backlog is the
    plan; if something on it turns out wrong, say so in the PR instead of
    improvising a different game.
 
@@ -86,10 +90,10 @@ English and Swedish.
   5. A brass-dropping trailing wagon mid-wave, so there's a small decision in the
      middle of a wave.
 
-## Hivewarden: meadow horde survival (new)
+## Honeywatch: meadow horde survival (new)
 
-- **Folder:** `nights/2026-12-08-hivewarden/`, created by iteration 1, dated the
-  first night.
+- **Folder:** `nights/2026-12-09-honeywatch/`. Iteration 1 creates it (the build
+  that starts at 01:00 CET on 9 Dec), with its claim as in the brief's step 2.
 - **The idea:** a summer meadow, seen from above. You're a beekeeper; your three
   hives sit in the middle. Swarms of pests come in from the field edges in
   growing waves: aphid clouds, beetles, hornets, and at the end of each month a
