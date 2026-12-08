@@ -390,5 +390,58 @@ reachCase('browser tap-reach: a control behind a visibility:hidden modal with a 
   `${HUD_BTN}<div id="overlay" role="dialog" aria-modal="true" aria-label="intro" style="visibility:hidden"><div id="veil" style="visibility:visible"></div></div>`,
   `${MODAL_STYLE}\n#veil { position: absolute; inset: 0; }`, '', true);
 
+// 16. layout rules (section9-hq #544). A short-labelled control stretched
+//     across the frame, a first-load overlay that fills it (what the portfolio
+//     thumbnail captured), text clipped by its own box, and a button painted
+//     under an overlay. One fixture triggers each; one clean fixture — whose
+//     wide bar is exempt because it is data-wide — triggers none. Run at both
+//     390x844 and 1280x800 by the browser half.
+const LAYOUT_BASE = `${REDUCED}
+html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#stage { position: fixed; inset: 0; touch-action: none; }`;
+const LAYOUT_GOOD_BODY = '<canvas id="stage"></canvas>'
+  + '<button id="wide" data-wide>send it</button><button id="b">tap</button>';
+const LAYOUT_GOOD_STYLE = `${LAYOUT_BASE}
+#wide { position: absolute; left: 8px; top: 8px; width: 80%; height: 48px; font-size: 16px; touch-action: manipulation; }
+#b { position: absolute; left: 8px; top: 64px; width: 120px; height: 48px; font-size: 16px; touch-action: manipulation; }`;
+const LAYOUT_STRETCH_BODY = '<canvas id="stage"></canvas><button id="w">next</button>';
+const LAYOUT_STRETCH_STYLE = `${LAYOUT_BASE}
+#w { position: absolute; left: 0; top: 0; width: 80%; height: 48px; font-size: 16px; touch-action: manipulation; }`;
+const LAYOUT_OVERLAY_BODY = '<canvas id="stage"></canvas><div id="tour">welcome</div>';
+const LAYOUT_OVERLAY_STYLE = `${LAYOUT_BASE}
+#tour { position: fixed; left: 10%; top: 15%; width: 70%; height: 70%; font-size: 16px; }`;
+const LAYOUT_CLIP_BODY = '<canvas id="stage"></canvas><p id="cut">this line is far too long to fit</p>';
+const LAYOUT_CLIP_STYLE = `${LAYOUT_BASE}
+#cut { position: absolute; left: 8px; top: 8px; width: 60px; overflow: hidden; white-space: nowrap; font-size: 16px; }`;
+const LAYOUT_COVER_BODY = '<canvas id="stage"></canvas><button id="b">tap</button><div id="veil"></div>';
+const LAYOUT_COVER_STYLE = `${LAYOUT_BASE}
+#veil { position: absolute; inset: 0; }
+#b { position: absolute; left: 8px; top: 8px; width: 96px; height: 48px; font-size: 16px; touch-action: manipulation; }`;
+
+function layoutCase(label, body, style, want) {
+  const dir = makeNight(pageMeta(VP_OK, body, style, ''));
+  const { out, skipped } = runReal(dir);
+  const hit = new RegExp(`${want}\\s+layout-`).test(out);
+  check(label, skipped || hit, skipped ? 'skipped: no Chromium' : out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+
+layoutCase('layout: a short-labelled button over half the width fails',
+  LAYOUT_STRETCH_BODY, LAYOUT_STRETCH_STYLE, 'FAIL');
+layoutCase('layout: a first-load overlay over a quarter of the frame warns',
+  LAYOUT_OVERLAY_BODY, LAYOUT_OVERLAY_STYLE, 'WARN');
+layoutCase('layout: text clipped by overflow:hidden fails',
+  LAYOUT_CLIP_BODY, LAYOUT_CLIP_STYLE, 'FAIL');
+layoutCase('layout: a button covered at its centre fails',
+  LAYOUT_COVER_BODY, LAYOUT_COVER_STYLE, 'FAIL');
+{
+  const dir = makeNight(pageMeta(VP_OK, LAYOUT_GOOD_BODY, LAYOUT_GOOD_STYLE, ''));
+  const { out, skipped } = runReal(dir);
+  const clean = !/FAIL\s+layout-/.test(out) && !/WARN\s+layout-/.test(out);
+  check('layout: a clean page, with a data-wide bar, triggers nothing',
+    skipped || clean, skipped ? 'skipped: no Chromium' : out.trim());
+  rmSync(dir, { recursive: true, force: true });
+}
+
 console.log(`\nnight-a11y tests: ${failures ? `${failures} failed` : 'all passed'}`);
 process.exit(failures ? 1 : 0);
