@@ -1,0 +1,254 @@
+/* Honeywatch: a calm meadow in daylight. */
+
+* {
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  position: fixed;
+  inset: 0;
+  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: #2c3a22;
+  background: #c8dc9d;
+  -webkit-text-size-adjust: 100%;
+}
+
+.field {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+
+.field canvas {
+  display: block;
+  touch-action: none;
+}
+
+.hud {
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  pointer-events: none;
+}
+
+.hud--top {
+  top: 0;
+  align-items: center;
+  padding-top: max(10px, env(safe-area-inset-top));
+}
+
+.hud--bottom {
+  bottom: 0;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+}
+
+.btn {
+  pointer-events: auto;
+  font: inherit;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+  color: #2c3a22;
+  background: rgba(255, 253, 246, 0.95);
+  border: 2px solid rgba(96, 116, 62, 0.35);
+  border-radius: 999px;
+  box-shadow: 0 2px 0 rgba(96, 116, 62, 0.18);
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.btn--icon {
+  padding: 0;
+  width: 44px;
+  flex: 0 0 44px;
+}
+
+.btn--go {
+  background: #f0b23c;
+  border-color: #b8802a;
+}
+
+.btn:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  max-width: min(420px, 94vw);
+  margin: 0 auto;
+  padding: 6px 14px;
+  background: rgba(255, 253, 246, 0.92);
+  border: 2px solid rgba(96, 116, 62, 0.25);
+  border-radius: 999px;
+  box-shadow: 0 2px 0 rgba(96, 116, 62, 0.12);
+  flex: 1 1 auto;
+}
+
+.chip:first-child:last-child {
+  margin-right: auto;
+}
+
+.hud--top .chip {
+  margin-left: 0;
+}
+
+.bar {
+  position: relative;
+  display: block;
+  height: 12px;
+  min-width: 56px;
+  border-radius: 6px;
+  background: rgba(96, 116, 62, 0.18);
+  overflow: hidden;
+  flex: 1 1 72px;
+}
+
+.bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  border-radius: 6px;
+  background: #7fb04a;
+}
+
+.bar--summer i {
+  background: #7fa7d9;
+}
+
+#jar-count {
+  white-space: nowrap;
+}
+
+.bar--jar i {
+  background: #f0b23c;
+}
+
+.bar--hive {
+  height: 14px;
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.bars {
+  display: flex;
+  gap: 6px;
+  width: 156px;
+}
+
+.paused-chip {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 4;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  padding: 10px 22px;
+  background: rgba(255, 253, 246, 0.95);
+  border: 2px solid rgba(96, 116, 62, 0.3);
+  border-radius: 999px;
+  font-size: 16px;
+  box-shadow: 0 4px 14px rgba(60, 74, 34, 0.2);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.overlay {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 6;
+  width: min(340px, 88vw);
+  transform: translate(-50%, -50%);
+}
+
+.overlay--bottom {
+  top: auto;
+  bottom: 130px;
+  transform: translateX(-50%);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 86vh;
+  padding: 18px;
+  overflow-y: auto;
+  background: #fffdf6;
+  border: 3px solid rgba(96, 116, 62, 0.3);
+  border-radius: 18px;
+  box-shadow: 0 10px 30px rgba(60, 74, 34, 0.22);
+}
+
+.card h1 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.card p {
+  margin: 0;
+  font-size: 16px;
+}
+
+.card .btn {
+  align-self: stretch;
+}
+
+.offer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.offer .btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  text-align: left;
+}
+
+.offer .btn small {
+  font-size: 16px;
+  opacity: 0.82;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+
+  .btn:active {
+    transform: none;
+  }
+}
