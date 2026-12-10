@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#c8dc9d" />
+    <title>Honeywatch</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="field" id="field" data-play-surface></div>
+
+    <header class="hud hud--top">
+      <div class="chip">
+        <span id="month-name">June</span>
+        <span class="bar bar--summer"><i id="summer-fill"></i></span>
+      </div>
+      <button class="btn" id="pause" type="button">Pause</button>
+      <button class="btn btn--icon" id="help" type="button" aria-label="How to play">?</button>
+    </header>
+
+    <footer class="hud hud--bottom">
+      <div class="chip">
+        <span>Nectar</span>
+        <span class="bar bar--jar"><i id="jar-fill"></i></span>
+        <span id="jar-count">0 of 42</span>
+      </div>
+      <div class="chip">
+        <span>Hives</span>
+        <span class="bars">
+          <i class="bar bar--hive" id="hive-fill-0" role="img" aria-label="Hive one honey"></i>
+          <i class="bar bar--hive" id="hive-fill-1" role="img" aria-label="Hive two honey"></i>
+          <i class="bar bar--hive" id="hive-fill-2" role="img" aria-label="Hive three honey"></i>
+        </span>
+      </div>
+    </footer>
+
+    <p class="paused-chip" id="paused-chip" hidden>Paused</p>
+
+    <div class="overlay overlay--bottom" id="hint" role="dialog" aria-modal="true" aria-labelledby="hint-title" hidden>
+      <div class="card">
+        <h1 id="hint-title">Honeywatch</h1>
+        <p>Drag anywhere to walk the keeper. Your bees sting whatever comes close.</p>
+        <p>Pests follow whoever is nearest, so stand in their path — and pass buds for nectar.</p>
+        <button class="btn btn--go" id="hint-go" type="button" data-wide>Let's go</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="offer" role="dialog" aria-modal="true" aria-labelledby="offer-title" hidden>
+      <div class="card">
+        <h1 id="offer-title">A full jar</h1>
+        <p>Pick one for the rest of the summer.</p>
+        <div class="offer" id="offer-list"></div>
+      </div>
+    </div>
+
+    <div class="overlay" id="summary" role="dialog" aria-modal="true" aria-labelledby="summary-title" hidden>
+      <div class="card">
+        <h1 id="summary-title">The summer's end</h1>
+        <p id="summary-line">—</p>
+        <p id="summary-body">—</p>
+        <button class="btn btn--go" id="new-summer" type="button" data-wide>New summer</button>
+      </div>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>
