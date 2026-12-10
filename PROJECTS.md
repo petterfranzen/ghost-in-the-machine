@@ -16,8 +16,8 @@ verdicts. Agents don't edit it.
 
 ## Next up
 
-**Next up: Honeywatch, iteration 1 (the core loop).** After that, the rotation is
-Sunhouse → Switchyard → Honeywatch. If the project named here already has an open
+**Next up: Sunhouse, its next backlog item.** After that, the rotation is
+Switchyard → Honeywatch → Sunhouse. If the project named here already has an open
 PR, take the next one in the rotation instead.
 
 ## How an iteration works
@@ -119,7 +119,7 @@ English and Swedish.
   Use a spatial grid for collisions. Hold 60 fps on a mid-range phone with 150
   pests.
 - **Backlog, in order:**
-  1. **Core loop (iteration 1):** the meadow, the keeper, three hives, orbiting bees,
+  1. ~~**Core loop (iteration 1):**~~ done 10 Dec (#109): the meadow, the keeper, three hives, orbiting bees,
      two pest kinds, waves that grow, nectar, a jar with a three-choice pick from
      six upgrades, pause, and the end-of-run summary. A short first-run hint
      (two lines, dismissible, remembered).
