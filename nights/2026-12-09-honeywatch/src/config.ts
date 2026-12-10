@@ -48,8 +48,8 @@ export const PEST: Record<PestKind, PestProfile> = {
     radius: 5,
     drain: 0.85,
     wobble: 1.5,
-    body: 0xa9c47a,
-    trim: 0x77934a,
+    body: 0x5b6b30,
+    trim: 0x93a755,
     patience: 3.5,
 
   },
@@ -111,7 +111,20 @@ export const SUMMER: MonthProfile[] = [
   { name: 'August', seconds: 260, spawnPerSecond: 1.5, aphidShare: 0.45, swell: 16, swellEvery: 16 },
 ];
 
+/** June opens gently: the first minute's waves are damped, so a new thumb can walk it. */
+export const OPENING = {
+  seconds: 60,
+  spawnScale: 0.3,
+  swellScale: 0.5,
+};
+
 export const MAX_PESTS = 120;
+
+/** On a narrow screen a pest or a bee is drawn bigger, so a swarm reads. */
+export const VIEW = {
+  narrow: 600,
+  phoneScale: 1.6,
+};
 
 export const SMOKER = { radius: 110, radiusStep: 30, slow: 0.45, max: 2 };
 
@@ -136,4 +149,5 @@ export const COLOURS = {
   nectar: 0xffd97a,
   puff: 0xfff3c9,
   hurt: 0xd4553f,
+  pestOutline: 0x3b3a2a,
 };

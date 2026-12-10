@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BEE, FIELD, HIVE, JAR, LURE, PEST, SUMMER } from '../src/config.ts';
+import { BEE, FIELD, HIVE, JAR, LURE, OPENING, PEST, SUMMER } from '../src/config.ts';
 import { drawWorld, type Pen, type Tuft } from '../src/render.ts';
 import { summerFraction } from '../src/spawn.ts';
 import { level, take, UPGRADES } from '../src/upgrades.ts';
@@ -61,6 +61,18 @@ test('three hives, apart from each other and inside the field', () => {
       (i) => Math.hypot(spots[i].x - spots[(i + 1) % 3].x, spots[i].y - spots[(i + 1) % 3].y),
     );
     assert.ok(Math.min(...gaps) > 90, `hives are ${Math.min(...gaps)} apart`);
+  }
+});
+
+test("June's first minute keeps all three hives, even for a keeper who only circles", () => {
+  assert.ok(OPENING.seconds >= 60, 'the grace covers the whole first minute');
+  assert.ok(OPENING.spawnScale < 1 && OPENING.swellScale < 1, 'and it really is damped');
+  for (let seed = 1; seed <= 12; seed += 1) {
+    const world = summer(seed);
+    run(world, OPENING.seconds, wander);
+    world.hives.forEach((hive, i) => {
+      assert.ok(hive.honey > 0, `seed ${seed}: hive ${i} still stands after the first minute`);
+    });
   }
 });
 

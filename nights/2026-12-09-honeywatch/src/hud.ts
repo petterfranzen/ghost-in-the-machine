@@ -16,10 +16,10 @@ export interface Host {
   hintSeenMark(): void;
 }
 
-function byId(id: string): HTMLElement {
+function byId<T extends HTMLElement = HTMLElement>(id: string): T {
   const node = document.getElementById(id);
   if (!node) throw new Error(`Honeywatch is missing #${id}`);
-  return node;
+  return node as T;
 }
 
 const pct = (v: number): string => `${Math.max(0, Math.min(100, v * 100)).toFixed(1)}%`;
@@ -32,7 +32,7 @@ export class Hud {
   private readonly jarFill = byId('jar-fill');
   private readonly jarCount = byId('jar-count');
   private readonly hives = [byId('hive-fill-0'), byId('hive-fill-1'), byId('hive-fill-2')];
-  private readonly pauseBtn = byId('pause');
+  private readonly pauseBtn = byId<HTMLButtonElement>('pause');
   private readonly helpBtn = byId('help');
   private readonly pausedChip = byId('paused-chip');
   private readonly hint = byId('hint');
@@ -88,9 +88,12 @@ export class Hud {
       fill.style.width = pct(frac);
       fill.style.background = honeyColour(frac);
     });
-    this.pauseBtn.textContent = world.paused ? 'Resume' : 'Pause';
     const inOffer = world.offer.length > 0;
-    this.pausedChip.hidden = !(world.paused && !inOffer && !world.over);
+    // While the offer or the summary is up, the button does nothing: leave it as "Pause".
+    const blocked = inOffer || world.over;
+    this.pauseBtn.textContent = world.paused && !blocked ? 'Resume' : 'Pause';
+    this.pauseBtn.disabled = blocked;
+    this.pausedChip.hidden = !(world.paused && !blocked);
 
     const key = world.offer.join(',');
     if (key !== this.offerKey) {

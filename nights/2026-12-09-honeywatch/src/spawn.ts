@@ -1,6 +1,6 @@
 // Waves of pests in from the field edges, month by month.
 
-import { MAX_PESTS, PEST, SUMMER } from './config.ts';
+import { MAX_PESTS, OPENING, PEST, SUMMER } from './config.ts';
 import type { Rng } from './rng.ts';
 import type { Pest, World } from './types.ts';
 
@@ -49,7 +49,10 @@ export function spawnSwell(w: World, rng: Rng, count: number): void {
 export function stepSpawns(w: World, dt: number, rng: Rng): void {
   const month = SUMMER[w.month];
   if (!month) return;
-  w.spawnAcc += month.spawnPerSecond * dt;
+  // June's first minute is damped: a slower trickle and a half-size first swell.
+  const opening = w.month === 0 && w.monthT < OPENING.seconds;
+  const rate = month.spawnPerSecond * (opening ? OPENING.spawnScale : 1);
+  w.spawnAcc += rate * dt;
   while (w.spawnAcc >= 1) {
     w.spawnAcc -= 1;
     spawnMixed(w, rng);
@@ -57,7 +60,8 @@ export function stepSpawns(w: World, dt: number, rng: Rng): void {
   w.swellT -= dt;
   if (w.swellT <= 0) {
     w.swellT = month.swellEvery;
-    spawnSwell(w, rng, month.swell);
+    const count = opening ? Math.max(1, Math.round(month.swell * OPENING.swellScale)) : month.swell;
+    spawnSwell(w, rng, count);
   }
 }
 

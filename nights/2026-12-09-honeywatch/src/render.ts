@@ -1,7 +1,7 @@
 // Everything you see, drawn from the world. It only asks for a pen with the
 // few calls Phaser's Graphics has, so the tests can hand it a stub.
 
-import { COLOURS, HIVE, LURE, PEST } from './config.ts';
+import { COLOURS, HIVE, LURE, PEST, VIEW } from './config.ts';
 import { beeAt } from './update.ts';
 import { cloverRadius, smokerRadius } from './upgrades.ts';
 import type { World } from './types.ts';
@@ -88,12 +88,25 @@ function drawMotes(pen: Pen, w: World): void {
   }
 }
 
+/** Pests and bees are drawn bigger on a phone, where the field is small to read. */
+function viewScale(w: World): number {
+  return w.w < VIEW.narrow ? VIEW.phoneScale : 1;
+}
+
+/** The three puffs of an aphid cloud: one table, so a silhouette and its rim agree. */
+const APHID_PUFFS = [
+  { dx: 0, dy: 0, r: 1 },
+  { dx: -1.1, dy: -0.5, r: 0.7 },
+  { dx: 1.1, dy: 0.4, r: 0.7 },
+];
+
 function drawPest(pen: Pen, w: World, index: number): void {
   const p = w.pests[index];
   const profile = PEST[p.kind];
-  const r = profile.radius;
+  const r = profile.radius * viewScale(w);
   pen.fillStyle(0x2c3a22, 0.12).fillEllipse(p.x, p.y + r * 0.6, r * 2.2, r * 0.9);
   if (p.kind === 'beetle') {
+    pen.fillStyle(COLOURS.pestOutline, 1).fillEllipse(p.x, p.y, r * 2.3 + 4, r * 1.7 + 4);
     pen.fillStyle(profile.body, 1).fillEllipse(p.x, p.y, r * 2.3, r * 1.7);
     pen.fillStyle(profile.trim, 1).fillRect(p.x - r * 1.05, p.y - r * 0.15, r * 2.1, r * 0.3);
     pen.lineStyle(1.5, profile.trim, 1);
@@ -101,23 +114,26 @@ function drawPest(pen: Pen, w: World, index: number): void {
     pen.lineBetween(p.x + r * 0.6, p.y - r * 0.9, p.x + r * 1.1, p.y - r * 1.6);
     return;
   }
-  pen.fillStyle(profile.body, 1).fillCircle(p.x, p.y, r);
+  // An aphid cloud: a dark rim behind, then the body puffs on top of it.
+  pen.fillStyle(COLOURS.pestOutline, 1);
+  for (const puff of APHID_PUFFS) pen.fillCircle(p.x + puff.dx * r, p.y + puff.dy * r, puff.r * r + 2);
+  pen.fillStyle(profile.body, 1);
+  for (const puff of APHID_PUFFS) pen.fillCircle(p.x + puff.dx * r, p.y + puff.dy * r, puff.r * r);
   pen.fillStyle(profile.trim, 0.85).fillCircle(p.x - r * 0.3, p.y + r * 0.3, r * 0.5);
-  pen.fillStyle(profile.body, 1).fillCircle(p.x - r * 1.1, p.y - r * 0.5, r * 0.7);
-  pen.fillStyle(profile.body, 1).fillCircle(p.x + r * 1.1, p.y + r * 0.4, r * 0.7);
 }
 
-function drawBee(pen: Pen, x: number, y: number, angle: number): void {
+function drawBee(pen: Pen, x: number, y: number, angle: number, scale: number): void {
   const wobble = Math.sin(angle * 3) * 1.2;
-  pen.fillStyle(COLOURS.wing, 0.85).fillEllipse(x, y - 4 + wobble, 8, 5);
-  pen.fillStyle(COLOURS.bee, 1).fillEllipse(x, y, 9, 7);
-  pen.fillStyle(COLOURS.beeTrim, 1).fillRect(x - 1.6, y - 3.5, 3.2, 7);
+  pen.fillStyle(COLOURS.wing, 0.85).fillEllipse(x, y - 4 * scale + wobble, 8 * scale, 5 * scale);
+  pen.fillStyle(COLOURS.bee, 1).fillEllipse(x, y, 9 * scale, 7 * scale);
+  pen.fillStyle(COLOURS.beeTrim, 1).fillRect(x - 1.6 * scale, y - 3.5 * scale, 3.2 * scale, 7 * scale);
 }
 
 function drawBees(pen: Pen, w: World): void {
+  const scale = viewScale(w);
   for (const bee of w.bees) {
     const at = beeAt(w, bee);
-    drawBee(pen, at.x, at.y, bee.angle);
+    drawBee(pen, at.x, at.y, bee.angle, scale);
   }
 }
 

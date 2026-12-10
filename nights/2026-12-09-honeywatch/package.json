@@ -10,7 +10,7 @@
     "sim": "node tools/simulate.ts 200"
   },
   "devDependencies": {
-    "@types/node": "^24.19.4",
+    "@types/node": "24.19.4",
     "esbuild": "0.28.1",
     "phaser": "3.90.0",
     "typescript": "5.7.2"

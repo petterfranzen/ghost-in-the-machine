@@ -82,7 +82,7 @@ committed together with the source.
 ## Tests
 
 ```bash
-npm test         # 10 tests: the rules, headless, no browser
+npm test         # 11 tests: the rules, headless, no browser
 npm run typecheck
 npm run sim      # 200 headless summers per strategy
 ```
@@ -108,10 +108,19 @@ that are near a hive, otherwise walk to the nearest closed bud), `centre` (stand
 in the middle) and `still` (never move). Balance was tuned until a thoughtful
 player survives between half and two-thirds of summers while standing still
 always loses. Over 200 summers per strategy, the thoughtful bot survives
-64% — median: the whole twelve minutes, 12 upgrades taken — the
-centre-stander 0% (median 73 s) and the never-mover 0% (median 81 s). The sim is
+60% — median: the whole twelve minutes, 11 upgrades taken — the
+centre-stander 0% (median 109 s) and the never-mover 0% (median 119 s). The sim is
 also the cheapest regression test there is: it catches a swarm that suddenly
 eats three hives in June, which a screenshot never would.
+
+**Readable at a glance.** Every pest wears a 2 px dark rim (`COLOURS.pestOutline`)
+around a body that stands off the `#c8dc9d` meadow — aphids a dark olive, beetles
+their brown — and on a screen narrower than `VIEW.narrow` the pests and the bees
+are drawn `VIEW.phoneScale` bigger, so a swarm is legible without waiting for the
+hive's ring to go red. June's first minute is deliberately the gentlest of the
+summer: `config.OPENING` damps the trickle to `spawnScale` and the first swell to
+`swellScale` for its first 60 s, so a new thumb can find the hives before the
+pressure starts.
 
 **Where the pressure comes from.** Pests aim at whichever is nearer, them or the
 hives, but only while they have patience left, and following the keeper drains
