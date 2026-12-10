@@ -24,7 +24,7 @@ three). **Language:** TypeScript with Phaser 3.90 (pinned, bundled into
   moment), drops one mote of nectar, and that mote flies to her and into the jar.
   Open flowers close again after half a minute, so you can walk the same path
   twice.
-- **A full jar stops the summer** and offers three of the six upgrades to pick
+- **A full jar stops the summer** and offers three of the upgrades to pick
   one from. The next jar asks for a little more.
 - **Your three hives** each hold honey (the bars at the bottom, and the small
   bar over each hive). While a pest bites, the hive stops mending and shows a
@@ -40,16 +40,21 @@ three). **Language:** TypeScript with Phaser 3.90 (pinned, bundled into
   hives, upgrades taken, and one **New summer** button. Nothing to dismiss
   first, no lives, no game-over wall — a failed summer just starts again.
 
-## The six upgrades
+## The upgrades
 
 | Upgrade | Levels | What it does |
 | --- | --- | --- |
-| Another bee | 7 | One more bee in the orbit |
-| A wider orbit | 3 | The bees fly further out (level 3 reaches 70) |
-| Sharper sting | 4 | Each sting takes one more hp |
-| Guard bees | 2 | One bee per hive per level leaves the orbit to circle a hive |
-| Clover beds | 2 | Pests slow down wading through the clover around the hives |
-| A warm smoker | 2 | Nearby pests slow down while you stand among them |
+| Another bee | 7 | One more bee joins the orbit |
+| Wider orbit | 3 | Your bees fly further out, so a wider ring is stung |
+| Sharper sting | 3 | Every sting bites one hp deeper |
+| Guard bees | 2 | One more bee per hive leaves the orbit to circle it |
+| Clover beds | 2 | Clover grows around the hives; pests slow wading through it |
+| Smoker | 2 | A cool smoke hangs around you (110 px, then 140) and slows the pests inside it |
+| Fresh comb | repeatable | Every hive mends 30 honey and holds 10 more |
+
+Seven, where the backlog asked for six: **Fresh comb** is the repeatable one, so
+that "spend a pick on the hives you just failed to defend" is a real choice. Say
+the word and it goes.
 
 ## The numbers
 
@@ -154,7 +159,7 @@ there is no sound control, because there is no sound.
 
 - **2026-12-09 — iteration 1, the core loop (this PR).** The meadow, the keeper,
   three hives, orbiting bees, two pest kinds, growing waves, nectar, the jar
-  with a three-choice pick from six upgrades, pause, the end-of-run summary and
+  with a three-choice pick from the upgrades, pause, the end-of-run summary and
   the remembered first-run hint. Months (June/July/August, each with its own mix
   and a mid-month swell) and the summer bar came along too, since the calendar
   was what made the waves grow honestly. Verdict: pending review (this is the
