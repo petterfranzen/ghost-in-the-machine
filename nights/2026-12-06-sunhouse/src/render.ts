@@ -42,8 +42,11 @@ const SHORT: Record<string, string> = {
 
 export function cardShort(card: CardDef): string {
   if (card.crop) {
+    // A number and the word it counts stay on one line: a non-breaking space
+    // (\u00A0) keeps them together when a narrow card wraps its subtitle.
     const c = CROPS[card.crop];
-    return `${c.days} growth · ${Object.entries(c.yields).map(([g, n]) => `${n} ${g}`).join(' + ')}`;
+    const yields = Object.entries(c.yields).map(([g, n]) => `${n}\u00A0${g}`).join(' + ');
+    return `${c.days}\u00A0growth · ${yields}`;
   }
   return SHORT[card.id] ?? '';
 }

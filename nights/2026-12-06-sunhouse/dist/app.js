@@ -747,7 +747,8 @@
   function cardShort(card) {
     if (card.crop) {
       const c = CROPS[card.crop];
-      return `${c.days} growth \xB7 ${Object.entries(c.yields).map(([g, n]) => `${n} ${g}`).join(" + ")}`;
+      const yields = Object.entries(c.yields).map(([g, n]) => `${n}\xA0${g}`).join(" + ");
+      return `${c.days}\xA0growth \xB7 ${yields}`;
     }
     return SHORT[card.id] ?? "";
   }
