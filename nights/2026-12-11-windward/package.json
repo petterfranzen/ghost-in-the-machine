@@ -1,0 +1,19 @@
+{
+  "name": "windward",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.ts --bundle --minify --format=iife --target=es2022 --legal-comments=none --outfile=dist/app.js",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/physics.test.ts tests/course.test.ts",
+    "sim": "node tools/simulate.ts"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "@types/three": "0.187.0",
+    "esbuild": "0.28.1",
+    "three": "0.187.0",
+    "typescript": "5.7.2"
+  }
+}
