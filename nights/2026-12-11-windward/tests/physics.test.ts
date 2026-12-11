@@ -3,9 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeGlider, PHYS, sinkRate, stepGlider, type Control } from '../src/physics.ts';
-
-const NEUTRAL: Control = { bank: 0, pitch: 0 };
+import { makeGlider, PHYS, sinkRate, stepGlider } from '../src/physics.ts';
 
 test('the same step twice gives the same glider', () => {
   const a = makeGlider(0, 200, 0, 0.4);

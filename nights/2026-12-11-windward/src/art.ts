@@ -193,6 +193,43 @@ export function buildGlider(): THREE.Mesh {
   return mesh;
 }
 
+// A column of warm air should read as a soft shaft of light, not as a tin can:
+// the haze fades towards the silhouette and away at the top and bottom, so it
+// never shows a hard cylindrical edge.
+function columnMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uColor: { value: new THREE.Color(0xffefc0) },
+      uOpacity: { value: 0.26 },
+    },
+    vertexShader: `
+      varying float vFade;
+      varying vec3 vNormal;
+      varying vec3 vView;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vNormal = normalize(normalMatrix * normal);
+        vView = normalize(-mv.xyz);
+        vFade = smoothstep(0.0, 0.22, uv.y) * (1.0 - smoothstep(0.62, 1.0, uv.y));
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying float vFade;
+      varying vec3 vNormal;
+      varying vec3 vView;
+      void main() {
+        float facing = abs(dot(normalize(vNormal), normalize(vView)));
+        gl_FragColor = vec4(uColor, uOpacity * vFade * pow(facing, 1.7));
+      }`,
+  });
+}
+
 // Soft round sprites for the motes drifting up a column — a square point
 // sprite reads as a glitch, a soft disc reads as warm air.
 function moteSprite(): THREE.CanvasTexture {
@@ -275,11 +312,7 @@ export class ThermalColumn {
       depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true,
     });
     this.points = new THREE.Points(geo, mat);
-    const shellMat = new THREE.MeshBasicMaterial({
-      color: 0xfff0c4, transparent: true, opacity: 0.05, depthWrite: false,
-      side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-    });
-    this.shell = new THREE.Mesh(new THREE.CylinderGeometry(thermal.r * 0.8, thermal.r * 0.66, h, 10, 1, true), shellMat);
+    this.shell = new THREE.Mesh(new THREE.CylinderGeometry(thermal.r * 0.8, thermal.r * 0.66, h, 20, 1, true), columnMaterial());
     this.shell.position.y = thermal.y0 + h / 2;
   }
 
