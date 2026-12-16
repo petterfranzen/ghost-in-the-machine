@@ -195,6 +195,7 @@
   var PLAYS_PER_DAY = 2;
   var PLANTERS_START = 4;
   var PLANTERS_MAX = 6;
+  var emptyTallies = () => Object.fromEntries(REGULARS.map((r) => [r, { count: 0, goods: {} }]));
   var emptyPlanter = (hedge = false) => ({ crop: null, growth: 0, mulch: false, cloche: false, fed: 0, hedge });
   function newRun(seed2) {
     const rng = mulberry32(seed2);
@@ -221,7 +222,17 @@
       pending: [],
       phase: "play",
       notes: [],
-      stats: { delivered: 0, heldDeliveries: 0, cleared: 0, withered: 0, spoiled: 0, rotted: 0 },
+      stats: {
+        delivered: 0,
+        heldDeliveries: 0,
+        cleared: 0,
+        withered: 0,
+        spoiled: 0,
+        rotted: 0,
+        deliveredTo: emptyTallies(),
+        bloomByYear: Array(YEARS).fill(0),
+        frostByYear: Array(YEARS).fill(0)
+      },
       nextId: 1
     };
     beginDay(run2);
@@ -376,11 +387,18 @@
     const order = run2.held[i];
     const bloom = deliveryBloom(run2, order);
     run2.held.splice(i, 1);
+    const before = run2.bloom;
     run2.bloom = Math.min(BLOOM_GOAL, run2.bloom + bloom);
     run2.frost -= frostRelief(bloom, run2.frost);
     setBlight(run2, run2.blight + 1);
     run2.stats.delivered += 1;
     if (order.filledDay < run2.day) run2.stats.heldDeliveries += 1;
+    const tally2 = run2.stats.deliveredTo[order.regular];
+    tally2.count += 1;
+    for (const [g, n] of Object.entries(order.wants)) tally2.goods[g] = (tally2.goods[g] ?? 0) + (n ?? 0);
+    const year = today(run2).year;
+    run2.stats.bloomByYear[year - 1] += run2.bloom - before;
+    run2.stats.frostByYear[year - 1] = run2.frost;
     checkEnd(run2);
     return true;
   }
@@ -474,8 +492,10 @@
     if (busy(run2)) return false;
     run2.notes = [];
     const weather = run2.weather[run2.day];
+    const info = dayInfo(run2.day);
     for (const p of run2.planters) p.growth += growthToday(run2, p, weather);
     run2.frost += frostToday(run2, weather);
+    run2.stats.frostByYear[info.year - 1] = run2.frost;
     run2.discard.push(...run2.hand);
     run2.hand = [];
     run2.plays = 0;
@@ -732,7 +752,8 @@
 
   // src/render.ts
   var esc = (text) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  var plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  var NB = "\xA0";
+  var plural = (n, word) => `${n}${NB}${word}${n === 1 ? "" : "s"}`;
   var SHORT = {
     water: "+1 growth, +2 in rain",
     mulch: "beats cold and drought",
@@ -982,21 +1003,57 @@
       <button class="primary" type="button" data-coach-next>${last ? "Start gardening" : "Next"}</button>
     </div></div>`;
   }
+  function regularTally(r, id) {
+    const info = REGULAR_INFO[id];
+    const who = `<span class="tally-row__who">${esc(info.name)}, ${esc(info.title)}</span>`;
+    const t = r.stats.deliveredTo[id];
+    if (!t.count) return `<li class="tally-row is-none">${who}<span class="tally-row__count">no orders</span></li>`;
+    const goods = GOODS.filter((g) => (t.goods[g] ?? 0) > 0).map((g) => `${t.goods[g]}${NB}${esc(GOOD_NAME[g])}`).join(" \xB7 ");
+    return `<li class="tally-row">${who}<span class="tally-row__count">${plural(t.count, "order")}</span><span class="tally-row__goods">${goods}</span></li>`;
+  }
+  function yearChart(r) {
+    const years = Array.from({ length: YEARS }, (_, i) => {
+      const bloom = r.stats.bloomByYear[i] ?? 0;
+      const frost = r.stats.frostByYear[i] ?? 0;
+      const bar = Math.max(0, Math.min(100, bloom / BLOOM_GOAL * 100));
+      const line = Math.max(0, Math.min(100, frost / FROST_MAX * 100));
+      const label = `Year${NB}${i + 1}: ${bloom}${NB}Bloom banked, Frost ${frost}.`;
+      return `<div class="year" role="img" aria-label="${esc(label)}">
+      <span class="year__track" aria-hidden="true">
+        <span class="year__bar" style="height:${bar.toFixed(1)}%"></span>
+        <span class="year__mark" style="bottom:${bar.toFixed(1)}%">${pressedFlowerSvg("rose")}</span>
+        <span class="year__frost" style="bottom:${line.toFixed(1)}%"></span>
+      </span>
+      <span class="year__label" aria-hidden="true">Year${NB}${i + 1}</span>
+      <span class="year__value" aria-hidden="true">${bloom}${NB}Bloom</span>
+    </div>`;
+    }).join("");
+    return `<div class="years">${years}</div>`;
+  }
+  function endSummary(r) {
+    return `<section class="summary" aria-label="The run's summary">
+    <h2 class="summary__head">Orders delivered</h2>
+    <ul class="tally-rows">${REGULARS.map((id) => regularTally(r, id)).join("")}</ul>
+    <h2 class="summary__head">Bloom by year</h2>
+    ${yearChart(r)}
+    <p class="summary__key">The bars: Bloom banked each year. The broken line: how high the Frost stood.</p>
+  </section>`;
+  }
   function endLayer(v) {
     const r = v.run;
     const won = v.screen === "won";
     const info = dayInfo(Math.min(r.day, RUN_DAYS - 1));
     const lines = [
-      `${plural(r.stats.delivered, "order")} delivered (${r.stats.heldDeliveries} held first)`,
       r.stats.cleared ? `Hedge cleared ${r.stats.cleared === 1 ? "once" : "twice"}` : "Hedge never cleared",
       `${plural(r.stats.withered, "crop")} withered, ${plural(r.stats.spoiled, "fresh good")} spoiled`
     ].map((l) => `<li>${esc(l)}</li>`).join("");
     return `<div class="layer"><div class="sheet sheet--end" role="dialog" aria-modal="true" aria-labelledby="end-title">
     <h1 id="end-title">${won ? "The village is in flower" : "The sunhouse sleeps"}</h1>
-    <p>${won ? `Bloom reached ${BLOOM_GOAL} in year ${info.year}, ${SEASON_NAME[info.season]}.` : esc(r.notes[r.notes.length - 1] ?? "Frost reached the glass.")}</p>
-    ${won ? "" : `<p class="end__score">Bloom reached <b>${r.bloom}</b> of ${BLOOM_GOAL}: ${BLOOM_GOAL - r.bloom} short.</p>`}
+    <p>${won ? `Bloom reached ${BLOOM_GOAL} in year${NB}${info.year}, ${SEASON_NAME[info.season]}.` : esc(r.notes[r.notes.length - 1] ?? "Frost reached the glass.")}</p>
+    ${won ? "" : `<p class="end__score">Bloom reached <b>${r.bloom}</b> of ${BLOOM_GOAL}: ${BLOOM_GOAL - r.bloom}${NB}short.</p>`}
+    ${endSummary(r)}
     <ul class="kw">${lines}</ul>
-    <div class="sheet__btns"><button class="primary" type="button" data-restart>Plant a new sunhouse</button></div></div></div>`;
+    <div class="sheet__btns"><button class="primary" type="button" data-restart>New season</button></div></div></div>`;
   }
   function startScreen() {
     return `<main class="start">
