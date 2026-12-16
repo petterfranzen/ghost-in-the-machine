@@ -4,7 +4,7 @@
 // No DOM here; main.ts turns taps into these calls and render.ts draws them.
 import { CARDS, CROPS, DRAFT_SEEDS, DRAFT_TOOLS, PAGES, PROCESS_MAX, PROCESSED_FROM, RAW, STARTING_DECK } from './cards.ts';
 import type { CardDef, Good } from './cards.ts';
-import { dayInfo, isSeasonStart, isYearStart, makeWeather, RUN_DAYS } from './calendar.ts';
+import { dayInfo, isSeasonStart, isYearStart, makeWeather, RUN_DAYS, YEARS } from './calendar.ts';
 import type { Weather } from './calendar.ts';
 import { canFill, emptyLarder, makeOffers, REGULARS } from './orders.ts';
 import type { Larder, Order, RegularId } from './orders.ts';
@@ -57,6 +57,12 @@ export type Choice =
   | { kind: 'almanac'; options: string[] }
   | { kind: 'draft'; options: string[] };
 
+// What one regular took this run: how many orders, and which produce they were for.
+export interface RegularTally {
+  count: number;
+  goods: Partial<Record<Good, number>>;
+}
+
 export interface Stats {
   delivered: number;
   heldDeliveries: number; // orders delivered on a later day than filled
@@ -64,7 +70,13 @@ export interface Stats {
   withered: number;
   spoiled: number;
   rotted: number;
+  deliveredTo: Record<RegularId, RegularTally>; // per regular, for the end-page summary
+  bloomByYear: number[]; // the Bloom banked in each year (index 0 is year 1)
+  frostByYear: number[]; // the Frost as each year turned
 }
+
+export const emptyTallies = (): Record<RegularId, RegularTally> =>
+  Object.fromEntries(REGULARS.map((r) => [r, { count: 0, goods: {} }])) as Record<RegularId, RegularTally>;
 
 export interface Run {
   seed: number;
@@ -104,7 +116,10 @@ export function newRun(seed: number): Run {
     clearedYear: 0, larder: emptyLarder(),
     offers: { baker: [], apothecary: [], florist: [] }, held: [],
     weather: makeWeather(seed), pages: [], pending: [], phase: 'play', notes: [],
-    stats: { delivered: 0, heldDeliveries: 0, cleared: 0, withered: 0, spoiled: 0, rotted: 0 },
+    stats: {
+      delivered: 0, heldDeliveries: 0, cleared: 0, withered: 0, spoiled: 0, rotted: 0,
+      deliveredTo: emptyTallies(), bloomByYear: Array(YEARS).fill(0), frostByYear: Array(YEARS).fill(0),
+    },
     nextId: 1,
   };
   beginDay(run);
@@ -274,11 +289,18 @@ export function deliver(run: Run, id: number): boolean {
   const order = run.held[i];
   const bloom = deliveryBloom(run, order);
   run.held.splice(i, 1);
+  const before = run.bloom;
   run.bloom = Math.min(BLOOM_GOAL, run.bloom + bloom);
   run.frost -= frostRelief(bloom, run.frost);
   setBlight(run, run.blight + 1);
   run.stats.delivered += 1;
   if (order.filledDay < run.day) run.stats.heldDeliveries += 1;
+  const tally = run.stats.deliveredTo[order.regular];
+  tally.count += 1;
+  for (const [g, n] of Object.entries(order.wants)) tally.goods[g as Good] = (tally.goods[g as Good] ?? 0) + (n ?? 0);
+  const year = today(run).year;
+  run.stats.bloomByYear[year - 1] += run.bloom - before;
+  run.stats.frostByYear[year - 1] = run.frost;
   checkEnd(run);
   return true;
 }
@@ -380,8 +402,10 @@ export function endDay(run: Run): boolean {
   if (busy(run)) return false;
   run.notes = [];
   const weather = run.weather[run.day];
+  const info = dayInfo(run.day);
   for (const p of run.planters) p.growth += growthToday(run, p, weather);
   run.frost += frostToday(run, weather);
+  run.stats.frostByYear[info.year - 1] = run.frost;
   run.discard.push(...run.hand);
   run.hand = [];
   run.plays = 0;

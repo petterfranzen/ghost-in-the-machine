@@ -3,7 +3,7 @@
 import { basketSvg, goodSvg, hedgeSvg, plantSvg, portraitSvg, pressedFlowerSvg, toolSvg, weatherSvg } from './art.ts';
 import { CARDS, CROPS, GOOD_NAME, GOODS, PAGES } from './cards.ts';
 import type { CardDef, Good } from './cards.ts';
-import { dayInfo, forecast, RUN_DAYS, SEASON_NAME, WEATHER_NAME } from './calendar.ts';
+import { dayInfo, forecast, RUN_DAYS, SEASON_NAME, WEATHER_NAME, YEARS } from './calendar.ts';
 import {
   BLIGHT_MAX, BLIGHT_SAFE, BLOOM_GOAL, canTrade, deliveryBloom, frostRelief, FROST_MAX, frostToday, galeJump, harvestYield,
   hedgeAvailable, HEDGE_POLLEN, hedgeStands, isRipe, PLANTERS_MAX, playsLeft, playsPerDay, targetsFor, today,
@@ -13,7 +13,7 @@ import { goodsText } from './glossary.ts';
 import type { Tip } from './glossary.ts';
 import { INTRO_STEPS } from './intro.ts';
 import { canFill, missing, REGULAR_INFO, REGULARS } from './orders.ts';
-import type { Order } from './orders.ts';
+import type { Order, RegularId } from './orders.ts';
 
 export type Screen = 'start' | 'play' | 'won' | 'lost';
 
@@ -31,7 +31,9 @@ export interface View {
 
 export const esc = (text: string): string => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
 
-const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+// A count and its noun never split across a line: a non-breaking space.
+const NB = '\u00a0';
+const plural = (n: number, word: string): string => `${n}${NB}${word}${n === 1 ? '' : 's'}`;
 
 // ---- small pieces
 
@@ -310,21 +312,66 @@ function coachLayer(v: View): string {
     </div></div>`;
 }
 
+// One line per regular: how many orders they took, and which produce they were for.
+function regularTally(r: Run, id: RegularId): string {
+  const info = REGULAR_INFO[id];
+  const who = `<span class="tally-row__who">${esc(info.name)}, ${esc(info.title)}</span>`;
+  const t = r.stats.deliveredTo[id];
+  if (!t.count) return `<li class="tally-row is-none">${who}<span class="tally-row__count">no orders</span></li>`;
+  const goods = GOODS.filter((g) => (t.goods[g] ?? 0) > 0).map((g) => `${t.goods[g]}${NB}${esc(GOOD_NAME[g])}`).join(' · ');
+  return `<li class="tally-row">${who}<span class="tally-row__count">${plural(t.count, 'order')}</span><span class="tally-row__goods">${goods}</span></li>`;
+}
+
+// Bloom by year: one pressed column a year, the bar as tall as the Bloom
+// banked and a broken Frost line across it. Both axes run full-height = the
+// whole ribbon (Bloom 96, Frost 30), so the marks read against each other.
+function yearChart(r: Run): string {
+  const years = Array.from({ length: YEARS }, (_, i) => {
+    const bloom = r.stats.bloomByYear[i] ?? 0;
+    const frost = r.stats.frostByYear[i] ?? 0;
+    const bar = Math.max(0, Math.min(100, (bloom / BLOOM_GOAL) * 100));
+    const line = Math.max(0, Math.min(100, (frost / FROST_MAX) * 100));
+    const label = `Year${NB}${i + 1}: ${bloom}${NB}Bloom banked, Frost ${frost}.`;
+    return `<div class="year" role="img" aria-label="${esc(label)}">
+      <span class="year__track" aria-hidden="true">
+        <span class="year__bar" style="height:${bar.toFixed(1)}%"></span>
+        <span class="year__mark" style="bottom:${bar.toFixed(1)}%">${pressedFlowerSvg('rose')}</span>
+        <span class="year__frost" style="bottom:${line.toFixed(1)}%"></span>
+      </span>
+      <span class="year__label" aria-hidden="true">Year${NB}${i + 1}</span>
+      <span class="year__value" aria-hidden="true">${bloom}${NB}Bloom</span>
+    </div>`;
+  }).join('');
+  return `<div class="years">${years}</div>`;
+}
+
+// The run's record, in the journal's own hand: the orders each regular took,
+// and the Bloom against the Frost, year by year.
+function endSummary(r: Run): string {
+  return `<section class="summary" aria-label="The run's summary">
+    <h2 class="summary__head">Orders delivered</h2>
+    <ul class="tally-rows">${REGULARS.map((id) => regularTally(r, id)).join('')}</ul>
+    <h2 class="summary__head">Bloom by year</h2>
+    ${yearChart(r)}
+    <p class="summary__key">The bars: Bloom banked each year. The broken line: how high the Frost stood.</p>
+  </section>`;
+}
+
 function endLayer(v: View): string {
   const r = v.run;
   const won = v.screen === 'won';
   const info = dayInfo(Math.min(r.day, RUN_DAYS - 1));
   const lines = [
-    `${plural(r.stats.delivered, 'order')} delivered (${r.stats.heldDeliveries} held first)`,
     r.stats.cleared ? `Hedge cleared ${r.stats.cleared === 1 ? 'once' : 'twice'}` : 'Hedge never cleared',
     `${plural(r.stats.withered, 'crop')} withered, ${plural(r.stats.spoiled, 'fresh good')} spoiled`,
   ].map((l) => `<li>${esc(l)}</li>`).join('');
   return `<div class="layer"><div class="sheet sheet--end" role="dialog" aria-modal="true" aria-labelledby="end-title">
     <h1 id="end-title">${won ? 'The village is in flower' : 'The sunhouse sleeps'}</h1>
-    <p>${won ? `Bloom reached ${BLOOM_GOAL} in year ${info.year}, ${SEASON_NAME[info.season]}.` : esc(r.notes[r.notes.length - 1] ?? 'Frost reached the glass.')}</p>
-    ${won ? '' : `<p class="end__score">Bloom reached <b>${r.bloom}</b> of ${BLOOM_GOAL}: ${BLOOM_GOAL - r.bloom} short.</p>`}
+    <p>${won ? `Bloom reached ${BLOOM_GOAL} in year${NB}${info.year}, ${SEASON_NAME[info.season]}.` : esc(r.notes[r.notes.length - 1] ?? 'Frost reached the glass.')}</p>
+    ${won ? '' : `<p class="end__score">Bloom reached <b>${r.bloom}</b> of ${BLOOM_GOAL}: ${BLOOM_GOAL - r.bloom}${NB}short.</p>`}
+    ${endSummary(r)}
     <ul class="kw">${lines}</ul>
-    <div class="sheet__btns"><button class="primary" type="button" data-restart>Plant a new sunhouse</button></div></div></div>`;
+    <div class="sheet__btns"><button class="primary" type="button" data-restart>New season</button></div></div></div>`;
 }
 
 function startScreen(): string {

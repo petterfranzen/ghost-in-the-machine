@@ -10,7 +10,8 @@ import { getStorage, INTRO_KEY, INTRO_STEPS, introSeen, markIntroSeen } from '..
 import type { StorageLike } from '../src/intro.ts';
 import { cardHtml, renderShell } from '../src/render.ts';
 import type { View } from '../src/render.ts';
-import { simulate } from '../tools/simulate.ts';
+import { REGULAR_INFO } from '../src/orders.ts';
+import { playRun, simulate } from '../tools/simulate.ts';
 
 // ---- explanations
 
@@ -92,6 +93,17 @@ test('a selected seed lights up the empty planters; the choice layers and the en
   assert.equal((almanac.match(/class="leaf"/g) ?? []).length, 3);
   assert.ok(renderShell({ ...v, screen: 'won' }).includes('data-restart'));
   assert.ok(cardHtml(CARDS.wheat, { index: 0 }).includes('data-tip="card:wheat"'));
+});
+
+test('the end page sums the run up: orders per regular, Bloom by year, one New season', () => {
+  const played = playRun(1042, 'thoughtful');
+  const end = renderShell({ ...viewOf(), run: played.run, screen: played.run.phase === 'won' ? 'won' : 'lost' });
+  assert.ok(end.includes('Orders delivered') && end.includes('Bloom by year'));
+  assert.equal((end.match(/class="year" role="img"/g) ?? []).length, 3);
+  for (const id of ['baker', 'apothecary', 'florist'] as const) assert.ok(end.includes(REGULAR_INFO[id].name), id);
+  assert.equal((end.match(/data-restart/g) ?? []).length, 1);
+  // a number never sits loose from its noun, so it cannot wrap away from it
+  assert.match(end, /[0-9]\u00a0(order|orders|grain|herbs|Bloom)/);
 });
 
 // ---- balance

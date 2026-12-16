@@ -63,6 +63,40 @@ None of Against the Storm's names or structures were borrowed. From it come
 the ideas of a slow pressure you push back by delivering goods, seasonal
 storms that punish what you left exposed, and a yearly rule choice.
 
+## Iteration 3 (the run summary)
+
+> Petter, 6 Dec (the previous verdict, kept): "Game is a decent Slay the Spire
+> clone, needs a bit more decision-making and an intro explanation of the stats
+> and what cards do. Unknown where you are going and growth is too strong.
+> Good enough to pick up and keep working on." Then: "cannot copy slay the
+> spire either, it needs distinct look and gameplay" and "Reminds me of plants
+> vs zombies. Research 'against the storm' for mechanics. But keep the garden
+> theme and the deckbuilding elements."
+
+Backlog item 2. The end of a run used to be a score and a button. Now the end
+page is the journal's own record of the run, and nothing has to be dismissed
+before you read it or start again:
+
+- **Orders delivered, per regular.** Each of Mrs Pell, Mr Aske and Wren gets a
+  ruled line: how many orders they took, and which produce those orders were
+  for (e.g. "29 grain · 3 flour"). A regular who took nothing reads "no orders"
+  rather than being left out.
+- **Bloom by year.** Three columns, one a year, drawn as pressed columns: the
+  bar is the Bloom banked that year (full height is the whole ribbon, 96) with
+  a pressed flower at its top, and a broken Frost line crosses it at the height
+  the Frost stood as that year turned (full height is 30). The two axes share
+  the column, so you can read Bloom banked against Frost survived.
+- **One button.** "New season" is the only control, and the only thing to
+  press: the game remembers nothing about the last run and restarts at once
+  (the old "Plant a new sunhouse" button, renamed to the season wording).
+
+Everything stays inside the run's own state: `Stats` in `src/garden.ts` now
+carries `deliveredTo` (a count and a goods tally per regular) and
+`bloomByYear`/`frostByYear`, filled as you deliver and as each day turns, so
+the summary is drawn from what actually happened and not from a re-run. The
+layout is a two-column grid of ruler lines and a small flex row of columns, so
+it holds at 390x844 and 1280x800 without scrolling.
+
 ## The idea
 
 A deck-builder is built for a phone: a handful of big cards, one thumb, short
@@ -100,6 +134,8 @@ reproduces it byte for byte.
 - **End the day** to grow everything by the day's weather.
 - **Deck** (the tin) and **?** in the header list your cards and replay the
   walkthrough. Escape closes any sheet.
+- **At the end**, the run's record is on the page: the orders each regular
+  took, and Bloom by year against the Frost. **New season** starts again.
 
 ## How it was built
 
@@ -164,6 +200,5 @@ rest.
 
 ## What I'd do next
 
-- A run summary on the end page: orders delivered per regular, Bloom by year.
 - A fourth regular who arrives in year 2 with mixed orders.
 - A pressed-flower margin that fills in as you deliver, as a record of the run.
