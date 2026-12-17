@@ -26,6 +26,7 @@ const sendBtn = el<HTMLButtonElement>('#send');
 const ledger = el('#ledger');
 const tour = el('#tour');
 const tourText = el('#tour-text');
+const tourNext = el<HTMLButtonElement>('#tour-next');
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** localStorage, but a browser that refuses it still gets a full game. */
@@ -158,6 +159,7 @@ function tourStep(at: number): void {
   if (at >= TOUR.length) return closeTour();
   tourAt = at;
   tourText.textContent = TOUR[at].text;
+  tourNext.textContent = at === TOUR.length - 1 ? 'Start' : 'Next';
   if (TOUR[at].target) document.querySelector(TOUR[at].target)?.classList.add('touring');
 }
 
@@ -179,7 +181,7 @@ function openLedger(): void {
 }
 
 function wire(): void {
-  el('#tour-next').addEventListener('click', () => tourStep(tourAt + 1));
+  tourNext.addEventListener('click', () => tourStep(tourAt + 1));
   el('#tour-skip').addEventListener('click', closeTour);
   el('#ledger-btn').addEventListener('click', openLedger);
   el('#ledger-close').addEventListener('click', () => { ledger.hidden = true; });
