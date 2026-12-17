@@ -755,12 +755,12 @@
   var NB = "\xA0";
   var plural = (n, word) => `${n}${NB}${word}${n === 1 ? "" : "s"}`;
   var SHORT = {
-    water: "+1 growth, +2 in rain",
+    water: "+1\xA0growth, +2\xA0in rain",
     mulch: "beats cold and drought",
     cloche: "shelter from blight",
-    feed: "+1 of each good",
-    prune: "Blight \u22122",
-    compost: "Blight \u22121, lose a card",
+    feed: "+1\xA0of each good",
+    prune: "Blight\xA0\u22122",
+    compost: "Blight\xA0\u22121, lose a card",
     mill: "grain \u2192 flour",
     dry: "herbs \u2192 dried",
     press: "blooms \u2192 pressed"
@@ -768,7 +768,8 @@
   function cardShort(card) {
     if (card.crop) {
       const c = CROPS[card.crop];
-      return `${c.days} growth \xB7 ${Object.entries(c.yields).map(([g, n]) => `${n} ${g}`).join(" + ")}`;
+      const yields = Object.entries(c.yields).map(([g, n]) => `${n}\xA0${g}`).join(" + ");
+      return `${c.days}\xA0growth \xB7 ${yields}`;
     }
     return SHORT[card.id] ?? "";
   }

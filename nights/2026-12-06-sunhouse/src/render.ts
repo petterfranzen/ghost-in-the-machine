@@ -38,14 +38,17 @@ const plural = (n: number, word: string): string => `${n}${NB}${word}${n === 1 ?
 // ---- small pieces
 
 const SHORT: Record<string, string> = {
-  water: '+1 growth, +2 in rain', mulch: 'beats cold and drought', cloche: 'shelter from blight', feed: '+1 of each good',
-  prune: 'Blight −2', compost: 'Blight −1, lose a card', mill: 'grain → flour', dry: 'herbs → dried', press: 'blooms → pressed',
+  water: '+1\u00A0growth, +2\u00A0in rain', mulch: 'beats cold and drought', cloche: 'shelter from blight', feed: '+1\u00A0of each good',
+  prune: 'Blight\u00A0−2', compost: 'Blight\u00A0−1, lose a card', mill: 'grain → flour', dry: 'herbs → dried', press: 'blooms → pressed',
 };
 
 export function cardShort(card: CardDef): string {
   if (card.crop) {
+    // A number and the word it counts stay on one line: a non-breaking space
+    // (\u00A0) keeps them together when a narrow card wraps its subtitle.
     const c = CROPS[card.crop];
-    return `${c.days} growth · ${Object.entries(c.yields).map(([g, n]) => `${n} ${g}`).join(' + ')}`;
+    const yields = Object.entries(c.yields).map(([g, n]) => `${n}\u00A0${g}`).join(' + ');
+    return `${c.days}\u00A0growth · ${yields}`;
   }
   return SHORT[card.id] ?? '';
 }
