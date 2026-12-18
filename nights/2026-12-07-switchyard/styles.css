@@ -153,7 +153,9 @@ body {
 }
 
 .card__label {
-  font-size: 16px;
+  /* One line per label, whatever the yard's width: shrink the text, never wrap. */
+  white-space: nowrap;
+  font-size: clamp(12px, 3.4vw, 15px);
   line-height: 1.1;
   text-align: center;
 }
@@ -217,9 +219,14 @@ body {
   background: rgba(30, 34, 37, 0.96);
 }
 
+/* The Ledger is a solid desk: nothing behind it shows through the rows. */
+#ledger {
+  background: var(--desk);
+}
+
 #tour {
   justify-content: center;
-  background: rgba(24, 28, 30, 0.55);
+  background: rgba(24, 28, 30, 0.35);
   pointer-events: none;
 }
 
@@ -308,9 +315,16 @@ body {
 }
 
 .touring {
+  position: relative;
+  z-index: 6; /* above the tour backdrop, so the brass outline stays bright */
   outline: 3px solid var(--brass);
   outline-offset: 2px;
   border-radius: 10px;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
 }
 
 

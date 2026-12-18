@@ -1010,6 +1010,7 @@
   var ledger = el("#ledger");
   var tour = el("#tour");
   var tourText = el("#tour-text");
+  var tourNext = el("#tour-next");
   var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   function readStore(key2, fallback) {
     try {
@@ -1123,6 +1124,7 @@
     if (at >= TOUR.length) return closeTour();
     tourAt = at;
     tourText.textContent = TOUR[at].text;
+    tourNext.textContent = at === TOUR.length - 1 ? "Start" : "Next";
     if (TOUR[at].target) document.querySelector(TOUR[at].target)?.classList.add("touring");
   }
   function closeTour() {
@@ -1140,7 +1142,7 @@
     el("#ledger-close").focus();
   }
   function wire() {
-    el("#tour-next").addEventListener("click", () => tourStep(tourAt + 1));
+    tourNext.addEventListener("click", () => tourStep(tourAt + 1));
     el("#tour-skip").addEventListener("click", closeTour);
     el("#ledger-btn").addEventListener("click", openLedger);
     el("#ledger-close").addEventListener("click", () => {
