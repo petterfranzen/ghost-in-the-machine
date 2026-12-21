@@ -318,11 +318,51 @@
     state2.hint = `Wave ${state2.wave}: ${state2.spawns.length} wagons on the incline.`;
   }
 
+  // src/view.ts
+  var TILE2 = 60;
+  var BLEED = 16;
+  var place = (v, wide) => wide ? { x: v.y, y: v.x } : v;
+  var isWide = () => window.matchMedia("(min-width: 900px)").matches;
+  function corner(route2, k, r, t) {
+    const o = route2[k - 1];
+    const q = route2[k];
+    const n = route2[k + 1];
+    const l0 = Math.hypot(q.x - o.x, q.y - o.y);
+    const l1 = Math.hypot(n.x - q.x, n.y - q.y);
+    const bend = {
+      s: { x: q.x - (q.x - o.x) / l0 * r, y: q.y - (q.y - o.y) / l0 * r },
+      e: { x: q.x + (n.x - q.x) / l1 * r, y: q.y + (n.y - q.y) / l1 * r }
+    };
+    const m = 1 - t;
+    return {
+      x: m * m * bend.s.x + 2 * m * t * q.x + t * t * bend.e.x,
+      y: m * m * bend.s.y + 2 * m * t * q.y + t * t * bend.e.y
+    };
+  }
+  function railPoint(route2, dist, r = 0.5) {
+    const radius = r * TILE2;
+    let left = dist * TILE2;
+    for (let i = 1; i < route2.length; i += 1) {
+      const a = route2[i - 1];
+      const b = route2[i];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (left <= len || i === route2.length - 1) {
+        if (i > 1 && left < radius) return corner(route2, i - 1, radius, 0.5 + left / (2 * radius));
+        if (i < route2.length - 1 && left > len - radius) return corner(route2, i, radius, (left - (len - radius)) / (2 * radius));
+        const d = Math.min(left, len);
+        return { x: a.x + (b.x - a.x) / len * d, y: a.y + (b.y - a.y) / len * d };
+      }
+      left -= len;
+    }
+    return { ...route2[route2.length - 1] };
+  }
+
   // src/input.ts
-  var toLogical = (view2, x, y) => ({
-    x: (x - view2.ox) / view2.scale,
-    y: (y - view2.oy) / view2.scale
-  });
+  function toLogical(view2, x, y) {
+    const lx = (x - view2.ox) / view2.scale - BLEED;
+    const ly = (y - view2.oy) / view2.scale - BLEED;
+    return view2.wide ? { x: ly, y: lx } : { x: lx, y: ly };
+  }
   function setRanges(state2, on) {
     state2.showRanges = on;
   }
@@ -364,21 +404,170 @@
   }
 
   // src/paint.ts
-  var YARD = "#bdb7a8";
-  var YARD_DARK = "#a8a293";
-  var BALLAST = "#8f887a";
-  var BALLAST_EDGE = "#767061";
-  var RAIL = "#6b747f";
-  var RAIL_LIGHT = "#8b959f";
-  var SLEEPER = "#6f6250";
+  var C = {
+    ground: "#D9BC8C",
+    groundLit: "#E4CB9F",
+    groundDim: "#C9A876",
+    bed: "#5A5450",
+    bedLit: "#6E675F",
+    sleeper: "#352B28",
+    rail: "#F1E7D0",
+    railDark: "#26262A",
+    bracket: "#A5855A",
+    navy: "#14252D",
+    slate: "#24404B",
+    cream: "#F5E9CF",
+    red: "#D2452F",
+    redDim: "#A53323",
+    brass: "#E8A92C",
+    blue: "#2F6FA8",
+    blueLit: "#4C8FC9",
+    orange: "#DE7A35",
+    sand: "#F1D9A0",
+    shadow: "rgba(32,34,56,0.34)"
+  };
+  var LIGHT = { x: 0.7, y: 0.7 };
+  function rr(c, x, y, w, h, r) {
+    c.beginPath();
+    c.roundRect(x, y, w, h, r);
+  }
+  function cast(c, height, path) {
+    c.fillStyle = C.shadow;
+    c.beginPath();
+    c.save();
+    c.translate(LIGHT.x * height, LIGHT.y * height);
+    path();
+    c.restore();
+    c.fill();
+  }
+  var hash = (a, b) => (Math.sin(a * 12.9898 + b * 78.233) * 43758.5453 % 1 + 1) % 1;
+  function paintGround(c, W2, H2) {
+    c.fillStyle = C.ground;
+    c.fillRect(0, 0, W2, H2);
+    for (let i = 0; i < 14; i += 1) {
+      c.fillStyle = i % 2 ? "rgba(228,203,159,0.55)" : "rgba(201,168,118,0.40)";
+      c.beginPath();
+      c.ellipse(hash(i, 1) * W2, hash(i, 2) * H2, 40 + hash(i, 3) * 70, 18 + hash(i, 4) * 26, -0.6, 0, 7);
+      c.fill();
+    }
+    for (let i = 0; i < 260; i += 1) {
+      c.fillStyle = i % 3 ? "rgba(120,92,58,0.30)" : "rgba(255,246,220,0.55)";
+      c.fillRect(hash(i, 7) * W2, hash(i, 8) * H2, 1 + hash(i, 9) * 1.6, 1 + hash(i, 10) * 1.2);
+    }
+  }
+  function paintPlot(c, p, lit) {
+    c.fillStyle = lit ? "rgba(232,169,44,0.34)" : "rgba(255,244,214,0.26)";
+    rr(c, p.x - 25, p.y - 25, 50, 50, 4);
+    c.fill();
+    c.strokeStyle = lit ? "#A56A00" : C.bracket;
+    c.lineWidth = 2;
+    c.beginPath();
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      c.moveTo(p.x + sx * 25, p.y + sy * 15);
+      c.lineTo(p.x + sx * 25, p.y + sy * 25);
+      c.lineTo(p.x + sx * 15, p.y + sy * 25);
+    }
+    c.stroke();
+  }
+  function paintTrack(c, route2, tiles, wide) {
+    const at = (d) => place(railPoint(route2, d), wide);
+    const pts = [];
+    for (let d = 0; d <= tiles; d += 0.05) pts.push(at(d));
+    const line = (off) => {
+      c.beginPath();
+      pts.forEach((p, i) => {
+        const q = pts[Math.min(i + 1, pts.length - 1)];
+        const o = pts[Math.max(i - 1, 0)];
+        const l = Math.hypot(q.x - o.x, q.y - o.y) || 1;
+        const x = p.x - (q.y - o.y) / l * off;
+        const y = p.y + (q.x - o.x) / l * off;
+        if (i) c.lineTo(x, y);
+        else c.moveTo(x, y);
+      });
+    };
+    c.lineJoin = c.lineCap = "round";
+    c.save();
+    c.translate(2, 3);
+    line(0);
+    c.strokeStyle = "rgba(120,88,52,0.55)";
+    c.lineWidth = 38;
+    c.stroke();
+    c.restore();
+    line(0);
+    c.strokeStyle = C.bed;
+    c.lineWidth = 36;
+    c.stroke();
+    c.strokeStyle = C.bedLit;
+    c.lineWidth = 28;
+    c.stroke();
+    c.strokeStyle = C.sleeper;
+    c.lineWidth = 5;
+    c.lineCap = "butt";
+    for (let d = 0.1; d < tiles; d += 0.2) {
+      const p = at(d);
+      const q = at(Math.min(tiles, d + 0.02));
+      const l = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+      const nx = -(q.y - p.y) / l * 12;
+      const ny = (q.x - p.x) / l * 12;
+      c.beginPath();
+      c.moveTo(p.x - nx, p.y - ny);
+      c.lineTo(p.x + nx, p.y + ny);
+      c.stroke();
+    }
+    for (const off of [-7, 7]) {
+      c.save();
+      c.translate(1.5, 1.5);
+      line(off);
+      c.strokeStyle = C.railDark;
+      c.lineWidth = 3;
+      c.stroke();
+      c.restore();
+      line(off);
+      c.strokeStyle = C.rail;
+      c.lineWidth = 2.2;
+      c.stroke();
+    }
+  }
+  var shedBox = (p, wide) => {
+    const w = wide ? 48 : 58;
+    const h = wide ? 58 : 48;
+    return { x: wide ? p.x - 20 : p.x - 29, y: wide ? p.y - 29 : p.y - 20, w, h };
+  };
+  function paintSheds(c, p, wide) {
+    const { x, y, w, h } = shedBox(p, wide);
+    cast(c, 12, () => c.rect(x, y, w, h));
+    c.fillStyle = C.red;
+    c.fillRect(x, y, w, h);
+    for (let i = 0; i < 4; i += 1) {
+      c.fillStyle = i % 2 ? C.redDim : "#E2603F";
+      if (wide) c.fillRect(x + i * 12, y, 12, h);
+      else c.fillRect(x, y + i * 12, w, 12);
+      c.fillStyle = "rgba(245,233,207,0.85)";
+      if (wide) c.fillRect(x + i * 12 + 2, y + 8, 3, h - 16);
+      else c.fillRect(x + 8, y + i * 12 + 2, w - 16, 3);
+    }
+    c.fillStyle = C.navy;
+    if (wide) c.fillRect(x - 4, p.y - 15, 6, 30);
+    else c.fillRect(p.x - 15, y - 4, 30, 6);
+  }
+  function paintShedLamp(c, p, wide, health2) {
+    const { x, y } = shedBox(p, wide);
+    const lamp = health2 > 0.6 ? "#6FCF7C" : health2 > 0.35 ? "#F2B632" : "#FF5A3C";
+    const lx = wide ? x - 6 : p.x + 22;
+    const ly = wide ? p.y - 22 : y - 6;
+    c.fillStyle = C.navy;
+    c.beginPath();
+    c.arc(lx, ly, 6, 0, 7);
+    c.fill();
+    c.fillStyle = lamp;
+    c.beginPath();
+    c.arc(lx, ly, 3.6, 0, 7);
+    c.fill();
+  }
   var INK = "#2e3336";
-  var BRASS = "#d9a03a";
-  var RUST = "#a75632";
   var PAPER = "#f4f1e8";
-  var centre = (col, row, tile) => ({
-    x: (col + 0.5) * tile,
-    y: (row + 0.5) * tile
-  });
+  var BRASS = "#d9a03a";
+  var SLEEPER = "#6f6250";
   function roundRect(ctx2, x, y, w, h, r) {
     const radius = Math.min(r, w / 2, h / 2);
     ctx2.beginPath();
@@ -389,7 +578,6 @@
     ctx2.arcTo(x, y, x + w, y, radius);
     ctx2.closePath();
   }
-  var hash = (a, b) => (Math.sin(a * 12.9898 + b * 78.233) * 43758.5453 % 1 + 1) % 1;
 
   // src/sprites.ts
   var STEEL = "#57616a";
@@ -505,8 +693,8 @@
     ctx2.fill();
     ctx2.globalAlpha = 1;
   }
-  function drawMachine(ctx2, m, aim, t) {
-    const p = centre(m.cell.col, m.cell.row, 60);
+  function drawMachine(ctx2, m, at, aim, t) {
+    const p = at;
     ctx2.save();
     if (m.key === "chock") drawChock(ctx2, m, p);
     if (m.key === "magnet") drawMagnet(ctx2, p, aim);
@@ -515,17 +703,12 @@
     pips(ctx2, m, p);
     ctx2.restore();
   }
-  function wagonAngle(dist) {
-    const a = pointAt(dist);
-    const b = pointAt(dist + 0.25);
-    return Math.atan2(b.y - a.y, b.x - a.x);
-  }
-  function drawWagonBody(ctx2, w, at) {
+  function drawWagonBody(ctx2, w, at, ang) {
     const spec = WAGONS[w.key];
     const colour = w.golden ? BRASS : spec.colour;
     ctx2.save();
     ctx2.translate(at.x, at.y);
-    ctx2.rotate(wagonAngle(w.dist));
+    ctx2.rotate(ang);
     if (w.key === "skate") {
       body(ctx2, 30, 12, -4, colour);
       wheels(ctx2, 11, 4, 0);
@@ -567,9 +750,8 @@
     ctx2.fillStyle = share > 0.4 ? "#7fae6b" : "#d96a5a";
     ctx2.fillRect(at.x - 14, at.y - 26, 28 * share, 4);
   }
-  function drawWagon(ctx2, w, t) {
-    const at = pointAt(w.dist);
-    drawWagonBody(ctx2, w, at);
+  function drawWagon(ctx2, w, at, ang, t) {
+    drawWagonBody(ctx2, w, at, ang);
     health(ctx2, w, at);
     if (!w.golden) return;
     ctx2.globalAlpha = 0.5 + 0.4 * Math.sin(t * 5);
@@ -633,127 +815,52 @@
   }
 
   // src/render.ts
-  function paintGround(ctx2) {
-    ctx2.fillStyle = YARD;
-    ctx2.fillRect(0, 0, W, H);
-    ctx2.fillStyle = YARD_DARK;
-    for (let row = 0; row < H; row += 30) {
-      if (Math.round(row / 30) % 2 === 0) ctx2.fillRect(0, row, W, 15);
+  var layer = null;
+  var layerKey = "";
+  function paintStatic(c, wide, lw, lh) {
+    paintGround(c, lw, lh);
+    c.save();
+    c.translate(BLEED, BLEED);
+    for (const cell of plots()) paintPlot(c, place(cellCentre(cell.col, cell.row), wide), false);
+    paintTrack(c, routePoints(), PATH_TILES, wide);
+    paintSheds(c, place(shedsCentre, wide), wide);
+    c.restore();
+  }
+  function layerFor(wide, lw, lh, w, h) {
+    const canvas2 = layer ?? (layer = document.createElement("canvas"));
+    canvas2.width = w;
+    canvas2.height = h;
+    const c = canvas2.getContext("2d");
+    c.setTransform(w / lw, 0, 0, h / lh, 0, 0);
+    c.clearRect(0, 0, lw, lh);
+    paintStatic(c, wide, lw, lh);
+    return canvas2;
+  }
+  var placeShot = (s, wide) => wide ? { ...s, x: s.y, y: s.x, tx: s.ty, ty: s.tx } : s;
+  var placePop = (p, wide) => wide ? { ...p, x: p.y, y: p.x } : p;
+  function aimFor(state2, m, wide) {
+    const p = place(cellCentre(m.cell.col, m.cell.row), wide);
+    let nearest = -1;
+    let best2 = Infinity;
+    for (const w of state2.wagons) {
+      const q2 = pointAt(w.dist);
+      const d = Math.hypot(q2.x - p.x, q2.y - p.y);
+      if (d < best2) {
+        best2 = d;
+        nearest = w.dist;
+      }
     }
-    ctx2.fillStyle = "rgba(255, 255, 255, 0.18)";
-    for (let i = 0; i < 40; i += 1) {
-      ctx2.beginPath();
-      ctx2.arc(hash(i, 3) * W, hash(i, 11) * H, 1.5 + hash(i, 5) * 1.5, 0, Math.PI * 2);
-      ctx2.fill();
-    }
+    if (nearest < 0) return 0;
+    const q = place(pointAt(nearest), wide);
+    return Math.atan2(q.y - p.y, q.x - p.x) - Math.PI / 2;
   }
-  function paintBallastCell(ctx2, col, row, faint) {
-    const p = centre(col, row, 60);
-    ctx2.fillStyle = faint ? "rgba(118, 112, 97, 0.25)" : BALLAST;
-    roundRect(ctx2, p.x - 27, p.y - 27, 54, 54, 7);
-    ctx2.fill();
-    ctx2.strokeStyle = BALLAST_EDGE;
-    ctx2.lineWidth = 1.6;
-    ctx2.stroke();
-    if (faint) return;
-    ctx2.fillStyle = "rgba(46, 51, 54, 0.22)";
-    for (let i = 0; i < 7; i += 1) {
-      ctx2.beginPath();
-      ctx2.arc(p.x - 20 + hash(col * 7 + i, row) * 40, p.y - 20 + hash(col, row * 5 + i) * 40, 1.5, 0, Math.PI * 2);
-      ctx2.fill();
-    }
-  }
-  function paintBallast(ctx2) {
-    for (const cell of plots()) paintBallastCell(ctx2, cell.col, cell.row, false);
-  }
-  function sleepers(ctx2, a, b) {
-    const length = Math.hypot(b.x - a.x, b.y - a.y);
-    const nx = -(b.y - a.y) / length;
-    const ny = (b.x - a.x) / length;
-    ctx2.strokeStyle = SLEEPER;
-    ctx2.lineWidth = 3;
-    for (let d = 9; d < length; d += 13) {
-      const x = a.x + (b.x - a.x) / length * d;
-      const y = a.y + (b.y - a.y) / length * d;
-      ctx2.beginPath();
-      ctx2.moveTo(x - nx * 9, y - ny * 9);
-      ctx2.lineTo(x + nx * 9, y + ny * 9);
-      ctx2.stroke();
-    }
-  }
-  function railLine(ctx2, a, b, offset) {
-    const length = Math.hypot(b.x - a.x, b.y - a.y);
-    const nx = -(b.y - a.y) / length * offset;
-    const ny = (b.x - a.x) / length * offset;
-    ctx2.strokeStyle = RAIL;
-    ctx2.lineWidth = 5;
-    ctx2.beginPath();
-    ctx2.moveTo(a.x + nx, a.y + ny);
-    ctx2.lineTo(b.x + nx, b.y + ny);
-    ctx2.stroke();
-    ctx2.strokeStyle = RAIL_LIGHT;
-    ctx2.lineWidth = 1.4;
-    ctx2.beginPath();
-    ctx2.moveTo(a.x + nx - nx * 0.3, a.y + ny - ny * 0.3);
-    ctx2.lineTo(b.x + nx - nx * 0.3, b.y + ny - ny * 0.3);
-    ctx2.stroke();
-  }
-  function paintRails(ctx2) {
-    const route2 = routePoints();
-    for (let i = 1; i < route2.length; i += 1) sleepers(ctx2, route2[i - 1], route2[i]);
-    for (let i = 1; i < route2.length; i += 1) {
-      railLine(ctx2, route2[i - 1], route2[i], 6);
-      railLine(ctx2, route2[i - 1], route2[i], -6);
-    }
-  }
-  function paintIncline(ctx2) {
-    const top = routePoints()[1];
-    ctx2.fillStyle = RUST;
-    ctx2.beginPath();
-    ctx2.moveTo(top.x - 30, -4);
-    ctx2.lineTo(top.x + 30, -4);
-    ctx2.lineTo(top.x + 20, 26);
-    ctx2.lineTo(top.x - 20, 26);
-    ctx2.closePath();
-    ctx2.fill();
-    ctx2.strokeStyle = INK;
-    ctx2.lineWidth = 1.5;
-    ctx2.stroke();
-    ctx2.fillStyle = BRASS;
-    ctx2.beginPath();
-    ctx2.arc(top.x, 6, 4, 0, Math.PI * 2);
-    ctx2.fill();
-  }
-  function paintSheds(ctx2, state2) {
-    const at = shedsCentre;
-    const health2 = state2.condition / SHED_CONDITION;
-    ctx2.fillStyle = "#5b6b52";
-    roundRect(ctx2, at.x - 52, at.y - 26, 104, 52, 5);
-    ctx2.fill();
-    ctx2.strokeStyle = INK;
-    ctx2.lineWidth = 2;
-    ctx2.stroke();
-    ctx2.fillStyle = "#43513c";
-    for (const door of [-28, 28]) {
-      roundRect(ctx2, at.x + door - 12, at.y - 12, 24, 38, 3);
-      ctx2.fill();
-      ctx2.stroke();
-    }
-    ctx2.fillStyle = health2 > 0.35 ? "#7fae6b" : "#d96a5a";
-    ctx2.beginPath();
-    ctx2.arc(at.x, at.y - 34, 5, 0, Math.PI * 2);
-    ctx2.fill();
-    ctx2.strokeStyle = INK;
-    ctx2.lineWidth = 1.4;
-    ctx2.stroke();
-  }
-  function paintRanges(ctx2, state2) {
+  function paintRanges(ctx2, state2, wide) {
     for (const m of state2.machines) {
       const spec = MACHINES[m.key];
       if (spec.range <= 0) continue;
-      const p = cellCentre(m.cell.col, m.cell.row);
+      const p = place(cellCentre(m.cell.col, m.cell.row), wide);
       ctx2.fillStyle = "rgba(95, 143, 190, 0.16)";
-      ctx2.strokeStyle = "rgba(242, 239, 230, 0.65)";
+      ctx2.strokeStyle = "rgba(245, 233, 207, 0.65)";
       ctx2.lineWidth = 2;
       ctx2.setLineDash([7, 5]);
       ctx2.beginPath();
@@ -763,46 +870,47 @@
       ctx2.setLineDash([]);
     }
   }
-  function paintSelected(ctx2, state2) {
+  function paintSelected(ctx2, state2, wide) {
     if (!state2.selected) return;
-    const p = centre(state2.selected.col, state2.selected.row, 60);
-    ctx2.strokeStyle = BRASS;
+    const p = place(cellCentre(state2.selected.col, state2.selected.row), wide);
+    ctx2.strokeStyle = C.brass;
     ctx2.lineWidth = 3;
     roundRect(ctx2, p.x - 28, p.y - 28, 56, 56, 8);
     ctx2.stroke();
   }
-  function aimFor(state2, m) {
-    const p = cellCentre(m.cell.col, m.cell.row);
-    let nearest = -1;
-    let bestDist = Infinity;
+  function paintDynamic(ctx2, state2, t, wide) {
+    ctx2.save();
+    ctx2.translate(BLEED, BLEED);
+    paintSelected(ctx2, state2, wide);
+    if (state2.showRanges) paintRanges(ctx2, state2, wide);
+    for (const m of state2.machines) drawMachine(ctx2, m, place(cellCentre(m.cell.col, m.cell.row), wide), aimFor(state2, m, wide), t);
+    const route2 = routePoints();
     for (const w of state2.wagons) {
-      const q2 = pointAt(w.dist);
-      const d = Math.hypot(q2.x - p.x, q2.y - p.y);
-      if (d < bestDist) {
-        bestDist = d;
-        nearest = w.dist;
-      }
+      const at = place(railPoint(route2, w.dist), wide);
+      const next = place(railPoint(route2, w.dist + 0.1), wide);
+      drawWagon(ctx2, w, at, Math.atan2(next.y - at.y, next.x - at.x), t);
     }
-    if (nearest < 0) return 0;
-    const q = pointAt(nearest);
-    return Math.atan2(q.y - p.y, q.x - p.x) - Math.PI / 2;
+    for (const s of state2.shots) drawShot(ctx2, placeShot(s, wide), t);
+    for (const p of state2.pops) drawPop(ctx2, placePop(p, wide));
+    paintShedLamp(ctx2, place(shedsCentre, wide), wide, state2.condition / SHED_CONDITION);
+    ctx2.restore();
   }
-  function render(ctx2, state2, reduced2) {
+  function render(ctx2, state2, reduced2, frame2) {
     const t = reduced2 ? 0 : state2.elapsed;
-    paintGround(ctx2);
-    paintBallast(ctx2);
-    paintRails(ctx2);
-    paintIncline(ctx2);
-    paintSheds(ctx2, state2);
-    paintSelected(ctx2, state2);
-    if (state2.showRanges) paintRanges(ctx2, state2);
-    for (const m of state2.machines) drawMachine(ctx2, m, aimFor(state2, m), t);
-    for (const w of state2.wagons) drawWagon(ctx2, w, t);
-    for (const s of state2.shots) drawShot(ctx2, s, t);
-    for (const p of state2.pops) drawPop(ctx2, p);
-    ctx2.strokeStyle = INK;
-    ctx2.lineWidth = 2;
-    ctx2.strokeRect(1, 1, W - 2, H - 2);
+    const w = Math.max(1, Math.round(frame2.lw * frame2.scale * frame2.dpr));
+    const h = Math.max(1, Math.round(frame2.lh * frame2.scale * frame2.dpr));
+    const key2 = `${frame2.wide}|${w}|${h}`;
+    if (key2 !== layerKey) {
+      layerFor(frame2.wide, frame2.lw, frame2.lh, w, h);
+      layerKey = key2;
+    }
+    const dx = frame2.ox * frame2.dpr;
+    const dy = frame2.oy * frame2.dpr;
+    ctx2.setTransform(1, 0, 0, 1, 0, 0);
+    ctx2.clearRect(0, 0, ctx2.canvas.width, ctx2.canvas.height);
+    if (layer) ctx2.drawImage(layer, dx, dy, w, h);
+    ctx2.setTransform(frame2.scale * frame2.dpr, 0, 0, frame2.scale * frame2.dpr, dx, dy);
+    paintDynamic(ctx2, state2, t, frame2.wide);
   }
 
   // src/update.ts
@@ -1030,10 +1138,13 @@
   var state = newGame(seed, 0, best);
   var held = false;
   var holdTimer = 0;
+  var logical = (wide) => ({ w: (wide ? 660 : 420) + 2 * BLEED, h: (wide ? 420 : 660) + 2 * BLEED });
   function view() {
     const rect = canvas.getBoundingClientRect();
-    const scale = Math.min(rect.width / W, rect.height / H);
-    return { ox: (rect.width - W * scale) / 2, oy: (rect.height - H * scale) / 2, scale };
+    const wide = isWide();
+    const { w, h } = logical(wide);
+    const scale = Math.min(rect.width / w, rect.height / h);
+    return { ox: (rect.width - w * scale) / 2, oy: (rect.height - h * scale) / 2, scale, wide };
   }
   function paintHud() {
     hud.best.textContent = String(state.best);
@@ -1184,11 +1295,13 @@
   }
   function sizeCanvas() {
     const box = yard.getBoundingClientRect();
-    const scale = Math.min((box.width - 2) / 420, (box.height - 2) / 660);
-    const css = `${Math.max(120, Math.round(420 * scale))}px`;
-    if (canvas.style.width !== css) {
-      canvas.style.width = css;
-      canvas.style.height = `${Math.max(190, Math.round(660 * scale))}px`;
+    const { w, h } = logical(isWide());
+    const scale = Math.min(box.width / w, box.height / h);
+    const cw = `${Math.max(1, Math.round(w * scale))}px`;
+    const ch = `${Math.max(1, Math.round(h * scale))}px`;
+    if (canvas.style.width !== cw || canvas.style.height !== ch) {
+      canvas.style.width = cw;
+      canvas.style.height = ch;
     }
   }
   function fit() {
@@ -1201,21 +1314,18 @@
       canvas.width = width;
       canvas.height = height;
     }
-    return view();
+    const v = view();
+    const { w, h } = logical(v.wide);
+    return { wide: v.wide, lw: w, lh: h, scale: v.scale, ox: v.ox, oy: v.oy, dpr };
   }
   function frame(now, last = { t: now }) {
     const dt = Math.min(0.05, (now - last.t) / 1e3);
     last.t = now;
     step(state, dt);
-    const seen = fit();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.setTransform(seen.scale * dprOf(), 0, 0, seen.scale * dprOf(), seen.ox * dprOf(), seen.oy * dprOf());
-    render(ctx, state, reduced);
+    render(ctx, state, reduced, fit());
     paint();
     requestAnimationFrame((t) => frame(t, last));
   }
-  var dprOf = () => Math.min(2, window.devicePixelRatio || 1);
   buildPalette();
   buildLedger();
   wire();

@@ -32,6 +32,8 @@ python3 -m http.server 8000 -d dist
 ```
 
 Or just open `dist/index.html` — `dist/` is committed and Pages serves it as is.
+It loads a plain `<script>`, not a module, so the whole game runs straight from
+`file://` with no server and no local build.
 
 ```bash
 npm run typecheck  # tsc --noEmit
@@ -72,7 +74,9 @@ skippable, and it will not come back once skipped.
 - **A brass special every fifth wave**: a gold-coloured wagon worth six times the
   brass, and faster than anything else on the rails.
 - **The sheds' lamp** goes amber-to-red as the sheds fill up, so you can read the
-  danger without reading the number.
+  danger without reading the number. It sits on the shed's navy post and is the one
+  piece of the board repainted every frame, so it turns the instant a wagon lands a
+  bite — the ground, the plots, the track and the shed itself are painted once.
 
 ## Machines and wagons
 
@@ -115,6 +119,38 @@ resets *in place* (`Object.assign` onto the same object, `src/state.ts`), so eve
 holder of the state — the frame loop, the HUD, the pointer handlers — keeps
 working without a single re-registration: no game-over screen and no button: the sheds
 refill, Best keeps the high-water mark, and the next run waits for you to send it.
+
+## Iterations
+
+**21 Dec 2026 — S1: the board turns to landscape, and the track becomes one
+ribbon.** On a wide screen the yard is now drawn on its side — entry at the left,
+sheds at the right — with a fixed right-hand column of machine cards, the inspect
+panel and the two controls, so the board fills the desktop instead of standing as
+a narrow strip: 952 by 622 px and 82 px squares at 1280x800, about 3.3 times the
+old area. Under 900 px wide nothing about the picture is turned: the same
+portrait yard, now 374 by 573 px at 390x844 with the cards four across.
+
+The rule coordinates never move. `src/view.ts` is new and holds the whole trick:
+`place(point, wide)` swaps x and y for drawing and `toLogical` swaps them back for
+taps, so `field.ts`, the route, the grid and every tuned number stay exactly as
+they were, and the canvas is never rotated or mirrored — which would have thrown
+the one hard light down and to the right into the wrong corner. `railPoint` walks
+the same route with each corner rounded by a half-tile quadratic, and wagons use it
+too, so a wagon and the rails it rides on can never disagree about where a bend is.
+
+The track is one continuous ribbon now: a soft cast shadow, ballast, a lighter
+inner band, sleepers stepped along the route and two cream rails offset either side,
+each with its own dark offset shade. The ground, the plots, the track and the shed
+are the same in every frame, so they are painted once into an off-screen canvas at
+device resolution and stamped down with a single `drawImage`; only the machine
+sprites, the wagons, the shots and the shed's lamp are drawn fresh. The lamp moved
+out of the static shed painter for exactly that reason.
+
+The palette, the type, the cards' small pictures and the wagon and machine sprites
+are still the old ones — this iteration is the board and the page grid, and the
+next pass is the poster look. Opening the file also got easier: the script tag is a
+plain `<script>` now instead of a module, so `dist/index.html` plays from `file://`
+with no server. The night's previous verdict was still "pending review".
 
 ## What I would do next
 

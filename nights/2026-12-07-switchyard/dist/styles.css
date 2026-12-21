@@ -1,4 +1,4 @@
-/* A dark control desk around a pale daylight yard. */
+/* A control desk of plain text around a pale daylight yard. */
 
 :root {
   --desk: #23282b;
@@ -7,7 +7,6 @@
   --ink: #f2efe6;
   --muted: #b9b4a6;
   --brass: #d9a03a;
-  --grass: #8f887a;
 }
 
 * {
@@ -29,9 +28,12 @@ body {
   -webkit-touch-callout: none;
 }
 
+/* Narrow: stats, the board, the message, the cards, then the two controls. */
 body {
-  display: flex;
-  flex-direction: column;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 40px minmax(0, 1fr) 36px 70px 48px;
   gap: 6px;
   padding: 8px;
   background: var(--desk);
@@ -41,19 +43,29 @@ body {
 }
 
 .hud {
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  min-height: 40px;
+}
+
+.title {
+  display: none;
+}
+
+.stats {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 6px;
+  width: 100%;
 }
 
 .stat {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 5px 8px;
-  background: var(--panel);
-  border: 1px solid var(--edge);
-  border-radius: 8px;
 }
 
 .stat__label {
@@ -74,7 +86,7 @@ body {
 }
 
 .yard {
-  position: relative;
+  grid-row: 2;
   display: flex;
   flex: 1;
   min-height: 0;
@@ -85,19 +97,20 @@ body {
 #stage {
   display: block;
   touch-action: none;
-  border: 1px solid var(--edge);
-  border-radius: 10px;
-  background: #bdb7a8;
+  background: #d9bc8c;
 }
 
+/* Narrow: the inspect panel floats over the foot of the board. */
 .inspect {
-  position: absolute;
-  right: auto;
-  bottom: 8px;
-  left: 8px;
+  grid-row: 2;
+  grid-column: 1;
+  z-index: 2;
+  align-self: end;
+  justify-self: start;
   display: flex;
   flex-direction: column;
   gap: 6px;
+  margin: 0 0 6px 6px;
   padding: 5px;
   background: rgba(35, 40, 43, 0.88);
   border: 1px solid var(--edge);
@@ -105,17 +118,23 @@ body {
 }
 
 .hint {
-  min-height: 4.4em;
-  max-height: 4.4em;
+  grid-row: 3;
+  min-height: 0;
   margin: 0;
   padding: 0 4px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   font-size: 16px;
+  line-height: 18px;
   color: var(--muted);
 }
 
+/* The palette, the inspect panel and the controls stack into one side column. */
+.side {
+  display: contents;
+}
+
 .palette {
+  grid-row: 4;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 6px;
@@ -123,12 +142,13 @@ body {
 
 .card {
   touch-action: manipulation;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  min-height: 56px;
-  padding: 6px 2px;
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  grid-template-rows: auto auto;
+  grid-template-areas: 'pic cost' 'name name';
+  gap: 0 6px;
+  height: 100%;
+  padding: 4px 6px;
   color: var(--ink);
   background: var(--panel);
   border: 1px solid var(--edge);
@@ -152,24 +172,43 @@ body {
   border-radius: 3px;
 }
 
+.card .card__swatch {
+  grid-area: pic;
+  align-self: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 4px;
+}
+
 .card__label {
-  /* One line per label, whatever the yard's width: shrink the text, never wrap. */
+  grid-area: name;
+  /* One line per label, whatever the card's width: shrink the text, never wrap. */
   white-space: nowrap;
-  font-size: clamp(12px, 3.4vw, 15px);
+  overflow: hidden;
+  font-size: 12px;
   line-height: 1.1;
-  text-align: center;
+  font-weight: 700;
 }
 
 .card__tag {
-  font-size: 12px;
+  grid-area: cost;
+  align-self: end;
+  justify-self: end;
+  font-size: 13px;
   font-weight: 700;
   color: var(--brass);
   font-variant-numeric: tabular-nums;
 }
 
 .foot {
+  grid-row: 5;
   display: flex;
   gap: 6px;
+  min-height: 0;
+}
+
+#ledger-btn {
+  flex: 0 0 72px;
 }
 
 .send {
@@ -207,6 +246,125 @@ body {
 .act:disabled {
   color: #8d8577;
   cursor: default;
+}
+
+/* Wide: the whole desktop. Title and stats on one line, the board turned on its
+   side in the big left column, the cards and controls in a fixed right column. */
+@media (min-width: 900px) {
+  body {
+    grid-template-columns: minmax(0, 1fr) 280px;
+    grid-template-rows: 48px minmax(0, 1fr) 40px;
+    gap: 16px;
+    padding: 16px;
+  }
+
+  .hud {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    gap: 36px;
+    border-bottom: 2px solid #f5e9cf;
+  }
+
+  .title {
+    display: block;
+    flex: 1;
+    margin: 0;
+    font-size: 30px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .stats {
+    display: flex;
+    gap: 36px;
+    width: auto;
+  }
+
+  .stat {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .stat__label {
+    font-size: 15px;
+  }
+
+  .stat__v {
+    font-size: 28px;
+  }
+
+  .yard {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .hint {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    font-size: 19px;
+    line-height: 24px;
+  }
+
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    grid-column: 2;
+    grid-row: 2;
+    min-height: 0;
+  }
+
+  .palette {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .inspect {
+    position: static;
+    align-self: stretch;
+    margin: 0;
+    background: var(--panel);
+  }
+
+  .card {
+    grid-template-columns: 44px 1fr;
+    height: 88px;
+    padding: 6px;
+  }
+
+  .card__label {
+    font-size: 21px;
+  }
+
+  .card__tag {
+    font-size: 15px;
+  }
+
+  .foot {
+    flex-direction: column;
+    gap: 10px;
+    margin-top: auto;
+  }
+
+  #ledger-btn {
+    flex: 0 0 44px;
+  }
+
+  .send {
+    height: 60px;
+    flex: 0 0 60px;
+  }
+}
+
+/* Above 1440 the whole grid stops growing and centres. */
+@media (min-width: 1440px) {
+  body {
+    max-width: 1440px;
+    margin: 0 auto;
+  }
 }
 
 .panel {
@@ -326,7 +484,6 @@ button:focus-visible {
   outline: 2px solid var(--brass);
   outline-offset: 2px;
 }
-
 
 @media (prefers-reduced-motion: reduce) {
   * {

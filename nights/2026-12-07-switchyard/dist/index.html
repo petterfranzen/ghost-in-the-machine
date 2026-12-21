@@ -10,28 +10,32 @@
   </head>
   <body>
     <header class="hud">
-      <div class="stat"><span class="stat__label">Best</span><span class="stat__v" id="hud-best">0</span></div>
-      <div class="stat"><span class="stat__label">Wave</span><span class="stat__v" id="hud-wave">1</span></div>
-      <div class="stat"><span class="stat__label">Brass</span><span class="stat__v" id="hud-brass">75</span></div>
-      <div class="stat"><span class="stat__label">Sheds</span><span class="stat__v" id="hud-sheds">100</span></div>
+      <h1 class="title">Switchyard</h1>
+      <div class="stats">
+        <div class="stat"><span class="stat__label">Wave</span><span class="stat__v" id="hud-wave">1</span></div>
+        <div class="stat"><span class="stat__label">Brass</span><span class="stat__v" id="hud-brass">75</span></div>
+        <div class="stat"><span class="stat__label">Sheds</span><span class="stat__v" id="hud-sheds">100</span></div>
+        <div class="stat"><span class="stat__label">Best</span><span class="stat__v" id="hud-best">0</span></div>
+      </div>
     </header>
 
     <main class="yard">
-      <canvas id="stage" width="420" height="660" aria-label="The shunting yard: rails run from the incline at the top down to the sheds at the bottom."></canvas>
-      <section class="inspect" id="inspect" hidden>
-        <button class="act" type="button" id="upgrade">Upgrade</button>
-        <button class="act" type="button" id="scrap">Scrap</button>
-      </section>
+      <canvas id="stage" width="452" height="692" aria-label="The shunting yard: rails run from the incline at the top left down to the sheds at the right. On a wide screen the board is turned on its side, entry on the left and sheds on the right."></canvas>
     </main>
 
     <p class="hint" id="hint">Build on the ballast beside the rails, then send the first wave.</p>
 
-    <section class="palette" id="palette" aria-label="Machines you can build"></section>
-
-    <footer class="foot">
-      <button class="send" type="button" id="send" data-wide>Send wave 1</button>
-      <button class="act" type="button" id="ledger-btn">Ledger</button>
-    </footer>
+    <aside class="side">
+      <section class="palette" id="palette" aria-label="Machines you can build"></section>
+      <section class="inspect" id="inspect" hidden>
+        <button class="act" type="button" id="upgrade">Upgrade</button>
+        <button class="act" type="button" id="scrap">Scrap</button>
+      </section>
+      <footer class="foot">
+        <button class="act" type="button" id="ledger-btn">Ledger</button>
+        <button class="send" type="button" id="send" data-wide>Send wave 1</button>
+      </footer>
+    </aside>
 
     <section class="panel" id="ledger" hidden aria-label="What everything does">
       <div class="panel__head">
@@ -51,6 +55,6 @@
       </div>
     </section>
 
-    <script type="module" src="./app.js"></script>
+    <script src="./app.js"></script>
   </body>
 </html>

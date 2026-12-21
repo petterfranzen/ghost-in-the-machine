@@ -2,8 +2,7 @@
 // it is handed an object and paints it.
 
 import { MACHINES, WAGONS } from './config.ts';
-import { pointAt } from './field.ts';
-import { BRASS, INK, PAPER, SLEEPER, centre, hash, roundRect } from './paint.ts';
+import { BRASS, INK, PAPER, SLEEPER, hash, roundRect } from './paint.ts';
 import type { Machine, Pop, Shot, Vec, Wagon } from './types.ts';
 
 const STEEL = '#57616a';
@@ -129,10 +128,10 @@ function drawFog(ctx: CanvasRenderingContext2D, p: Vec, t: number): void {
   ctx.globalAlpha = 1;
 }
 
-/** One machine, drawn at its cell. `aim` is the angle from the machine to the
- *  nearest wagon, for the crane's jib. */
-export function drawMachine(ctx: CanvasRenderingContext2D, m: Machine, aim: number, t: number): void {
-  const p = centre(m.cell.col, m.cell.row, 60);
+/** One machine, drawn at `at` (already placed for the current frame). `aim` is
+ *  the angle from the machine to the nearest wagon, for the crane's jib. */
+export function drawMachine(ctx: CanvasRenderingContext2D, m: Machine, at: Vec, aim: number, t: number): void {
+  const p = at;
   ctx.save();
   if (m.key === 'chock') drawChock(ctx, m, p);
   if (m.key === 'magnet') drawMagnet(ctx, p, aim);
@@ -142,19 +141,12 @@ export function drawMachine(ctx: CanvasRenderingContext2D, m: Machine, aim: numb
   ctx.restore();
 }
 
-/** How far along the rails a wagon has a bearing, in radians. */
-export function wagonAngle(dist: number): number {
-  const a = pointAt(dist);
-  const b = pointAt(dist + 0.25);
-  return Math.atan2(b.y - a.y, b.x - a.x);
-}
-
-function drawWagonBody(ctx: CanvasRenderingContext2D, w: Wagon, at: Vec): void {
+function drawWagonBody(ctx: CanvasRenderingContext2D, w: Wagon, at: Vec, ang: number): void {
   const spec = WAGONS[w.key];
   const colour = w.golden ? BRASS : spec.colour;
   ctx.save();
   ctx.translate(at.x, at.y);
-  ctx.rotate(wagonAngle(w.dist));
+  ctx.rotate(ang);
   if (w.key === 'skate') {
     body(ctx, 30, 12, -4, colour);
     wheels(ctx, 11, 4, 0);
@@ -198,9 +190,8 @@ function health(ctx: CanvasRenderingContext2D, w: Wagon, at: Vec): void {
   ctx.fillRect(at.x - 14, at.y - 26, 28 * share, 4);
 }
 
-export function drawWagon(ctx: CanvasRenderingContext2D, w: Wagon, t: number): void {
-  const at = pointAt(w.dist);
-  drawWagonBody(ctx, w, at);
+export function drawWagon(ctx: CanvasRenderingContext2D, w: Wagon, at: Vec, ang: number, t: number): void {
+  drawWagonBody(ctx, w, at, ang);
   health(ctx, w, at);
   if (!w.golden) return;
   ctx.globalAlpha = 0.5 + 0.4 * Math.sin(t * 5);

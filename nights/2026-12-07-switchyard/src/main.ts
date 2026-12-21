@@ -2,10 +2,11 @@
 // The world itself lives in state.ts and update.ts; nothing here decides rules.
 
 import { MACHINE_ORDER, MACHINES, WAGONS } from './config.ts';
-import { H, W } from './field.ts';
 import { choose, setRanges, tapField } from './input.ts';
 import type { View } from './input.ts';
 import { render } from './render.ts';
+import type { Frame } from './render.ts';
+import { BLEED, isWide } from './view.ts';
 import { machineById, newGame, scrap, scrapValue, sendWave, upgrade, upgradeCostFor } from './state.ts';
 import type { GameState } from './state.ts';
 import { step } from './update.ts';
@@ -52,10 +53,15 @@ const state: GameState = newGame(seed, 0, best);
 let held = false;
 let holdTimer = 0;
 
+/** The logical canvas: the yard plus a bleed all round, turned on its side when wide. */
+const logical = (wide: boolean): { w: number; h: number } => ({ w: (wide ? 660 : 420) + 2 * BLEED, h: (wide ? 420 : 660) + 2 * BLEED });
+
 function view(): View {
   const rect = canvas.getBoundingClientRect();
-  const scale = Math.min(rect.width / W, rect.height / H);
-  return { ox: (rect.width - W * scale) / 2, oy: (rect.height - H * scale) / 2, scale };
+  const wide = isWide();
+  const { w, h } = logical(wide);
+  const scale = Math.min(rect.width / w, rect.height / h);
+  return { ox: (rect.width - w * scale) / 2, oy: (rect.height - h * scale) / 2, scale, wide };
 }
 
 function paintHud(): void {
@@ -220,18 +226,20 @@ function wire(): void {
   canvas.addEventListener('touchstart', (event) => event.preventDefault(), { passive: false });
 }
 
-/** The yard keeps its own proportions: fit the canvas into the space it has. */
+/** The board keeps its own proportions: fit the whole canvas into the space it has. */
 function sizeCanvas(): void {
   const box = yard.getBoundingClientRect();
-  const scale = Math.min((box.width - 2) / 420, (box.height - 2) / 660);
-  const css = `${Math.max(120, Math.round(420 * scale))}px`;
-  if (canvas.style.width !== css) {
-    canvas.style.width = css;
-    canvas.style.height = `${Math.max(190, Math.round(660 * scale))}px`;
+  const { w, h } = logical(isWide());
+  const scale = Math.min(box.width / w, box.height / h);
+  const cw = `${Math.max(1, Math.round(w * scale))}px`;
+  const ch = `${Math.max(1, Math.round(h * scale))}px`;
+  if (canvas.style.width !== cw || canvas.style.height !== ch) {
+    canvas.style.width = cw;
+    canvas.style.height = ch;
   }
 }
 
-function fit(): View {
+function fit(): Frame {
   sizeCanvas();
   const rect = canvas.getBoundingClientRect();
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -241,23 +249,19 @@ function fit(): View {
     canvas.width = width;
     canvas.height = height;
   }
-  return view();
+  const v = view();
+  const { w, h } = logical(v.wide);
+  return { wide: v.wide, lw: w, lh: h, scale: v.scale, ox: v.ox, oy: v.oy, dpr };
 }
 
 function frame(now: number, last = { t: now }): void {
   const dt = Math.min(0.05, (now - last.t) / 1000);
   last.t = now;
   step(state, dt);
-  const seen = fit();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.setTransform(seen.scale * dprOf(), 0, 0, seen.scale * dprOf(), seen.ox * dprOf(), seen.oy * dprOf());
-  render(ctx, state, reduced);
+  render(ctx, state, reduced, fit());
   paint();
   requestAnimationFrame((t) => frame(t, last));
 }
-
-const dprOf = (): number => Math.min(2, window.devicePixelRatio || 1);
 
 buildPalette();
 buildLedger();
