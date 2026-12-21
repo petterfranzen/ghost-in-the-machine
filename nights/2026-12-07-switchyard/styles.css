@@ -33,7 +33,7 @@ body {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 40px minmax(0, 1fr) 36px 70px 48px;
+  grid-template-rows: 40px minmax(0, 1fr) 36px auto 48px;
   gap: 6px;
   padding: 8px;
   background: var(--desk);
@@ -147,7 +147,7 @@ body {
   grid-template-rows: auto auto;
   grid-template-areas: 'pic cost' 'name name';
   gap: 0 6px;
-  height: 100%;
+  min-height: 70px;
   padding: 4px 6px;
   color: var(--ink);
   background: var(--panel);
@@ -182,9 +182,8 @@ body {
 
 .card__label {
   grid-area: name;
-  /* One line per label, whatever the card's width: shrink the text, never wrap. */
-  white-space: nowrap;
-  overflow: hidden;
+  /* The longest name ("Magnet crane") is wider than a card on a 390 px screen, so
+     the label wraps rather than being clipped. */
   font-size: 12px;
   line-height: 1.1;
   font-weight: 700;
@@ -331,6 +330,7 @@ body {
 
   .card {
     grid-template-columns: 44px 1fr;
+    min-height: 0;
     height: 88px;
     padding: 6px;
   }
