@@ -1,6 +1,8 @@
 // Everything is built as an HTML string and set once; main.ts then handles
 // the taps through one delegated listener. Keeps the DOM in one place.
-import { basketSvg, goodSvg, hedgeSvg, plantSvg, portraitSvg, pressedFlowerSvg, toolSvg, weatherSvg } from './art.ts';
+import { basketSvg, goodSvg, hedgeSvg, portraitSvg, pressedFlowerSvg, toolSvg, weatherSvg } from './art.ts';
+import { glasshouse } from './house.ts';
+import { plantSvg } from './plants.ts';
 import { CARDS, CROPS, GOOD_NAME, GOODS, PAGES } from './cards.ts';
 import type { CardDef, Good } from './cards.ts';
 import { dayInfo, forecast, RUN_DAYS, SEASON_NAME, WEATHER_NAME, YEARS } from './calendar.ts';
@@ -27,6 +29,7 @@ export interface View {
   deckOpen: boolean;
   pulse: string[]; // bars that just moved
   finePointer: boolean; // a mouse: say "click", not "tap"
+  wide?: boolean; // a desktop-width viewport: the glasshouse opens to its widest plate
 }
 
 export const esc = (text: string): string => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
@@ -126,35 +129,54 @@ function planterHtml(r: Run, p: Planter, i: number, targets: number[]): string {
   if (ripe) classes.push('is-ripe');
   if (target) classes.push('is-target');
   if (!p.crop) classes.push('is-empty');
-  let inner: string;
-  let label: string;
-  if (!p.crop) {
-    inner = `<span class="bed__art bed__art--empty">${plantSvg('wheat', 0, false).replace('plant--s0', 'plant--soil')}</span><span class="bed__name">Empty</span><span class="bed__state">${target ? 'Sow here' : 'Ready to sow'}</span>`;
-    label = `Planter ${i + 1}${p.hedge ? ' (hedge ground)' : ''}: empty.`;
-  } else {
+  // An empty planter shows no plant. A growing crop is a pale print; a ripe one
+  // carries its colour. Mulch lays straw along the box top, a cloche a dome over
+  // the plant, feed a "+1" tag.
+  let art = '';
+  let name = 'Empty';
+  let state = target ? 'Sow here' : 'Ready to sow';
+  let label = `Planter ${i + 1}${p.hedge ? ' (hedge ground)' : ''}: empty.`;
+  const boxMarks = `${p.mulch ? '<span class="mark mark--mulch" aria-hidden="true"></span>' : ''}${p.fed ? `<span class="mark mark--feed" aria-hidden="true">+${p.fed}</span>` : ''}`;
+  if (p.crop) {
     const crop = CROPS[p.crop];
     const flags = [p.mulch && 'mulch', p.cloche && 'cloche', p.fed && `fed +${p.fed}`].filter(Boolean).join(' · ');
     const yields = Object.entries(harvestYield(r, p)).map(([g, n]) => `${n} ${g}`).join(' + ');
-    const state = ripe ? `Ripe: harvest ${yields}` : `${Math.min(p.growth, crop.days)} / ${crop.days} growth`;
-    const pips = Array.from({ length: crop.days }, (_, k) => `<i class="${k < p.growth ? 'on' : ''}"></i>`).join('');
-    inner = `<span class="bed__art">${plantSvg(p.crop, p.growth, ripe)}</span><span class="bed__name">${esc(crop.name)}</span>
-      <span class="bed__state">${esc(state)}</span><span class="bed__pips" aria-hidden="true">${pips}</span>${flags ? `<span class="bed__flags">${esc(flags)}</span>` : ''}`;
+    name = crop.name;
+    state = ripe ? `Harvest ${yields}` : `${Math.min(p.growth, crop.days)} of ${crop.days} growth`;
+    art = `<span class="bed__art">${plantSvg(p.crop, p.growth, ripe)}${p.cloche ? '<span class="mark mark--cloche" aria-hidden="true"></span>' : ''}</span>`;
     label = `Planter ${i + 1}${p.hedge ? ' (hedge ground)' : ''}: ${crop.name}, ${state}${flags ? `, ${flags}` : ''}.`;
   }
-  return `<button class="${classes.join(' ')}" type="button" data-planter="${i}" data-tip="planter:${i}" aria-label="${esc(label)}">${inner}</button>`;
+  return `<button class="${classes.join(' ')}" type="button" data-planter="${i}" data-tip="planter:${i}" aria-label="${esc(label)}">${art}<span class="bed__box">${boxMarks}<span class="bed__name">${esc(name)}</span><span class="bed__state">${esc(state)}</span></span></button>`;
 }
 
+// The planters are one picture now: a glasshouse plate with the sky outside and
+// the frost on the panes, and the beds laid over it. Built as a string, cached
+// by its arguments, so a re-render that changes nothing leaves it alone.
+let sceneKey = '';
+let sceneHtml = '';
 function garden(v: View): string {
   const r = v.run;
+  const wide = v.wide === true;
+  const w = wide ? 824 : 358, h = wide ? 416 : 288;
   const targets = v.selected !== null && CARDS[r.hand[v.selected]]?.target !== 'hand' ? targetsFor(r, v.selected) : [];
   const beds = r.planters.map((p, i) => planterHtml(r, p, i, targets)).join('');
   let hedge = '';
   if (r.planters.length < PLANTERS_MAX) {
     const open = hedgeAvailable(r);
     hedge = `<button class="bed bed--wild${open ? '' : ' is-done'}" type="button" data-hedge data-tip="hedge" aria-label="The hedge. ${open ? `${r.stats.cleared === 0 ? `Its wildlife adds ${HEDGE_POLLEN} to every harvest. ` : ''}Clear it for one more planter, raising Blight.` : 'Already cleared this year.'}">
-      <span class="bed__art">${hedgeSvg()}</span><span class="bed__name">The hedge</span><span class="bed__state">${hedgeStands(r) ? `Uncut: harvests +${HEDGE_POLLEN}` : open ? 'Clear for a planter' : 'Cut back this year'}</span></button>`;
+      <span class="bed__art bed__art--hedge">${hedgeSvg()}</span><span class="bed__label"><span class="bed__name">The hedge</span><span class="bed__state">${hedgeStands(r) ? `Uncut: harvests +${HEDGE_POLLEN}` : open ? 'Clear for a planter' : 'Cut back this year'}</span></span></button>`;
   }
-  return `<section class="garden" data-coach="garden" aria-label="The planters"><h2 class="heading">The sunhouse</h2><div class="beds">${beds}${hedge}</div></section>`;
+  const cols = r.planters.length + (hedge ? 1 : 0);
+  const weather = r.weather[r.day];
+  const key = `${w}|${h}|${weather}|${r.frost}|${beds}${hedge}`;
+  if (key !== sceneKey) {
+    sceneKey = key;
+    sceneHtml = `<section class="garden" data-coach="garden" aria-label="The planters"><h2 class="heading">The sunhouse</h2>
+      <div class="scene" style="width:${w}px;height:${h}px">${glasshouse(w, h, weather, r.frost / FROST_MAX)}
+        <div class="beds" style="--cols:${cols}">${beds}${hedge}</div>
+      </div></section>`;
+  }
+  return sceneHtml;
 }
 
 function orderHtml(r: Run, o: Order): string {

@@ -1,86 +1,13 @@
-// Ink-line drawings, made in code: the crops at each growth stage, the three
-// regulars, the weather, the goods and the hedge. Lines are drawn with the ink
-// colour; soft watercolour washes come from CSS classes (wash-sage, ...), so
-// the drawings follow the page's palette.
-import { CROPS } from './cards.ts';
+// Ink-line drawings, made in code: the three regulars, the weather, the goods,
+// the tools and the hedge. Lines are drawn with the ink colour; soft
+// watercolour washes come from CSS classes (wash-sage, ...), so the drawings
+// follow the page's palette. The crops moved to plants.ts (sunprints, not ink).
 import type { Good } from './cards.ts';
 import type { Weather } from './calendar.ts';
 import type { RegularId } from './orders.ts';
 
 const svg = (box: string, body: string, cls = 'ink'): string =>
   `<svg class="${cls}" viewBox="${box}" aria-hidden="true" focusable="false">${body}</svg>`;
-
-// ---- crops
-
-type Head = 'ear' | 'daisy' | 'leafy' | 'pea' | 'cup' | 'spike';
-const HEAD: Record<string, [Head, string]> = {
-  wheat: ['ear', 'ochre'], rye: ['ear', 'rust'], chamomile: ['daisy', 'cream'], marigold: ['daisy', 'ochre'],
-  sage: ['leafy', 'sage'], sweetpea: ['pea', 'rose'], poppy: ['cup', 'rust'], lavender: ['spike', 'violet'],
-};
-
-// 0 seed, 1 sprout, 2 leafing, 3 in bud, 4 ripe.
-export function stageOf(growth: number, days: number, ripe: boolean): number {
-  if (ripe) return 4;
-  return Math.min(3, Math.floor((growth / days) * 4));
-}
-
-const leaf = (x: number, y: number, dir: number, size = 7): string =>
-  `<path class="wash-sage" d="M${x} ${y} q${dir * size} ${-size * 0.9} ${dir * size * 1.6} ${-size * 0.2} q${-dir * size * 0.7} ${size * 0.9} ${-dir * size * 1.6} ${size * 0.2}z"/>`;
-
-function head(kind: Head, wash: string, x: number, y: number): string {
-  switch (kind) {
-    case 'ear': {
-      let g = `<path d="M${x} ${y + 12} L${x} ${y - 6}"/>`;
-      for (let i = 0; i < 5; i += 1) {
-        const yy = y + 8 - i * 3.5;
-        g += `<ellipse class="wash-${wash}" cx="${x - 2.4}" cy="${yy}" rx="2" ry="3" transform="rotate(-25 ${x - 2.4} ${yy})"/>`;
-        g += `<ellipse class="wash-${wash}" cx="${x + 2.4}" cy="${yy}" rx="2" ry="3" transform="rotate(25 ${x + 2.4} ${yy})"/>`;
-      }
-      return g + `<path d="M${x} ${y - 6} l-2 -6 M${x} ${y - 6} l2 -6"/>`;
-    }
-    case 'daisy': {
-      let g = '';
-      for (let a = 0; a < 360; a += 40) g += `<ellipse class="wash-${wash}" cx="${x}" cy="${y - 6}" rx="2.4" ry="5.4" transform="rotate(${a} ${x} ${y})"/>`;
-      return g + `<circle class="wash-ochre" cx="${x}" cy="${y}" r="3.2"/>`;
-    }
-    case 'leafy': {
-      let g = '';
-      for (let i = 0; i < 4; i += 1) g += leaf(x, y + 6 - i * 5, i % 2 ? 1 : -1, 6) + leaf(x, y + 4 - i * 5, i % 2 ? -1 : 1, 5);
-      return g + `<path d="M${x} ${y + 10} L${x} ${y - 12}"/>`;
-    }
-    case 'pea': {
-      const flower = (fx: number, fy: number): string =>
-        `<path class="wash-${wash}" d="M${fx} ${fy} c-6 -1 -7 -8 -1 -9 c2 0 3 2 1 4 c4 -4 8 0 4 4z"/>`;
-      return `<path d="M${x} ${y + 8} c6 -4 -4 -10 2 -16 c3 -3 7 0 5 3"/>${flower(x - 5, y + 2)}${flower(x + 6, y - 4)}${flower(x - 2, y - 10)}`;
-    }
-    case 'cup':
-      return `<path class="wash-${wash}" d="M${x - 9} ${y - 4} q1 10 9 11 q8 -1 9 -11 q-4 3 -9 -1 q-5 4 -9 1z"/><circle class="wash-ink" cx="${x}" cy="${y + 1}" r="2.2"/>`;
-    case 'spike': {
-      let g = `<path d="M${x} ${y + 12} L${x} ${y - 12}"/>`;
-      for (let i = 0; i < 7; i += 1) g += `<ellipse class="wash-${wash}" cx="${x + (i % 2 ? 2 : -2)}" cy="${y + 8 - i * 3}" rx="2.2" ry="1.8"/>`;
-      return g;
-    }
-  }
-}
-
-export function plantSvg(cropId: string, growth: number, ripe: boolean): string {
-  const crop = CROPS[cropId];
-  const stage = stageOf(growth, crop.days, ripe);
-  const [kind, wash] = HEAD[cropId];
-  const ground = '<path d="M6 62 q24 -5 48 0" class="soil"/><path d="M12 64 l3 -1 M30 63 l2 1 M44 64 l3 -1" />';
-  let body = ground;
-  if (stage === 0) body += '<ellipse class="wash-ochre" cx="30" cy="58" rx="3" ry="2"/>';
-  if (stage >= 1) {
-    const top = [0, 50, 40, 30, 26][stage];
-    body += `<path d="M30 60 C29 ${top + 14} 31 ${top + 8} 30 ${top}"/>`;
-    body += leaf(30, 54, -1, 6) + leaf(30, 54, 1, 6);
-    if (stage >= 2) body += leaf(30, 46, -1, 8) + leaf(30, 44, 1, 8);
-    if (stage >= 3) body += leaf(30, 38, -1, 7) + leaf(30, 36, 1, 7);
-    if (stage === 3) body += `<ellipse class="wash-${wash}" cx="30" cy="${top - 2}" rx="3.4" ry="5"/>`;
-    if (stage === 4) body += head(kind, wash, 30, 18);
-  }
-  return svg('0 0 60 70', body, `ink plant plant--s${stage}`);
-}
 
 // ---- the regulars
 
@@ -134,10 +61,11 @@ export function goodSvg(g: Good): string {
   return svg('0 0 24 24', body[g], 'ink good');
 }
 
+// The hedge: a solid clump of seven dark-green bushes, standing on the staging.
 export function hedgeSvg(): string {
   let bush = '';
-  for (let i = 0; i < 7; i += 1) bush += `<circle class="wash-sage" cx="${10 + i * 12}" cy="${26 - (i % 2) * 5}" r="9"/>`;
-  return svg('0 0 92 44', `${bush}<path d="M2 40 q46 -6 88 0" class="soil"/><path d="M20 30 l2 -4 M44 26 l2 -3 M70 30 l-2 -4"/>`, 'ink hedge-art');
+  for (let i = 0; i < 7; i += 1) bush += `<circle cx="${10 + i * 12}" cy="${26 - (i % 2) * 5}" r="9"/>`;
+  return `<svg class="hedge" viewBox="0 0 92 44" aria-hidden="true" focusable="false"><g fill="#2E5D4B">${bush}</g><path d="M2 40 q46 -6 88 0" fill="none" stroke="#8A6045" stroke-width="3"/></svg>`;
 }
 
 // A pressed flower for the end of a ribbon.

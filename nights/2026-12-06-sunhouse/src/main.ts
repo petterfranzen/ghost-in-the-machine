@@ -39,13 +39,16 @@ const storage = getStorage(() => window.localStorage);
 let introDone = introSeen(storage);
 
 const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+// The glasshouse opens to a wider plate on a desktop; each resize re-lays it.
+const wideView = window.matchMedia('(min-width: 900px)');
+wideView.addEventListener('change', () => render());
 
 const seedFromUrl = (): number | null => {
   const raw = new URLSearchParams(location.search).get('seed');
   return raw ? hashSeed(raw) : null;
 };
 
-const view = (): View => ({ screen, run, sheet, toast, coach, selected, deckOpen, pulse, finePointer: finePointer.matches });
+const view = (): View => ({ screen, run, sheet, toast, coach, selected, deckOpen, pulse, finePointer: finePointer.matches, wide: wideView.matches });
 
 // ---- rendering, keeping focus and scroll where they were
 

@@ -616,73 +616,6 @@
 
   // src/art.ts
   var svg = (box, body, cls = "ink") => `<svg class="${cls}" viewBox="${box}" aria-hidden="true" focusable="false">${body}</svg>`;
-  var HEAD = {
-    wheat: ["ear", "ochre"],
-    rye: ["ear", "rust"],
-    chamomile: ["daisy", "cream"],
-    marigold: ["daisy", "ochre"],
-    sage: ["leafy", "sage"],
-    sweetpea: ["pea", "rose"],
-    poppy: ["cup", "rust"],
-    lavender: ["spike", "violet"]
-  };
-  function stageOf(growth, days, ripe) {
-    if (ripe) return 4;
-    return Math.min(3, Math.floor(growth / days * 4));
-  }
-  var leaf = (x, y, dir, size = 7) => `<path class="wash-sage" d="M${x} ${y} q${dir * size} ${-size * 0.9} ${dir * size * 1.6} ${-size * 0.2} q${-dir * size * 0.7} ${size * 0.9} ${-dir * size * 1.6} ${size * 0.2}z"/>`;
-  function head(kind, wash, x, y) {
-    switch (kind) {
-      case "ear": {
-        let g = `<path d="M${x} ${y + 12} L${x} ${y - 6}"/>`;
-        for (let i = 0; i < 5; i += 1) {
-          const yy = y + 8 - i * 3.5;
-          g += `<ellipse class="wash-${wash}" cx="${x - 2.4}" cy="${yy}" rx="2" ry="3" transform="rotate(-25 ${x - 2.4} ${yy})"/>`;
-          g += `<ellipse class="wash-${wash}" cx="${x + 2.4}" cy="${yy}" rx="2" ry="3" transform="rotate(25 ${x + 2.4} ${yy})"/>`;
-        }
-        return g + `<path d="M${x} ${y - 6} l-2 -6 M${x} ${y - 6} l2 -6"/>`;
-      }
-      case "daisy": {
-        let g = "";
-        for (let a = 0; a < 360; a += 40) g += `<ellipse class="wash-${wash}" cx="${x}" cy="${y - 6}" rx="2.4" ry="5.4" transform="rotate(${a} ${x} ${y})"/>`;
-        return g + `<circle class="wash-ochre" cx="${x}" cy="${y}" r="3.2"/>`;
-      }
-      case "leafy": {
-        let g = "";
-        for (let i = 0; i < 4; i += 1) g += leaf(x, y + 6 - i * 5, i % 2 ? 1 : -1, 6) + leaf(x, y + 4 - i * 5, i % 2 ? -1 : 1, 5);
-        return g + `<path d="M${x} ${y + 10} L${x} ${y - 12}"/>`;
-      }
-      case "pea": {
-        const flower = (fx, fy) => `<path class="wash-${wash}" d="M${fx} ${fy} c-6 -1 -7 -8 -1 -9 c2 0 3 2 1 4 c4 -4 8 0 4 4z"/>`;
-        return `<path d="M${x} ${y + 8} c6 -4 -4 -10 2 -16 c3 -3 7 0 5 3"/>${flower(x - 5, y + 2)}${flower(x + 6, y - 4)}${flower(x - 2, y - 10)}`;
-      }
-      case "cup":
-        return `<path class="wash-${wash}" d="M${x - 9} ${y - 4} q1 10 9 11 q8 -1 9 -11 q-4 3 -9 -1 q-5 4 -9 1z"/><circle class="wash-ink" cx="${x}" cy="${y + 1}" r="2.2"/>`;
-      case "spike": {
-        let g = `<path d="M${x} ${y + 12} L${x} ${y - 12}"/>`;
-        for (let i = 0; i < 7; i += 1) g += `<ellipse class="wash-${wash}" cx="${x + (i % 2 ? 2 : -2)}" cy="${y + 8 - i * 3}" rx="2.2" ry="1.8"/>`;
-        return g;
-      }
-    }
-  }
-  function plantSvg(cropId, growth, ripe) {
-    const crop = CROPS[cropId];
-    const stage = stageOf(growth, crop.days, ripe);
-    const [kind, wash] = HEAD[cropId];
-    const ground = '<path d="M6 62 q24 -5 48 0" class="soil"/><path d="M12 64 l3 -1 M30 63 l2 1 M44 64 l3 -1" />';
-    let body = ground;
-    if (stage === 0) body += '<ellipse class="wash-ochre" cx="30" cy="58" rx="3" ry="2"/>';
-    if (stage >= 1) {
-      const top = [0, 50, 40, 30, 26][stage];
-      body += `<path d="M30 60 C29 ${top + 14} 31 ${top + 8} 30 ${top}"/>`;
-      body += leaf(30, 54, -1, 6) + leaf(30, 54, 1, 6);
-      if (stage >= 2) body += leaf(30, 46, -1, 8) + leaf(30, 44, 1, 8);
-      if (stage >= 3) body += leaf(30, 38, -1, 7) + leaf(30, 36, 1, 7);
-      if (stage === 3) body += `<ellipse class="wash-${wash}" cx="30" cy="${top - 2}" rx="3.4" ry="5"/>`;
-      if (stage === 4) body += head(kind, wash, 30, 18);
-    }
-    return svg("0 0 60 70", body, `ink plant plant--s${stage}`);
-  }
   function portraitSvg(id) {
     const face = '<circle class="wash-cream" cx="30" cy="25" r="11"/><path d="M26 25 h.1 M34 25 h.1" class="dots"/><path d="M27 30 q3 2 6 0"/>';
     const shoulders = (wash) => `<path class="wash-${wash}" d="M10 58 q2 -18 20 -20 q18 2 20 20z"/>`;
@@ -727,8 +660,8 @@
   }
   function hedgeSvg() {
     let bush = "";
-    for (let i = 0; i < 7; i += 1) bush += `<circle class="wash-sage" cx="${10 + i * 12}" cy="${26 - i % 2 * 5}" r="9"/>`;
-    return svg("0 0 92 44", `${bush}<path d="M2 40 q46 -6 88 0" class="soil"/><path d="M20 30 l2 -4 M44 26 l2 -3 M70 30 l-2 -4"/>`, "ink hedge-art");
+    for (let i = 0; i < 7; i += 1) bush += `<circle cx="${10 + i * 12}" cy="${26 - i % 2 * 5}" r="9"/>`;
+    return `<svg class="hedge" viewBox="0 0 92 44" aria-hidden="true" focusable="false"><g fill="#2E5D4B">${bush}</g><path d="M2 40 q46 -6 88 0" fill="none" stroke="#8A6045" stroke-width="3"/></svg>`;
   }
   function pressedFlowerSvg(wash) {
     let petals = "";
@@ -748,6 +681,154 @@
       compost: '<path class="wash-ochre" d="M4 30 q14 -22 28 0z"/><path d="M10 26 q2 -3 4 0 M18 22 q2 -3 4 0 M22 27 q2 -3 4 0"/><path class="wash-sage" d="M16 14 q-3 -4 0 -7 q3 3 0 7z"/>'
     };
     return svg("0 0 36 34", body[id] ?? "", "ink tool");
+  }
+
+  // src/plants.ts
+  var f1 = (n) => n.toFixed(1);
+  var stem = (x0, x1, h, w = 1.8) => `<path class="s" stroke-width="${w}" d="M${f1(x0)} 88 Q${f1(x0)} ${f1(88 - h * 0.55)} ${f1(x1)} ${f1(88 - h)}"/>`;
+  var blade = (x, y, dx, dy, w) => {
+    const nx = -dy, ny = dx, l = Math.hypot(dx, dy) || 1;
+    const cx = x + dx / 2, cy = y + dy / 2, ox = nx / l * w, oy = ny / l * w;
+    return `<path class="p" d="M${f1(x)} ${f1(y)} Q${f1(cx + ox)} ${f1(cy + oy)} ${f1(x + dx)} ${f1(y + dy)} Q${f1(cx - ox)} ${f1(cy - oy)} ${f1(x)} ${f1(y)}z"/>`;
+  };
+  var dot = (cls, x, y, rx, ry = rx, rot = 0) => `<ellipse class="${cls}" cx="${f1(x)}" cy="${f1(y)}" rx="${f1(rx)}" ry="${f1(ry)}"${rot ? ` transform="rotate(${rot} ${f1(x)} ${f1(y)})"` : ""}/>`;
+  var HEAD_COLOUR = {
+    wheat: "gold",
+    rye: "rust",
+    chamomile: "white",
+    marigold: "orange",
+    sage: "leaf",
+    sweetpea: "rose",
+    poppy: "red",
+    lavender: "violet"
+  };
+  function plant(id, g, ripe) {
+    const H = 14 + 60 * g, h = ripe ? `h-${HEAD_COLOUR[id]}` : "p", bud = ripe ? 1 : Math.max(0, (g - 0.5) * 1.3);
+    let o = "";
+    if (g <= 0) return dot("p", 26, 86, 2.2, 1.6) + dot("p", 34, 86.5, 2.2, 1.6) + stem(30, 30, 7, 1.6) + blade(30, 82, -6, -5, 2) + blade(30, 82, 6, -5, 2);
+    if (id === "wheat" || id === "rye") {
+      const rye = id === "rye";
+      for (const [x, d, k] of [[24, -13, 0.8], [27, -5, 0.95], [30, 1, 1.08], [33, 8, 0.92], [36, 15, 0.78]]) {
+        const y = 88 - H * k, tx = x + d * g;
+        o += stem(x, tx, H * k, 1.5) + blade(x, 88 - H * k * 0.35, d < 0 ? -9 : 9, -H * 0.28, 1.7);
+        if (bud > 0) for (let i = 0; i < 6; i += 1) {
+          const yy = y + 9 - i * 3 * bud;
+          o += dot(h, tx - 2, yy, 1.8 * bud, 3 * bud, -24) + dot(h, tx + 2, yy, 1.8 * bud, 3 * bud, 24);
+          if (rye && ripe) o += `<path class="s ${h}-l" stroke-width=".7" d="M${f1(tx)} ${f1(yy)} l${i % 2 ? 7 : -7} -11"/>`;
+        }
+      }
+    }
+    if (id === "chamomile" || id === "marigold") {
+      const m = id === "marigold";
+      for (const [x, d, k] of [[28, -17, 0.72], [29, -7, 0.98], [31, 4, 0.8], [32, 14, 1], [33, 21, 0.62]].slice(0, m ? 4 : 5)) {
+        const y = 88 - H * k, tx = 30 + d * (0.4 + 0.6 * g);
+        o += stem(x, tx, H * k, m ? 2.2 : 1.3);
+        for (let i = 1; i < 4; i += 1) {
+          const ly = 88 - H * k * i * 0.22, lx = x + (tx - x) * i * 0.2;
+          o += m ? blade(lx, ly, -9, -4, 2.6) + blade(lx, ly, 9, -4, 2.6) : blade(lx, ly, -7, -5, 0.9) + blade(lx, ly, 7, -5, 0.9) + blade(lx, ly, -7, 0, 0.8) + blade(lx, ly, 7, 0, 0.8);
+        }
+        if (bud > 0) {
+          const r = (m ? 6.6 : 5.6) * bud;
+          for (let a = 0; a < 360; a += m ? 30 : 40) {
+            const q = a * Math.PI / 180;
+            o += dot(h, tx + Math.cos(q) * r * 0.75, y + Math.sin(q) * r * 0.6, r * 0.5, r * 0.32, a);
+          }
+          o += dot(ripe ? m ? "h-rust" : "h-gold" : "p", tx, y, r * 0.42, r * 0.36);
+        }
+      }
+    }
+    if (id === "sage") {
+      for (const [x, d, k] of [[27, -14, 0.7], [29, -5, 0.95], [31, 6, 0.9], [33, 15, 0.66]]) {
+        const tx = 30 + d * (0.4 + 0.6 * g);
+        o += stem(x, tx, H * k, 2);
+        for (let i = 1; i <= 5; i += 1) {
+          const t = i / 5, lx = x + (tx - x) * t * t, ly = 88 - H * k * t, s = (11 - i) * (0.5 + 0.5 * g);
+          o += blade(lx, ly, -s, -s * 0.55, 3.4).replace('"p"', `"${ripe && i > 2 ? "h-leaf" : "p"}"`) + blade(lx, ly, s, -s * 0.55, 3.4).replace('"p"', `"${ripe && i > 2 ? "h-leaf" : "p"}"`);
+        }
+        if (ripe) o += dot("h-violet", tx, 88 - H * k - 4, 1.8, 4);
+      }
+    }
+    if (id === "sweetpea") {
+      o += '<path class="s cane" stroke-width="1.4" d="M20 88 L30 8 M40 88 L30 8 M24 56 H36"/>';
+      const n = Math.round(3 + 6 * g);
+      for (let i = 0; i < n; i += 1) {
+        const y = 84 - i * 8, s = i % 2 ? 1 : -1, x = 30 + s * (9 - i * 0.8);
+        o += `<path class="s" stroke-width="1.5" d="M${f1(30 - s * (9 - i * 0.8))} ${y + 8} Q30 ${y + 2} ${f1(x)} ${y}"/>` + blade(x, y, s * 9, -5, 2.6) + blade(x, y, s * 7, 4, 2.4);
+        if (bud > 0 && i > 1 && i % 2 === n % 2) {
+          const fx = x + s * 5, fy = y - 5;
+          o += dot(h, fx - 2.6, fy, 3.6 * bud, 4.6 * bud, -28) + dot(h, fx + 2.6, fy, 3.6 * bud, 4.6 * bud, 28) + dot(ripe ? "h-white" : "p", fx, fy + 2.4, 1.8 * bud, 2.4 * bud);
+        }
+      }
+    }
+    if (id === "poppy") {
+      for (const [dx, dy] of [[-14, -8], [-11, -15], [13, -9], [10, -16], [-6, -19]]) o += blade(30, 87, dx * (0.5 + g / 2), dy * (0.5 + g / 2), 2.6);
+      [[28, -13, 0.8], [30, 2, 1.08], [32, 16, 0.7]].forEach(([x, d, k], i) => {
+        const y = 88 - H * k, tx = 30 + d * (0.4 + 0.6 * g), b = bud;
+        o += stem(x, tx, H * k, 1.3);
+        if (b > 0) o += ripe ? `<path class="${h}" d="M${f1(tx - 9)} ${f1(y - 6)} Q${f1(tx - 10)} ${f1(y + 5)} ${f1(tx)} ${f1(y + 5)} Q${f1(tx + 10)} ${f1(y + 5)} ${f1(tx + 9)} ${f1(y - 6)} Q${f1(tx + 4)} ${f1(y - 9)} ${f1(tx)} ${f1(y - 5)} Q${f1(tx - 4)} ${f1(y - 9)} ${f1(tx - 9)} ${f1(y - 6)}z"/>` + dot("h-ink", tx, y, 2.4, 2) : dot("p", tx, y, 3 * b, 4.4 * b, i * 10);
+      });
+    }
+    if (id === "lavender") for (let i = -3; i <= 3; i += 1) {
+      const k = 1 - Math.abs(i) * 0.07, tx = 30 + i * 7.4 * (0.35 + 0.65 * g), y = 88 - H * k;
+      o += stem(30 + i * 1.6, tx, H * k, 1.2) + blade(30 + i * 1.6, 87, i * 4.4 - 1, -H * 0.36, 1.4);
+      if (bud > 0) for (let j = 0; j < 6; j += 1) o += dot(h, tx + (j % 2 ? 1.5 : -1.5), y + 10 - j * 2.9 * bud, 2.1 * bud, 1.7 * bud);
+    }
+    return o;
+  }
+  function plantSvg(cropId, growth, ripe) {
+    const days = CROPS[cropId]?.days ?? 1;
+    return `<svg class="plant" viewBox="0 0 60 90" aria-hidden="true" focusable="false">${plant(cropId, Math.min(1, growth / days), ripe)}</svg>`;
+  }
+
+  // src/house.ts
+  function frostFerns(w, bench, step, frost) {
+    if (frost <= 0) return "";
+    let d = "";
+    for (let i = 0; i * step < w + 1; i += 1) for (const side of [-1, 1]) {
+      const len = (bench - 14) * Math.min(1, frost * (0.72 + 0.34 * Math.abs(Math.sin(i * 2.3 + side))));
+      const lean = side * step * 0.3 * Math.min(1, 0.4 + frost), x0 = i * step + side * 2;
+      const at = (t) => [x0 + lean * t * t, 14 + len * t];
+      d += `M${f1(x0)} 14 Q${f1(x0)} ${f1(14 + len * 0.6)} ${f1(at(1)[0])} ${f1(at(1)[1])}`;
+      for (let t = 0.06; t < 0.97; t += 9 / Math.max(len, 9)) {
+        const [x, y] = at(t), b = (1 - t) * step * 0.26 + 3;
+        d += `M${f1(x)} ${f1(y)} l${f1(-b)} ${f1(b * 0.7)} M${f1(x)} ${f1(y)} l${f1(b)} ${f1(b * 0.7)}`;
+      }
+    }
+    const veil = `<rect y="14" width="${w}" height="${f1((bench - 14) * Math.min(1, frost))}" fill="#EAF4F8" opacity="${(0.1 + frost * 0.22).toFixed(2)}"/>`;
+    return `${veil}<path d="${d}" fill="none" stroke="#F4FAFC" stroke-width="1.3" stroke-linecap="round" opacity=".9"/>`;
+  }
+  var SKY = {
+    sun: ["#2F78A3", "#7FB6CC"],
+    fair: ["#2A6A95", "#6FA6C0"],
+    rain: ["#27506E", "#4F7C94"],
+    frost: ["#1B3F66", "#7F9FC0"],
+    drought: ["#8A5A3A", "#D9A566"],
+    gale: ["#1C3346", "#486478"]
+  };
+  function glasshouse(w, h, weather, frost, uid = "sky") {
+    const [a, b] = SKY[weather], eave = Math.round(h * 0.3), ridge = 14, bench = h - 58;
+    const bars = Math.max(6, Math.round(w / 88)), step = w / bars;
+    let o = "", x = 0;
+    o += `<defs><linearGradient id="${uid}" x2="0" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>`;
+    o += `<rect width="${w}" height="${h}" fill="url(#${uid})"/>`;
+    if (weather === "sun" || weather === "drought" || weather === "fair") o += `<circle cx="${f1(w * 0.8)}" cy="${f1(eave * 0.72)}" r="${weather === "fair" ? 20 : 27}" fill="#F7E3A6"/><circle cx="${f1(w * 0.8)}" cy="${f1(eave * 0.72)}" r="44" fill="#F7E3A6" opacity=".22"/>`;
+    if (weather === "fair" || weather === "rain" || weather === "gale") for (const [cx, cy, s] of [[0.24, 0.5, 1], [0.62, 0.34, 0.8], [0.88, 0.95, 1.1]]) o += `<path transform="translate(${f1(w * cx)} ${f1(eave * cy)}) scale(${s})" fill="#EAF2F2" opacity="${weather === "fair" ? 0.85 : 0.42}" d="M-44 12 q-2 -16 16 -16 q6 -18 26 -12 q16 -8 24 8 q20 0 20 20z"/>`;
+    o += `<path d="M0 ${f1(bench)} V${f1(bench - 34)} Q${f1(w * 0.18)} ${f1(bench - 66)} ${f1(w * 0.36)} ${f1(bench - 36)} T${f1(w * 0.7)} ${f1(bench - 42)} T${w} ${f1(bench - 52)} V${f1(bench)}z" fill="#123A52" opacity=".55"/>`;
+    if (weather === "rain") for (let i = 0; i < 46; i += 1) {
+      x = i * 137.5 % w;
+      const y = i * 71.3 % bench;
+      o += `<path d="M${f1(x)} ${f1(y)} l-5 15" stroke="#CFE3EA" stroke-width="1.4" opacity=".6"/>`;
+    }
+    o += frostFerns(w, bench, step, frost);
+    o += `<g stroke="#F3EDDC" fill="none"><path stroke-width="3" d="M0 ${eave} H${w}"/><path stroke-width="5" d="M0 ${ridge} H${w}"/>`;
+    for (let i = 0; i <= bars; i += 1) {
+      x = i * step;
+      o += `<path stroke-width="${i % 2 ? 1.6 : 3.4}" d="M${f1(x)} ${ridge} V${f1(bench)}"/>`;
+    }
+    for (let y = eave + 62; y < bench - 20; y += 62) o += `<path stroke-width="1.4" d="M0 ${y} H${w}"/>`;
+    o += `</g><path d="M${f1(w * 0.08)} ${ridge} L${f1(w * 0.3)} ${f1(bench)} h${f1(w * 0.09)} L${f1(w * 0.17)} ${ridge}z" fill="#fff" opacity=".10"/><path d="M${f1(w * 0.55)} ${ridge} L${f1(w * 0.77)} ${f1(bench)} h${f1(w * 0.03)} L${f1(w * 0.58)} ${ridge}z" fill="#fff" opacity=".10"/>`;
+    o += `<rect y="${f1(bench)}" width="${w}" height="58" fill="#4A3024"/><rect y="${f1(bench)}" width="${w}" height="7" fill="#8A6045"/><rect y="${f1(bench + 7)}" width="${w}" height="4" fill="#3B251B"/>`;
+    return `<svg class="house" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" preserveAspectRatio="none" aria-hidden="true">${o}</svg>`;
   }
 
   // src/render.ts
@@ -839,34 +920,47 @@
     if (ripe) classes.push("is-ripe");
     if (target) classes.push("is-target");
     if (!p.crop) classes.push("is-empty");
-    let inner;
-    let label;
-    if (!p.crop) {
-      inner = `<span class="bed__art bed__art--empty">${plantSvg("wheat", 0, false).replace("plant--s0", "plant--soil")}</span><span class="bed__name">Empty</span><span class="bed__state">${target ? "Sow here" : "Ready to sow"}</span>`;
-      label = `Planter ${i + 1}${p.hedge ? " (hedge ground)" : ""}: empty.`;
-    } else {
+    let art = "";
+    let name = "Empty";
+    let state = target ? "Sow here" : "Ready to sow";
+    let label = `Planter ${i + 1}${p.hedge ? " (hedge ground)" : ""}: empty.`;
+    const boxMarks = `${p.mulch ? '<span class="mark mark--mulch" aria-hidden="true"></span>' : ""}${p.fed ? `<span class="mark mark--feed" aria-hidden="true">+${p.fed}</span>` : ""}`;
+    if (p.crop) {
       const crop = CROPS[p.crop];
       const flags = [p.mulch && "mulch", p.cloche && "cloche", p.fed && `fed +${p.fed}`].filter(Boolean).join(" \xB7 ");
       const yields = Object.entries(harvestYield(r, p)).map(([g, n]) => `${n} ${g}`).join(" + ");
-      const state = ripe ? `Ripe: harvest ${yields}` : `${Math.min(p.growth, crop.days)} / ${crop.days} growth`;
-      const pips = Array.from({ length: crop.days }, (_, k) => `<i class="${k < p.growth ? "on" : ""}"></i>`).join("");
-      inner = `<span class="bed__art">${plantSvg(p.crop, p.growth, ripe)}</span><span class="bed__name">${esc(crop.name)}</span>
-      <span class="bed__state">${esc(state)}</span><span class="bed__pips" aria-hidden="true">${pips}</span>${flags ? `<span class="bed__flags">${esc(flags)}</span>` : ""}`;
+      name = crop.name;
+      state = ripe ? `Harvest ${yields}` : `${Math.min(p.growth, crop.days)} of ${crop.days} growth`;
+      art = `<span class="bed__art">${plantSvg(p.crop, p.growth, ripe)}${p.cloche ? '<span class="mark mark--cloche" aria-hidden="true"></span>' : ""}</span>`;
       label = `Planter ${i + 1}${p.hedge ? " (hedge ground)" : ""}: ${crop.name}, ${state}${flags ? `, ${flags}` : ""}.`;
     }
-    return `<button class="${classes.join(" ")}" type="button" data-planter="${i}" data-tip="planter:${i}" aria-label="${esc(label)}">${inner}</button>`;
+    return `<button class="${classes.join(" ")}" type="button" data-planter="${i}" data-tip="planter:${i}" aria-label="${esc(label)}">${art}<span class="bed__box">${boxMarks}<span class="bed__name">${esc(name)}</span><span class="bed__state">${esc(state)}</span></span></button>`;
   }
+  var sceneKey = "";
+  var sceneHtml = "";
   function garden(v) {
     const r = v.run;
+    const wide = v.wide === true;
+    const w = wide ? 824 : 358, h = wide ? 416 : 288;
     const targets = v.selected !== null && CARDS[r.hand[v.selected]]?.target !== "hand" ? targetsFor(r, v.selected) : [];
     const beds = r.planters.map((p, i) => planterHtml(r, p, i, targets)).join("");
     let hedge = "";
     if (r.planters.length < PLANTERS_MAX) {
       const open = hedgeAvailable(r);
       hedge = `<button class="bed bed--wild${open ? "" : " is-done"}" type="button" data-hedge data-tip="hedge" aria-label="The hedge. ${open ? `${r.stats.cleared === 0 ? `Its wildlife adds ${HEDGE_POLLEN} to every harvest. ` : ""}Clear it for one more planter, raising Blight.` : "Already cleared this year."}">
-      <span class="bed__art">${hedgeSvg()}</span><span class="bed__name">The hedge</span><span class="bed__state">${hedgeStands(r) ? `Uncut: harvests +${HEDGE_POLLEN}` : open ? "Clear for a planter" : "Cut back this year"}</span></button>`;
+      <span class="bed__art bed__art--hedge">${hedgeSvg()}</span><span class="bed__label"><span class="bed__name">The hedge</span><span class="bed__state">${hedgeStands(r) ? `Uncut: harvests +${HEDGE_POLLEN}` : open ? "Clear for a planter" : "Cut back this year"}</span></span></button>`;
     }
-    return `<section class="garden" data-coach="garden" aria-label="The planters"><h2 class="heading">The sunhouse</h2><div class="beds">${beds}${hedge}</div></section>`;
+    const cols = r.planters.length + (hedge ? 1 : 0);
+    const weather = r.weather[r.day];
+    const key = `${w}|${h}|${weather}|${r.frost}|${beds}${hedge}`;
+    if (key !== sceneKey) {
+      sceneKey = key;
+      sceneHtml = `<section class="garden" data-coach="garden" aria-label="The planters"><h2 class="heading">The sunhouse</h2>
+      <div class="scene" style="width:${w}px;height:${h}px">${glasshouse(w, h, weather, r.frost / FROST_MAX)}
+        <div class="beds" style="--cols:${cols}">${beds}${hedge}</div>
+      </div></section>`;
+    }
+    return sceneHtml;
   }
   function orderHtml(r, o) {
     const ok = canFill(r.larder, o.wants);
@@ -1086,11 +1180,13 @@
   var storage = getStorage(() => window.localStorage);
   var introDone = introSeen(storage);
   var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
+  var wideView = window.matchMedia("(min-width: 900px)");
+  wideView.addEventListener("change", () => render());
   var seedFromUrl = () => {
     const raw = new URLSearchParams(location.search).get("seed");
     return raw ? hashSeed(raw) : null;
   };
-  var view = () => ({ screen, run, sheet, toast, coach, selected, deckOpen, pulse, finePointer: finePointer.matches });
+  var view = () => ({ screen, run, sheet, toast, coach, selected, deckOpen, pulse, finePointer: finePointer.matches, wide: wideView.matches });
   var lastDialog = "";
   function focusSelector(el) {
     if (!el || !root.contains(el)) return null;
@@ -1420,8 +1516,8 @@
     });
     if (run.phase === "play" && run.day > day) {
       const info = dayInfo(run.day);
-      const head2 = info.dayOfSeason === 0 ? `Year ${info.year}: ${info.season === "summer" ? "High summer" : info.season === "thaw" ? "Thaw" : "the Gale"} begins.` : "";
-      setToast([head2, ...run.notes].filter(Boolean).join(" ") || null);
+      const head = info.dayOfSeason === 0 ? `Year ${info.year}: ${info.season === "summer" ? "High summer" : info.season === "thaw" ? "Thaw" : "the Gale"} begins.` : "";
+      setToast([head, ...run.notes].filter(Boolean).join(" ") || null);
       render();
     }
   }
