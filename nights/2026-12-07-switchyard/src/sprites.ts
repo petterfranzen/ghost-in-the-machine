@@ -30,6 +30,9 @@ const WAGON: Record<WagonKey, WagonShape> = {
 
 const GOLD = { a: '#F6C445', b: '#C98A14' };
 
+/** The lit and shaded halves of a wagon's roof, for an effect in its own colours. */
+export const wagonInk = (key: WagonKey, golden = false): { a: string; b: string } => (golden ? GOLD : { a: WAGON[key].a, b: WAGON[key].b });
+
 /** Half a wagon's length, for laying several beside each other. */
 export const halfLength = (key: WagonKey): number => WAGON[key].l / 2;
 
@@ -158,6 +161,20 @@ export function drawWagon(ctx: CanvasRenderingContext2D, key: WagonKey, at: Vec,
 }
 
 /** A wagon's health bar, drawn only once it has taken a hit. */
+/** A wagon taking a hit: its own body tapped over in cream, for a sixth of a second. */
+export function drawWagonFlash(ctx: CanvasRenderingContext2D, key: WagonKey, at: Vec, ang: number, alpha: number): void {
+  const { l, w } = WAGON[key];
+  ctx.save();
+  ctx.translate(at.x, at.y);
+  ctx.rotate(ang);
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = C.cream;
+  ctx.beginPath();
+  ctx.roundRect(-l / 2, -w / 2, l, w, 3);
+  ctx.fill();
+  ctx.restore();
+}
+
 export function drawHealth(ctx: CanvasRenderingContext2D, at: Vec, share: number): void {
   ctx.fillStyle = C.navy;
   ctx.beginPath();

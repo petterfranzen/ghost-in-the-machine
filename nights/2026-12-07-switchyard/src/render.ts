@@ -5,9 +5,10 @@
 // parts, wagons, shots and pops.
 
 import { MACHINES, SHED_CONDITION, cellCentre } from './config.ts';
+import * as fx from './fx.ts';
 import { PATH_TILES, plots, pointAt, routePoints, shedsCentre } from './field.ts';
 import { C, paintGround, paintPlot, paintShedLamp, paintSheds, paintTrack, rr } from './paint.ts';
-import { drawBeam, drawHealth, drawMachineBase, drawMachineTop, drawPop, drawShot, drawWagon, halfLength, JIB, PIVOT } from './sprites.ts';
+import { drawBeam, drawHealth, drawMachineBase, drawMachineTop, drawPop, drawShot, drawWagon, drawWagonFlash, halfLength, JIB, PIVOT } from './sprites.ts';
 import { Patches } from './stamps.ts';
 import { BLEED, place, railPoint } from './view.ts';
 import type { GameState } from './state.ts';
@@ -22,6 +23,10 @@ export interface Frame {
 
 /** How fast a machine swings round, in radians a second. */
 const TURN_RATE = 8;
+/** How far a machine jolts back along its aim the moment it fires, in rule units. */
+const KICK = 4;
+/** The extra size the effects draw a machine at the instant it is built. */
+const BUILD = 0.25;
 /** Where each machine is pointing, kept between frames, keyed by machine id. */
 const aims = new Map<number, number>();
 let clock = 0;
@@ -225,6 +230,8 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, t: number,
     const nose = { x: Math.cos(ang) * halfLength(w.key), y: Math.sin(ang) * halfLength(w.key) };
     along({ x: p.x - nose.x, y: p.y - nose.y }, { x: p.x + nose.x, y: p.y + nose.y }, 21);
     drawWagon(ctx, w.key, p, ang, w.golden, scale);
+    const struck = fx.hurt(w.id);
+    if (struck > 0) drawWagonFlash(ctx, w.key, p, ang, 0.6 * struck);
   }
 
   // Shots left in the air when a wave ends stay in the state; they are not drawn.
@@ -237,9 +244,27 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, t: number,
   for (const m of state.machines) {
     const aim = aimFor(state, m, wide, dt, beams.find((b) => b.crane === m)?.to);
     const p = middle(m);
-    if (m.key === 'magnet') along(p, jibTip(p, aim), 20);
-    else at(p, 22);
-    drawMachineTop(ctx, m.key, p, aim, scale);
+    const built = fx.grow(m.id);
+    if (built > 0) {
+      // Just built or upgraded: the whole machine again over its own base in the
+      // still picture, from a quarter larger down to its real size in 180 ms.
+      const k = 1 + BUILD * built;
+      at(p, 32);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.scale(k, k);
+      ctx.translate(-p.x, -p.y);
+      drawMachineBase(ctx, m.key, p, m.level);
+      drawMachineTop(ctx, m.key, p, aim);
+      ctx.restore();
+      continue;
+    }
+    // A machine that has just fired jolts back along its aim; the base stays put.
+    const back = fx.kick(m.id) * KICK;
+    const q = back > 0 ? { x: p.x - Math.cos(aim) * back, y: p.y - Math.sin(aim) * back } : p;
+    if (m.key === 'magnet') along(q, jibTip(q, aim), 20);
+    else at(q, 22);
+    drawMachineTop(ctx, m.key, q, aim, scale);
   }
 
   const hurt = rolling.filter((w) => w.hp > 0 && w.hp < w.maxHp).sort((a, b) => b.dist - a.dist);
@@ -268,6 +293,9 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, t: number,
     const long = p.text.length > 6;
     drawPop(ctx, { ...p, ...at({ x: from.x, y: from.y - risen - (long ? 20 : 0) }, long ? 60 : 26, 18) });
   }
+
+  // Everything the hits add, last, so a spark lies over the wagon it struck.
+  fx.draw(ctx, { place: (v) => place(v, wide), mark: (p, r) => void at(p, r), scale, wide }, state);
 }
 
 /** What the picture depends on between waves, when nothing moves by itself. */
@@ -282,7 +310,7 @@ export function render(ctx: CanvasRenderingContext2D, state: GameState, reduced:
   const { width: w, height: h } = ctx.canvas;
   const fresh = readyStill(state, frame, w, h);
   // A quiet yard between waves is not painted again until something changes.
-  const quiet = state.phase === 'rest' && state.pops.length === 0;
+  const quiet = state.phase === 'rest' && state.pops.length === 0 && fx.idle();
   const rest = quiet ? restKey(state) : '';
   if (!fresh && quiet && rest === lastRest) return;
   lastRest = rest;

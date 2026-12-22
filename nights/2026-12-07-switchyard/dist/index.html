@@ -23,7 +23,7 @@
       <canvas id="stage" width="452" height="692" aria-label="The shunting yard: rails run from the incline at the top left down to the sheds at the right. On a wide screen the board is turned on its side, entry on the left and sheds on the right."></canvas>
     </main>
 
-    <p class="hint" id="hint">Build on the ballast beside the rails, then send the first wave.</p>
+    <p class="hint" id="hint"><span class="hint__preview" id="hint-preview" hidden></span><span class="hint__text" id="hint-text">Build on the ballast beside the rails, then send the first wave.</span></p>
 
     <aside class="side">
       <section class="palette" id="palette" aria-label="Machines you can build"></section>
@@ -33,7 +33,10 @@
         <button class="act" type="button" id="scrap">Scrap</button>
       </section>
       <footer class="foot">
-        <button class="act" type="button" id="ledger-btn">Ledger</button>
+        <div class="buttons">
+          <button class="act" type="button" id="ledger-btn">Ledger</button>
+          <button class="act fast" type="button" id="fast" role="switch" aria-checked="false" aria-label="Run at double speed">2x</button>
+        </div>
         <button class="send" type="button" id="send" data-wide><span class="send__fill" id="send-fill"></span><span class="send__text" id="send-text">Send wave 1</span></button>
       </footer>
     </aside>

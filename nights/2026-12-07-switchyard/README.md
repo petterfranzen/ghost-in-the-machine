@@ -55,7 +55,15 @@ yard, a different roll of it. The simulator uses the same seeds.
 | **Scrap** | Refunds a little over half of everything you put in. |
 | **Long press the yard** | Shows every machine's reach at once, until you let go. |
 | **Send wave** | Pushes the next wave over the incline. The gap between waves is yours. While a wave runs, the same button counts down the wagons left. |
+| **2x** | Runs the yard at double pace: the same rules, stepped twice a frame. It remembers, so a whole run can be hurried along. |
 | **Ledger** | The card for every machine and every wagon, on screen, always. |
+
+Switchyard is silent — there is no sound, no `<audio>` and no sound button
+anywhere in it, so nothing on the page wants a volume slider.
+
+Between waves, the message line leads with what is next: a picture of every wagon
+kind due, and how many of each, worked out from the wave's shape rather than by
+dealing the wave itself (so the promise cannot disturb the run).
 
 The first visit also opens a short walkthrough pointing at each counter; it is
 skippable, and it will not come back once skipped.
@@ -121,6 +129,22 @@ working without a single re-registration: no game-over screen and no button: the
 refill, Best keeps the high-water mark, and the next run waits for you to send it.
 
 ## Iterations
+
+**22 Dec 2026 — S5 and S6: hits that land, and a pace of your own.** With the sound
+off, a wave used to be a report you had to read after the fact: a wagon's health
+bar had dropped, or it was gone. Now every hit lands visibly. A machine kicks back
+along its aim when it fires; a wagon flashes where it was struck; a fog signal's
+cap bursts out to the radius it really splashed at; a wreck throws its own two
+colours across the ballast and puffs dust; a sand drag leaves grit on the rails it
+covers, and wagons crawling through it scatter more; a wagon that leaks rather than
+wrecks shakes the whole board, flashes the shed cream and turns the **Sheds** number
+red. All of it is read off the state from outside, so `update.ts` — the rules — is
+untouched, and the effects cannot change a run.
+
+S6 is the pace. The message line now shows the next wave before you send it, and a
+44 px **2x** switch beside Ledger runs the yard at double speed by stepping the
+same rules twice a frame — the same `dt`, never a longer one — so 2x is the same
+run, hurried, and not a re-tuned one.
 
 **21 Dec 2026 — S1: the board turns to landscape, and the track becomes one
 ribbon.** On a wide screen the yard is now drawn on its side — entry at the left,
@@ -203,6 +227,19 @@ own place in the air. Where wagons bunch up in the sand they still overlap, beca
 the rules let them, but the short ones now lie on top of the long ones, each has a
 dark edge, and their health bars stack instead of hiding one another.
 
+**Effects that watch, and never touch.** `src/fx.ts` holds S5, and it is written as
+a spectator. Each frame it compares object identity with the last frame — a shot
+that is new means the machine under its start point fired, a shot that has gone
+landed at its target, a wagon whose `hp` fell was hit, a wagon that has left the
+rails was wrecked if its `hp` was gone and leaked if it was not — and turns those
+into particles, rings and flashes. It never writes to the state, which is why
+`step()` can be trusted not to care whether it is running: a unit test plays sixty
+seconds of `seed=a` with and without it and compares the two runs field by field.
+The particles live in one fixed pool of 160, oldest reused, so a busy frame
+allocates nothing. Every effect marks the patches it draws on *and* the ones it has
+just left, because the board repaints only what changed — the one thing the
+incremental board from S3 asks of anything drawn on top of it.
+
 ## What I would do next
 
 - A **scrap yard**: some runs, a wagon you stop stays on the ballast as an
@@ -215,3 +252,6 @@ dark edge, and their health bars stack instead of hiding one another.
   merely survive.
 - A quiet **trailing wagon** that drops brass as it goes, so the middle of a wave
   has its own small decision in it.
+- A **wreck pile**: seven rectangles of a wagon's own colours are thrown out and
+  then swept away. Let them lie where they fall for the rest of the wave, and a
+  long wave slowly fills its own corner of the yard.

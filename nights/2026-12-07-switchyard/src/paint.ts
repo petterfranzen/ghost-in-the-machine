@@ -152,6 +152,15 @@ export function paintSheds(c: CanvasRenderingContext2D, p: Vec, wide: boolean): 
   else c.fillRect(p.x - 15, y - 4, 30, 6);
 }
 
+/** The sheds taking a bite: a cream flash over the shed, fading out. */
+export function paintShedFlash(c: CanvasRenderingContext2D, p: Vec, wide: boolean, alpha: number): void {
+  const { x, y, w, h } = shedBox(p, wide);
+  c.globalAlpha = alpha;
+  c.fillStyle = C.cream;
+  c.fillRect(x, y, w, h);
+  c.globalAlpha = 1;
+}
+
 /** The shed's lamp, redrawn every frame: green, amber then red as the sheds fill. */
 export function paintShedLamp(c: CanvasRenderingContext2D, p: Vec, wide: boolean, health: number): void {
   const { x, y } = shedBox(p, wide);

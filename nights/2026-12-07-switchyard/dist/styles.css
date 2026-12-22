@@ -135,6 +135,10 @@ button:focus-visible {
   color: var(--brass);
 }
 
+.stat__v.is-hit {
+  color: var(--bad);
+}
+
 .stat__v.is-low {
   color: var(--bad);
 }
@@ -161,10 +165,44 @@ button:focus-visible {
 .hint {
   grid-row: 3;
   grid-column: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0;
   overflow: hidden;
   font-size: 16px;
   line-height: 18px;
+}
+
+/* Between waves the line leads with what is due, then the message. */
+.hint__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.hint__preview {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.hint__preview .pic {
+  width: 28px;
+  height: 28px;
+}
+
+.due {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.due__n {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--brass);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Narrow: the picked machine is a bar across the foot of the board. */
@@ -238,7 +276,10 @@ button:focus-visible {
 .card__label {
   grid-area: name;
   align-self: center;
-  font-size: 16px;
+  /* On a narrow phone the four cards are barely 68 px across, and "Magnet
+     crane" is the longest name in the yard: scale the name down rather than
+     let it run over the card beside it. */
+  font-size: clamp(13px, 3.9vw, 16px);
   font-weight: 700;
   line-height: 1;
   text-align: center;
@@ -301,6 +342,30 @@ button:focus-visible {
   padding: 0;
 }
 
+.buttons {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+/* The 2x switch: an outline when the yard runs at its own pace, filled when not. */
+.fast {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--cream);
+  background: none;
+  font-size: 18px;
+  box-shadow: inset 0 0 0 2px var(--cream);
+}
+
+.fast[aria-checked='true'] {
+  color: var(--page);
+  background: var(--cream);
+  box-shadow: none;
+}
+
 .send {
   position: relative;
   flex: 1;
@@ -347,6 +412,19 @@ button:focus-visible {
   .foot .act:hover,
   .panel__head .act:hover {
     background: #315767;
+  }
+
+  /* The 2x switch is the one control whose fill is its state, so it keeps that
+     fill while the pointer rests on it. These have to follow `.foot .act:hover`,
+     which is just as specific and would otherwise repaint it grey. */
+  .foot .fast:hover {
+    background: rgba(245, 233, 207, 0.16);
+    box-shadow: inset 0 0 0 2px var(--cream);
+  }
+
+  .foot .fast[aria-checked='true']:hover {
+    background: var(--cream);
+    box-shadow: none;
   }
 
   .send:hover:not(:disabled):not(:active) {
@@ -509,9 +587,6 @@ button:focus-visible {
     padding: 1px 2px 0;
   }
 
-  .card__label {
-    font-size: 15px;
-  }
 }
 
 @media (max-height: 760px) {
@@ -651,8 +726,14 @@ button:focus-visible {
     margin-top: auto;
   }
 
-  #ledger-btn {
+  .buttons {
     flex: none;
+    gap: 10px;
+    height: 44px;
+  }
+
+  #ledger-btn {
+    flex: 1;
     height: 44px;
   }
 
@@ -778,10 +859,19 @@ button:focus-visible {
     flex-direction: row;
   }
 
+  .buttons {
+    gap: 6px;
+    height: 48px;
+  }
+
   #ledger-btn {
     flex: 0 0 60px;
     height: 48px;
     font-size: 16px;
+  }
+
+  .fast {
+    height: 48px;
   }
 
   .send {

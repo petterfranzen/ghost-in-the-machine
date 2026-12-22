@@ -241,11 +241,11 @@
 
   // src/state.ts
   var OPENING = "Build on the ballast beside the rails, then send the first wave.";
-  function newGame(seed2, run = 0, best2 = 0, seen = []) {
+  function newGame(seed2, run2 = 0, best2 = 0, seen = []) {
     return {
       seed: seed2,
-      rng: makeRng(`${seed2}|${run}|${best2}`),
-      run,
+      rng: makeRng(`${seed2}|${run2}|${best2}`),
+      run: run2,
       wave: 1,
       best: best2,
       brass: START_BRASS,
@@ -551,6 +551,13 @@
     if (wide) c.fillRect(x - 4, p.y - 15, 6, 30);
     else c.fillRect(p.x - 15, y - 4, 30, 6);
   }
+  function paintShedFlash(c, p, wide, alpha) {
+    const { x, y, w, h } = shedBox(p, wide);
+    c.globalAlpha = alpha;
+    c.fillStyle = C.cream;
+    c.fillRect(x, y, w, h);
+    c.globalAlpha = 1;
+  }
   function paintShedLamp(c, p, wide, health) {
     const { x, y } = shedBox(p, wide);
     const lamp = health > 0.6 ? "#6FCF7C" : health > 0.35 ? "#F2B632" : "#FF5A3C";
@@ -637,6 +644,7 @@
     bogie: { l: 54, w: 24, h: 11, a: "#4F7F55", b: "#355C3C" }
   };
   var GOLD = { a: "#F6C445", b: "#C98A14" };
+  var wagonInk = (key2, golden = false) => golden ? GOLD : { a: WAGON[key2].a, b: WAGON[key2].b };
   var halfLength = (key2) => WAGON[key2].l / 2;
   function wagonShadow(ctx2, key2, at, ang) {
     const s = WAGON[key2];
@@ -742,6 +750,18 @@
     ctx2.save();
     ctx2.translate(at.x, at.y);
     whole(ctx2, ang);
+    ctx2.restore();
+  }
+  function drawWagonFlash(ctx2, key2, at, ang, alpha) {
+    const { l, w } = WAGON[key2];
+    ctx2.save();
+    ctx2.translate(at.x, at.y);
+    ctx2.rotate(ang);
+    ctx2.globalAlpha = alpha;
+    ctx2.fillStyle = C.cream;
+    ctx2.beginPath();
+    ctx2.roundRect(-l / 2, -w / 2, l, w, 3);
+    ctx2.fill();
     ctx2.restore();
   }
   function drawHealth(ctx2, at, share) {
@@ -961,8 +981,429 @@
     ctx2.globalAlpha = 1;
   }
 
+  // src/fx.ts
+  var TAU = Math.PI * 2;
+  var POOL = 160;
+  var SAND_GRAINS = 60;
+  var GRAIN_EVERY = 0.08;
+  var SPARK_INK = "#F2B632";
+  var RING_INK = "#CFE6F7";
+  var BURST_EDGE = "#D2452F";
+  var PUFF_INK = "#F5E9CF";
+  var GOLD_INK = "#F6C445";
+  var SAND_INK = "#F1D9A0";
+  var KICK_LIFE = 0.14;
+  var HURT_LIFE = 0.12;
+  var GROW_LIFE = 0.18;
+  var SPARK_LIFE = 0.18;
+  var RING_LIFE = 0.16;
+  var BURST_GROW = 0.16;
+  var BURST_FADE = 0.26;
+  var WRECK_LIFE = 0.42;
+  var PUFF_LIFE = 0.38;
+  var DUST_LIFE = 0.3;
+  var GRAIN_LIFE = 0.5;
+  var SHAKE_LIFE = 0.22;
+  var FLASH_LIFE = 0.12;
+  var TINT_LIFE = 0.4;
+  var SHAKE_PX = 4;
+  var pool = Array.from({ length: POOL }, () => ({
+    live: false,
+    kind: "spark",
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    angle: 0,
+    spin: 0,
+    size: 2,
+    grow: 2,
+    life: 0,
+    max: 1,
+    ink: SPARK_INK
+  }));
+  var flares = Array.from({ length: 24 }, () => ({ live: false, kind: "ring", x: 0, y: 0, r: 4, life: 0, max: 1 }));
+  var cursor = 0;
+  var flareCursor = 0;
+  var roll = 2463534242;
+  var rnd = () => (roll = roll * 1664525 + 1013904223 >>> 0) / 4294967296;
+  var run = -1;
+  var reduced = false;
+  var lastShots = [];
+  var shake = 0;
+  var flash = 0;
+  var tint = 0;
+  var linger = 0;
+  var kicks = /* @__PURE__ */ new Map();
+  var hurts = /* @__PURE__ */ new Map();
+  var grows = /* @__PURE__ */ new Map();
+  var levels = /* @__PURE__ */ new Map();
+  var tracks = /* @__PURE__ */ new Map();
+  var timers = /* @__PURE__ */ new Map();
+  var sand = /* @__PURE__ */ new Map();
+  function take() {
+    const p = pool[cursor];
+    cursor = (cursor + 1) % POOL;
+    p.live = true;
+    return p;
+  }
+  function flare(kind, x, y, r, life) {
+    const f = flares[flareCursor];
+    flareCursor = (flareCursor + 1) % flares.length;
+    f.live = true;
+    f.kind = kind;
+    f.x = x;
+    f.y = y;
+    f.r = r;
+    f.life = life;
+    f.max = life;
+  }
+  function machineAt2(state2, x, y) {
+    return state2.machines.find((m) => {
+      const p = cellCentre(m.cell.col, m.cell.row);
+      return Math.hypot(p.x - x, p.y - y) < 1.5;
+    });
+  }
+  function fired(state2, s) {
+    const m = machineAt2(state2, s.x, s.y);
+    if (m) kicks.set(m.id, 1);
+  }
+  function landed(s) {
+    if (s.kind === "chock") hit(s.tx, s.ty);
+    else if (s.kind === "magnet") flare("ring", s.tx, s.ty, 18, RING_LIFE);
+    else if (s.kind === "fog") flare("burst", s.tx, s.ty, s.splash > 0 ? s.splash : 84, BURST_GROW + BURST_FADE);
+  }
+  function hit(x, y) {
+    for (let i = 0; i < 4; i += 1) {
+      const p = take();
+      const a = rnd() * TAU;
+      const v = 90 + rnd() * 70;
+      p.kind = "spark";
+      p.x = x;
+      p.y = y;
+      p.vx = Math.cos(a) * v;
+      p.vy = Math.sin(a) * v;
+      p.size = 2;
+      p.grow = 2;
+      p.angle = 0;
+      p.spin = 0;
+      p.life = SPARK_LIFE;
+      p.max = SPARK_LIFE;
+      p.ink = SPARK_INK;
+    }
+  }
+  function wreck(t) {
+    const q = pointAt(t.dist);
+    const { a, b } = wagonInk(t.key, t.golden);
+    const pieces = t.golden ? 14 : 7;
+    for (let i = 0; i < pieces; i += 1) {
+      const p = take();
+      const ang = rnd() * TAU;
+      const v = 60 + rnd() * 80;
+      p.kind = "piece";
+      p.x = q.x;
+      p.y = q.y;
+      p.vx = Math.cos(ang) * v;
+      p.vy = Math.sin(ang) * v;
+      p.size = 4 + rnd() * 5;
+      p.grow = p.size;
+      p.angle = rnd() * TAU;
+      p.spin = (rnd() - 0.5) * 14;
+      p.life = WRECK_LIFE;
+      p.max = WRECK_LIFE;
+      p.ink = t.golden ? GOLD_INK : i % 2 ? b : a;
+    }
+    for (let i = 0; i < 3; i += 1) {
+      const p = take();
+      p.kind = "puff";
+      p.x = q.x + (rnd() - 0.5) * 12;
+      p.y = q.y + (rnd() - 0.5) * 12;
+      p.vx = (rnd() - 0.5) * 14;
+      p.vy = (rnd() - 0.5) * 14;
+      p.size = 4;
+      p.grow = 14;
+      p.angle = 0;
+      p.spin = 0;
+      p.life = PUFF_LIFE;
+      p.max = PUFF_LIFE;
+      p.ink = PUFF_INK;
+    }
+  }
+  function dust(p) {
+    for (let i = 0; i < 12; i += 1) {
+      const g = take();
+      const a = i / 12 * TAU + rnd() * 0.3;
+      const v = 26 + rnd() * 16;
+      g.kind = "dust";
+      g.x = p.x;
+      g.y = p.y;
+      g.vx = Math.cos(a) * v;
+      g.vy = Math.sin(a) * v;
+      g.size = 2;
+      g.grow = 2;
+      g.angle = 0;
+      g.spin = 0;
+      g.life = DUST_LIFE;
+      g.max = DUST_LIFE;
+      g.ink = SAND_INK;
+    }
+  }
+  function grit(x, y) {
+    for (let i = 0; i < 2; i += 1) {
+      const p = take();
+      p.kind = "grain";
+      p.x = x + (rnd() - 0.5) * 8;
+      p.y = y + (rnd() - 0.5) * 8;
+      p.vx = 0;
+      p.vy = 0;
+      p.size = 1.5;
+      p.grow = 1.5;
+      p.angle = 0;
+      p.spin = 0;
+      p.life = GRAIN_LIFE;
+      p.max = GRAIN_LIFE;
+      p.ink = SAND_INK;
+    }
+  }
+  function leak() {
+    flash = 1;
+    tint = 1;
+    if (!reduced) shake = 1;
+  }
+  var reachOf = (m) => MACHINES[m.key].range * (1 + 0.12 * (m.level - 1)) * 60;
+  function underSand(state2, w) {
+    const q = pointAt(w.dist);
+    return state2.machines.some((m) => m.key === "sander" && Math.hypot(cellCentre(m.cell.col, m.cell.row).x - q.x, cellCentre(m.cell.col, m.cell.row).y - q.y) <= reachOf(m));
+  }
+  function watchShots(state2) {
+    for (const s of state2.shots) if (!lastShots.includes(s)) fired(state2, s);
+    for (const s of lastShots) if (!state2.shots.includes(s)) landed(s);
+    lastShots = state2.shots;
+  }
+  function watchWagons(state2, dt) {
+    for (const w of state2.wagons) {
+      const held2 = tracks.get(w.id) ?? { hp: w.hp, dist: w.dist, key: w.key, golden: w.golden };
+      if (w.hp < held2.hp && !reduced) hurts.set(w.id, 1);
+      held2.hp = w.hp;
+      held2.dist = w.dist;
+      held2.key = w.key;
+      held2.golden = w.golden;
+      tracks.set(w.id, held2);
+      if (reduced || !underSand(state2, w)) continue;
+      const waited = (timers.get(w.id) ?? 0) + dt;
+      if (waited >= GRAIN_EVERY) {
+        const q = pointAt(w.dist);
+        grit(q.x, q.y);
+      }
+      timers.set(w.id, waited >= GRAIN_EVERY ? waited - GRAIN_EVERY : waited);
+    }
+    for (const [id, held2] of tracks) {
+      if (state2.wagons.some((w) => w.id === id)) continue;
+      tracks.delete(id);
+      timers.delete(id);
+      hurts.delete(id);
+      if (held2.hp <= 0) {
+        if (!reduced) wreck(held2);
+      } else leak();
+    }
+  }
+  function watchMachines(state2, dt) {
+    void dt;
+    for (const m of state2.machines) {
+      const level = levels.get(m.id);
+      if (level === void 0 || m.level > level) {
+        if (!reduced) {
+          grows.set(m.id, 1);
+          dust(cellCentre(m.cell.col, m.cell.row));
+        }
+      }
+      levels.set(m.id, m.level);
+    }
+    for (const id of [...levels.keys()]) {
+      if (state2.machines.some((m) => m.id === id)) continue;
+      levels.delete(id);
+      kicks.delete(id);
+      grows.delete(id);
+    }
+  }
+  function fall(map, by) {
+    for (const [id, v] of map) {
+      const next = v - by;
+      if (next <= 0) map.delete(id);
+      else map.set(id, next);
+    }
+  }
+  function age(dt) {
+    const drag = Math.exp(-3.2 * dt);
+    for (const p of pool) {
+      if (!p.live) continue;
+      p.life -= dt;
+      if (p.life <= 0) {
+        p.live = false;
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.kind === "piece") {
+        p.vx *= drag;
+        p.vy *= drag;
+      }
+      p.angle += p.spin * dt;
+    }
+    for (const f of flares) {
+      if (!f.live) continue;
+      f.life -= dt;
+      if (f.life <= 0) f.live = false;
+    }
+    shake = Math.max(0, shake - dt / SHAKE_LIFE);
+    flash = Math.max(0, flash - dt / FLASH_LIFE);
+    tint = Math.max(0, tint - dt / TINT_LIFE);
+    fall(kicks, dt / KICK_LIFE);
+    fall(hurts, dt / HURT_LIFE);
+    fall(grows, dt / GROW_LIFE);
+  }
+  function live() {
+    if (shake > 0 || flash > 0) return true;
+    if (kicks.size || hurts.size || grows.size) return true;
+    for (const p of pool) if (p.live) return true;
+    for (const f of flares) if (f.live) return true;
+    return false;
+  }
+  function update(state2, dt, soft) {
+    reduced = soft;
+    if (state2.run !== run) {
+      run = state2.run;
+      for (const p of pool) p.live = false;
+      for (const f of flares) f.live = false;
+      kicks.clear();
+      hurts.clear();
+      grows.clear();
+      levels.clear();
+      tracks.clear();
+      timers.clear();
+      sand.clear();
+      lastShots = [];
+      shake = 0;
+      flash = 0;
+      tint = 0;
+    }
+    age(dt);
+    watchShots(state2);
+    watchWagons(state2, dt);
+    watchMachines(state2, dt);
+    linger = live() ? 2 : Math.max(0, linger - 1);
+  }
+  var idle = () => linger === 0;
+  var quake = () => reduced ? 0 : shake * SHAKE_PX;
+  var stain = () => tint;
+  var kick = (id) => kicks.get(id) ?? 0;
+  var hurt = (id) => hurts.get(id) ?? 0;
+  var grow = (id) => grows.get(id) ?? 0;
+  function sandPoints(m) {
+    const held2 = sand.get(m.id);
+    if (held2 && held2.level === m.level) return held2.pts;
+    const centre = cellCentre(m.cell.col, m.cell.row);
+    const r = reachOf(m);
+    const on = [];
+    for (let d = 0; d <= PATH_TILES; d += 0.05) {
+      const q = pointAt(d);
+      if (Math.hypot(q.x - centre.x, q.y - centre.y) <= r) on.push(q);
+    }
+    const pts = [];
+    const n = Math.max(1, on.length);
+    for (let i = 0; i < SAND_GRAINS; i += 1) {
+      const q = on[Math.min(on.length - 1, Math.floor(i * n / SAND_GRAINS))] ?? centre;
+      pts.push({ x: q.x + (hash(m.id, i) - 0.5) * 22, y: q.y + (hash(m.id + 7, i) - 0.5) * 4 });
+    }
+    sand.set(m.id, { level: m.level, pts });
+    return pts;
+  }
+  function dot(ctx2, pen, p, q) {
+    const r = p.kind === "puff" ? p.size + (p.grow - p.size) * (1 - p.life / p.max) : p.size;
+    pen.mark(q, r + 3);
+    if (p.kind === "piece") {
+      const w = p.size;
+      const h = p.size * 0.62;
+      ctx2.save();
+      ctx2.translate(q.x, q.y);
+      ctx2.rotate(p.angle);
+      ctx2.fillStyle = C.shadow;
+      ctx2.fillRect(-w / 2 + 2, -h / 2 + 2, w, h);
+      ctx2.fillStyle = p.ink;
+      ctx2.fillRect(-w / 2, -h / 2, w, h);
+      ctx2.restore();
+      return;
+    }
+    if (p.kind === "puff") {
+      ctx2.globalAlpha = 0.5 * (p.life / p.max);
+      ctx2.fillStyle = p.ink;
+      ctx2.beginPath();
+      ctx2.arc(q.x, q.y, r, 0, TAU);
+      ctx2.fill();
+      ctx2.globalAlpha = 1;
+      return;
+    }
+    ctx2.globalAlpha = Math.min(1, p.life / (p.kind === "spark" ? p.max : 0.18));
+    ctx2.fillStyle = p.ink;
+    ctx2.fillRect(q.x - p.size / 2, q.y - p.size / 2, p.size, p.size);
+    ctx2.globalAlpha = 1;
+  }
+  function shape(ctx2, pen, f) {
+    const q = pen.place({ x: f.x, y: f.y });
+    const age2 = f.max - f.life;
+    if (f.kind === "ring") {
+      const r2 = 4 + (f.r - 4) * (1 - f.life / f.max);
+      pen.mark(q, r2 + 5);
+      ctx2.globalAlpha = 1 - f.life / f.max;
+      ctx2.strokeStyle = RING_INK;
+      ctx2.lineWidth = 3 / pen.scale;
+      ctx2.beginPath();
+      ctx2.arc(q.x, q.y, r2, 0, TAU);
+      ctx2.stroke();
+      ctx2.globalAlpha = 1;
+      return;
+    }
+    const r = f.r * Math.min(1, age2 / BURST_GROW);
+    const fade = age2 <= BURST_GROW ? 1 : Math.max(0, 1 - (age2 - BURST_GROW) / BURST_FADE);
+    pen.mark(q, r + 6);
+    ctx2.beginPath();
+    ctx2.arc(q.x, q.y, r, 0, TAU);
+    ctx2.globalAlpha = 0.55 * fade;
+    ctx2.fillStyle = "#F5E9CF";
+    ctx2.fill();
+    ctx2.globalAlpha = fade;
+    ctx2.strokeStyle = BURST_EDGE;
+    ctx2.lineWidth = 3 / pen.scale;
+    ctx2.stroke();
+    ctx2.globalAlpha = 1;
+  }
+  function draw(ctx2, pen, state2) {
+    if (!reduced) {
+      ctx2.fillStyle = SAND_INK;
+      ctx2.globalAlpha = 0.8;
+      for (const m of state2.machines) {
+        if (m.key !== "sander") continue;
+        for (const v of sandPoints(m)) {
+          const q = pen.place(v);
+          pen.mark(q, 3);
+          ctx2.fillRect(q.x - 0.75, q.y - 0.75, 1.5, 1.5);
+        }
+      }
+      ctx2.globalAlpha = 1;
+      for (const p of pool) if (p.live) dot(ctx2, pen, p, pen.place({ x: p.x, y: p.y }));
+      for (const f of flares) if (f.live) shape(ctx2, pen, f);
+    }
+    if (flash > 0) {
+      const p = pen.place(shedsCentre);
+      pen.mark(p, 40);
+      paintShedFlash(ctx2, p, pen.wide, flash);
+    }
+  }
+
   // src/render.ts
   var TURN_RATE = 8;
+  var KICK = 4;
+  var BUILD = 0.25;
   var aims = /* @__PURE__ */ new Map();
   var clock = 0;
   var ground = null;
@@ -1002,10 +1443,10 @@
     stillKey = built;
     return true;
   }
-  var reachOf = (m) => MACHINES[m.key].range * (1 + 0.12 * (m.level - 1)) * 60;
+  var reachOf2 = (m) => MACHINES[m.key].range * (1 + 0.12 * (m.level - 1)) * 60;
   function aimTarget(state2, m) {
     const p = cellCentre(m.cell.col, m.cell.row);
-    const r = reachOf(m);
+    const r = reachOf2(m);
     let best2 = null;
     for (const w of state2.wagons) {
       if (w.hp <= 0) continue;
@@ -1092,7 +1533,7 @@
       ctx2.lineWidth = 2;
       ctx2.setLineDash([7, 5]);
       for (const m of state2.machines) {
-        const r = reachOf(m);
+        const r = reachOf2(m);
         const p = at(middle(m), r + 2);
         ctx2.beginPath();
         ctx2.arc(p.x, p.y, r, 0, Math.PI * 2);
@@ -1111,6 +1552,8 @@
       const nose = { x: Math.cos(ang) * halfLength(w.key), y: Math.sin(ang) * halfLength(w.key) };
       along({ x: p.x - nose.x, y: p.y - nose.y }, { x: p.x + nose.x, y: p.y + nose.y }, 21);
       drawWagon(ctx2, w.key, p, ang, w.golden, scale);
+      const struck = hurt(w.id);
+      if (struck > 0) drawWagonFlash(ctx2, w.key, p, ang, 0.6 * struck);
     }
     const shots = state2.phase === "wave" ? state2.shots : [];
     const beams = shots.filter((s) => s.kind === "magnet").map((s) => ({
@@ -1121,13 +1564,28 @@
     for (const m of state2.machines) {
       const aim = aimFor(state2, m, wide, dt, beams.find((b) => b.crane === m)?.to);
       const p = middle(m);
-      if (m.key === "magnet") along(p, jibTip(p, aim), 20);
-      else at(p, 22);
-      drawMachineTop(ctx2, m.key, p, aim, scale);
+      const built = grow(m.id);
+      if (built > 0) {
+        const k = 1 + BUILD * built;
+        at(p, 32);
+        ctx2.save();
+        ctx2.translate(p.x, p.y);
+        ctx2.scale(k, k);
+        ctx2.translate(-p.x, -p.y);
+        drawMachineBase(ctx2, m.key, p, m.level);
+        drawMachineTop(ctx2, m.key, p, aim);
+        ctx2.restore();
+        continue;
+      }
+      const back = kick(m.id) * KICK;
+      const q = back > 0 ? { x: p.x - Math.cos(aim) * back, y: p.y - Math.sin(aim) * back } : p;
+      if (m.key === "magnet") along(q, jibTip(q, aim), 20);
+      else at(q, 22);
+      drawMachineTop(ctx2, m.key, q, aim, scale);
     }
-    const hurt = rolling.filter((w) => w.hp > 0 && w.hp < w.maxHp).sort((a, b) => b.dist - a.dist);
-    const lifts = stackBars(hurt.map((w) => spot.get(w.id)));
-    hurt.forEach((w, i) => {
+    const hurt2 = rolling.filter((w) => w.hp > 0 && w.hp < w.maxHp).sort((a, b) => b.dist - a.dist);
+    const lifts = stackBars(hurt2.map((w) => spot.get(w.id)));
+    hurt2.forEach((w, i) => {
       const p = spot.get(w.id);
       const y = p.y - lifts[i];
       at({ x: p.x, y: y - 20 }, 18, 5);
@@ -1148,16 +1606,17 @@
       const long = p.text.length > 6;
       drawPop(ctx2, { ...p, ...at({ x: from.x, y: from.y - risen - (long ? 20 : 0) }, long ? 60 : 26, 18) });
     }
+    draw(ctx2, { place: (v) => place(v, wide), mark: (p, r) => void at(p, r), scale, wide }, state2);
   }
   var restKey = (state2) => `${state2.selected?.col},${state2.selected?.row}|${state2.showRanges}|${state2.condition}`;
   var lastRest = "";
-  function render(ctx2, state2, reduced2, frame2) {
-    const t = reduced2 ? 0 : state2.elapsed;
-    const dt = reduced2 ? Infinity : Math.max(0, Math.min(0.1, state2.elapsed - clock));
+  function render(ctx2, state2, reduced3, frame2) {
+    const t = reduced3 ? 0 : state2.elapsed;
+    const dt = reduced3 ? Infinity : Math.max(0, Math.min(0.1, state2.elapsed - clock));
     clock = state2.elapsed;
     const { width: w, height: h } = ctx2.canvas;
     const fresh = readyStill(state2, frame2, w, h);
-    const quiet = state2.phase === "rest" && state2.pops.length === 0;
+    const quiet = state2.phase === "rest" && state2.pops.length === 0 && idle();
     const rest = quiet ? restKey(state2) : "";
     if (!fresh && quiet && rest === lastRest) return;
     lastRest = rest;
@@ -1173,6 +1632,11 @@
   // src/page.ts
   var waveLeft = (state2) => state2.spawns.length - state2.spawnIndex + state2.wagons.length;
   var sentences = (text) => text.replace(/ \u2014 (.)/g, (_, c) => `. ${c.toUpperCase()}`);
+  function dueWagons(wave) {
+    const out = waveCounts(wave).map(({ key: key2, count }) => ({ key: key2, count, golden: false }));
+    if (wave % GOLDEN_EVERY === 0) out.push({ key: "skate", count: 1, golden: true });
+    return out;
+  }
 
   // src/update.ts
   var SHOT_SPEED = 380;
@@ -1269,7 +1733,7 @@
     if (w.hp <= 0) return;
     w.hp -= Math.max(1, amount - WAGONS[w.key].armor);
   }
-  function hit(state2, s) {
+  function hit2(state2, s) {
     for (const w of state2.wagons) {
       const q = pointAt(w.dist);
       if (w.id === s.targetId) applyDamage(w, s.dmg);
@@ -1286,7 +1750,7 @@
     const d = Math.hypot(s.tx - s.x, s.ty - s.y);
     const step2 = SHOT_SPEED * dt;
     if (d <= step2 || d < 1) {
-      hit(state2, s);
+      hit2(state2, s);
       return false;
     }
     s.x += (s.tx - s.x) / d * step2;
@@ -1294,9 +1758,9 @@
     return true;
   }
   function tickShots(state2, dt) {
-    const live = [];
-    for (const s of state2.shots) if (advanceShot(state2, s, dt)) live.push(s);
-    state2.shots = live;
+    const live2 = [];
+    for (const s of state2.shots) if (advanceShot(state2, s, dt)) live2.push(s);
+    state2.shots = live2;
   }
   function rewardKill(state2, w) {
     const spec = WAGONS[w.key];
@@ -1309,7 +1773,7 @@
     pop(state2, at, "brass special!", "#f2c14e");
     state2.hint = "A brass special \u2014 six times the brass of anything else.";
   }
-  function leak(state2, w) {
+  function leak2(state2, w) {
     const spec = WAGONS[w.key];
     state2.condition = Math.max(0, state2.condition - spec.leak);
     pop(state2, pointAt(w.dist), `\u2212${spec.leak}`, "#d96a5a");
@@ -1323,7 +1787,7 @@
       }
       const slow = state2.elapsed < w.slowUntil ? w.slowMul : 1;
       w.dist += WAGONS[w.key].speed * slow * dt;
-      if (w.dist >= PATH_TILES) leak(state2, w);
+      if (w.dist >= PATH_TILES) leak2(state2, w);
       else survivors.push(w);
     }
     state2.wagons = survivors;
@@ -1370,7 +1834,9 @@
   var yard = el(".yard");
   var ctx = canvas.getContext("2d", { alpha: false });
   var hud = { best: el("#hud-best"), wave: el("#hud-wave"), brass: el("#hud-brass"), sheds: el("#hud-sheds") };
-  var hint = el("#hint");
+  var hintText = el("#hint-text");
+  var preview = el("#hint-preview");
+  var fastBtn = el("#fast");
   var palette = el("#palette");
   var actions = el("#inspect");
   var inspectName = el("#inspect-name");
@@ -1384,7 +1850,7 @@
   var tour = el("#tour");
   var tourText = el("#tour-text");
   var tourNext = el("#tour-next");
-  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var reduced2 = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   function readStore(key2, fallback) {
     try {
       return localStorage.getItem(key2) ?? fallback;
@@ -1400,9 +1866,11 @@
   }
   var seed = new URLSearchParams(location.search).get("seed") ?? "switchyard";
   var best = Number(readStore("switchyard.best", "0")) || 0;
+  var fast = readStore("switchyard.fast", "0") === "1";
   var state = newGame(seed, 0, best);
   var held = false;
   var holdTimer = 0;
+  var previewed = -1;
   var logical = (wide) => ({ w: (wide ? 660 : 420) + 2 * BLEED, h: (wide ? 420 : 660) + 2 * BLEED });
   function view() {
     const rect = canvas.getBoundingClientRect();
@@ -1423,7 +1891,34 @@
     say(hud.brass, String(state.brass));
     say(hud.sheds, String(state.condition));
     flag(hud.sheds, "is-low", state.condition <= 35);
-    say(hint, state.hint);
+    flag(hud.sheds, "is-hit", stain() > 0);
+    say(hintText, state.hint);
+  }
+  function paintPreview() {
+    const rest = state.phase === "rest";
+    if (preview.hidden !== !rest) preview.hidden = !rest;
+    if (!rest) return;
+    const at = state.run * 1e3 + state.wave;
+    if (previewed === at) return;
+    previewed = at;
+    preview.replaceChildren(...dueWagons(state.wave).map(dueItem));
+  }
+  function dueItem(due) {
+    const span = document.createElement("span");
+    span.className = "due";
+    span.setAttribute("role", "img");
+    span.setAttribute("aria-label", `${WAGONS[due.key].name}, ${due.count} due`);
+    span.append(wagonPicture(due.key, 28, due.golden));
+    const n = document.createElement("span");
+    n.className = "due__n";
+    n.setAttribute("aria-hidden", "true");
+    n.textContent = String(due.count);
+    span.append(n);
+    return span;
+  }
+  function paintFast() {
+    const on = String(fast);
+    if (fastBtn.getAttribute("aria-checked") !== on) fastBtn.setAttribute("aria-checked", on);
   }
   function paintPalette() {
     for (const [key2, button] of cards) {
@@ -1458,6 +1953,7 @@
   }
   function paint() {
     paintHud();
+    paintPreview();
     paintPalette();
     paintActions();
     paintSend();
@@ -1477,8 +1973,9 @@
     paint2(c);
     return pic;
   }
-  var machinePicture = (key2, css) => picture(css, 56, (c) => drawMachine(c, key2, { x: 26, y: 28 }, 1, -0.6));
-  var wagonPicture = (key2, css) => picture(css, 60, (c) => drawWagon(c, key2, { x: 28, y: 28 }, 0, false));
+  var MACHINE_UNITS = 64;
+  var machinePicture = (key2, css) => picture(css, MACHINE_UNITS, (c) => drawMachine(c, key2, { x: 24, y: 32 }, 1, -0.6));
+  var wagonPicture = (key2, css, golden = false) => picture(css, 60, (c) => drawWagon(c, key2, { x: 28, y: 28 }, 0, golden));
   var EDGE2 = { chock: "#F2B632", magnet: "#4C8FC9", sander: "#DE7A35", fog: "#D2452F" };
   var LOW_ROW = 9;
   var cards = /* @__PURE__ */ new Map();
@@ -1567,6 +2064,11 @@
     tourNext.addEventListener("click", () => tourStep(tourAt + 1));
     el("#tour-skip").addEventListener("click", closeTour);
     el("#ledger-btn").addEventListener("click", openLedger);
+    fastBtn.addEventListener("click", () => {
+      fast = !fast;
+      writeStore("switchyard.fast", fast ? "1" : "0");
+      paintFast();
+    });
     el("#ledger-close").addEventListener("click", closeLedger);
     ledger.addEventListener("click", (event) => {
       if (event.target === ledger) closeLedger();
@@ -1626,11 +2128,19 @@
     }
     return { wide, lw: w, lh: h };
   }
+  function sway() {
+    const shift = quake();
+    const out = shift === 0 ? "" : `translate(${(Math.sin(state.elapsed * 48) * shift).toFixed(2)}px, ${(Math.cos(state.elapsed * 41) * shift).toFixed(2)}px)`;
+    if (canvas.style.transform !== out) canvas.style.transform = out;
+  }
   function frame(now, last = { t: now }) {
     const dt = Math.min(0.05, (now - last.t) / 1e3);
     last.t = now;
     step(state, dt);
-    render(ctx, state, reduced, board);
+    if (fast) step(state, dt);
+    update(state, dt * (fast ? 2 : 1), reduced2);
+    render(ctx, state, reduced2, board);
+    sway();
     paint();
     requestAnimationFrame((t) => frame(t, last));
   }
@@ -1644,6 +2154,7 @@
   buildPalette();
   buildLedger();
   wire();
+  paintFast();
   paint();
   if (readStore("switchyard.toured", "") === "") openTour();
   requestAnimationFrame((t) => frame(t));

@@ -4,9 +4,11 @@
 import { MACHINE_ORDER, MACHINES, MAX_LEVEL, WAGONS } from './config.ts';
 import { choose, setRanges, tapField } from './input.ts';
 import type { View } from './input.ts';
+import * as fx from './fx.ts';
 import { render } from './render.ts';
 import type { Frame } from './render.ts';
-import { sentences, waveLeft } from './page.ts';
+import { dueWagons, sentences, waveLeft } from './page.ts';
+import type { Due } from './page.ts';
 import { drawMachine, drawWagon } from './sprites.ts';
 import { BLEED, isWide } from './view.ts';
 import { machineById, newGame, scrap, scrapValue, sendWave, upgrade, upgradeCostFor } from './state.ts';
@@ -20,7 +22,9 @@ const canvas = el<HTMLCanvasElement>('#stage');
 const yard = el('.yard');
 const ctx = canvas.getContext('2d', { alpha: false }) as CanvasRenderingContext2D;
 const hud = { best: el('#hud-best'), wave: el('#hud-wave'), brass: el('#hud-brass'), sheds: el('#hud-sheds') };
-const hint = el('#hint');
+const hintText = el('#hint-text');
+const preview = el('#hint-preview');
+const fastBtn = el<HTMLButtonElement>('#fast');
 const palette = el('#palette');
 const actions = el('#inspect');
 const inspectName = el('#inspect-name');
@@ -55,9 +59,11 @@ function writeStore(key: string, value: string): void {
 
 const seed = new URLSearchParams(location.search).get('seed') ?? 'switchyard';
 let best = Number(readStore('switchyard.best', '0')) || 0;
+let fast = readStore('switchyard.fast', '0') === '1';
 const state: GameState = newGame(seed, 0, best);
 let held = false;
 let holdTimer = 0;
+let previewed = -1;
 
 /** The logical canvas: the yard plus a bleed all round, turned on its side when wide. */
 const logical = (wide: boolean): { w: number; h: number } => ({ w: (wide ? 660 : 420) + 2 * BLEED, h: (wide ? 420 : 660) + 2 * BLEED });
@@ -85,7 +91,39 @@ function paintHud(): void {
   say(hud.brass, String(state.brass));
   say(hud.sheds, String(state.condition));
   flag(hud.sheds, 'is-low', state.condition <= 35);
-  say(hint, state.hint);
+  flag(hud.sheds, 'is-hit', fx.stain() > 0);
+  say(hintText, state.hint);
+}
+
+/** Between waves the message line leads with what the next one brings. */
+function paintPreview(): void {
+  const rest = state.phase === 'rest';
+  if (preview.hidden !== !rest) preview.hidden = !rest;
+  if (!rest) return;
+  const at = state.run * 1000 + state.wave;
+  if (previewed === at) return;
+  previewed = at;
+  preview.replaceChildren(...dueWagons(state.wave).map(dueItem));
+}
+
+function dueItem(due: Due): HTMLElement {
+  const span = document.createElement('span');
+  span.className = 'due';
+  span.setAttribute('role', 'img');
+  span.setAttribute('aria-label', `${WAGONS[due.key].name}, ${due.count} due`);
+  span.append(wagonPicture(due.key, 28, due.golden));
+  const n = document.createElement('span');
+  n.className = 'due__n';
+  n.setAttribute('aria-hidden', 'true');
+  n.textContent = String(due.count);
+  span.append(n);
+  return span;
+}
+
+/** The 2x switch, its state kept in the store like the best score. */
+function paintFast(): void {
+  const on = String(fast);
+  if (fastBtn.getAttribute('aria-checked') !== on) fastBtn.setAttribute('aria-checked', on);
 }
 
 function paintPalette(): void {
@@ -126,6 +164,7 @@ function paintSend(): void {
 
 function paint(): void {
   paintHud();
+  paintPreview();
   paintPalette();
   paintActions();
   paintSend();
@@ -151,11 +190,15 @@ function picture(css: number, units: number, paint: (c: CanvasRenderingContext2D
   return pic;
 }
 
-const machinePicture = (key: MachineKey, css: number): HTMLCanvasElement =>
-  picture(css, 56, (c) => drawMachine(c, key, { x: 26, y: 28 }, 1, -0.6));
+/** Machines are drawn a little wider than they look on the board: their jibs
+ *  reach the edge of the card, and the magnet's drum has to fit inside it. */
+const MACHINE_UNITS = 64;
 
-const wagonPicture = (key: WagonKey, css: number): HTMLCanvasElement =>
-  picture(css, 60, (c) => drawWagon(c, key, { x: 28, y: 28 }, 0, false));
+const machinePicture = (key: MachineKey, css: number): HTMLCanvasElement =>
+  picture(css, MACHINE_UNITS, (c) => drawMachine(c, key, { x: 24, y: 32 }, 1, -0.6));
+
+const wagonPicture = (key: WagonKey, css: number, golden = false): HTMLCanvasElement =>
+  picture(css, 60, (c) => drawWagon(c, key, { x: 28, y: 28 }, 0, golden));
 
 /** The colour each machine wears on the board, for the edge of its card. */
 const EDGE: Record<MachineKey, string> = { chock: '#F2B632', magnet: '#4C8FC9', sander: '#DE7A35', fog: '#D2452F' };
@@ -259,6 +302,11 @@ function wire(): void {
   tourNext.addEventListener('click', () => tourStep(tourAt + 1));
   el('#tour-skip').addEventListener('click', closeTour);
   el('#ledger-btn').addEventListener('click', openLedger);
+  fastBtn.addEventListener('click', () => {
+    fast = !fast;
+    writeStore('switchyard.fast', fast ? '1' : '0');
+    paintFast();
+  });
   el('#ledger-close').addEventListener('click', closeLedger);
   ledger.addEventListener('click', (event) => { if (event.target === ledger) closeLedger(); });
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeLedger(); });
@@ -317,11 +365,22 @@ function fit(): Frame {
   return { wide, lw: w, lh: h };
 }
 
+/** A leak shifts the whole board. The canvas itself moves, so nothing smears. */
+function sway(): void {
+  const shift = fx.quake();
+  const out = shift === 0 ? '' : `translate(${(Math.sin(state.elapsed * 48) * shift).toFixed(2)}px, ${(Math.cos(state.elapsed * 41) * shift).toFixed(2)}px)`;
+  if (canvas.style.transform !== out) canvas.style.transform = out;
+}
+
 function frame(now: number, last = { t: now }): void {
   const dt = Math.min(0.05, (now - last.t) / 1000);
   last.t = now;
+  // 2x runs the same rules twice a frame at the same dt: never a longer step.
   step(state, dt);
+  if (fast) step(state, dt);
+  fx.update(state, dt * (fast ? 2 : 1), reduced);
   render(ctx, state, reduced, board);
+  sway();
   paint();
   requestAnimationFrame((t) => frame(t, last));
 }
@@ -333,6 +392,7 @@ window.addEventListener('resize', () => { board = fit(); });
 buildPalette();
 buildLedger();
 wire();
+paintFast();
 paint();
 if (readStore('switchyard.toured', '') === '') openTour();
 requestAnimationFrame((t) => frame(t));
