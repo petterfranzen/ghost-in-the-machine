@@ -614,6 +614,221 @@
     }
   }
 
+  // src/motion.ts
+  var GROW = "cubic-bezier(.2,.7,.2,1)";
+  var OUT = "ease-out";
+  var read = (run2) => ({
+    seed: run2.seed,
+    day: run2.day,
+    over: run2.phase !== "play",
+    bars: { bloom: run2.bloom, frost: run2.frost, blight: run2.blight },
+    larder: { ...run2.larder },
+    beds: run2.planters.map((p) => ({ crop: p.crop, growth: p.growth, ripe: isRipe(p), mark: `${p.mulch}${p.cloche}${p.fed}` })),
+    held: run2.held.map((o) => o.id)
+  });
+  var drawnHeight = (crop, growth) => growth <= 0 ? 8 : 14 + 60 * Math.min(1, growth / CROPS[crop].days);
+  function harvestIcons(before, after, most = 6) {
+    const gained = GOODS.map((g) => ({ g, n: Math.max(0, after[g] - before[g]) })).filter((x) => x.n > 0);
+    const out = [];
+    while (out.length < most && gained.some((x) => x.n > 0)) for (const x of gained) if (x.n > 0 && out.length < most) {
+      out.push(x.g);
+      x.n -= 1;
+    }
+    return out;
+  }
+  var FxLayer = class {
+    constructor(root2, run2, selected2) {
+      this.still = window.matchMedia("(prefers-reduced-motion: reduce)");
+      // what flies between places
+      this.was = null;
+      this.picked = null;
+      this.running = [];
+      this.ghosts = [];
+      this.counting = 0;
+      // Taken from the old page just before it goes.
+      this.flown = null;
+      this.bedBoxes = [];
+      this.heldOld = /* @__PURE__ */ new Map();
+      this.house = null;
+      this.root = root2;
+      this.run = run2;
+      this.selected = selected2;
+      this.air = document.createElement("div");
+      this.air.className = "air";
+      this.air.setAttribute("aria-hidden", "true");
+      document.body.append(this.air);
+    }
+    // End everything that is moving, at once, and clear up after it.
+    finish() {
+      cancelAnimationFrame(this.counting);
+      for (const a of this.running) a.cancel();
+      for (const g of this.ghosts) g.remove();
+      this.running = [];
+      this.ghosts = [];
+    }
+    before() {
+      this.finish();
+      this.flown = null;
+      this.heldOld.clear();
+      this.house = null;
+      if (this.still.matches || !this.was) return;
+      const now = this.run();
+      if (!now || now.seed !== this.was.seed) return;
+      const next = read(now);
+      if (JSON.stringify(next) === JSON.stringify(this.was)) return;
+      const box = (el) => {
+        const { left, top, width, height } = el.getBoundingClientRect();
+        return { left, top, width, height };
+      };
+      if (this.picked !== null) {
+        const art = this.root.querySelector(`[data-card="${this.picked}"] .card__art`);
+        if (art) this.flown = { art, box: box(art) };
+      }
+      this.bedBoxes = [...this.root.querySelectorAll("[data-planter]")].map(box);
+      this.root.querySelectorAll("[data-deliver]").forEach((node) => this.heldOld.set(Number(node.dataset.deliver), { node, box: box(node) }));
+      this.house = this.root.querySelector(".scene > .house");
+    }
+    after() {
+      const run2 = this.run();
+      const was = this.was;
+      const now = run2 ? read(run2) : null;
+      this.was = now;
+      this.picked = this.selected();
+      if (this.still.matches || !was || !now || was.seed !== now.seed || JSON.stringify(was) === JSON.stringify(now)) return;
+      this.gauges(was, now);
+      if (now.day !== was.day) this.dayPasses(was, now);
+      else {
+        this.planters(was, now);
+        this.basket(was, now);
+      }
+    }
+    play(el, frames, options) {
+      if (!el) return null;
+      const a = el.animate(frames, { fill: "backwards", ...options });
+      this.running.push(a);
+      return a;
+    }
+    // Something that exists only while it moves.
+    ghost(node, into, frames, options, done) {
+      into.append(node);
+      this.ghosts.push(node);
+      const a = this.play(node, frames, { fill: "both", ...options });
+      a?.addEventListener("finish", () => {
+        node.remove();
+        done?.();
+      });
+    }
+    place(node, b) {
+      node.style.cssText += `;position:absolute;margin:0;left:${b.left}px;top:${b.top}px;width:${b.width}px;height:${b.height}px`;
+      return node;
+    }
+    // The bars slide to their new length and the numbers count along. The page
+    // already holds the true number; the counting one is drawn over it.
+    gauges(was, now) {
+      const max = { bloom: BLOOM_GOAL, frost: FROST_MAX, blight: BLIGHT_MAX };
+      const moved = [];
+      for (const k of ["bloom", "frost", "blight"]) {
+        if (was.bars[k] === now.bars[k]) continue;
+        this.play(this.root.querySelector(`.ribbon--${k} .ribbon__fill`), [{ transform: `scaleX(${was.bars[k] / max[k]})` }, { transform: `scaleX(${now.bars[k] / max[k]})` }], { duration: 500, easing: OUT });
+        const el = this.root.querySelector(`.ribbon--${k} .ribbon__value b`);
+        if (el) moved.push({ el, from: was.bars[k], to: now.bars[k] });
+      }
+      if (!moved.length) return;
+      const start = performance.now();
+      const step = (t) => {
+        const q = Math.min(1, Math.max(0, (t - start) / 500));
+        for (const m of moved) {
+          if (q < 1) m.el.dataset.count = String(Math.round(m.from + (m.to - m.from) * (1 - (1 - q) ** 2)));
+          else delete m.el.dataset.count;
+        }
+        if (q < 1) this.counting = requestAnimationFrame(step);
+      };
+      step(start);
+    }
+    // The evening. Night dips over the plate while the next day comes down the
+    // glass from the ridge, bringing its sky and the longer frost; then the crops
+    // that grew, grow. All done in 900ms.
+    dayPasses(was, now) {
+      const scene = this.root.querySelector(".scene");
+      if (!scene) return;
+      this.play(scene.querySelector(".scene__night"), [{ opacity: 0 }, { opacity: 0.45, offset: 0.4 }, { opacity: 0 }], { duration: 500, easing: "ease-in-out" });
+      if (this.house) {
+        const pane = document.createElement("div");
+        pane.className = "scene__old";
+        pane.append(this.house);
+        const how = { duration: 600, easing: "ease-in-out" };
+        this.play(this.house, [{ transform: "translateY(0)" }, { transform: "translateY(-100%)" }], { ...how, fill: "both" });
+        this.ghost(pane, scene, [{ transform: "translateY(0)" }, { transform: "translateY(100%)" }], how);
+      }
+      now.beds.forEach((b, i) => {
+        const old = was.beds[i];
+        if (!old || !b.crop || old.crop !== b.crop || old.growth === b.growth) return;
+        this.grow(i, b.crop, old, b, 250 + i * 10);
+      });
+      this.play(this.root.querySelector(".layer"), [{ opacity: 0 }, { opacity: 1 }], { duration: 250, easing: OUT });
+      [...this.root.querySelectorAll("[data-hand] .card")].forEach((c, i) => this.play(c, [{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 180, delay: i * 25, easing: OUT }));
+    }
+    grow(i, crop, old, b, delay) {
+      const plant2 = this.root.querySelector(`[data-planter="${i}"] .plant`);
+      const from = drawnHeight(crop, old.growth) / drawnHeight(crop, b.growth);
+      const ripened = b.ripe && !old.ripe;
+      this.play(plant2, ripened ? [{ transform: `scale(${from})`, opacity: 0.3 }, { transform: "scale(1.08)", opacity: 1, offset: 0.65 }, { transform: "scale(1)", opacity: 1 }] : [{ transform: `scale(${from})` }, { transform: "scale(1)" }], { duration: 600, delay, easing: GROW });
+    }
+    // Within a day: a card lands on a planter, or a crop goes to the larder.
+    planters(was, now) {
+      const target = now.beds.findIndex((b, i) => was.beds[i] && b.crop && (b.crop !== was.beds[i].crop || b.growth !== was.beds[i].growth || b.mark !== was.beds[i].mark));
+      if (target >= 0) {
+        const b = now.beds[target], old = was.beds[target];
+        const to = this.root.querySelector(`[data-planter="${target}"] .bed__box`)?.getBoundingClientRect();
+        if (this.flown && to) {
+          const f = this.flown.box;
+          const dx = to.left + to.width / 2 - (f.left + f.width / 2), dy = to.top - (f.top + f.height / 2);
+          this.ghost(this.place(this.flown.art, f), this.air, [
+            { transform: "none", opacity: 1 },
+            { transform: `translate(${dx * 0.8}px, ${dy * 0.86}px) scale(.5)`, opacity: 1, offset: 0.75 },
+            { transform: `translate(${dx}px, ${dy}px) scale(.3)`, opacity: 0 }
+          ], { duration: 260, easing: "ease-in" });
+        }
+        if (!old.crop) this.play(this.root.querySelector(`[data-planter="${target}"] .plant`), [{ transform: "scale(0)" }, { transform: "scale(1)" }], { duration: 260, delay: 200, easing: GROW });
+        else if (old.growth !== b.growth) this.grow(target, b.crop, old, b, 200);
+        else this.play(this.root.querySelector(`[data-planter="${target}"] .mark`), [{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 200 });
+        return;
+      }
+      const cut = now.beds.findIndex((b, i) => was.beds[i]?.crop && !b.crop);
+      const from = this.bedBoxes[cut];
+      if (cut < 0 || !from) return;
+      const arrived = /* @__PURE__ */ new Set();
+      harvestIcons(was.larder, now.larder).forEach((g, i) => {
+        const cell = this.root.querySelector(`[data-good="${g}"]`);
+        const icon = cell?.querySelector(".good-art");
+        if (!cell || !icon) return;
+        const at = icon.getBoundingClientRect(), size = 28;
+        const x = from.left + from.width / 2 - size / 2 + (i % 3 - 1) * 14, y = from.top + from.height * 0.45;
+        const dx = at.left + at.width / 2 - size / 2 - x, dy = at.top + at.height / 2 - size / 2 - y;
+        const lift = 60 + Math.abs(dx) * 0.08;
+        const arc = [0, 0.2, 0.4, 0.6, 0.8, 1].map((t) => ({ transform: `translate(${(dx * t).toFixed(1)}px, ${(dy * t - 4 * lift * t * (1 - t)).toFixed(1)}px)`, opacity: t === 1 ? 0.4 : 1 }));
+        const first = !arrived.has(g);
+        arrived.add(g);
+        this.ghost(this.place(icon.cloneNode(true), { left: x, top: y, width: size, height: size }), this.air, arc, { duration: 380, delay: i * 50 });
+        if (first) this.play(cell.querySelector("b"), [{ transform: "scale(1)" }, { transform: "scale(1.35)" }, { transform: "scale(1)" }], { duration: 220, delay: i * 50 + 340 });
+        if (first) this.play(cell, [{ transform: "scale(1)" }, { transform: "scale(1.15)" }, { transform: "scale(1)" }], { duration: 220, delay: i * 50 + 340 });
+      });
+    }
+    // A filled order settles in; a delivered one slides away and fades.
+    basket(was, now) {
+      for (const id of now.held) if (!was.held.includes(id)) {
+        this.play(this.root.querySelector(`[data-deliver="${id}"]`), [{ opacity: 0, transform: "scale(.94)" }, { opacity: 1, transform: "none" }], { duration: 200, easing: OUT });
+      }
+      for (const id of was.held) if (!now.held.includes(id)) {
+        const old = this.heldOld.get(id);
+        if (!old) continue;
+        old.node.removeAttribute("data-deliver");
+        old.node.tabIndex = -1;
+        this.ghost(this.place(old.node, old.box), this.air, [{ transform: "none", opacity: 1 }, { transform: "translateX(70px)", opacity: 0 }], { duration: 300, easing: "ease-in" });
+      }
+    }
+  };
+
   // src/art.ts
   var svg = (box, body, cls) => `<svg class="${cls}" viewBox="${box}" aria-hidden="true" focusable="false">${body}</svg>`;
   var n1 = (n) => n.toFixed(1);
@@ -637,6 +852,45 @@
     }
     return o;
   };
+  function portraitSvg(id) {
+    const face = "Q44.6 20.4 45 26.2 Q46.6 29.4 49.2 32.4 Q49 34 46.2 34.2 L46.8 36.4 L45.6 37.6 L46.4 39.4 Q46.6 43.6 42.4 44.6 Q39 45.2 37.6 46.4";
+    const body = {
+      baker: `<path d="M20 33 Q17.6 13.4 32.6 12.6 Q42.4 12.6 44 19 ${face} Q36.8 50.2 40 52 Q54.6 54.4 57 64 H7 Q8.4 54.6 20.6 51.8 Q25.4 50 24.4 43 Q20.8 39.6 20 33z"/><circle cx="16.4" cy="36.4" r="6.6"/><path fill="#D9764A" d="M44.8 21.6 Q42.6 9.4 30.6 9.8 Q16 10.6 17 29.4 Q18.6 32.4 22.4 33.4 Q28 23.4 44.8 21.6z"/><path fill="#D9764A" d="M20.4 31 Q12.4 26.6 9.6 28.4 Q11.6 31.4 18.4 33.4z"/>`,
+      apothecary: `<path d="M19 27.6 Q15.4 23.6 18 18.6 Q17.4 12.6 24 11.4 Q29 7.6 36.4 9.4 Q43.4 10.4 44 18.4 Q44.8 21 45 26.2 Q46.6 29.4 49.4 32.6 Q49 34.2 46.2 34.4 L47 36.4 L45.8 37.6 Q48.6 42.4 48.4 51 Q42.4 48.4 38.6 45.6 Q37.8 47 38 50 L41 53 Q54.6 55.4 57 64 H7 Q8.4 55.6 21 53 L22.6 42 Q17.6 36.4 19 27.6z"/><path fill="#FFFDF4" d="M21.8 42.6 Q28.4 48.6 38.4 46.6 L42.6 54.4 L36.4 57.6 L33.4 52.4 Q25.6 52.4 20.4 48.4z"/><circle cx="41" cy="26.4" r="4" fill="none" stroke="#F2BE45" stroke-width="2.2"/><path d="M37 26 L28.6 25" fill="none" stroke="#F2BE45" stroke-width="2.2" stroke-linecap="round"/>`,
+      florist: `<path d="M21.6 30 Q22 20 33 20 L44 20 Q44.6 22 44.8 26.6 Q46.2 29.6 48.8 32.2 Q48.6 33.8 45.8 34 L46.4 36.2 L45.2 37.4 L46 39.2 Q46 43.2 42 44.2 Q38.8 44.8 37.4 46 Q37 50.4 40 52 Q53.4 54.2 55.8 64 H9 Q10.4 54.6 22.4 52.2 Q26 51 25.6 47 Q18.4 47.4 17.4 42.6 Q21.2 40.6 21.6 30z"/><path d="M6.4 27.2 Q18 19.4 33 18.8 Q48.6 17.8 58.4 21 Q59.8 22.6 57.6 23.6 Q46 22.4 33.4 24.2 Q18.4 26.2 8.4 30.4 Q5.6 29.8 6.4 27.2z"/><path d="M19 23 Q19 8.4 32 7.6 Q43.6 7.4 45 20.4z"/>${flower(24.4, 18.4, 8.4, 'fill="#F08FA6"', 'fill="#FFFDF4"')}`
+    };
+    return svg("0 0 64 64", `<rect width="64" height="64" fill="#D8E6EA"/><g fill="#1D5478">${body[id]}</g>`, "portrait");
+  }
+  function basketSvg() {
+    return svg("0 0 24 20", '<path fill="none" stroke="currentColor" stroke-width="2.4" d="M5.4 9 Q12 -5 18.6 9"/><path fill="currentColor" d="M1 8 H23 V11 H1z M2.6 12.2 H21.4 L19.4 20 H4.6z"/>', "basket-art");
+  }
+  function pageSvg(id) {
+    const s = (d, w = 2) => `<path class="s" stroke-width="${w}" d="${d}"/>`;
+    const f = (d) => `<path class="p" fill-rule="evenodd" d="${d}"/>`;
+    const rays = (cx, cy, r0, r1, from, to, step) => {
+      let d = "";
+      for (let a = from; a <= to; a += step) {
+        const q = a * Math.PI / 180;
+        d += `M${n1(cx + Math.cos(q) * r0)} ${n1(cy + Math.sin(q) * r0)} L${n1(cx + Math.cos(q) * r1)} ${n1(cy + Math.sin(q) * r1)}`;
+      }
+      return d;
+    };
+    const hand = (x, y, k, turn) => `<g transform="translate(${x} ${y}) rotate(${turn}) scale(${k})">${s("M-3.6 0 V-8 M-1.2 0 V-10 M1.2 0 V-9.4 M3.6 0 V-7 M-3.4 3 L-7.4 -2", 2)}${f("M-4.8 -1 H4.8 V4 Q4.6 8 2.6 9 V14 H-2.6 V9 Q-4.6 8 -4.8 4z")}</g>`;
+    const p = 'class="p"';
+    const body = {
+      longlight: `${f("M9 24 A9 9 0 0 1 27 24z")}${s(rays(18, 24, 12, 17, 180, 360, 22.5), 1.8)}${s("M3 27.6 H33 M8 31 H28", 1.8)}`,
+      manyhands: hand(8.6, 19, 0.92, -14) + hand(18, 16, 1.12, 0) + hand(27.4, 19, 0.92, 14),
+      millwheel: `${f("M18 4.4 A11 11 0 1 1 17.9 4.4z M18 7.4 A8 8 0 1 0 18.1 7.4z")}${s(rays(18, 15.4, 0, 9, 0, 315, 45), 1.8)}${[0, 45, 90, 135, 180, 225, 270, 315].map((a) => `<rect ${p} x="15.2" y="1.2" width="5.6" height="3" transform="rotate(${a + 12} 18 15.4)"/>`).join("")}<circle ${p} cx="18" cy="15.4" r="2.6"/>${s("M1.6 31.4 q4 -3.4 8 0 t8 0 t8 0 t8 0", 2.2)}`,
+      patience: `${f("M2 18 L8.4 11.4 L14.8 18 V31 H2z M6.6 23 V31 H10.4 V23z")}${f("M11.6 12.4 L19 4.6 L26.4 12.4 V31 H16 V17z M19 21 V27 H23 V21z")}${f("M27.4 19.6 L30.4 15.8 L34.6 20.8 V31 H27.4z")}${s("M22.4 5.4 q-1.6 -2 .4 -4", 1.6)}`,
+      coldframe: `${s("M5 20 L31 9 M5 20 V30 M31 9 V30 M14 16.2 V30 M22.6 12.6 V30", 2)}${f("M3 28.4 H33 V32 H3z")}${leaf(9.6, 28, -3, -7, 2.4, p)}${leaf(9.6, 28, 3, -5.4, 2.2, p)}${leaf(18.2, 28, -3, -9, 2.6, p)}${leaf(18.2, 28, 3, -7, 2.4, p)}${leaf(26.8, 28, -3, -10, 2.8, p)}${leaf(26.8, 28, 3, -8, 2.6, p)}`,
+      hardy: `${s("M18 32 V12", 2.6)}${[[27, 11], [20.6, 10], [15, 7.6]].map(([y, r]) => leaf(18, y, -r, -5, 4, p) + leaf(18, y, r, -5, 4, p)).join("")}${leaf(18, 13, 0, -9, 4, p)}${s(`${rays(6, 7, 0, 4.4, 0, 300, 60)}${rays(30, 7, 0, 4.4, 0, 300, 60)}`, 1.4)}`,
+      bees: `${f("M6 29 Q5 25.6 7 24 H25 Q27 25.6 26 29z M7.6 22.8 Q6.6 19.6 8.8 18.2 H23.2 Q25.4 19.6 24.4 22.8z M9.6 17 Q8.8 13.8 11 12.6 H21 Q23.2 13.8 22.4 17z M12.4 11.4 Q12.8 7 16 7 Q19.2 7 19.6 11.4z M3 30.2 H29 V32.6 H3z")}${[[28.6, 9.6], [31, 17.4], [5.4, 9]].map(([x, y]) => `<ellipse ${p} cx="${x}" cy="${y}" rx="2.4" ry="1.5"/><ellipse ${p} cx="${x - 0.4}" cy="${y - 2.4}" rx="1" ry="1.7"/>`).join("")}`,
+      cellar: `${f("M4 32 V16 Q4 3 18 3 Q32 3 32 16 V32z M7.4 29 H28.6 V16 Q28.6 6.4 18 6.4 Q7.4 6.4 7.4 16z")}${s("M7.4 19.4 H28.6", 1.8)}${[[10, 13.4], [15.6, 12.4], [21.2, 13.4]].map(([x, y]) => `<rect ${p} x="${x}" y="${y}" width="4" height="${18.6 - y}"/>`).join("")}${[[11.4, 26], [18, 26], [24.6, 26]].map(([x, y]) => `<circle ${p} cx="${x}" cy="${y}" r="2.9"/>`).join("")}`,
+      barrel: `${f("M8.4 11 H27.6 Q31.4 21.4 27.6 32 H8.4 Q4.6 21.4 8.4 11z M7 15 V16.6 H29 V15z M7 26.4 V28 H29 V26.4z")}${[[11, 5.6], [18, 3.8], [25, 5.6]].map(([x, y]) => f(`M${x} ${y - 3} Q${x + 2.4} ${y + 1} ${x} ${y + 2.4} Q${x - 2.4} ${y + 1} ${x} ${y - 3}z`)).join("")}`,
+      earlythaw: `${f("M2 2 H34 V5 H31 L29.4 13 L27.6 5 H24 L22 10 L20 5 H14.6 L12.4 15 L10 5 H7.6 L6 10.4 L4.4 5 H2z")}${s("M17 33 Q15 14.6 21.6 14 Q25.4 13.8 25.6 18", 1.7)}${leaf(17, 33, -7.4, -12, 2.4, p)}${leaf(17, 33, 7, -7, 2.2, p)}${leaf(25.6, 17.4, 0, 9.8, 3.4, p)}${leaf(25.2, 17.4, -5.6, 7.4, 2.8, p)}${leaf(26, 17.4, 5.6, 7.4, 2.8, p)}<circle ${p} cx="25.6" cy="17.4" r="1.9"/>${f("M12.4 17.4 q1.8 2.8 0 3.8 q-1.8 -1 0 -3.8z")}`
+    };
+    return svg("0 0 36 34", body[id] ?? "", "tool page-art");
+  }
   function weatherSvg(w) {
     const sun = (cx, cy, r, c) => {
       let rays = "";
@@ -771,8 +1025,8 @@
         const y = 84 - i * 8, s = i % 2 ? 1 : -1, x = 30 + s * (9 - i * 0.8);
         o += `<path class="s" stroke-width="1.5" d="M${f1(30 - s * (9 - i * 0.8))} ${y + 8} Q30 ${y + 2} ${f1(x)} ${y}"/>` + blade(x, y, s * 9, -5, 2.6) + blade(x, y, s * 7, 4, 2.4);
         if (bud > 0 && i > 1 && i % 2 === n % 2) {
-          const fx = x + s * 5, fy = y - 5;
-          o += dot(h, fx - 2.6, fy, 3.6 * bud, 4.6 * bud, -28) + dot(h, fx + 2.6, fy, 3.6 * bud, 4.6 * bud, 28) + dot(ripe ? "h-white" : "p", fx, fy + 2.4, 1.8 * bud, 2.4 * bud);
+          const fx2 = x + s * 5, fy = y - 5;
+          o += dot(h, fx2 - 2.6, fy, 3.6 * bud, 4.6 * bud, -28) + dot(h, fx2 + 2.6, fy, 3.6 * bud, 4.6 * bud, 28) + dot(ripe ? "h-white" : "p", fx2, fy + 2.4, 1.8 * bud, 2.4 * bud);
         }
       }
     }
@@ -856,7 +1110,7 @@
       return [w2, clamp(280, ih - 384, w2 * 0.6)];
     }
     const w = iw - 32;
-    return [w, clamp(264, ih - 368, w < 620 ? 288 + Math.max(0, ih - 844) / 2 : w * 0.5)];
+    return [w, clamp(248, ih - 588, w < 620 ? w * 0.9 : w * 0.5)];
   }
   var esc = (text) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   var NB = "\xA0";
@@ -892,17 +1146,18 @@
     if (opts.target) classes.push("is-target");
     const art = card.crop ? plantSvg(card.crop, 99, true) : toolSvg(card.id);
     const label = `${card.name}. ${card.text}`;
+    const says = opts.choice === void 0 ? `<span class="card__short">${esc(cardShort(card))}</span>` : `<span class="card__text">${esc(card.crop ? `${card.text} ${CROPS[card.crop].uses}` : card.text)}</span>`;
     return `<button class="${classes.join(" ")}" type="button"${data} data-tip="card:${esc(card.id)}" aria-label="${esc(label)}"${opts.selected ? ' aria-current="true"' : ""}>
     <span class="card__art">${art}</span>
     <span class="card__name">${cardName(card.name)}</span>
-    <span class="card__short">${esc(cardShort(card))}</span>
+    ${says}
   </button>`;
   }
   function ribbon(name, label, value, max, note, pulse2, extra = "") {
     const pct = Math.max(0, Math.min(100, value / max * 100));
     return `<button class="ribbon ribbon--${name}${pulse2 ? " pulse" : ""}" type="button" data-tip="bar:${name}" data-coach="${name}" aria-label="${label}: ${value} of ${max}. ${esc(note)}">
     <span class="ribbon__head"><span class="ribbon__label">${label}</span> <span class="ribbon__value"><b>${value}</b>/${max}</span></span>
-    <span class="ribbon__track"><span class="ribbon__fill" style="width:${pct.toFixed(1)}%"></span>${extra}</span>
+    <span class="ribbon__track"><span class="ribbon__fill" style="transform:scaleX(${(pct / 100).toFixed(4)})"></span>${extra}</span>
     <span class="ribbon__note">${esc(note)}</span>
   </button>`;
   }
@@ -948,6 +1203,7 @@
     let art = "";
     let name = "Empty";
     let state = target ? "Sow here" : "Ready to sow";
+    let stateHtml = "";
     let label = `Planter ${i + 1}${p.hedge ? " (hedge ground)" : ""}: empty.`;
     const boxMarks = `${p.mulch ? '<span class="mark mark--mulch" aria-hidden="true"></span>' : ""}${p.fed ? `<span class="mark mark--feed" aria-hidden="true">+${p.fed}</span>` : ""}`;
     if (p.crop) {
@@ -955,12 +1211,12 @@
       const flags = [p.mulch && "mulch", p.cloche && "cloche", p.fed && `fed +${p.fed}`].filter(Boolean).join(" \xB7 ");
       const yields = Object.entries(harvestYield(r, p)).map(([g, n]) => `${n} ${g}`).join(" + ");
       name = crop.name;
-      const pair = Object.keys(crop.yields).length > 1;
-      state = ripe ? pair ? yields : `Harvest ${yields}` : `${Math.min(p.growth, crop.days)} of ${crop.days} growth`;
+      if (ripe && Object.keys(crop.yields).length > 1) stateHtml = `Harvest ${Object.entries(harvestYield(r, p)).map(([g, n]) => `${n}${goodSvg(g)}`).join(" ")}`;
+      state = ripe ? `Harvest ${yields}` : `${Math.min(p.growth, crop.days)} of ${crop.days} growth`;
       art = `<span class="bed__art">${plantSvg(p.crop, p.growth, ripe)}${p.cloche ? '<span class="mark mark--cloche" aria-hidden="true"></span>' : ""}</span>`;
-      label = `Planter ${i + 1}${p.hedge ? " (hedge ground)" : ""}: ${crop.name}, ${ripe && pair ? "Harvest " : ""}${state}${flags ? `, ${flags}` : ""}.`;
+      label = `Planter ${i + 1}${p.hedge ? " (hedge ground)" : ""}: ${crop.name}, ${state}${flags ? `, ${flags}` : ""}.`;
     }
-    return `<button class="${classes.join(" ")}" type="button" data-planter="${i}" data-tip="planter:${i}" aria-label="${esc(label)}">${art}<span class="bed__box">${boxMarks}<span class="bed__name">${esc(name)}</span><span class="bed__state">${esc(state)}</span></span></button>`;
+    return `<button class="${classes.join(" ")}" type="button" data-planter="${i}" data-tip="planter:${i}" aria-label="${esc(label)}">${art}<span class="bed__box">${boxMarks}<span class="bed__name">${esc(name)}</span><span class="bed__state">${stateHtml || esc(state)}</span></span></button>`;
   }
   var sceneKey = "";
   var sceneHtml = "";
@@ -986,7 +1242,7 @@
       sceneKey = key;
       const plate2 = oneRow ? glasshouse(w, h, weather, r.frost / FROST_MAX) : glasshouse(w, h, weather, r.frost / FROST_MAX, "sky", 13, h - row - 13);
       sceneHtml = `<section class="garden" data-coach="garden" aria-label="The planters">
-      <div class="scene" style="height:${h}px">${plate2}
+      <div class="scene" style="height:${h}px">${plate2}<div class="scene__night"></div>
         <div class="beds${oneRow ? "" : " beds--two"}" style="--cols:${oneRow ? cells : 3};--row:${row}px;--art:${art}px;--box:${box}px;--foot:${foot}px">${beds}${hedge}</div>
       </div></section>`;
     }
@@ -994,36 +1250,51 @@
   }
   function orderHtml(r, o) {
     const ok = canFill(r.larder, o.wants);
-    const want = Object.entries(o.wants).map(([g, n]) => `<span class="want">${goodSvg(g)}<b>${n}${NB}${g}</b></span>`).join("");
+    const want = Object.entries(o.wants).map(([g, n]) => {
+      const have = r.larder[g];
+      return `<span class="want${have >= (n ?? 0) ? " is-met" : ""}">${goodSvg(g)}<b>${have}${NB}of${NB}${n}</b></span>`;
+    }).join("");
     return `<button class="order${ok ? " can-fill" : ""}" type="button" data-fill="${o.id}" data-tip="order:${o.id}" aria-label="${esc(`Order: ${goodsText(o.wants)} for ${o.bloom} Bloom. ${ok ? "Tap to fill." : "Not enough in the larder yet."}`)}">
     <span class="order__wants">${want}</span><span class="order__foot"><span class="order__pay">${o.bloom} Bloom</span>${ok ? '<span class="order__act">Fill</span>' : ""}</span>
   </button>`;
   }
+  function heldHtml(r, o, wide) {
+    const bloom = deliveryBloom(r, o);
+    const relief = frostRelief(bloom, r.frost);
+    const trading = canTrade(r);
+    const act = `<span class="held__act">${wide ? "" : basketSvg()}${trading ? "Deliver" : "After the Gale"}</span>`;
+    const effects = wide ? `+${bloom}${NB}Bloom, Frost${NB}\u2212${relief}, Blight${NB}+1` : `+${bloom}${NB}Bloom${trading ? `<br>Frost${NB}\u2212${relief}` : ""}`;
+    return `<button class="held${trading ? "" : " is-shut"}" type="button" data-deliver="${o.id}" data-tip="held:${o.id}" aria-label="${esc(`Held for ${REGULAR_INFO[o.regular].name}: deliver for ${bloom} Bloom, Frost minus ${relief}, Blight plus 1.`)}">
+    ${wide ? `<span class="held__who">${esc(REGULAR_INFO[o.regular].name)}</span>` : act}<span class="held__fx">${effects}</span>${wide ? act : ""}
+  </button>`;
+  }
+  function galeReport(r, wide) {
+    const info = today(r);
+    if (info.season !== "gale" || info.dayOfSeason !== 0) return "";
+    const lines = r.notes.filter((n) => (wide ? /^(The Gale|Blight withered|\d+ (ripe|fresh))/ : /^(Blight withered|\d+ (ripe|fresh))/).test(n));
+    return lines.length ? `<p class="report">${esc(lines.join(" "))}</p>` : "";
+  }
   function village(v) {
     const r = v.run;
-    const trading = canTrade(r);
     const gale = today(r).season === "gale";
     const regs = REGULARS.map((id) => {
       const info = REGULAR_INFO[id];
-      const orders = r.offers[id];
-      const body = gale ? '<p class="regular__note">Shut in by the Gale.</p>' : orders.length ? orders.map((o) => orderHtml(r, o)).join("") : '<p class="regular__note">Nothing more this season.</p>';
+      const orders = r.offers[id].map((o) => orderHtml(r, o));
+      const waiting2 = v.wide ? [] : r.held.filter((o) => o.regular === id).map((o) => heldHtml(r, o, false));
+      const note = gale ? waiting2.length ? "" : "Shut in by the Gale." : orders.length || waiting2.length ? "" : "Nothing more this season.";
       return `<article class="regular">
-      <button class="regular__who" type="button" data-tip="regular:${id}" aria-label="${esc(`${info.name}, ${info.title}. Likes ${info.likes}`)}"><span class="regular__name">${esc(info.name)}</span><span class="regular__title">${esc(info.title.replace("the ", ""))}</span></button>
-      <div class="regular__orders">${body}</div>
+      <button class="regular__who" type="button" data-tip="regular:${id}" aria-label="${esc(`${info.name}, ${info.title}. Likes ${info.likes}`)}">${portraitSvg(id)}<span class="regular__words"><span class="regular__name">${esc(info.name)}</span><span class="regular__title">${esc(info.title.replace("the ", ""))}</span></span></button>
+      <div class="regular__orders">${note ? `<p class="regular__note">${note}</p>` : ""}${waiting2.join("")}${orders.join("")}</div>
     </article>`;
     }).join("");
-    const held = r.held.map((o) => {
-      const bloom = deliveryBloom(r, o);
-      const relief = frostRelief(bloom, r.frost);
-      return `<button class="held${trading ? "" : " is-shut"}" type="button" data-deliver="${o.id}" data-tip="held:${o.id}" aria-label="${esc(`Held for ${REGULAR_INFO[o.regular].name}: deliver for ${bloom} Bloom, Frost minus ${relief}, Blight plus 1.`)}">
-      <span class="held__who">${esc(REGULAR_INFO[o.regular].name)}</span><span class="held__fx">+${bloom}${NB}Bloom, Frost${NB}\u2212${relief}, Blight${NB}+1</span><span class="held__act">${trading ? "Deliver" : "After the Gale"}</span>
-    </button>`;
-    }).join("");
-    const goods = GOODS.map((g) => `<button class="good${r.larder[g] ? "" : " is-none"}" type="button" data-tip="good:${g}" aria-label="${r.larder[g]} ${GOOD_NAME[g]}">${goodSvg(g)}<b>${r.larder[g]}</b><span>${g}</span></button>`).join("");
+    const goods = GOODS.map((g) => `<button class="good${r.larder[g] ? "" : " is-none"}" type="button" data-tip="good:${g}" data-good="${g}" aria-label="${r.larder[g]} ${GOOD_NAME[g]}">${goodSvg(g)}<b>${r.larder[g]}</b><span>${g}</span></button>`).join("");
     const regulars = `<div class="regulars">${regs}</div>`;
     const larder = `<div class="larder"><h2 class="heading">Larder</h2><div class="larder__goods">${goods}</div></div>`;
-    const basket = held || v.wide ? `<div class="basket"><h2 class="heading">Basket</h2><div class="basket__list">${held || '<p class="basket__empty">Filled orders wait here until you deliver them.</p>'}</div></div>` : "";
-    return `<section class="village" data-coach="village" aria-label="The village">${v.wide ? regulars + larder + (tagsInHeader(v) ? "" : pageTags(r)) + basket : larder + basket + regulars}</section>`;
+    const report = galeReport(r, v.wide === true);
+    if (!v.wide) return `<section class="village" data-coach="village" aria-label="The village">${larder}${report}${regulars}</section>`;
+    const held = r.held.map((o) => heldHtml(r, o, true)).join("");
+    const basket = `<div class="basket"><h2 class="heading">Basket</h2><div class="basket__list">${held || '<p class="basket__empty">Filled orders wait here until you deliver them.</p>'}</div></div>`;
+    return `<section class="village" data-coach="village" aria-label="The village">${regulars}${larder}${tagsInHeader(v) ? "" : pageTags(r)}${report}${basket}</section>`;
   }
   function handArea(v) {
     const r = v.run;
@@ -1038,7 +1309,7 @@
     })).join("");
     const tap = v.finePointer ? "Click" : "Tap";
     let hint;
-    if (sel) hint = compostPick ? `${tap} a card to compost it for good, or Compost again to cancel.` : `${tap} a glowing planter for ${sel.name}, or the card again to cancel.`;
+    if (sel) hint = compostPick ? `${tap} a card to compost it for good${v.wide ? ", or Compost again to cancel" : ""}.` : `${tap} a glowing planter for ${sel.name}${v.wide ? ", or the card again to cancel" : ""}.`;
     else if (left === 0) hint = "No plays left. End the day when ready.";
     else hint = `${tap} a card to play it, hold it to read it.`;
     const news = Boolean(v.toast) && !r.pending.length && v.coach === null && v.screen === "play";
@@ -1046,7 +1317,7 @@
     const dots = Array.from({ length: playsPerDay(r) }, (_, k) => `<i class="${k < left ? "on" : ""}"></i>`).join("");
     return `<footer class="hand-area${away ? " is-away" : ""}" data-coach="hand">
     <p class="hint${news ? " hint--news" : ""}" aria-live="polite">${esc(news ? v.toast ?? "" : hint)}</p>
-    <div class="hand" data-hand style="--n:${Math.max(5, r.hand.length)}">${cards || '<p class="hand__empty">No cards left in hand.</p>'}</div>
+    <div class="hand" data-hand style="--n:${Math.max(5, r.hand.length)}">${cards || `<p class="hand__empty">${r.pending.length ? "" : "No cards left in hand."}</p>`}</div>
     <div class="actions">
       <span class="plays" aria-label="${plural(left, "play")} left today"><span class="plays__dots" aria-hidden="true">${dots}</span><span class="plays__text">${plural(left, "play")} left</span></span>
       ${v.wide ? "" : endButton}
@@ -1069,17 +1340,27 @@
   </header>`;
   }
   var notes = (r) => r.notes.length ? `<p class="sheet__note">${esc(r.notes.join(" "))}</p>` : "";
+  var PAGE_SPLIT = {
+    longlight: ["Draw 6 cards a day.", "Each Gale day adds 1 more Frost."],
+    manyhands: ["Play 3 cards a day.", "Blight +2 now, and its floor rises 1."],
+    bees: ["Sunny days grow crops 3.", "Blight +1 now."],
+    earlythaw: ["Frost \u22125 now.", "Every Gale from now on jumps 2 more."]
+  };
+  var but = (cost) => `But ${cost.startsWith("Blight") ? cost : cost[0].toLowerCase() + cost.slice(1)}`;
+  function leafHtml(id, i) {
+    const [gain, cost] = PAGE_SPLIT[id] ?? [PAGES[id].text];
+    return `<button class="leaf" type="button" data-choose="${i}" data-tip="page:${id}">
+    <span class="leaf__art">${pageSvg(id)}</span><span class="leaf__words"><span class="leaf__name">${esc(PAGES[id].name)}</span><span class="leaf__text">${esc(gain.replace(/ (\d+\.)$/, `${NB}$1`))}</span>${cost ? `<span class="leaf__cost">${esc(but(cost))}</span>` : ""}</span></button>`;
+  }
   function choiceLayer(r) {
     const choice = r.pending[0];
     if (!choice) return "";
     if (choice.kind === "almanac") {
       const year = dayInfo(r.day).year;
-      const pages = choice.options.map((id, i) => `<button class="leaf" type="button" data-choose="${i}" data-tip="page:${id}">
-      <span class="leaf__name">${esc(PAGES[id].name)}</span><span class="leaf__text">${esc(PAGES[id].text)}</span></button>`).join("");
       return `<div class="layer"><div class="sheet sheet--choice" role="dialog" aria-modal="true" aria-labelledby="choice-title">
       ${notes(r)}<h1 id="choice-title">Year ${year}: an almanac page</h1>
       <p>Choose one rule for the rest of the run. Some carry a cost.</p>
-      <div class="leaves">${pages}</div></div></div>`;
+      <div class="leaves">${choice.options.map(leafHtml).join("")}</div></div></div>`;
     }
     const info = dayInfo(r.day);
     const packets = choice.options.map((id, i) => cardHtml(CARDS[id], { choice: i })).join("");
@@ -1089,22 +1370,37 @@
     <div class="choices">${packets}</div>
     <button class="quiet" type="button" data-skip-draft>Leave them</button></div></div>`;
   }
+  var cardPrint = (id) => `<span class="print print--${CARDS[id].kind}">${CARDS[id].crop ? plantSvg(CARDS[id].crop, 99, true) : toolSvg(id)}</span>`;
+  function sheetArt(key, r) {
+    const [kind, value] = key.split(":");
+    if (kind === "card") return cardPrint(value);
+    if (kind === "planter") {
+      const crop = r.planters[Number(value)]?.crop;
+      return crop ? cardPrint(crop) : "";
+    }
+    if (kind === "page") return `<span class="print print--seed">${pageSvg(value)}</span>`;
+    if (kind === "regular") return `<span class="print">${portraitSvg(value)}</span>`;
+    if (kind === "good") return `<span class="print print--paper">${goodSvg(value)}</span>`;
+    if (kind === "weather") return `<span class="print print--paper">${weatherSvg(r.weather[Number(value)])}</span>`;
+    return "";
+  }
   function sheetLayer(v) {
     const s = v.sheet;
     if (!s) return "";
     const kws = (s.keywords ?? []).map(([k, d]) => `<li><strong>${esc(k)}</strong>: ${esc(d)}</li>`).join("");
     const action = s.action ? `<button class="primary" type="button" ${s.action}>${esc(s.actionLabel ?? "OK")}</button>` : "";
     return `<div class="layer" data-close-backdrop><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" data-sheet>
-    <h1 id="sheet-title">${esc(s.title)}</h1><p>${esc(s.body)}</p>${kws ? `<ul class="kw">${kws}</ul>` : ""}
+    <div class="sheet__head">${s.art ? sheetArt(s.art, v.run) : ""}<div><h1 id="sheet-title">${esc(s.title)}</h1><p>${esc(s.body)}</p></div></div>${kws ? `<ul class="kw">${kws}</ul>` : ""}
     <div class="sheet__btns">${action}<button class="${action ? "quiet" : "primary"}" type="button" data-close>${action ? "Not now" : "Close"}</button></div></div></div>`;
   }
   function deckLayer(r) {
     const counts = /* @__PURE__ */ new Map();
     for (const id of r.deck) counts.set(id, (counts.get(id) ?? 0) + 1);
-    const rows = [...counts.entries()].sort((a, b) => CARDS[a[0]].kind.localeCompare(CARDS[b[0]].kind) || a[0].localeCompare(b[0])).map(([id, n]) => `<li><strong>${n} \xD7 ${esc(CARDS[id].name)}</strong> <span>${esc(CARDS[id].text)}</span></li>`).join("");
-    return `<div class="layer" data-close-backdrop><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="deck-title">
-    <h1 id="deck-title">Your seed tin</h1><p>${plural(r.deck.length, "card")}: ${r.draw.length} still to draw, ${r.discard.length} used.</p>
-    <ul class="tin">${rows}</ul><div class="sheet__btns"><button class="primary" type="button" data-close>Close</button></div></div></div>`;
+    const order = ["seed", "practice", "process"];
+    const prints = [...counts.entries()].sort((a, b) => order.indexOf(CARDS[a[0]].kind) - order.indexOf(CARDS[b[0]].kind) || a[0].localeCompare(b[0])).map(([id, n]) => `<li><button class="tin__card" type="button" data-tip="card:${id}" aria-label="${esc(`${n} \xD7 ${CARDS[id].name}. ${CARDS[id].text}`)}">${cardPrint(id)}${n > 1 ? `<span class="tin__count">\xD7${n}</span>` : ""}<span class="tin__name">${esc(CARDS[id].name)}</span></button></li>`).join("");
+    return `<div class="layer" data-close-backdrop><div class="sheet sheet--tin" role="dialog" aria-modal="true" aria-labelledby="deck-title">
+    <h1 id="deck-title">Your seed tin</h1><p>${plural(r.deck.length, "card")}: ${r.draw.length} still to draw, ${r.discard.length} used. Pick one to read it.</p>
+    <ul class="tin">${prints}</ul><div class="sheet__btns"><button class="primary" type="button" data-close>Close</button></div></div></div>`;
   }
   function coachLayer(v) {
     if (v.coach === null) return "";
@@ -1156,6 +1452,11 @@
     <p class="summary__key">The bars: Bloom banked each year. The broken line: how high the Frost stood.</p>
   </section>`;
   }
+  function lastPlate(r) {
+    const w = 504, h = 132;
+    const plants = r.planters.map((p) => `<span>${p.crop ? plantSvg(p.crop, p.growth, isRipe(p)) : ""}</span>`).join("");
+    return `<div class="last">${glasshouse(w, h, r.weather[Math.min(r.day, RUN_DAYS - 1)], r.frost / FROST_MAX, "last", 13)}<div class="last__bench">${plants}</div></div>`;
+  }
   function endLayer(v) {
     const r = v.run;
     const won = v.screen === "won";
@@ -1165,7 +1466,7 @@
       `${plural(r.stats.withered, "crop")} withered, ${plural(r.stats.spoiled, "fresh good")} spoiled`
     ].map((l) => `<li>${esc(l)}</li>`).join("");
     return `<div class="layer"><div class="sheet sheet--end" role="dialog" aria-modal="true" aria-labelledby="end-title">
-    <h1 id="end-title">${won ? "The village is in flower" : "The sunhouse sleeps"}</h1>
+    ${lastPlate(r)}<h1 id="end-title">${won ? "The village is in flower" : "The sunhouse sleeps"}</h1>
     <p>${won ? `Bloom reached ${BLOOM_GOAL} in year${NB}${info.year}, ${SEASON_NAME[info.season]}.` : esc(r.notes[r.notes.length - 1] ?? "Frost reached the glass.")}</p>
     ${won ? "" : `<p class="end__score">Bloom reached <b>${r.bloom}</b> of ${BLOOM_GOAL}: ${BLOOM_GOAL - r.bloom}${NB}short.</p>`}
     ${endSummary(r)}
@@ -1173,11 +1474,14 @@
     <div class="sheet__btns"><button class="primary" type="button" data-restart>New season</button></div></div></div>`;
   }
   function startScreen(v) {
-    const [w, h] = v.plate ?? (v.wide ? [1280, 440] : [390, 460]);
-    const crops = v.wide ? ["wheat", "chamomile", "sweetpea", "poppy", "lavender", "marigold", "sage", "rye"] : ["wheat", "marigold", "poppy", "lavender"];
-    const plants = crops.map((id) => `<span class="bed is-ripe"><span class="bed__art">${plantSvg(id, 99, true)}</span><span class="bed__box"><span class="bed__name">${CROPS[id].name}</span></span></span>`).join("");
+    const [w, h] = v.plate ?? (v.wide ? [1280, 440] : [390, 464]);
+    const crops = ["wheat", "chamomile", "poppy", "lavender", "sweetpea", "marigold", "sage", "rye"];
+    const cols = w < 760 ? 4 : 8;
+    const row = cols === 8 ? h - 30 : Math.floor((h - 24) / 2);
+    const art = Math.round(Math.min(row - 66, w / cols * 1.6));
+    const beds = crops.map((id) => `<span class="bed is-ripe"><span class="bed__art">${plantSvg(id, 99, true)}</span><span class="bed__box"><span class="bed__name">${CROPS[id].name}</span></span></span>`).join("");
     return `<main class="start">
-    <div class="start__art" style="height:${h}px;--art:${Math.round(Math.min((h - 58) * 0.6, w / crops.length * 1.6))}px">${glasshouse(w, h, "fair", 0)}<div class="start__bench" aria-hidden="true">${plants}</div></div>
+    <div class="start__art" style="height:${h}px;--art:${art}px;--row:${row}px;--cols:${cols}">${glasshouse(w, h, "sun", 0, "sky", cols === 8 ? 58 : 13, cols === 8 ? 0 : h - row - 13)}<div class="start__bench" aria-hidden="true">${beds}</div></div>
     <h1 class="start__title">Sunhouse</h1>
     <p class="start__lede">Three years in a small glasshouse. Grow for the village, keep the Frost off the glass, and mind the Blight.</p>
     <button class="primary" type="button" data-start>Open the journal</button>
@@ -1232,6 +1536,7 @@
     const scroller = root.querySelector("[data-scroll]");
     const scrollTop = scroller ? scroller.scrollTop : 0;
     laidOut = `${wideView.matches}|${plate()}`;
+    fx.before();
     root.innerHTML = renderShell(view());
     hideTip();
     const newScroller = root.querySelector("[data-scroll]");
@@ -1254,6 +1559,7 @@
       root.querySelector(focusSel)?.focus({ preventScroll: true });
     }
     lastDialog = dialogKey;
+    fx.after();
     if (pulse.length) {
       const mine = pulse;
       window.setTimeout(() => {
@@ -1264,6 +1570,7 @@
       }, 900);
     }
   }
+  var fx = new FxLayer(root, () => screen === "start" ? null : run, () => selected);
   var toastTimer = 0;
   var backToTop = false;
   function setToast(message) {
@@ -1316,7 +1623,7 @@
   }
   function showTip(el) {
     if (selected !== null && el.dataset.card !== void 0) return;
-    if (el.classList.contains("leaf")) return;
+    if (el.closest(".layer")) return;
     const tip = tipFor(el.dataset.tip);
     if (!tip) return;
     tipBox.innerHTML = `<strong>${esc(tip.title)}</strong><span>${esc(tip.body)}</span>`;
@@ -1335,9 +1642,22 @@
     tipBox.hidden = true;
   }
   var tipTarget = (e) => e.target?.closest?.("[data-tip]");
+  var mouseX = -1;
+  var mouseY = -1;
+  var waiting = false;
   root.addEventListener("pointerover", (e) => {
     if (e.pointerType !== "mouse") return;
     const el = tipTarget(e);
+    if (!el) return;
+    waiting = e.clientX === mouseX && e.clientY === mouseY;
+    if (!waiting) showTip(el);
+  });
+  document.addEventListener("pointermove", (e) => {
+    if (e.pointerType !== "mouse" || e.clientX === mouseX && e.clientY === mouseY) return;
+    mouseX = e.clientX;
+    mouseY = e.clientY;
+    const el = waiting ? tipTarget(e) : null;
+    waiting = false;
     if (el) showTip(el);
   });
   root.addEventListener("pointerout", (e) => {
@@ -1406,7 +1726,7 @@
   function openSheet(key) {
     const tip = tipFor(key);
     if (!tip) return;
-    sheet = tip;
+    sheet = { ...tip, art: key };
     render();
   }
   function begin() {
@@ -1436,7 +1756,7 @@
       const sel = selected;
       selected = null;
       withPulse(() => {
-        if (playCard(run, sel, i)) setToast(`${gone} composted: it leaves your tin for good. Blight \u22121.`);
+        if (playCard(run, sel, i)) setToast(`${gone} composted for good. Blight \u22121.`);
       });
       return;
     }
@@ -1490,7 +1810,7 @@
       const got = goodsText(harvestYield(run, p));
       const name = CROPS[p.crop].name;
       withPulse(() => {
-        if (harvest(run, i)) setToast(`${name} harvested: ${got || "nothing (Blight took it all)"}.`);
+        if (harvest(run, i)) setToast(got ? `Harvested ${got}.` : `${name} harvested: Blight took it all.`);
       });
       return;
     }
@@ -1506,7 +1826,7 @@
       render();
       return;
     }
-    setToast(`Order filled: in your basket. Deliver it now or later for ${o.bloom} Bloom.`);
+    setToast(`Filled. Deliver it now or later for ${o.bloom} Bloom.`);
     render();
   }
   function tapDeliver(id) {
@@ -1521,7 +1841,7 @@
     const bloom = deliveryBloom(run, o);
     const relief = frostRelief(bloom, run.frost);
     withPulse(() => {
-      if (deliver(run, id)) setToast(`Delivered: Bloom +${bloom}, Frost \u2212${relief}${relief < bloom ? " (it could not go lower)" : ""}, Blight +1.`);
+      if (deliver(run, id)) setToast(`Delivered: Bloom +${bloom}, Frost \u2212${relief}${relief < bloom ? " to 0" : ""}, Blight +1.`);
     });
   }
   function askHedge() {
@@ -1546,13 +1866,11 @@
     const day = run.day;
     withPulse(() => {
       endDay(run);
-    });
-    if (run.phase === "play" && run.day > day) {
+      if (run.phase !== "play" || run.day === day) return;
       const info = dayInfo(run.day);
-      const head = info.dayOfSeason === 0 ? `Year ${info.year}: ${info.season === "summer" ? "High summer" : info.season === "thaw" ? "Thaw" : "the Gale"} begins.` : "";
-      setToast([head, ...run.notes].filter(Boolean).join(" ") || null);
-      render();
-    }
+      const head = info.dayOfSeason === 0 && info.season !== "gale" ? `Year ${info.year}: ${info.season === "summer" ? "High summer" : "Thaw"} begins.` : "";
+      setToast(head || run.notes[0] || null);
+    });
   }
   function finishCoach() {
     coach = null;
@@ -1601,7 +1919,7 @@
     if (has2("data-hedge-confirm")) {
       sheet = null;
       withPulse(() => {
-        if (clearHedge(run)) setToast("The hedge is cut back: a new planter on rich ground.");
+        if (clearHedge(run)) setToast("Hedge cut back: a new planter on rich ground.");
       });
       return;
     }

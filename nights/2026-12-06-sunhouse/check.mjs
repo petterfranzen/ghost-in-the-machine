@@ -120,8 +120,8 @@ async function unreachable(page) {
 
 // The table as it is laid out, before anything scrolls: every planter's label
 // and the hedge's, and every card in the hand, can be hit at its four corners
-// and its centre. On a desktop so can the orders, the larder and End the day,
-// and nothing needs scrolling; on a phone, the larder too. Also: type no
+// and its centre; so can the larder, the regulars, their orders, the filled
+// ones and End the day. On a desktop nothing needs scrolling. Also: type no
 // smaller than 12px, and on a phone nothing to tap smaller than 44px.
 async function layout(page, phone) {
   return page.evaluate((phone) => {
@@ -129,7 +129,7 @@ async function layout(page, phone) {
     const scroller = document.querySelector('[data-scroll]');
     const was = scroller.scrollTop;
     scroller.scrollTop = 0;
-    const parts = ['.bed__box', '.bed__label', '.bed__name', '.bed__state', '[data-hand] .card', '.good', '[data-end]', ...(phone ? [] : ['.regular__who', '.order', '.day'])];
+    const parts = ['.bed__box', '.bed__label', '.bed__name', '.bed__state', '[data-hand] .card', '.good', '[data-end]', '.regular__who', '.order', '.held', '.day'];
     for (const el of document.querySelectorAll(parts.join())) {
       const r = el.getBoundingClientRect();
       const name = `${el.className || el.tagName} "${el.textContent.trim().replace(/\s+/g, ' ').slice(0, 24)}"`;
@@ -148,6 +148,17 @@ async function layout(page, phone) {
     return [...new Set(out)];
   }, phone);
 }
+
+// The dialog on top is on the screen whole and has the focus.
+const wholeSheet = (page) => page.evaluate(() => {
+  const s = [...document.querySelectorAll('.sheet')].pop();
+  const r = s.getBoundingClientRect();
+  return s.scrollHeight <= s.clientHeight + 1 && r.top >= 0 && r.bottom <= window.innerHeight + 1 && s.contains(document.activeElement);
+});
+
+// What still moves, and what a finished animation left lying about.
+const moving = (page) => page.evaluate(() => document.getAnimations().length);
+const leftovers = (page) => page.evaluate(() => document.querySelectorAll('.air > *, .scene__old, [data-count]').length);
 
 // Make the opening choices: an almanac page, then a seed packet.
 async function makeChoices(page, tapFn) {
@@ -185,10 +196,12 @@ check(/Bloom 0\/96/.test((await text(page, '.tally')).replace(/\s+/g, ' ')) && (
 
 // A new year opens with an almanac page, then a seed draft.
 check((await count(page, '.leaf')) === 3, 'the first almanac page does not offer three rules');
+check(await wholeSheet(page), 'the almanac page needs scrolling at 390x844');
 await tap(page, '[data-choose="1"]');
 check((await count(page, '.sheet--choice .card')) === 3, 'the seed draft does not offer three packets');
 check((await count(page, '[data-skip-draft]')) === 1, 'the seed draft cannot be left');
 await page.screenshot({ path: join(HERE, 'phone-draft.png') });
+check(await wholeSheet(page), 'the seed draft needs scrolling at 390x844');
 check((await brokenWords(page)).length === 0, `packet names break inside a word at 390px: ${(await brokenWords(page)).join(' | ')}`);
 await tap(page, '[data-choose="0"]');
 check((await count(page, '[data-hand] .card')) >= 5, 'the hand is not five cards');
@@ -247,7 +260,12 @@ for (let day = 0; day < 60 && !ended; day += 1) {
     await tap(page, `[data-card="${seed}"]`);
     await tap(page, '.bed.is-target');
   }
-  if (await count(page, '.order.can-fill')) { await tap(page, '.order.can-fill'); filled = true; }
+  if (await count(page, '.order.can-fill')) {
+    await tap(page, '.order.can-fill');
+    filled = true;
+    for (const what of await layout(page, true)) check(false, `390px, turn ${day + 1}, an order filled: ${what}`);
+    check((await spills(page)).length === 0, `text spills at 390px, an order filled: ${(await spills(page)).join(' | ')}`);
+  }
   if (!delivered && (await count(page, '.held:not(.is-shut)'))) {
     const bloom = await firstNumber(page, '.ribbon--bloom .ribbon__value');
     await tap(page, '.held:not(.is-shut)');
@@ -290,7 +308,13 @@ await blocked.context.close();
 const { context: wide, page: desk } = await open(DESKTOP);
 await desk.click('[data-start]');
 await desk.click('[data-coach-skip]');
-for (let i = 0; i < 3 && (await count(desk, '[data-choose]')); i += 1) await desk.click('[data-choose="0"]');
+for (let i = 0; i < 3 && (await count(desk, '[data-choose]')); i += 1) {
+  // A choice says everything on itself, so hovering one covers nothing.
+  for (const c of await desk.locator('[data-choose]').all()) { await c.hover(); check(!(await desk.locator('#tip').isVisible()), 'a tooltip opened over a choice'); }
+  check(await wholeSheet(desk), 'a choice needs scrolling at 1280x800');
+  await desk.click('[data-choose="0"]');
+}
+await desk.mouse.move(5, 5);
 await desk.hover('[data-tip="bar:blight"]');
 check(await desk.locator('#tip').isVisible(), 'hovering the Blight ribbon did not explain it');
 await desk.hover('[data-hand] .card');
@@ -342,15 +366,82 @@ for (let day = 2; day < 14 && !(await count(desk, '[data-restart]')); day += 1) 
 }
 await wide.close();
 
+// ---------------------------------------------------------------- the motion
+
+// The same three seasons' worth of play with motion, without it, and in a
+// hurry: the same page every time, nothing left behind, nothing in the way.
+async function playThrough(options, { days, wait, each }) {
+  const { context, page: p } = await open(options);
+  await p.click('[data-start]');
+  await p.click('[data-coach-skip]');
+  // Straight through the page's own click handler: a player faster than any.
+  const press = async (sel) => { const hit = await p.evaluate((s) => { const el = document.querySelector(s); el?.click(); return !!el; }, sel); if (hit) { if (each) await each(p, sel); if (wait) await p.waitForTimeout(wait); } return hit; };
+  for (let day = 0; day < days; day += 1) {
+    while (await press('[data-choose="0"]'));
+    while (await press('.bed.is-ripe'));
+    if ((await count(p, '.bed.is-empty')) && (await count(p, '[data-hand] .card--seed'))) { await press('[data-hand] .card--seed'); await press('.bed.is-target'); }
+    if (await press('.order.can-fill')) await press('.held:not(.is-shut)');
+    await press('[data-end]');
+  }
+  while (await press('[data-choose="0"]'));
+  await p.waitForTimeout(4300); // the message line's own time
+  const page = await p.evaluate(() => document.getElementById('app').innerHTML);
+  check((await moving(p)) === 0, `${await moving(p)} animations never ended`);
+  check((await leftovers(p)) === 0, 'an animation left something on the page');
+  await context.close();
+  return page;
+}
+let moved = 0;
+const slow = await playThrough(DESKTOP, { days: 9, wait: 950, each: async (p, sel) => { if (sel === '[data-end]' && (await moving(p)) > 0) moved += 1; } });
+check(moved === 9, `only ${moved} of 9 nights moved anything`);
+const quick = await playThrough(DESKTOP, { days: 9, wait: 0 });
+check(quick === slow, 'playing fast gives another page than playing slowly');
+const still = await playThrough({ ...DESKTOP, reducedMotion: 'reduce' }, { days: 9, wait: 0, each: async (p, sel) => check((await moving(p)) === 0, `something moves under reduced motion after ${sel}`) });
+check(still === slow, 'playing without motion gives another page');
+// Five presses in one breath are five days.
+{
+  const { context, page: p } = await open(PHONE);
+  await p.click('[data-start]');
+  await p.click('[data-coach-skip]');
+  await makeChoices(p, tap);
+  const day = await p.evaluate(() => { for (let i = 0; i < 4; i += 1) document.querySelector('[data-end]').click(); return document.querySelector('.when__season').textContent; });
+  check(/day 5\//.test(day), `four quick presses of End the day led to "${day}"`);
+  // Mid-flight, every control still answers to a tap.
+  check((await moving(p)) > 0 && (await unreachable(p)).length === 0, 'the moving night gets in the way of a control');
+  await context.close();
+}
+
 // Every card fits its box, in the hand and in a draft, at phone and desktop size.
 const esbuild = require('esbuild');
 const bundle = await esbuild.build({
-  stdin: { contents: "import { cardHtml } from './src/render.ts'; import { CARDS } from './src/cards.ts'; window.__allCards = (draft) => Object.values(CARDS).map((c, i) => cardHtml(c, draft ? { choice: i } : { index: i })).join('');", resolveDir: HERE, loader: 'ts' },
+  stdin: { contents: `
+    import { cardHtml, plateSize, renderShell } from './src/render.ts';
+    import { CARDS, PAGES } from './src/cards.ts';
+    import { newRun } from './src/garden.ts';
+    window.__allCards = (draft) => Object.values(CARDS).map((c, i) => cardHtml(c, draft ? { choice: i } : { index: i })).join('');
+    // Every three almanac pages a third year can hold, in each season: which names are cut short?
+    window.__cutPages = () => {
+      const cut = new Set();
+      const ids = Object.keys(PAGES).sort();
+      const run = newRun(5);
+      run.pending = [];
+      const wide = innerWidth >= 900;
+      const view = { screen: 'play', run, sheet: null, toast: null, coach: null, selected: null, deckOpen: false, pulse: [], finePointer: wide, wide, plate: plateSize(innerWidth, innerHeight) };
+      for (run.day = 30; run.day < 42; run.day += 5) for (const a of ids) for (const b of ids) for (const c of ids) {
+        if (!(a < b && b < c)) continue;
+        run.pages = [a, b, c];
+        document.getElementById('app').innerHTML = renderShell(view);
+        for (const el of document.querySelectorAll('.page-chip')) if (el.scrollWidth > el.clientWidth) cut.add(el.textContent);
+      }
+      return [...cut];
+    };`, resolveDir: HERE, loader: 'ts' },
   bundle: true, format: 'iife', write: false,
 });
 for (const options of [PHONE, DESKTOP]) {
   const { context, page: p } = await open(options);
   await p.addScriptTag({ content: bundle.outputFiles[0].text });
+  const cut = await p.evaluate(() => window.__cutPages());
+  check(cut.length === 0, `almanac page names cut short at ${options.viewport.width}px: ${cut.join(', ')}`);
   for (const perRow of [5, 6]) {
   const spill = await p.evaluate((perRow) => {
     const rows = [];
@@ -389,4 +480,4 @@ server.close();
 
 if (errors.length) { console.log('console errors:\n  ' + errors.join('\n  ')); process.exit(1); }
 if (fail.length) { console.log('FAILED:\n  ' + fail.join('\n  ')); process.exit(1); }
-console.log('smoke check passed: walkthrough (never covering its target, remembered, and fine without storage), the phone tally, news in the hint line, no name broken inside a word, almanac and draft, explanations by tap, hold, hover and focus, sowing by touch and keyboard, an order filled and delivered, a Gale, a run to its end and a new one by touch, every text fits, and at both sizes every planter, card and good in plain sight without scrolling');
+console.log('smoke check passed: walkthrough (never covering its target, remembered, and fine without storage), the phone tally, news in the hint line, no name broken inside a word, almanac and draft, explanations by tap, hold, hover and focus, sowing by touch and keyboard, an order filled and delivered, a Gale, a run to its end and a new one by touch, every text fits, at both sizes every planter, card, good and order in plain sight without scrolling, and motion that changes nothing, leaves nothing behind, never blocks and stays off when asked');

@@ -5,6 +5,7 @@
 // The crops live in plants.ts.
 import type { Good } from './cards.ts';
 import type { Weather } from './calendar.ts';
+import type { RegularId } from './orders.ts';
 
 const svg = (box: string, body: string, cls: string): string =>
   `<svg class="${cls}" viewBox="${box}" aria-hidden="true" focusable="false">${body}</svg>`;
@@ -33,6 +34,52 @@ const ear = (x: number, top: number, pairs: number, s: number, attrs: string): s
   }
   return o;
 };
+
+// ---- the regulars
+
+// Cut-paper profiles, the way an album of the time kept its people: one solid
+// shape each, told apart by outline and one coloured thing. No features drawn.
+export function portraitSvg(id: RegularId): string {
+  const face = 'Q44.6 20.4 45 26.2 Q46.6 29.4 49.2 32.4 Q49 34 46.2 34.2 L46.8 36.4 L45.6 37.6 L46.4 39.4 Q46.6 43.6 42.4 44.6 Q39 45.2 37.6 46.4';
+  const body: Record<RegularId, string> = {
+    baker: `<path d="M20 33 Q17.6 13.4 32.6 12.6 Q42.4 12.6 44 19 ${face} Q36.8 50.2 40 52 Q54.6 54.4 57 64 H7 Q8.4 54.6 20.6 51.8 Q25.4 50 24.4 43 Q20.8 39.6 20 33z"/><circle cx="16.4" cy="36.4" r="6.6"/><path fill="#D9764A" d="M44.8 21.6 Q42.6 9.4 30.6 9.8 Q16 10.6 17 29.4 Q18.6 32.4 22.4 33.4 Q28 23.4 44.8 21.6z"/><path fill="#D9764A" d="M20.4 31 Q12.4 26.6 9.6 28.4 Q11.6 31.4 18.4 33.4z"/>`,
+    apothecary: `<path d="M19 27.6 Q15.4 23.6 18 18.6 Q17.4 12.6 24 11.4 Q29 7.6 36.4 9.4 Q43.4 10.4 44 18.4 Q44.8 21 45 26.2 Q46.6 29.4 49.4 32.6 Q49 34.2 46.2 34.4 L47 36.4 L45.8 37.6 Q48.6 42.4 48.4 51 Q42.4 48.4 38.6 45.6 Q37.8 47 38 50 L41 53 Q54.6 55.4 57 64 H7 Q8.4 55.6 21 53 L22.6 42 Q17.6 36.4 19 27.6z"/><path fill="#FFFDF4" d="M21.8 42.6 Q28.4 48.6 38.4 46.6 L42.6 54.4 L36.4 57.6 L33.4 52.4 Q25.6 52.4 20.4 48.4z"/><circle cx="41" cy="26.4" r="4" fill="none" stroke="#F2BE45" stroke-width="2.2"/><path d="M37 26 L28.6 25" fill="none" stroke="#F2BE45" stroke-width="2.2" stroke-linecap="round"/>`,
+    florist: `<path d="M21.6 30 Q22 20 33 20 L44 20 Q44.6 22 44.8 26.6 Q46.2 29.6 48.8 32.2 Q48.6 33.8 45.8 34 L46.4 36.2 L45.2 37.4 L46 39.2 Q46 43.2 42 44.2 Q38.8 44.8 37.4 46 Q37 50.4 40 52 Q53.4 54.2 55.8 64 H9 Q10.4 54.6 22.4 52.2 Q26 51 25.6 47 Q18.4 47.4 17.4 42.6 Q21.2 40.6 21.6 30z"/><path d="M6.4 27.2 Q18 19.4 33 18.8 Q48.6 17.8 58.4 21 Q59.8 22.6 57.6 23.6 Q46 22.4 33.4 24.2 Q18.4 26.2 8.4 30.4 Q5.6 29.8 6.4 27.2z"/><path d="M19 23 Q19 8.4 32 7.6 Q43.6 7.4 45 20.4z"/>${flower(24.4, 18.4, 8.4, 'fill="#F08FA6"', 'fill="#FFFDF4"')}`,
+  };
+  return svg('0 0 64 64', `<rect width="64" height="64" fill="#D8E6EA"/><g fill="#1D5478">${body[id]}</g>`, 'portrait');
+}
+
+// The basket, a small solid mark.
+export function basketSvg(): string {
+  return svg('0 0 24 20', '<path fill="none" stroke="currentColor" stroke-width="2.4" d="M5.4 9 Q12 -5 18.6 9"/><path fill="currentColor" d="M1 8 H23 V11 H1z M2.6 12.2 H21.4 L19.4 20 H4.6z"/>', 'basket-art');
+}
+
+// ---- the almanac pages, each a one-colour print
+
+export function pageSvg(id: string): string {
+  const s = (d: string, w = 2): string => `<path class="s" stroke-width="${w}" d="${d}"/>`;
+  const f = (d: string): string => `<path class="p" fill-rule="evenodd" d="${d}"/>`;
+  const rays = (cx: number, cy: number, r0: number, r1: number, from: number, to: number, step: number): string => {
+    let d = '';
+    for (let a = from; a <= to; a += step) { const q = (a * Math.PI) / 180; d += `M${n1(cx + Math.cos(q) * r0)} ${n1(cy + Math.sin(q) * r0)} L${n1(cx + Math.cos(q) * r1)} ${n1(cy + Math.sin(q) * r1)}`; }
+    return d;
+  };
+  const hand = (x: number, y: number, k: number, turn: number): string => `<g transform="translate(${x} ${y}) rotate(${turn}) scale(${k})">${s('M-3.6 0 V-8 M-1.2 0 V-10 M1.2 0 V-9.4 M3.6 0 V-7 M-3.4 3 L-7.4 -2', 2)}${f('M-4.8 -1 H4.8 V4 Q4.6 8 2.6 9 V14 H-2.6 V9 Q-4.6 8 -4.8 4z')}</g>`;
+  const p = 'class="p"';
+  const body: Record<string, string> = {
+    longlight: `${f('M9 24 A9 9 0 0 1 27 24z')}${s(rays(18, 24, 12, 17, 180, 360, 22.5), 1.8)}${s('M3 27.6 H33 M8 31 H28', 1.8)}`,
+    manyhands: hand(8.6, 19, 0.92, -14) + hand(18, 16, 1.12, 0) + hand(27.4, 19, 0.92, 14),
+    millwheel: `${f('M18 4.4 A11 11 0 1 1 17.9 4.4z M18 7.4 A8 8 0 1 0 18.1 7.4z')}${s(rays(18, 15.4, 0, 9, 0, 315, 45), 1.8)}${[0, 45, 90, 135, 180, 225, 270, 315].map((a) => `<rect ${p} x="15.2" y="1.2" width="5.6" height="3" transform="rotate(${a + 12} 18 15.4)"/>`).join('')}<circle ${p} cx="18" cy="15.4" r="2.6"/>${s('M1.6 31.4 q4 -3.4 8 0 t8 0 t8 0 t8 0', 2.2)}`,
+    patience: `${f('M2 18 L8.4 11.4 L14.8 18 V31 H2z M6.6 23 V31 H10.4 V23z')}${f('M11.6 12.4 L19 4.6 L26.4 12.4 V31 H16 V17z M19 21 V27 H23 V21z')}${f('M27.4 19.6 L30.4 15.8 L34.6 20.8 V31 H27.4z')}${s('M22.4 5.4 q-1.6 -2 .4 -4', 1.6)}`,
+    coldframe: `${s('M5 20 L31 9 M5 20 V30 M31 9 V30 M14 16.2 V30 M22.6 12.6 V30', 2)}${f('M3 28.4 H33 V32 H3z')}${leaf(9.6, 28, -3, -7, 2.4, p)}${leaf(9.6, 28, 3, -5.4, 2.2, p)}${leaf(18.2, 28, -3, -9, 2.6, p)}${leaf(18.2, 28, 3, -7, 2.4, p)}${leaf(26.8, 28, -3, -10, 2.8, p)}${leaf(26.8, 28, 3, -8, 2.6, p)}`,
+    hardy: `${s('M18 32 V12', 2.6)}${[[27, 11], [20.6, 10], [15, 7.6]].map(([y, r]) => leaf(18, y, -r, -5, 4, p) + leaf(18, y, r, -5, 4, p)).join('')}${leaf(18, 13, 0, -9, 4, p)}${s(`${rays(6, 7, 0, 4.4, 0, 300, 60)}${rays(30, 7, 0, 4.4, 0, 300, 60)}`, 1.4)}`,
+    bees: `${f('M6 29 Q5 25.6 7 24 H25 Q27 25.6 26 29z M7.6 22.8 Q6.6 19.6 8.8 18.2 H23.2 Q25.4 19.6 24.4 22.8z M9.6 17 Q8.8 13.8 11 12.6 H21 Q23.2 13.8 22.4 17z M12.4 11.4 Q12.8 7 16 7 Q19.2 7 19.6 11.4z M3 30.2 H29 V32.6 H3z')}${[[28.6, 9.6], [31, 17.4], [5.4, 9]].map(([x, y]) => `<ellipse ${p} cx="${x}" cy="${y}" rx="2.4" ry="1.5"/><ellipse ${p} cx="${x - 0.4}" cy="${y - 2.4}" rx="1" ry="1.7"/>`).join('')}`,
+    cellar: `${f('M4 32 V16 Q4 3 18 3 Q32 3 32 16 V32z M7.4 29 H28.6 V16 Q28.6 6.4 18 6.4 Q7.4 6.4 7.4 16z')}${s('M7.4 19.4 H28.6', 1.8)}${[[10, 13.4], [15.6, 12.4], [21.2, 13.4]].map(([x, y]) => `<rect ${p} x="${x}" y="${y}" width="4" height="${18.6 - y}"/>`).join('')}${[[11.4, 26], [18, 26], [24.6, 26]].map(([x, y]) => `<circle ${p} cx="${x}" cy="${y}" r="2.9"/>`).join('')}`,
+    barrel: `${f('M8.4 11 H27.6 Q31.4 21.4 27.6 32 H8.4 Q4.6 21.4 8.4 11z M7 15 V16.6 H29 V15z M7 26.4 V28 H29 V26.4z')}${[[11, 5.6], [18, 3.8], [25, 5.6]].map(([x, y]) => f(`M${x} ${y - 3} Q${x + 2.4} ${y + 1} ${x} ${y + 2.4} Q${x - 2.4} ${y + 1} ${x} ${y - 3}z`)).join('')}`,
+    earlythaw: `${f('M2 2 H34 V5 H31 L29.4 13 L27.6 5 H24 L22 10 L20 5 H14.6 L12.4 15 L10 5 H7.6 L6 10.4 L4.4 5 H2z')}${s('M17 33 Q15 14.6 21.6 14 Q25.4 13.8 25.6 18', 1.7)}${leaf(17, 33, -7.4, -12, 2.4, p)}${leaf(17, 33, 7, -7, 2.2, p)}${leaf(25.6, 17.4, 0, 9.8, 3.4, p)}${leaf(25.2, 17.4, -5.6, 7.4, 2.8, p)}${leaf(26, 17.4, 5.6, 7.4, 2.8, p)}<circle ${p} cx="25.6" cy="17.4" r="1.9"/>${f('M12.4 17.4 q1.8 2.8 0 3.8 q-1.8 -1 0 -3.8z')}`,
+  };
+  return svg('0 0 36 34', body[id] ?? '', 'tool page-art');
+}
 
 // ---- the weather
 
