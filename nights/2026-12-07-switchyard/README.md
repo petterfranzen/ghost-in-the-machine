@@ -27,7 +27,7 @@ all keyed maps, so adding a wagon is a line of data, not a new branch.
 
 ```bash
 npm install
-npm run build      # esbuild -> dist/ (index.html, styles.css, app.js)
+npm run build      # esbuild -> dist/ (index.html, styles.css, app.js, fonts/)
 python3 -m http.server 8000 -d dist
 ```
 
@@ -37,7 +37,7 @@ It loads a plain `<script>`, not a module, so the whole game runs straight from
 
 ```bash
 npm run typecheck  # tsc --noEmit
-npm test           # node --test: nine rules checks, no browser needed
+npm test           # node --test: the rules and the drawing sums, no browser needed
 npm run sim 300    # headless balance runs
 ```
 
@@ -54,7 +54,7 @@ yard, a different roll of it. The simulator uses the same seeds.
 | **Upgrade** | Spends brass for more damage and reach — four marks. |
 | **Scrap** | Refunds a little over half of everything you put in. |
 | **Long press the yard** | Shows every machine's reach at once, until you let go. |
-| **Send wave** | Pushes the next wave over the incline. The gap between waves is yours. |
+| **Send wave** | Pushes the next wave over the incline. The gap between waves is yours. While a wave runs, the same button counts down the wagons left. |
 | **Ledger** | The card for every machine and every wagon, on screen, always. |
 
 The first visit also opens a short walkthrough pointing at each counter; it is
@@ -181,6 +181,27 @@ message line collapsed to 8px, with Send wave down to 71. Every item of the
 narrow grid now claims column 1, and a test reads the stylesheet to make sure it
 stays that way. The hint's "choose a machine below" was also wrong on a wide
 screen, where the cards are to the right.
+
+**22 Dec 2026 — S3: the poster's margin, and a board that keeps up.** The page
+around the yard is now set in Barlow Condensed on navy: the title and four numbers
+on one ruled line, cards that carry the machine's own drawing, its price and what
+it is for, and one signal-red **Send wave**. While a wave runs that button counts
+the wagons left and its blue drains away. The Ledger is a sheet from the right (the
+whole screen on a phone) with every machine and wagon drawn beside its entry. A
+phone held sideways gets the turned board too. Two weights of the font are in
+`fonts/`, taken from `@fontsource/barlow-condensed` 5.3.1 with its OFL-1.1 licence.
+
+S1 and S2 had made the board slower than the old one, mostly from stamping the
+whole still picture every frame. Now a frame puts back only the patches the last
+frame drew on (`src/stamps.ts`), the machines' bases are part of the still picture,
+and each wagon and each turning part is painted once at the screen's own pixel size
+and stamped after that. Between waves nothing is painted until something changes.
+
+The magnet's beam now runs from the crane's magnet to the wagon as drawn, and the
+crane follows that wagon while the beam is live; it used to start from the shot's
+own place in the air. Where wagons bunch up in the sand they still overlap, because
+the rules let them, but the short ones now lie on top of the long ones, each has a
+dark edge, and their health bars stack instead of hiding one another.
 
 ## What I would do next
 

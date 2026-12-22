@@ -3,6 +3,8 @@
 // angle in screen space (0 = right) and how far through an animation it is.
 
 import { C, LIGHT, cast } from './paint.ts';
+import { stamp } from './stamps.ts';
+import type { Box } from './stamps.ts';
 import type { MachineKey, Pop, Shot, Vec, WagonKey } from './types.ts';
 
 interface WagonShape {
@@ -28,45 +30,42 @@ const WAGON: Record<WagonKey, WagonShape> = {
 
 const GOLD = { a: '#F6C445', b: '#C98A14' };
 
-/**
- * One wagon, drawn from above: a flat body on a cast shadow, turned to lie
- * along the rails. `ang` is radians in screen space, 0 = towards the right.
- * `hurt` is 1 on the frame a shot lands and falls to 0 over 120 ms.
- */
-export function drawWagon(
-  ctx: CanvasRenderingContext2D,
-  key: WagonKey,
-  at: Vec,
-  ang: number,
-  golden: boolean,
-  hurt: number,
-): void {
+/** Half a wagon's length, for laying several beside each other. */
+export const halfLength = (key: WagonKey): number => WAGON[key].l / 2;
+
+/** A wagon's shadow, always down and to the right of it whichever way it lies. */
+function wagonShadow(ctx: CanvasRenderingContext2D, key: WagonKey, at: Vec, ang: number): void {
   const s = WAGON[key];
-  const a = golden ? GOLD.a : s.a;
-  const b = golden ? GOLD.b : s.b;
-  const L = s.l;
-  const W = s.w;
   ctx.save();
   ctx.translate(at.x + LIGHT.x * s.h, at.y + LIGHT.y * s.h);
   ctx.rotate(ang);
   ctx.fillStyle = C.shadow;
   ctx.beginPath();
-  ctx.roundRect(-L / 2, -W / 2, L, W, 3);
+  ctx.roundRect(-s.l / 2, -s.w / 2, s.l, s.w, 3);
   ctx.fill();
   ctx.restore();
+}
 
-  ctx.save();
-  ctx.translate(at.x, at.y);
-  ctx.rotate(ang);
+/** Which long side faces the light: -1 or 1 across the wagon, as it lies. */
+const litSide = (ang: number): number => (Math.sin(ang) * LIGHT.x - Math.cos(ang) * LIGHT.y < 0 ? -1 : 1);
+
+const EDGE = 1.6;
+
+/** A wagon's roof with its nose to the right and its middle at 0, 0. */
+function wagonBody(ctx: CanvasRenderingContext2D, key: WagonKey, golden: boolean, lit: number): void {
+  const { l: L, w: W, a, b } = golden ? { ...WAGON[key], ...GOLD } : WAGON[key];
+  // A soft dark edge, so two wagons of one colour still read as two when a slow
+  // one is caught up. It is under the body, never a line drawn round it.
+  ctx.fillStyle = 'rgba(20,37,45,0.5)';
+  ctx.beginPath();
+  ctx.roundRect(-L / 2 - EDGE, -W / 2 - EDGE, L + 2 * EDGE, W + 2 * EDGE, 3 + EDGE);
+  ctx.fill();
   // Four shoes, just outside the corners the wheels sit under.
   ctx.fillStyle = C.navy;
   ctx.fillRect(-L / 2 - 3, -W / 2 + 4, 3, 3);
   ctx.fillRect(-L / 2 - 3, W / 2 - 7, 3, 3);
   ctx.fillRect(L / 2, -W / 2 + 4, 3, 3);
   ctx.fillRect(L / 2, W / 2 - 7, 3, 3);
-  // Which long side faces the light: the lit half is the one at the top-left of
-  // the screen, and the shadow below it does not turn with the wagon.
-  const lit = Math.sin(ang) * LIGHT.x - Math.cos(ang) * LIGHT.y < 0 ? -1 : 1;
   ctx.fillStyle = b;
   ctx.beginPath();
   ctx.roundRect(-L / 2, -W / 2, L, W, 3);
@@ -121,14 +120,40 @@ export function drawWagon(
     ctx.fillRect(-L / 2 + 2, -W / 2, 3, W);
     ctx.fillRect(L / 2 - 5, -W / 2, 3, W);
   }
-  if (hurt > 0) {
-    ctx.globalAlpha = 0.75 * hurt;
-    ctx.fillStyle = '#FFF8E4';
-    ctx.beginPath();
-    ctx.roundRect(-L / 2, -W / 2, L, W, 3);
-    ctx.fill();
-    ctx.globalAlpha = 1;
+}
+
+/**
+ * One wagon, drawn from above: a flat body on a cast shadow, turned to lie
+ * along the rails. `ang` is radians in screen space, 0 = towards the right.
+ * With `scale` (device pixels to a unit) the body is stamped from a picture.
+ */
+export function drawWagon(ctx: CanvasRenderingContext2D, key: WagonKey, at: Vec, ang: number, golden: boolean, scale = 0): void {
+  const lit = litSide(ang);
+  const whole = (c: CanvasRenderingContext2D, turn: number): void => {
+    wagonShadow(c, key, { x: 0, y: 0 }, turn);
+    c.rotate(turn);
+    wagonBody(c, key, golden, lit);
+  };
+  const { l, w, h } = WAGON[key];
+  const long = l / 2 + 3;
+  const across = w / 2 + EDGE;
+  const quarter = Math.round(ang / (Math.PI / 2));
+  if (scale > 0 && Math.abs(ang - quarter * (Math.PI / 2)) < 0.002) {
+    // On a straight, which is most of the way: one upright picture, shadow and all.
+    const [hx, hy] = quarter % 2 === 0 ? [long, across] : [across, long];
+    const box = { x: -hx, y: -hy, w: 2 * hx + LIGHT.x * h, h: 2 * hy + LIGHT.y * h };
+    stamp(ctx, scale, `${key}|${golden}|${quarter}`, at.x, at.y, 0, box, (c) => whole(c, quarter * (Math.PI / 2)));
+    return;
   }
+  if (scale > 0) {
+    wagonShadow(ctx, key, at, ang);
+    const box = { x: -long, y: -across, w: 2 * long, h: 2 * across };
+    stamp(ctx, scale, `${key}|${golden}|bend${lit}`, at.x, at.y, ang, box, (c) => wagonBody(c, key, golden, lit));
+    return;
+  }
+  ctx.save();
+  ctx.translate(at.x, at.y);
+  whole(ctx, ang);
   ctx.restore();
 }
 
@@ -145,19 +170,10 @@ export function drawHealth(ctx: CanvasRenderingContext2D, at: Vec, share: number
 }
 
 /**
- * One machine, from above. `aim` is the angle to the wagon it is firing at (0 is
- * right), `kick` is 1 on the frame it fires and falls to 0 over the recoil.
- * `level` (mk 1 to mk 4) shows as brass bars under the base.
+ * The part of a machine that never moves: its base, its brass bars (one a mark)
+ * and whatever the turning part sits on. It goes in the still picture.
  */
-export function drawMachine(
-  ctx: CanvasRenderingContext2D,
-  key: MachineKey,
-  at: Vec,
-  level: number,
-  aim: number,
-  kick: number,
-): void {
-  const p = at;
+export function drawMachineBase(ctx: CanvasRenderingContext2D, key: MachineKey, p: Vec, level: number): void {
   cast(ctx, 4, () => ctx.roundRect(p.x - 21, p.y - 21, 42, 42, 6));
   ctx.fillStyle = C.slate;
   ctx.beginPath();
@@ -167,17 +183,74 @@ export function drawMachine(
   ctx.beginPath();
   ctx.roundRect(p.x - 21, p.y - 21, 42, 3, [6, 6, 0, 0]);
   ctx.fill();
+  for (let i = 0; i < 4; i += 1) {
+    ctx.fillStyle = i < level ? C.brass : C.navy;
+    ctx.fillRect(p.x - 15 + i * 8, p.y + 16.5, 6, 3);
+  }
 
+  const disc = (x: number, y: number, r: number, colour: string): void => {
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  };
   ctx.save();
-  ctx.translate(p.x, p.y - 2);
+  ctx.translate(p.x, p.y + PIVOT);
   if (key === 'chock') {
     cast(ctx, 6, () => ctx.arc(0, 0, 13, 0, Math.PI * 2));
-    ctx.rotate(aim);
-    ctx.fillStyle = C.navy;
+    disc(0, 0, 13, C.navy);
+  }
+  if (key === 'magnet') {
+    disc(0, 0, 14, C.blue);
+    disc(-2, -2, 9, C.blueLit);
+  }
+  if (key === 'sander') {
+    cast(ctx, 8, () => ctx.rect(-15, -15, 30, 30));
+    const face = (col: string, pts: number[][]): void => {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.fill();
+    };
+    face('#A9521D', [[-15, -15], [15, -15], [6, -6], [-6, -6]]);
+    face('#A9521D', [[-15, -15], [-6, -6], [-6, 6], [-15, 15]]);
+    face('#F09A52', [[15, -15], [15, 15], [6, 6], [6, -6]]);
+    face(C.orange, [[-15, 15], [15, 15], [6, 6], [-6, 6]]);
+    ctx.fillStyle = C.sand;
     ctx.beginPath();
-    ctx.arc(0, 0, 13, 0, Math.PI * 2);
+    ctx.roundRect(-9, -9, 18, 18, 5);
     ctx.fill();
-    ctx.translate(-4 * kick, 0);
+    disc(1, 1, 4, '#D9B871');
+  }
+  if (key === 'fog') {
+    cast(ctx, 8, () => ctx.arc(0, 0, 15, 0, Math.PI * 2));
+    disc(0, 0, 15, C.redDim);
+    disc(-1, -1, 13, C.red);
+    ctx.strokeStyle = C.cream;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(-1, -1, 9, 0, Math.PI * 2);
+    ctx.stroke();
+    disc(-1, -1, 5, C.navy);
+  }
+  ctx.restore();
+}
+
+/** What turns on a machine sits this far above the middle of its square. */
+export const PIVOT = -2;
+/** How far the crane's magnet hangs out from the pivot. */
+export const JIB = 30;
+
+const TOP_BOX: Record<MachineKey, Box> = {
+  chock: { x: -10, y: -11, w: 27, h: 22 },
+  magnet: { x: -17, y: -8, w: JIB + 25, h: 16 },
+  sander: { x: 0, y: 0, w: 1, h: 1 },
+  fog: { x: 10, y: -4, w: 9, h: 8 },
+};
+
+/** The part that turns, pointing right with its pivot at 0, 0. */
+function machineTop(ctx: CanvasRenderingContext2D, key: MachineKey): void {
+  if (key === 'chock') {
     ctx.fillStyle = '#F2B632';
     ctx.beginPath();
     ctx.moveTo(-10, -11);
@@ -203,24 +276,6 @@ export function drawMachine(
     ctx.restore();
   }
   if (key === 'magnet') {
-    const ex = Math.cos(aim) * 30;
-    const ey = Math.sin(aim) * 30;
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = C.shadow;
-    ctx.lineWidth = 7;
-    ctx.beginPath();
-    ctx.moveTo(9, 9);
-    ctx.lineTo(ex + 9, ey + 9);
-    ctx.stroke();
-    ctx.fillStyle = C.blue;
-    ctx.beginPath();
-    ctx.arc(0, 0, 14, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = C.blueLit;
-    ctx.beginPath();
-    ctx.arc(-2, -2, 9, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.rotate(aim);
     ctx.fillStyle = C.navy;
     ctx.fillRect(-17, -7, 9, 14);
     ctx.fillStyle = C.cream;
@@ -236,63 +291,51 @@ export function drawMachine(
     ctx.stroke();
     ctx.fillStyle = C.red;
     ctx.beginPath();
-    ctx.arc(30, 0, 8 + 2 * kick, 0, Math.PI * 2);
+    ctx.arc(JIB, 0, 8, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = C.cream;
     ctx.beginPath();
-    ctx.arc(30, 0, 3.4, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  if (key === 'sander') {
-    cast(ctx, 8, () => ctx.rect(-15, -15, 30, 30));
-    const face = (col: string, pts: number[][]): void => {
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-      ctx.fill();
-    };
-    face('#A9521D', [[-15, -15], [15, -15], [6, -6], [-6, -6]]);
-    face('#A9521D', [[-15, -15], [-6, -6], [-6, 6], [-15, 15]]);
-    face('#F09A52', [[15, -15], [15, 15], [6, 6], [6, -6]]);
-    face(C.orange, [[-15, 15], [15, 15], [6, 6], [-6, 6]]);
-    ctx.fillStyle = C.sand;
-    ctx.beginPath();
-    ctx.roundRect(-9, -9, 18, 18, 5);
-    ctx.fill();
-    ctx.fillStyle = '#D9B871';
-    ctx.beginPath();
-    ctx.arc(1, 1, 4 + kick * 2, 0, Math.PI * 2);
+    ctx.arc(JIB, 0, 3.4, 0, Math.PI * 2);
     ctx.fill();
   }
   if (key === 'fog') {
-    cast(ctx, 8, () => ctx.arc(0, 0, 15, 0, Math.PI * 2));
-    ctx.fillStyle = C.redDim;
-    ctx.beginPath();
-    ctx.arc(0, 0, 15, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = C.red;
-    ctx.beginPath();
-    ctx.arc(-1, -1, 13, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = C.cream;
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.arc(-1, -1, 9, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = C.navy;
-    ctx.beginPath();
-    ctx.arc(-1, -1, 5 + 3 * kick, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.rotate(aim);
     ctx.fillStyle = C.brass;
     ctx.fillRect(10, -4, 9, 8);
   }
-  ctx.restore();
+}
 
-  for (let i = 0; i < 4; i += 1) {
-    ctx.fillStyle = i < level ? C.brass : C.navy;
-    ctx.fillRect(p.x - 15 + i * 8, p.y + 16.5, 6, 3);
+/**
+ * The turning part of a machine on its base. `aim` is the angle to the wagon it
+ * is firing at (0 is right). With `scale` it is stamped from a picture.
+ */
+export function drawMachineTop(ctx: CanvasRenderingContext2D, key: MachineKey, p: Vec, aim: number, scale = 0): void {
+  if (key === 'sander') return;
+  const y = p.y + PIVOT;
+  if (key === 'magnet') {
+    // The jib's own shadow; the drum hides the end of it, as it did when drawn first.
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = C.shadow;
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(p.x + 9 + Math.cos(aim) * 8, y + 9 + Math.sin(aim) * 8);
+    ctx.lineTo(p.x + 9 + Math.cos(aim) * JIB, y + 9 + Math.sin(aim) * JIB);
+    ctx.stroke();
   }
+  if (scale > 0) {
+    stamp(ctx, scale, `top|${key}`, p.x, y, aim, TOP_BOX[key], (c) => machineTop(c, key));
+    return;
+  }
+  ctx.save();
+  ctx.translate(p.x, y);
+  ctx.rotate(aim);
+  machineTop(ctx, key);
+  ctx.restore();
+}
+
+/** A whole machine at once, for the cards and the ledger. */
+export function drawMachine(ctx: CanvasRenderingContext2D, key: MachineKey, at: Vec, level: number, aim: number): void {
+  drawMachineBase(ctx, key, at, level);
+  drawMachineTop(ctx, key, at, aim);
 }
 
 /** The chock's wedge, turning over and over as it flies. */
@@ -311,34 +354,22 @@ function drawChock(ctx: CanvasRenderingContext2D, s: Shot, t: number): void {
   ctx.restore();
 }
 
-/** The magnet's arc: a straight beam from the jib tip to the wagon it has hold of. */
-function drawBeam(ctx: CanvasRenderingContext2D, s: Shot): void {
-  const aim = Math.atan2(s.ty - s.y, s.tx - s.x);
-  const tipX = s.x + Math.cos(aim) * 30;
-  const tipY = s.y + Math.sin(aim) * 30;
+/** The magnet's pull: one straight beam from the crane's magnet to its wagon. */
+export function drawBeam(ctx: CanvasRenderingContext2D, from: Vec, to: Vec): void {
   ctx.lineCap = 'round';
-  ctx.strokeStyle = '#4C8FC9';
-  ctx.globalAlpha = 0.5;
-  ctx.lineWidth = 7;
   ctx.beginPath();
-  ctx.moveTo(tipX, tipY);
-  ctx.lineTo(s.tx, s.ty);
+  ctx.moveTo(from.x, from.y);
+  ctx.lineTo(to.x, to.y);
+  ctx.strokeStyle = 'rgba(76,143,201,0.5)';
+  ctx.lineWidth = 7;
   ctx.stroke();
-  ctx.globalAlpha = 1;
   ctx.strokeStyle = '#CFE6F7';
   ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(tipX, tipY);
-  ctx.lineTo(s.tx, s.ty);
   ctx.stroke();
 }
 
-/** One shot in flight. `t` is the run's clock, for the chock's spin. */
+/** A thrown shot in flight. `t` is the run's clock, for the chock's spin. */
 export function drawShot(ctx: CanvasRenderingContext2D, s: Shot, t: number): void {
-  if (s.kind === 'magnet') {
-    drawBeam(ctx, s);
-    return;
-  }
   if (s.kind === 'fog') {
     ctx.fillStyle = '#D2452F';
     ctx.beginPath();
@@ -362,8 +393,9 @@ const POP_LOSS_OUT = '#FF5A3C';
 
 /** A reward or a loss, rising and fading: a cream number over a dark edge. */
 export function drawPop(ctx: CanvasRenderingContext2D, p: Pop): void {
-  ctx.globalAlpha = Math.min(1, p.life);
-  ctx.font = '700 18px "Arial Narrow", sans-serif';
+  // Solid while it is being read, then gone in the last third of a second.
+  ctx.globalAlpha = Math.min(1, p.life * 3);
+  ctx.font = '700 20px "Barlow Condensed", "Arial Narrow", sans-serif';
   ctx.textAlign = 'center';
   ctx.lineJoin = 'round';
   ctx.lineWidth = 4;

@@ -322,7 +322,8 @@
   var TILE2 = 60;
   var BLEED = 16;
   var place = (v, wide) => wide ? { x: v.y, y: v.x } : v;
-  var isWide = () => window.matchMedia("(min-width: 900px)").matches;
+  var WIDE = "(min-width: 900px), (min-aspect-ratio: 3/2) and (max-height: 560px)";
+  var isWide = () => window.matchMedia(WIDE).matches;
   function corner(route2, k, r, t) {
     const o = route2[k - 1];
     const q = route2[k];
@@ -564,16 +565,69 @@
     c.arc(lx, ly, 3.6, 0, 7);
     c.fill();
   }
-  function roundRect(ctx2, x, y, w, h, r) {
-    const radius = Math.min(r, w / 2, h / 2);
-    ctx2.beginPath();
-    ctx2.moveTo(x + radius, y);
-    ctx2.arcTo(x + w, y, x + w, y + h, radius);
-    ctx2.arcTo(x + w, y + h, x, y + h, radius);
-    ctx2.arcTo(x, y + h, x, y, radius);
-    ctx2.arcTo(x, y, x + w, y, radius);
-    ctx2.closePath();
+
+  // src/stamps.ts
+  var stampScale = 0;
+  var stamps = /* @__PURE__ */ new Map();
+  function make(scale, want, paint2) {
+    const img = document.createElement("canvas");
+    img.width = Math.ceil(want.w * scale) + 2;
+    img.height = Math.ceil(want.h * scale) + 2;
+    const box = { x: want.x - 1 / scale, y: want.y - 1 / scale, w: img.width / scale, h: img.height / scale };
+    const c = img.getContext("2d");
+    c.setTransform(scale, 0, 0, scale, -box.x * scale, -box.y * scale);
+    paint2(c);
+    return { img, box };
   }
+  function stamp(ctx2, scale, name, x, y, turn, box, paint2) {
+    if (scale !== stampScale) {
+      stamps.clear();
+      stampScale = scale;
+    }
+    let s = stamps.get(name);
+    if (!s) stamps.set(name, s = make(scale, box, paint2));
+    if (turn === 0 && scale >= 1.75) {
+      const m = ctx2.getTransform();
+      ctx2.setTransform(1, 0, 0, 1, 0, 0);
+      ctx2.drawImage(s.img, Math.round(m.e + (x + s.box.x) * scale), Math.round(m.f + (y + s.box.y) * scale));
+      ctx2.setTransform(m);
+      return;
+    }
+    ctx2.save();
+    ctx2.translate(x, y);
+    ctx2.rotate(turn);
+    ctx2.drawImage(s.img, s.box.x, s.box.y, s.box.w, s.box.h);
+    ctx2.restore();
+  }
+  var PATCH = 32;
+  var Patches = class {
+    constructor(w, h) {
+      this.cols = Math.ceil(w / PATCH);
+      this.rows = Math.ceil(h / PATCH);
+      this.on = new Uint8Array(this.cols * this.rows);
+    }
+    /** Something was drawn inside this box, in device pixels. */
+    mark(x0, y0, x1, y1) {
+      const c0 = Math.max(0, Math.floor(x0 / PATCH));
+      const c1 = Math.min(this.cols - 1, Math.floor(x1 / PATCH));
+      const r1 = Math.min(this.rows - 1, Math.floor(y1 / PATCH));
+      for (let r = Math.max(0, Math.floor(y0 / PATCH)); r <= r1; r += 1) {
+        for (let c = c0; c <= c1; c += 1) this.on[r * this.cols + c] = 1;
+      }
+    }
+    /** Hand every marked patch to `put` as long flat boxes, and unmark them. */
+    drain(put) {
+      for (let r = 0; r < this.rows; r += 1) {
+        for (let c = 0; c < this.cols; c += 1) {
+          if (!this.on[r * this.cols + c]) continue;
+          const from = c;
+          while (c < this.cols && this.on[r * this.cols + c]) c += 1;
+          put(from * PATCH, r * PATCH, (c - from) * PATCH, PATCH);
+        }
+      }
+      this.on.fill(0);
+    }
+  };
 
   // src/sprites.ts
   var WAGON = {
@@ -583,29 +637,31 @@
     bogie: { l: 54, w: 24, h: 11, a: "#4F7F55", b: "#355C3C" }
   };
   var GOLD = { a: "#F6C445", b: "#C98A14" };
-  function drawWagon(ctx2, key2, at, ang, golden, hurt) {
+  var halfLength = (key2) => WAGON[key2].l / 2;
+  function wagonShadow(ctx2, key2, at, ang) {
     const s = WAGON[key2];
-    const a = golden ? GOLD.a : s.a;
-    const b = golden ? GOLD.b : s.b;
-    const L = s.l;
-    const W2 = s.w;
     ctx2.save();
     ctx2.translate(at.x + LIGHT.x * s.h, at.y + LIGHT.y * s.h);
     ctx2.rotate(ang);
     ctx2.fillStyle = C.shadow;
     ctx2.beginPath();
-    ctx2.roundRect(-L / 2, -W2 / 2, L, W2, 3);
+    ctx2.roundRect(-s.l / 2, -s.w / 2, s.l, s.w, 3);
     ctx2.fill();
     ctx2.restore();
-    ctx2.save();
-    ctx2.translate(at.x, at.y);
-    ctx2.rotate(ang);
+  }
+  var litSide = (ang) => Math.sin(ang) * LIGHT.x - Math.cos(ang) * LIGHT.y < 0 ? -1 : 1;
+  var EDGE = 1.6;
+  function wagonBody(ctx2, key2, golden, lit) {
+    const { l: L, w: W2, a, b } = golden ? { ...WAGON[key2], ...GOLD } : WAGON[key2];
+    ctx2.fillStyle = "rgba(20,37,45,0.5)";
+    ctx2.beginPath();
+    ctx2.roundRect(-L / 2 - EDGE, -W2 / 2 - EDGE, L + 2 * EDGE, W2 + 2 * EDGE, 3 + EDGE);
+    ctx2.fill();
     ctx2.fillStyle = C.navy;
     ctx2.fillRect(-L / 2 - 3, -W2 / 2 + 4, 3, 3);
     ctx2.fillRect(-L / 2 - 3, W2 / 2 - 7, 3, 3);
     ctx2.fillRect(L / 2, -W2 / 2 + 4, 3, 3);
     ctx2.fillRect(L / 2, W2 / 2 - 7, 3, 3);
-    const lit = Math.sin(ang) * LIGHT.x - Math.cos(ang) * LIGHT.y < 0 ? -1 : 1;
     ctx2.fillStyle = b;
     ctx2.beginPath();
     ctx2.roundRect(-L / 2, -W2 / 2, L, W2, 3);
@@ -659,14 +715,33 @@
       ctx2.fillRect(-L / 2 + 2, -W2 / 2, 3, W2);
       ctx2.fillRect(L / 2 - 5, -W2 / 2, 3, W2);
     }
-    if (hurt > 0) {
-      ctx2.globalAlpha = 0.75 * hurt;
-      ctx2.fillStyle = "#FFF8E4";
-      ctx2.beginPath();
-      ctx2.roundRect(-L / 2, -W2 / 2, L, W2, 3);
-      ctx2.fill();
-      ctx2.globalAlpha = 1;
+  }
+  function drawWagon(ctx2, key2, at, ang, golden, scale = 0) {
+    const lit = litSide(ang);
+    const whole = (c, turn) => {
+      wagonShadow(c, key2, { x: 0, y: 0 }, turn);
+      c.rotate(turn);
+      wagonBody(c, key2, golden, lit);
+    };
+    const { l, w, h } = WAGON[key2];
+    const long = l / 2 + 3;
+    const across = w / 2 + EDGE;
+    const quarter = Math.round(ang / (Math.PI / 2));
+    if (scale > 0 && Math.abs(ang - quarter * (Math.PI / 2)) < 2e-3) {
+      const [hx, hy] = quarter % 2 === 0 ? [long, across] : [across, long];
+      const box = { x: -hx, y: -hy, w: 2 * hx + LIGHT.x * h, h: 2 * hy + LIGHT.y * h };
+      stamp(ctx2, scale, `${key2}|${golden}|${quarter}`, at.x, at.y, 0, box, (c) => whole(c, quarter * (Math.PI / 2)));
+      return;
     }
+    if (scale > 0) {
+      wagonShadow(ctx2, key2, at, ang);
+      const box = { x: -long, y: -across, w: 2 * long, h: 2 * across };
+      stamp(ctx2, scale, `${key2}|${golden}|bend${lit}`, at.x, at.y, ang, box, (c) => wagonBody(c, key2, golden, lit));
+      return;
+    }
+    ctx2.save();
+    ctx2.translate(at.x, at.y);
+    whole(ctx2, ang);
     ctx2.restore();
   }
   function drawHealth(ctx2, at, share) {
@@ -679,8 +754,7 @@
     ctx2.roundRect(at.x - 15, at.y - 22, 30 * share, 4, 2);
     ctx2.fill();
   }
-  function drawMachine(ctx2, key2, at, level, aim, kick) {
-    const p = at;
+  function drawMachineBase(ctx2, key2, p, level) {
     cast(ctx2, 4, () => ctx2.roundRect(p.x - 21, p.y - 21, 42, 42, 6));
     ctx2.fillStyle = C.slate;
     ctx2.beginPath();
@@ -690,16 +764,67 @@
     ctx2.beginPath();
     ctx2.roundRect(p.x - 21, p.y - 21, 42, 3, [6, 6, 0, 0]);
     ctx2.fill();
+    for (let i = 0; i < 4; i += 1) {
+      ctx2.fillStyle = i < level ? C.brass : C.navy;
+      ctx2.fillRect(p.x - 15 + i * 8, p.y + 16.5, 6, 3);
+    }
+    const disc = (x, y, r, colour) => {
+      ctx2.fillStyle = colour;
+      ctx2.beginPath();
+      ctx2.arc(x, y, r, 0, Math.PI * 2);
+      ctx2.fill();
+    };
     ctx2.save();
-    ctx2.translate(p.x, p.y - 2);
+    ctx2.translate(p.x, p.y + PIVOT);
     if (key2 === "chock") {
       cast(ctx2, 6, () => ctx2.arc(0, 0, 13, 0, Math.PI * 2));
-      ctx2.rotate(aim);
-      ctx2.fillStyle = C.navy;
+      disc(0, 0, 13, C.navy);
+    }
+    if (key2 === "magnet") {
+      disc(0, 0, 14, C.blue);
+      disc(-2, -2, 9, C.blueLit);
+    }
+    if (key2 === "sander") {
+      cast(ctx2, 8, () => ctx2.rect(-15, -15, 30, 30));
+      const face = (col, pts) => {
+        ctx2.fillStyle = col;
+        ctx2.beginPath();
+        pts.forEach(([x, y], i) => i ? ctx2.lineTo(x, y) : ctx2.moveTo(x, y));
+        ctx2.fill();
+      };
+      face("#A9521D", [[-15, -15], [15, -15], [6, -6], [-6, -6]]);
+      face("#A9521D", [[-15, -15], [-6, -6], [-6, 6], [-15, 15]]);
+      face("#F09A52", [[15, -15], [15, 15], [6, 6], [6, -6]]);
+      face(C.orange, [[-15, 15], [15, 15], [6, 6], [-6, 6]]);
+      ctx2.fillStyle = C.sand;
       ctx2.beginPath();
-      ctx2.arc(0, 0, 13, 0, Math.PI * 2);
+      ctx2.roundRect(-9, -9, 18, 18, 5);
       ctx2.fill();
-      ctx2.translate(-4 * kick, 0);
+      disc(1, 1, 4, "#D9B871");
+    }
+    if (key2 === "fog") {
+      cast(ctx2, 8, () => ctx2.arc(0, 0, 15, 0, Math.PI * 2));
+      disc(0, 0, 15, C.redDim);
+      disc(-1, -1, 13, C.red);
+      ctx2.strokeStyle = C.cream;
+      ctx2.lineWidth = 2.4;
+      ctx2.beginPath();
+      ctx2.arc(-1, -1, 9, 0, Math.PI * 2);
+      ctx2.stroke();
+      disc(-1, -1, 5, C.navy);
+    }
+    ctx2.restore();
+  }
+  var PIVOT = -2;
+  var JIB = 30;
+  var TOP_BOX = {
+    chock: { x: -10, y: -11, w: 27, h: 22 },
+    magnet: { x: -17, y: -8, w: JIB + 25, h: 16 },
+    sander: { x: 0, y: 0, w: 1, h: 1 },
+    fog: { x: 10, y: -4, w: 9, h: 8 }
+  };
+  function machineTop(ctx2, key2) {
+    if (key2 === "chock") {
       ctx2.fillStyle = "#F2B632";
       ctx2.beginPath();
       ctx2.moveTo(-10, -11);
@@ -725,24 +850,6 @@
       ctx2.restore();
     }
     if (key2 === "magnet") {
-      const ex = Math.cos(aim) * 30;
-      const ey = Math.sin(aim) * 30;
-      ctx2.lineCap = "round";
-      ctx2.strokeStyle = C.shadow;
-      ctx2.lineWidth = 7;
-      ctx2.beginPath();
-      ctx2.moveTo(9, 9);
-      ctx2.lineTo(ex + 9, ey + 9);
-      ctx2.stroke();
-      ctx2.fillStyle = C.blue;
-      ctx2.beginPath();
-      ctx2.arc(0, 0, 14, 0, Math.PI * 2);
-      ctx2.fill();
-      ctx2.fillStyle = C.blueLit;
-      ctx2.beginPath();
-      ctx2.arc(-2, -2, 9, 0, Math.PI * 2);
-      ctx2.fill();
-      ctx2.rotate(aim);
       ctx2.fillStyle = C.navy;
       ctx2.fillRect(-17, -7, 9, 14);
       ctx2.fillStyle = C.cream;
@@ -758,62 +865,43 @@
       ctx2.stroke();
       ctx2.fillStyle = C.red;
       ctx2.beginPath();
-      ctx2.arc(30, 0, 8 + 2 * kick, 0, Math.PI * 2);
+      ctx2.arc(JIB, 0, 8, 0, Math.PI * 2);
       ctx2.fill();
       ctx2.fillStyle = C.cream;
       ctx2.beginPath();
-      ctx2.arc(30, 0, 3.4, 0, Math.PI * 2);
-      ctx2.fill();
-    }
-    if (key2 === "sander") {
-      cast(ctx2, 8, () => ctx2.rect(-15, -15, 30, 30));
-      const face = (col, pts) => {
-        ctx2.fillStyle = col;
-        ctx2.beginPath();
-        pts.forEach(([x, y], i) => i ? ctx2.lineTo(x, y) : ctx2.moveTo(x, y));
-        ctx2.fill();
-      };
-      face("#A9521D", [[-15, -15], [15, -15], [6, -6], [-6, -6]]);
-      face("#A9521D", [[-15, -15], [-6, -6], [-6, 6], [-15, 15]]);
-      face("#F09A52", [[15, -15], [15, 15], [6, 6], [6, -6]]);
-      face(C.orange, [[-15, 15], [15, 15], [6, 6], [-6, 6]]);
-      ctx2.fillStyle = C.sand;
-      ctx2.beginPath();
-      ctx2.roundRect(-9, -9, 18, 18, 5);
-      ctx2.fill();
-      ctx2.fillStyle = "#D9B871";
-      ctx2.beginPath();
-      ctx2.arc(1, 1, 4 + kick * 2, 0, Math.PI * 2);
+      ctx2.arc(JIB, 0, 3.4, 0, Math.PI * 2);
       ctx2.fill();
     }
     if (key2 === "fog") {
-      cast(ctx2, 8, () => ctx2.arc(0, 0, 15, 0, Math.PI * 2));
-      ctx2.fillStyle = C.redDim;
-      ctx2.beginPath();
-      ctx2.arc(0, 0, 15, 0, Math.PI * 2);
-      ctx2.fill();
-      ctx2.fillStyle = C.red;
-      ctx2.beginPath();
-      ctx2.arc(-1, -1, 13, 0, Math.PI * 2);
-      ctx2.fill();
-      ctx2.strokeStyle = C.cream;
-      ctx2.lineWidth = 2.4;
-      ctx2.beginPath();
-      ctx2.arc(-1, -1, 9, 0, Math.PI * 2);
-      ctx2.stroke();
-      ctx2.fillStyle = C.navy;
-      ctx2.beginPath();
-      ctx2.arc(-1, -1, 5 + 3 * kick, 0, Math.PI * 2);
-      ctx2.fill();
-      ctx2.rotate(aim);
       ctx2.fillStyle = C.brass;
       ctx2.fillRect(10, -4, 9, 8);
     }
-    ctx2.restore();
-    for (let i = 0; i < 4; i += 1) {
-      ctx2.fillStyle = i < level ? C.brass : C.navy;
-      ctx2.fillRect(p.x - 15 + i * 8, p.y + 16.5, 6, 3);
+  }
+  function drawMachineTop(ctx2, key2, p, aim, scale = 0) {
+    if (key2 === "sander") return;
+    const y = p.y + PIVOT;
+    if (key2 === "magnet") {
+      ctx2.lineCap = "round";
+      ctx2.strokeStyle = C.shadow;
+      ctx2.lineWidth = 7;
+      ctx2.beginPath();
+      ctx2.moveTo(p.x + 9 + Math.cos(aim) * 8, y + 9 + Math.sin(aim) * 8);
+      ctx2.lineTo(p.x + 9 + Math.cos(aim) * JIB, y + 9 + Math.sin(aim) * JIB);
+      ctx2.stroke();
     }
+    if (scale > 0) {
+      stamp(ctx2, scale, `top|${key2}`, p.x, y, aim, TOP_BOX[key2], (c) => machineTop(c, key2));
+      return;
+    }
+    ctx2.save();
+    ctx2.translate(p.x, y);
+    ctx2.rotate(aim);
+    machineTop(ctx2, key2);
+    ctx2.restore();
+  }
+  function drawMachine(ctx2, key2, at, level, aim) {
+    drawMachineBase(ctx2, key2, at, level);
+    drawMachineTop(ctx2, key2, at, aim);
   }
   function drawChock(ctx2, s, t) {
     ctx2.save();
@@ -829,31 +917,19 @@
     ctx2.fill();
     ctx2.restore();
   }
-  function drawBeam(ctx2, s) {
-    const aim = Math.atan2(s.ty - s.y, s.tx - s.x);
-    const tipX = s.x + Math.cos(aim) * 30;
-    const tipY = s.y + Math.sin(aim) * 30;
+  function drawBeam(ctx2, from, to) {
     ctx2.lineCap = "round";
-    ctx2.strokeStyle = "#4C8FC9";
-    ctx2.globalAlpha = 0.5;
-    ctx2.lineWidth = 7;
     ctx2.beginPath();
-    ctx2.moveTo(tipX, tipY);
-    ctx2.lineTo(s.tx, s.ty);
+    ctx2.moveTo(from.x, from.y);
+    ctx2.lineTo(to.x, to.y);
+    ctx2.strokeStyle = "rgba(76,143,201,0.5)";
+    ctx2.lineWidth = 7;
     ctx2.stroke();
-    ctx2.globalAlpha = 1;
     ctx2.strokeStyle = "#CFE6F7";
     ctx2.lineWidth = 3;
-    ctx2.beginPath();
-    ctx2.moveTo(tipX, tipY);
-    ctx2.lineTo(s.tx, s.ty);
     ctx2.stroke();
   }
   function drawShot(ctx2, s, t) {
-    if (s.kind === "magnet") {
-      drawBeam(ctx2, s);
-      return;
-    }
     if (s.kind === "fog") {
       ctx2.fillStyle = "#D2452F";
       ctx2.beginPath();
@@ -873,8 +949,8 @@
   var POP_LOSS_IN = "#d96a5a";
   var POP_LOSS_OUT = "#FF5A3C";
   function drawPop(ctx2, p) {
-    ctx2.globalAlpha = Math.min(1, p.life);
-    ctx2.font = '700 18px "Arial Narrow", sans-serif';
+    ctx2.globalAlpha = Math.min(1, p.life * 3);
+    ctx2.font = '700 20px "Barlow Condensed", "Arial Narrow", sans-serif';
     ctx2.textAlign = "center";
     ctx2.lineJoin = "round";
     ctx2.lineWidth = 4;
@@ -886,32 +962,46 @@
   }
 
   // src/render.ts
-  var layer = null;
-  var layerKey = "";
   var TURN_RATE = 8;
   var aims = /* @__PURE__ */ new Map();
   var clock = 0;
-  function paintStatic(c, wide, lw, lh) {
-    paintGround(c, lw, lh);
-    c.save();
-    c.translate(BLEED, BLEED);
-    for (const cell of plots()) paintPlot(c, place(cellCentre(cell.col, cell.row), wide), false);
-    paintTrack(c, routePoints(), PATH_TILES, wide);
-    paintSheds(c, place(shedsCentre, wide), wide);
-    c.restore();
-  }
-  function layerFor(wide, lw, lh, w, h) {
-    const canvas2 = layer ?? (layer = document.createElement("canvas"));
+  var ground = null;
+  var still = null;
+  var groundKey = "";
+  var stillKey = "";
+  var patches = new Patches(1, 1);
+  function sheet(old, w, h, frame2) {
+    const canvas2 = old ?? document.createElement("canvas");
     canvas2.width = w;
     canvas2.height = h;
-    const c = canvas2.getContext("2d");
-    c.setTransform(w / lw, 0, 0, h / lh, 0, 0);
-    c.clearRect(0, 0, lw, lh);
-    paintStatic(c, wide, lw, lh);
-    return canvas2;
+    const c = canvas2.getContext("2d", { alpha: false });
+    c.setTransform(w / frame2.lw, 0, 0, h / frame2.lh, 0, 0);
+    return [canvas2, c];
   }
-  var placeShot = (s, wide) => wide ? { ...s, x: s.y, y: s.x, tx: s.ty, ty: s.tx } : s;
-  var placePop = (p, wide) => wide ? { ...p, y: p.x, x: p.y } : p;
+  function readyStill(state2, frame2, w, h) {
+    const { wide } = frame2;
+    const size = `${wide}|${w}|${h}`;
+    const built = `${size}|${state2.machines.map((m) => `${m.key}${m.cell.col},${m.cell.row}:${m.level}`).join(" ")}`;
+    if (built === stillKey) return false;
+    if (size !== groundKey) {
+      const [canvas3, c2] = sheet(ground, w, h, frame2);
+      ground = canvas3;
+      paintGround(c2, frame2.lw, frame2.lh);
+      c2.translate(BLEED, BLEED);
+      for (const cell of plots()) paintPlot(c2, place(cellCentre(cell.col, cell.row), wide), false);
+      paintTrack(c2, routePoints(), PATH_TILES, wide);
+      paintSheds(c2, place(shedsCentre, wide), wide);
+      groundKey = size;
+    }
+    const [canvas2, c] = sheet(still, w, h, frame2);
+    still = canvas2;
+    c.drawImage(ground, 0, 0, frame2.lw, frame2.lh);
+    c.translate(BLEED, BLEED);
+    for (const m of state2.machines) drawMachineBase(c, m.key, place(cellCentre(m.cell.col, m.cell.row), wide), m.level);
+    patches = new Patches(w, h);
+    stillKey = built;
+    return true;
+  }
   var reachOf = (m) => MACHINES[m.key].range * (1 + 0.12 * (m.level - 1)) * 60;
   function aimTarget(state2, m) {
     const p = cellCentre(m.cell.col, m.cell.row);
@@ -929,7 +1019,7 @@
     const target = aimTarget(state2, m);
     if (!target) return null;
     const p = place(cellCentre(m.cell.col, m.cell.row), wide);
-    const q = place(pointAt(target.dist), wide);
+    const q = place(railPoint(routePoints(), target.dist), wide);
     return Math.atan2(q.y - p.y, q.x - p.x);
   }
   function turnTowards(from, to, max) {
@@ -938,85 +1028,151 @@
     if (step2 < -Math.PI) step2 += Math.PI * 2;
     return from + Math.max(-max, Math.min(max, step2));
   }
-  function aimFor(state2, m, wide, dt) {
-    const want = placedAim(state2, m, wide);
+  function aimFor(state2, m, wide, dt, beam) {
     const held2 = aims.get(m.id);
+    const p = place(cellCentre(m.cell.col, m.cell.row), wide);
+    const want = beam ? Math.atan2(beam.y - p.y - PIVOT, beam.x - p.x) : placedAim(state2, m, wide);
     if (want === null) return held2 ?? 0;
-    if (held2 === void 0) {
-      aims.set(m.id, want);
-      return want;
-    }
-    const turn = turnTowards(held2, want, TURN_RATE * dt);
+    const turn = held2 === void 0 || beam ? want : turnTowards(held2, want, TURN_RATE * dt);
     aims.set(m.id, turn);
     return turn;
   }
-  function paintRanges(ctx2, state2, wide) {
+  var senders = /* @__PURE__ */ new WeakMap();
+  function craneOf(state2, s) {
+    const known = senders.get(s);
+    if (known !== void 0) return state2.machines.find((m) => m.id === known);
+    let best2;
+    let near = Infinity;
     for (const m of state2.machines) {
-      const spec = MACHINES[m.key];
-      if (spec.range <= 0) continue;
-      const p = place(cellCentre(m.cell.col, m.cell.row), wide);
+      if (m.key !== "magnet") continue;
+      const p = cellCentre(m.cell.col, m.cell.row);
+      const d = Math.hypot(p.x - s.x, p.y - s.y);
+      if (d < near) {
+        near = d;
+        best2 = m;
+      }
+    }
+    senders.set(s, best2 ? best2.id : -1);
+    return best2;
+  }
+  var jibTip = (at, aim) => ({ x: at.x + Math.cos(aim) * JIB, y: at.y + PIVOT + Math.sin(aim) * JIB });
+  var MAX_LIFT = 5;
+  function stackBars(at) {
+    const set = [];
+    return at.map((p) => {
+      let lift = 0;
+      const hits = (y) => set.some((q) => Math.abs(q.x - p.x) < 33 && Math.abs(q.y - y) < 7);
+      while (lift < MAX_LIFT && hits(p.y - lift * 7)) lift += 1;
+      set.push({ x: p.x, y: p.y - lift * 7 });
+      return lift * 7;
+    });
+  }
+  function paintMoving(ctx2, state2, t, wide, dt, scale) {
+    const at = (p, rx, ry = rx) => {
+      const x = (p.x + BLEED) * scale;
+      const y = (p.y + BLEED) * scale;
+      patches.mark(x - rx * scale - 1, y - ry * scale - 1, x + rx * scale + 1, y + ry * scale + 1);
+      return p;
+    };
+    const along = (a, b, r) => {
+      at({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, Math.abs(a.x - b.x) / 2 + r, Math.abs(a.y - b.y) / 2 + r);
+    };
+    const middle = (m) => place(cellCentre(m.cell.col, m.cell.row), wide);
+    const route2 = routePoints();
+    if (state2.selected) {
+      const p = at(place(cellCentre(state2.selected.col, state2.selected.row), wide), 31);
+      ctx2.strokeStyle = C.brass;
+      ctx2.lineWidth = 3;
+      rr(ctx2, p.x - 28, p.y - 28, 56, 56, 8);
+      ctx2.stroke();
+    }
+    if (state2.showRanges) {
       ctx2.fillStyle = "rgba(95, 143, 190, 0.16)";
       ctx2.strokeStyle = "rgba(245, 233, 207, 0.65)";
       ctx2.lineWidth = 2;
       ctx2.setLineDash([7, 5]);
-      ctx2.beginPath();
-      ctx2.arc(p.x, p.y, spec.range * (1 + 0.12 * (m.level - 1)) * 60, 0, Math.PI * 2);
-      ctx2.fill();
-      ctx2.stroke();
+      for (const m of state2.machines) {
+        const r = reachOf(m);
+        const p = at(middle(m), r + 2);
+        ctx2.beginPath();
+        ctx2.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx2.fill();
+        ctx2.stroke();
+      }
       ctx2.setLineDash([]);
     }
-  }
-  function paintSelected(ctx2, state2, wide) {
-    if (!state2.selected) return;
-    const p = place(cellCentre(state2.selected.col, state2.selected.row), wide);
-    ctx2.strokeStyle = C.brass;
-    ctx2.lineWidth = 3;
-    roundRect(ctx2, p.x - 28, p.y - 28, 56, 56, 8);
-    ctx2.stroke();
-  }
-  function paintDynamic(ctx2, state2, t, wide, dt) {
-    ctx2.save();
-    ctx2.translate(BLEED, BLEED);
-    paintSelected(ctx2, state2, wide);
-    if (state2.showRanges) paintRanges(ctx2, state2, wide);
-    const route2 = routePoints();
-    const rolling = [...state2.wagons].sort((a, b) => a.dist - b.dist);
+    const spot = /* @__PURE__ */ new Map();
+    for (const w of state2.wagons) spot.set(w.id, place(railPoint(route2, w.dist), wide));
+    const rolling = [...state2.wagons].sort((a, b) => halfLength(b.key) - halfLength(a.key) || a.dist - b.dist);
     for (const w of rolling) {
-      const at = place(railPoint(route2, w.dist), wide);
+      const p = spot.get(w.id);
       const next = place(railPoint(route2, w.dist + 0.1), wide);
-      drawWagon(ctx2, w.key, at, Math.atan2(next.y - at.y, next.x - at.x), w.golden, 0);
+      const ang = Math.atan2(next.y - p.y, next.x - p.x);
+      const nose = { x: Math.cos(ang) * halfLength(w.key), y: Math.sin(ang) * halfLength(w.key) };
+      along({ x: p.x - nose.x, y: p.y - nose.y }, { x: p.x + nose.x, y: p.y + nose.y }, 21);
+      drawWagon(ctx2, w.key, p, ang, w.golden, scale);
     }
+    const shots = state2.phase === "wave" ? state2.shots : [];
+    const beams = shots.filter((s) => s.kind === "magnet").map((s) => ({
+      crane: craneOf(state2, s),
+      from: place(s, wide),
+      to: spot.get(s.targetId) ?? place({ x: s.tx, y: s.ty }, wide)
+    }));
     for (const m of state2.machines) {
-      drawMachine(ctx2, m.key, place(cellCentre(m.cell.col, m.cell.row), wide), m.level, aimFor(state2, m, wide, dt), 0);
+      const aim = aimFor(state2, m, wide, dt, beams.find((b) => b.crane === m)?.to);
+      const p = middle(m);
+      if (m.key === "magnet") along(p, jibTip(p, aim), 20);
+      else at(p, 22);
+      drawMachineTop(ctx2, m.key, p, aim, scale);
     }
-    for (const w of rolling) {
-      if (w.hp >= w.maxHp) continue;
-      drawHealth(ctx2, place(railPoint(route2, w.dist), wide), Math.max(0, w.hp / w.maxHp));
+    const hurt = rolling.filter((w) => w.hp > 0 && w.hp < w.maxHp).sort((a, b) => b.dist - a.dist);
+    const lifts = stackBars(hurt.map((w) => spot.get(w.id)));
+    hurt.forEach((w, i) => {
+      const p = spot.get(w.id);
+      const y = p.y - lifts[i];
+      at({ x: p.x, y: y - 20 }, 18, 5);
+      drawHealth(ctx2, { x: p.x, y }, w.hp / w.maxHp);
+    });
+    for (const b of beams) {
+      const from = b.crane ? jibTip(middle(b.crane), aims.get(b.crane.id) ?? 0) : b.from;
+      along(from, b.to, 5);
+      drawBeam(ctx2, from, b.to);
     }
-    for (const s of state2.shots) drawShot(ctx2, placeShot(s, wide), t);
-    paintShedLamp(ctx2, place(shedsCentre, wide), wide, state2.condition / SHED_CONDITION);
-    for (const p of state2.pops) drawPop(ctx2, placePop(p, wide));
-    ctx2.restore();
+    for (const s of shots) {
+      if (s.kind !== "magnet") drawShot(ctx2, { ...s, ...at(place(s, wide), 8) }, t);
+    }
+    paintShedLamp(ctx2, at(place(shedsCentre, wide), 36), wide, state2.condition / SHED_CONDITION);
+    for (const p of state2.pops) {
+      const risen = 22 * (1.1 - p.life);
+      const from = place({ x: p.x, y: p.y + risen }, wide);
+      const long = p.text.length > 6;
+      drawPop(ctx2, { ...p, ...at({ x: from.x, y: from.y - risen - (long ? 20 : 0) }, long ? 60 : 26, 18) });
+    }
   }
+  var restKey = (state2) => `${state2.selected?.col},${state2.selected?.row}|${state2.showRanges}|${state2.condition}`;
+  var lastRest = "";
   function render(ctx2, state2, reduced2, frame2) {
     const t = reduced2 ? 0 : state2.elapsed;
     const dt = reduced2 ? Infinity : Math.max(0, Math.min(0.1, state2.elapsed - clock));
     clock = state2.elapsed;
-    const w = Math.max(1, Math.round(frame2.lw * frame2.scale * frame2.dpr));
-    const h = Math.max(1, Math.round(frame2.lh * frame2.scale * frame2.dpr));
-    const key2 = `${frame2.wide}|${w}|${h}`;
-    if (key2 !== layerKey) {
-      layerFor(frame2.wide, frame2.lw, frame2.lh, w, h);
-      layerKey = key2;
-    }
-    const dx = frame2.ox * frame2.dpr;
-    const dy = frame2.oy * frame2.dpr;
+    const { width: w, height: h } = ctx2.canvas;
+    const fresh = readyStill(state2, frame2, w, h);
+    const quiet = state2.phase === "rest" && state2.pops.length === 0;
+    const rest = quiet ? restKey(state2) : "";
+    if (!fresh && quiet && rest === lastRest) return;
+    lastRest = rest;
+    const picture2 = still;
     ctx2.setTransform(1, 0, 0, 1, 0, 0);
-    ctx2.clearRect(0, 0, ctx2.canvas.width, ctx2.canvas.height);
-    if (layer) ctx2.drawImage(layer, dx, dy, w, h);
-    ctx2.setTransform(frame2.scale * frame2.dpr, 0, 0, frame2.scale * frame2.dpr, dx, dy);
-    paintDynamic(ctx2, state2, t, frame2.wide, dt);
+    if (fresh) ctx2.drawImage(picture2, 0, 0);
+    else patches.drain((x, y, pw, ph) => ctx2.drawImage(picture2, x, y, pw, ph, x, y, pw, ph));
+    const scale = w / frame2.lw;
+    ctx2.setTransform(scale, 0, 0, h / frame2.lh, BLEED * scale, BLEED * scale);
+    paintMoving(ctx2, state2, t, frame2.wide, dt, scale);
   }
+
+  // src/page.ts
+  var waveLeft = (state2) => state2.spawns.length - state2.spawnIndex + state2.wagons.length;
+  var sentences = (text) => text.replace(/ \u2014 (.)/g, (_, c) => `. ${c.toUpperCase()}`);
 
   // src/update.ts
   var SHOT_SPEED = 380;
@@ -1212,14 +1368,18 @@
   var el = (sel) => document.querySelector(sel);
   var canvas = el("#stage");
   var yard = el(".yard");
-  var ctx = canvas.getContext("2d");
+  var ctx = canvas.getContext("2d", { alpha: false });
   var hud = { best: el("#hud-best"), wave: el("#hud-wave"), brass: el("#hud-brass"), sheds: el("#hud-sheds") };
   var hint = el("#hint");
   var palette = el("#palette");
   var actions = el("#inspect");
+  var inspectName = el("#inspect-name");
+  var inspectMark = el("#inspect-mark");
   var upgradeBtn = el("#upgrade");
   var scrapBtn = el("#scrap");
   var sendBtn = el("#send");
+  var sendText = el("#send-text");
+  var sendFill = el("#send-fill");
   var ledger = el("#ledger");
   var tour = el("#tour");
   var tourText = el("#tour-text");
@@ -1251,37 +1411,50 @@
     const scale = Math.min(rect.width / w, rect.height / h);
     return { ox: (rect.width - w * scale) / 2, oy: (rect.height - h * scale) / 2, scale, wide };
   }
-  function paintHud() {
-    hud.best.textContent = String(state.best);
-    hud.wave.textContent = String(state.wave);
-    hud.brass.textContent = String(state.brass);
-    hud.sheds.textContent = String(state.condition);
-    hud.sheds.dataset.low = state.condition <= 35 ? "yes" : "no";
-    hint.textContent = state.hint;
+  function say(node, text) {
+    if (node.textContent !== text) node.textContent = text;
   }
-  function paintCard(button, key2) {
-    const spec = MACHINES[key2];
-    button.classList.toggle("card--arms", state.placing === key2);
-    button.classList.toggle("card--short", state.brass < spec.cost);
-    button.setAttribute("aria-disabled", String(state.brass < spec.cost));
+  function flag(node, name, on) {
+    if (node.classList.contains(name) !== on) node.classList.toggle(name, on);
+  }
+  function paintHud() {
+    say(hud.best, String(state.best));
+    say(hud.wave, String(state.wave));
+    say(hud.brass, String(state.brass));
+    say(hud.sheds, String(state.condition));
+    flag(hud.sheds, "is-low", state.condition <= 35);
+    say(hint, state.hint);
+  }
+  function paintPalette() {
+    for (const [key2, button] of cards) {
+      const short = state.brass < MACHINES[key2].cost;
+      flag(button, "card--arms", state.placing === key2);
+      flag(button, "card--short", short);
+      if (button.getAttribute("aria-disabled") !== String(short)) button.setAttribute("aria-disabled", String(short));
+    }
   }
   function paintActions() {
     const machine = state.inspecting === null ? void 0 : machineById(state, state.inspecting);
-    actions.hidden = !machine;
+    if (actions.hidden !== !machine) actions.hidden = !machine;
     if (!machine) return;
+    flag(actions, "inspect--high", machine.cell.row >= LOW_ROW);
     const cost = upgradeCostFor(machine);
-    upgradeBtn.textContent = machine.level >= 4 ? "Fully upgraded" : `Upgrade \xB7 ${cost}`;
-    upgradeBtn.disabled = machine.level >= 4 || state.brass < cost;
-    scrapBtn.textContent = `Scrap \xB7 +${scrapValue(machine)}`;
-  }
-  function paintPalette() {
-    for (const button of palette.querySelectorAll("button")) {
-      paintCard(button, button.dataset.key);
-    }
+    const full = machine.level >= MAX_LEVEL;
+    say(inspectName, MACHINES[machine.key].name);
+    say(inspectMark, `Mark ${machine.level} of ${MAX_LEVEL}`);
+    say(upgradeBtn, full ? "Top mark" : `Upgrade \xB7 ${cost}`);
+    const off = full || state.brass < cost;
+    if (upgradeBtn.disabled !== off) upgradeBtn.disabled = off;
+    say(scrapBtn, `Scrap \xB7 +${scrapValue(machine)}`);
   }
   function paintSend() {
-    sendBtn.disabled = state.phase !== "rest";
-    sendBtn.textContent = state.phase === "rest" ? `Send wave ${state.wave}` : `Wave ${state.wave} rolling`;
+    const rest = state.phase === "rest";
+    const left = waveLeft(state);
+    if (sendBtn.disabled !== !rest) sendBtn.disabled = !rest;
+    say(sendText, rest ? `Send wave ${state.wave}` : `Wave ${state.wave}: ${left} left`);
+    const share = rest ? 0 : left / Math.max(1, state.spawns.length);
+    const fill = `scaleX(${share.toFixed(3)})`;
+    if (sendFill.style.transform !== fill) sendFill.style.transform = fill;
   }
   function paint() {
     paintHud();
@@ -1293,6 +1466,22 @@
       writeStore("switchyard.best", String(best));
     }
   }
+  function picture(css, units, paint2) {
+    const pic = document.createElement("canvas");
+    const px = Math.round(css * Math.max(2, Math.min(3, window.devicePixelRatio || 1)));
+    pic.width = pic.height = px;
+    pic.className = "pic";
+    pic.setAttribute("aria-hidden", "true");
+    const c = pic.getContext("2d");
+    c.scale(px / units, px / units);
+    paint2(c);
+    return pic;
+  }
+  var machinePicture = (key2, css) => picture(css, 56, (c) => drawMachine(c, key2, { x: 26, y: 28 }, 1, -0.6));
+  var wagonPicture = (key2, css) => picture(css, 60, (c) => drawWagon(c, key2, { x: 28, y: 28 }, 0, false));
+  var EDGE2 = { chock: "#F2B632", magnet: "#4C8FC9", sander: "#DE7A35", fog: "#D2452F" };
+  var LOW_ROW = 9;
+  var cards = /* @__PURE__ */ new Map();
   function buildPalette() {
     for (const key2 of MACHINE_ORDER) {
       const spec = MACHINES[key2];
@@ -1300,32 +1489,44 @@
       button.type = "button";
       button.className = "card";
       button.dataset.key = key2;
-      button.innerHTML = `<span class="card__swatch" style="background:${spec.colour}"></span><span class="card__label">${spec.name}</span><span class="card__tag">${spec.cost}</span>`;
+      button.style.setProperty("--edge", EDGE2[key2]);
+      button.innerHTML = `<span class="card__label">${spec.name}</span><span class="card__tag">${spec.cost}</span><span class="card__brief">${sentences(spec.brief)}</span>`;
+      button.prepend(machinePicture(key2, 64));
       button.setAttribute("aria-label", `${spec.name}, ${spec.cost} brass. ${spec.role}`);
       button.addEventListener("click", () => {
         choose(state, key2);
         paint();
       });
-      button.addEventListener("mouseenter", () => {
-        hint.textContent = `${spec.name} \u2014 ${spec.brief}`;
-      });
-      button.addEventListener("focus", () => {
-        hint.textContent = `${spec.name} \u2014 ${spec.brief}`;
-      });
+      cards.set(key2, button);
       palette.append(button);
     }
   }
-  function ledgerRow(name, tag, role, colour) {
-    return `<li class="row"><span class="card__swatch" style="background:${colour}"></span><span class="row__name">${name}</span><span class="row__tag">${tag}</span><span class="row__role">${role}</span></li>`;
+  function ledgerRows(rows) {
+    const list = document.createElement("ul");
+    list.className = "rows";
+    for (const { pic, name, tag, role } of rows) {
+      const row = document.createElement("li");
+      row.className = "row";
+      row.innerHTML = `<span class="row__name">${name}</span><span class="row__tag">${tag}</span><span class="row__role">${sentences(role)}</span>`;
+      row.prepend(pic);
+      list.append(row);
+    }
+    return list;
   }
   function buildLedger() {
-    const machines = MACHINE_ORDER.map((key2) => ledgerRow(MACHINES[key2].name, `${MACHINES[key2].cost} brass`, MACHINES[key2].role, MACHINES[key2].colour)).join("");
+    const heading = (text) => {
+      const h = document.createElement("h2");
+      h.className = "panel__h";
+      h.textContent = text;
+      return h;
+    };
+    const machines = MACHINE_ORDER.map((key2) => ({ pic: machinePicture(key2, 56), name: MACHINES[key2].name, tag: `${MACHINES[key2].cost} brass`, role: MACHINES[key2].role }));
     const wagons = Object.keys(WAGONS).map((key2) => {
       const spec = WAGONS[key2];
       const plate = spec.armor > 0 ? ` \xB7 armour ${spec.armor}` : "";
-      return ledgerRow(spec.name, `${spec.hp} hp${plate}`, spec.role, spec.colour);
-    }).join("");
-    el("#ledger-body").innerHTML = `<h2 class="panel__h">Machines you build</h2><ul class="rows">${machines}</ul><h2 class="panel__h">What rolls down the rails</h2><ul class="rows">${wagons}</ul>`;
+      return { pic: wagonPicture(key2, 56), name: spec.name, tag: `${spec.hp} hp${plate}`, role: spec.role };
+    });
+    el("#ledger-body").append(heading("Machines you build"), ledgerRows(machines), heading("What rolls down the rails"), ledgerRows(wagons));
   }
   var TOUR = [
     { text: "This is the yard. Anything that gets past your machines takes a bite out of Sheds; when that is empty the sheds refill and the next run waits for you to send a wave, while Best keeps your high-water mark.", target: "#hud-sheds" },
@@ -1357,12 +1558,21 @@
     ledger.hidden = false;
     el("#ledger-close").focus();
   }
+  function closeLedger() {
+    if (ledger.hidden) return;
+    ledger.hidden = true;
+    el("#ledger-btn").focus();
+  }
   function wire() {
     tourNext.addEventListener("click", () => tourStep(tourAt + 1));
     el("#tour-skip").addEventListener("click", closeTour);
     el("#ledger-btn").addEventListener("click", openLedger);
-    el("#ledger-close").addEventListener("click", () => {
-      ledger.hidden = true;
+    el("#ledger-close").addEventListener("click", closeLedger);
+    ledger.addEventListener("click", (event) => {
+      if (event.target === ledger) closeLedger();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closeLedger();
     });
     sendBtn.addEventListener("click", () => {
       sendWave(state);
@@ -1398,44 +1608,43 @@
     canvas.addEventListener("contextmenu", (event) => event.preventDefault());
     canvas.addEventListener("touchstart", (event) => event.preventDefault(), { passive: false });
   }
-  function sizeCanvas() {
-    const box = yard.getBoundingClientRect();
-    const { w, h } = logical(isWide());
-    const scale = Math.min(box.width / w, box.height / h);
-    const cw = `${Math.max(1, Math.round(w * scale))}px`;
-    const ch = `${Math.max(1, Math.round(h * scale))}px`;
-    if (canvas.style.width !== cw || canvas.style.height !== ch) {
-      canvas.style.width = cw;
-      canvas.style.height = ch;
-    }
-  }
   function fit() {
-    sizeCanvas();
-    const rect = canvas.getBoundingClientRect();
+    const wide = isWide();
+    const { w, h } = logical(wide);
+    const room = yard.getBoundingClientRect();
+    const scale = Math.max(0.1, Math.min(room.width / w, room.height / h));
+    const cw = Math.round(w * scale);
+    const ch = Math.round(h * scale);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const width = Math.max(1, Math.round(rect.width * dpr));
-    const height = Math.max(1, Math.round(rect.height * dpr));
+    const width = Math.round(cw * dpr);
+    const height = Math.round(ch * dpr);
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
+      canvas.style.width = `${cw}px`;
+      canvas.style.height = `${ch}px`;
     }
-    const v = view();
-    const { w, h } = logical(v.wide);
-    return { wide: v.wide, lw: w, lh: h, scale: v.scale, ox: v.ox, oy: v.oy, dpr };
+    return { wide, lw: w, lh: h };
   }
   function frame(now, last = { t: now }) {
     const dt = Math.min(0.05, (now - last.t) / 1e3);
     last.t = now;
     step(state, dt);
-    render(ctx, state, reduced, fit());
+    render(ctx, state, reduced, board);
     paint();
     requestAnimationFrame((t) => frame(t, last));
   }
+  var board = fit();
+  new ResizeObserver(() => {
+    board = fit();
+  }).observe(yard);
+  window.addEventListener("resize", () => {
+    board = fit();
+  });
   buildPalette();
   buildLedger();
   wire();
   paint();
   if (readStore("switchyard.toured", "") === "") openTour();
-  fit();
   requestAnimationFrame((t) => frame(t));
 })();

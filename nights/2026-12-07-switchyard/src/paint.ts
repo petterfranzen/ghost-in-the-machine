@@ -1,7 +1,6 @@
 // The yard's palette and its flat drawing helpers. A 1930s railway poster seen
 // straight from above: gouache shapes, no black outlines, one hard shadow falling
-// down and to the right. The old sprite colours at the foot of the file are still
-// worn by sprites.ts until the sprite pass.
+// down and to the right.
 
 import { place, railPoint } from './view.ts';
 import type { Vec } from './types.ts';
@@ -167,21 +166,4 @@ export function paintShedLamp(c: CanvasRenderingContext2D, p: Vec, wide: boolean
   c.beginPath();
   c.arc(lx, ly, 3.6, 0, 7);
   c.fill();
-}
-
-// --- Worn by sprites.ts until the sprite pass; keep the look intact for now. ---
-export const INK = '#2e3336';
-export const PAPER = '#f4f1e8';
-export const BRASS = '#d9a03a';
-export const SLEEPER = '#6f6250';
-
-export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
-  const radius = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.arcTo(x + w, y, x + w, y + h, radius);
-  ctx.arcTo(x + w, y + h, x, y + h, radius);
-  ctx.arcTo(x, y + h, x, y, radius);
-  ctx.arcTo(x, y, x + w, y, radius);
-  ctx.closePath();
 }

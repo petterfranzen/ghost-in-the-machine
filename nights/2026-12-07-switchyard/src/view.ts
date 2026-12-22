@@ -13,8 +13,13 @@ export const BLEED = 16;
 /** Portrait rule coordinates for the screen. Landscape is a transpose. */
 export const place = (v: Vec, wide: boolean): Vec => (wide ? { x: v.y, y: v.x } : v);
 
-/** Is the window wide enough to turn the board on its side? */
-export const isWide = (): boolean => window.matchMedia('(min-width: 900px)').matches;
+/**
+ * When the board lies on its side: on a wide window, and on a phone held
+ * sideways. styles.css turns the page on the same words.
+ */
+export const WIDE = '(min-width: 900px), (min-aspect-ratio: 3/2) and (max-height: 560px)';
+
+export const isWide = (): boolean => window.matchMedia(WIDE).matches;
 
 interface Bend {
   s: Vec;
