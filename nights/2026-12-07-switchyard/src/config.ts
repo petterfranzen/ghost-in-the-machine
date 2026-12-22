@@ -11,10 +11,11 @@ export const MAX_LEVEL = 4;
 /** A machine picks what to become when it reaches this mark. */
 export const EVOLVE_AT = 3;
 export const SELL_REFUND = 0.6;
-/** Each machine of a kind already in the yard makes the next one this much dearer. */
-export const CROWD = 0.2;
+/** Each machine of a kind already in the yard makes the next one this much dearer.
+ *  Cranes most: a yard full of them would answer everything. */
+export const CROWD: Record<MachineKey, number> = { shoe: 0.2, crane: 0.35, brake: 0.2, caps: 0.2 };
 export const WAVE_BONUS_BASE = 14;
-export const WAVE_BONUS_PER = 2;
+export const WAVE_BONUS_PER = 1;
 
 /** Calling the next wave early: the most it pays, and how long until it pays nothing. */
 export const EARLY_BASE = 8;
@@ -66,13 +67,13 @@ export const MACHINE_ORDER: MachineKey[] = ['shoe', 'crane', 'brake', 'caps'];
 export const EVOLUTIONS: Record<SpecKey, Evolution> = {
   twin: {
     key: 'twin', from: 'shoe', name: 'Shoe rack', costs: [45,130], aims: ['first', 'weak', 'fast', 'helper'],
-    marks: [{ range: 2.2, rate: 1.25, dmg: 17, targets: 2 }, { range: 2.3, rate: 1.3, dmg: 20, targets: 3 }],
+    marks: [{ range: 2.2, rate: 1.25, dmg: 20, targets: 2 }, { range: 2.3, rate: 1.3, dmg: 28, targets: 3 }],
     brief: 'Shoes for two wagons at once, and faster.',
     role: 'A full rack: every throw goes to two wagons, three at the last mark. Good against packs, poor against plate.',
   },
   derail: {
     key: 'derail', from: 'shoe', name: 'Derail', costs: [50,150], aims: ['heavy', 'first', 'helper'],
-    marks: [{ range: 2, rate: 0.36, dmg: 24, bite: 0.1 }, { range: 2.1, rate: 0.42, dmg: 34, bite: 0.13 }],
+    marks: [{ range: 2, rate: 0.36, dmg: 24, bite: 0.08 }, { range: 2.1, rate: 0.42, dmg: 34, bite: 0.1 }],
     brief: 'Tips a wheel off the rail. The heavier the wagon, the worse.',
     role: 'A hinged wedge lifts the wheel off the rail. It costs a wagon a share of its full strength whatever its plate, so the heavier the better. An engine feels a third of it.',
   },
@@ -118,38 +119,38 @@ export const EVOLUTIONS: Record<SpecKey, Evolution> = {
 export const WAGONS: Record<WagonKey, WagonSpec> = {
   skate: {
     key: 'skate', name: 'Skate', hp: 28, speed: 1.65, reward: 4, armor: 0, leak: 3, carries: 0, len: 0.6,
-    brief: 'Fast and light. It hides behind whatever is slower.',
+    brief: 'fast, and hides behind slower wagons.',
     role: 'Fast and light, and never alone. It runs up behind slower wagons and hides there. A crane is wasted on it.',
   },
   box: {
     key: 'box', name: 'Box wagon', hp: 85, speed: 1.1, reward: 7, armor: 0, leak: 6, carries: 0, len: 0.8,
-    brief: 'Solid and unhurried.',
+    brief: 'solid and unhurried.',
     role: 'Solid and unhurried. Nothing special about it except the weight.',
   },
   plate: {
     key: 'plate', name: 'Plate wagon', hp: 125, speed: 0.95, reward: 11, armor: 8, leak: 9, carries: 0, len: 0.84,
-    brief: 'Plate takes 8 off every blow. Hit it hard, or derail it.',
+    brief: 'takes 8 off every blow. Derail it.',
     role: 'Plate takes 8 off every blow, so a shoe hardly marks it. Drop something on it, derail it, or crack the plate.',
   },
   well: {
     key: 'well', name: 'Well wagon', hp: 105, speed: 1, reward: 6, armor: 0, leak: 6, carries: 2, len: 0.95,
-    brief: 'Two skates ride on it. Wreck it and they roll off.',
+    brief: 'wreck it and two skates roll off.',
     role: 'Carries two skates. Wreck it and they roll off and run, so do it early, or with something quick close behind.',
   },
   oil: {
     key: 'oil', name: 'Oil tank', hp: 120, speed: 1.05, reward: 11, armor: 0, leak: 8, carries: 0, len: 0.87,
-    brief: 'It oils the wheels around it: brakes slip. Sand still bites.',
+    brief: 'brakes slip near it. Sand still grips.',
     role: 'Leaks oil. Brakes and clasps slip on it and on every wagon close by. Sand still bites.',
   },
   shop: {
     key: 'shop', name: 'Workshop van', hp: 190, speed: 0.85, reward: 18, armor: 3, leak: 12, carries: 0, len: 1,
-    brief: 'The fitters inside mend every wagon close to it.',
+    brief: 'mends the wagons close to it.',
     role: 'Fitters aboard mend the wagons close to it as they roll. Tell a machine to go for vans, or hit harder than they can mend.',
   },
   loco: {
-    key: 'loco', name: 'Runaway engine', hp: 480, speed: 0.62, reward: 70, armor: 6, leak: 24, carries: 0, len: 1.3,
-    brief: 'Too heavy to lift or hold. Brakes only half work on it.',
-    role: 'A locomotive with nobody aboard. Too heavy to lift or hold, brakes only half work on it, and it takes a quarter of the sheds with it.',
+    key: 'loco', name: 'Runaway engine', hp: 640, speed: 0.62, reward: 70, armor: 6, leak: 18, carries: 0, len: 1.3,
+    brief: 'cannot be lifted or held.',
+    role: 'A locomotive with nobody aboard. Too heavy to lift or hold, brakes only half work on it, and it takes 18 of the 100 sheds with it.',
   },
 };
 
@@ -158,7 +159,7 @@ export const BUFFER = 0.06;
 /** How far oil and mending reach along the rails, in tiles, and how fast fitters mend. */
 export const OIL_REACH = 1.6;
 export const MEND_REACH = 1.8;
-export const MEND_RATE = 0.045;
+export const MEND_RATE = 0.07;
 /** A bang does this share of its damage to the wagons beside the one it hit. */
 export const SPLASH_SHARE = 0.6;
 
@@ -186,6 +187,14 @@ export const THEMES: Theme[] = [
   { name: 'Workshops', from: 8, share: { shop: 0.35, box: 0.2, plate: 0.25, skate: 0.2 } },
   { name: 'All sorts', from: 10, share: { shop: 0.2, oil: 0.2, well: 0.25, plate: 0.2, skate: 0.15 } },
 ];
+/** From here on a wave brings a second kind of trouble as well, for this share of
+ *  its points, so one answer is never enough. */
+export const MIX_FROM = 8;
+export const MIX_SHARE = 0.35;
+/** From here on every second bunch follows the one before it without a lull. Where
+ *  there are two ways down it starts sooner, and the two bunches go different ways. */
+export const PAIRS_FROM = 12;
+export const PAIRS_FROM_TWO_WAYS = 5;
 /** An engine comes on wave 7 and every fifth after it. */
 export const LOCO_FIRST = 7;
 export const LOCO_EVERY = 5;
@@ -194,9 +203,8 @@ export const GOLDEN_EVERY = 5;
 
 /** Wagon strength. Three friendly waves, then a jump that a careless layout feels as
  *  a wagon or two getting through, then a steady climb. */
-const EARLY_HP = [1, 1.15, 1.35, 2.1, 2.65, 2.95, 3.25, 3.9, 4.6];
-export const hpMulForWave = (n: number): number => EARLY_HP[n - 1] ?? 4.6 * 1.15 ** (n - 9);
-export const rewardMulForWave = (n: number): number => 1 + 0.02 * (n - 1);
+const EARLY_HP = [1, 1.15, 1.35, 2, 2.45, 2.75, 3.1, 3.9, 4.7];
+export const hpMulForWave = (n: number): number => EARLY_HP[n - 1] ?? 4.7 * 1.15 ** (Math.min(n, 12) - 9) * 1.16 ** Math.max(0, n - 12);
 /** Seconds between wagons in a bunch, and the lull between two bunches. */
 export const BUNCH_GAP = 0.55;
 export const lullForWave = (n: number): number => Math.max(3, 6 - 0.15 * n);

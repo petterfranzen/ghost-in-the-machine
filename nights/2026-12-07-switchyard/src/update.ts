@@ -2,7 +2,7 @@
 // fall, caps go off, the sheds take what gets through, and a cleared wave pays.
 
 import {
-  BUFFER, MEND_RATE, MEND_REACH, OIL_REACH, SPLASH_SHARE, WAGONS, WAVE_BONUS_BASE, WAVE_BONUS_PER, cellCentre, hpMulForWave, rewardMulForWave,
+  BUFFER, MEND_RATE, MEND_REACH, OIL_REACH, SPLASH_SHARE, WAGONS, WAVE_BONUS_BASE, WAVE_BONUS_PER, cellCentre, hpMulForWave,
 } from './config.ts';
 import { TILE, fieldOf } from './field.ts';
 import { machineById, mark, noteTop, statsOf } from './state.ts';
@@ -36,11 +36,15 @@ const pop = (state: GameState, at: Vec, text: string, colour: string): void => {
 /** Room two wagons need between their middles. */
 const room = (a: Wagon['key'], b: Wagon['key']): number => (WAGONS[a].len + WAGONS[b].len) / 2 + BUFFER;
 
+/** The rail a wagon takes up. One on the hook has the place it is coming down on
+ *  kept free for it, so the wagons behind wait. */
+const stands = (w: Wagon): Place => (w.lift ? { route: w.route, dist: w.lift.to } : w);
+
 /** How far ahead of `w` along its own way another wagon is; null when it is behind,
  *  on other rails, or off them. */
 function ahead(state: GameState, w: Wagon, o: Wagon): number | null {
-  if (o === w || o.lift || o.hp <= 0) return null;
-  const d = fieldOf(state.yard).onto(o, w.route, POINTS_SLACK);
+  if (o === w || o.hp <= 0) return null;
+  const d = fieldOf(state.yard).onto(stands(o), w.route, POINTS_SLACK);
   if (d === null || d < w.dist || (d === w.dist && o.id > w.id)) return null;
   return d - w.dist;
 }
@@ -61,7 +65,7 @@ function roll(state: GameState, key: Wagon['key'], wave: number, at: Place, gold
 function introduce(state: GameState, key: Wagon['key']): void {
   if (state.seen.includes(key)) return;
   state.seen.push(key);
-  state.hint = `New on the rails: ${WAGONS[key].name}. ${WAGONS[key].brief}`;
+  state.hint = `${WAGONS[key].name}: ${WAGONS[key].brief}`;
 }
 
 function release(state: GameState, train: Train, dt: number): void {
@@ -71,7 +75,7 @@ function release(state: GameState, train: Train, dt: number): void {
     // With the way in blocked it waits its turn on the incline, off the board.
     const field = fieldOf(state.yard);
     const back = Math.min(0, ...state.wagons.flatMap((o) => {
-      const d = o.lift ? null : field.onto(o, s.route);
+      const d = field.onto(stands(o), s.route);
       return d === null ? [] : [d - room(o.key, s.key)];
     }));
     roll(state, s.key, train.n, { route: s.route, dist: back }, s.golden);
@@ -83,7 +87,7 @@ function release(state: GameState, train: Train, dt: number): void {
 // ---- who is hit
 
 /** Tiles of rail still in front of a wagon. */
-const toGo = (state: GameState, w: Wagon): number => fieldOf(state.yard).routes[w.route].length - w.dist;
+const toGo = (state: GameState, w: Place): number => fieldOf(state.yard).routes[w.route].length - w.dist;
 
 /** Wagons a machine can reach, the nearest to the sheds first. */
 export function inReach(state: GameState, m: Machine): Wagon[] {
@@ -160,13 +164,13 @@ function land(state: GameState, s: Shot): void {
 /** Is there room for this wagon here? */
 const fits = (state: GameState, w: Wagon, at: Place): boolean =>
   state.wagons.every((o) => {
-    if (o === w || o.lift || o.hp <= 0) return true;
-    const d = fieldOf(state.yard).onto(o, at.route);
+    if (o === w || o.hp <= 0) return true;
+    const d = fieldOf(state.yard).onto(stands(o), at.route, POINTS_SLACK);
     return d === null || Math.abs(d - at.dist) >= room(o.key, w.key);
   });
 
 /** Where a grab can set a wagon down: as far back on its own way as the jib and the
- *  hook allow, where there is room for it. */
+ *  hook allow, where there is room for it. That place is then kept for it. */
 function haulTo(state: GameState, m: Machine, w: Wagon, from: number): number {
   const stats = statsOf(m);
   const back = fieldOf(state.yard).covered(m.cell, stats.range)
@@ -294,7 +298,7 @@ function tickCompany(state: GameState, dt: number): void {
 function wreck(state: GameState, w: Wagon): void {
   const spec = WAGONS[w.key];
   const at = spot(state, w);
-  const brass = Math.round(spec.reward * rewardMulForWave(w.wave) * (w.golden ? 8 : 1));
+  const brass = Math.round(spec.reward * (w.golden ? 8 : 1));
   state.brass += brass;
   state.tally.wrecked += 1;
   const m = machineById(state, w.by);
@@ -322,8 +326,6 @@ function tickLift(state: GameState, w: Wagon, dt: number): void {
   const m = lift ? machineById(state, lift.by) : undefined;
   if (!lift) return;
   lift.t += dt;
-  // It looks for a gap until it is most of the way round, then lets down where it is.
-  if (m && lift.t < LIFT_SECONDS * 0.6) lift.to = haulTo(state, m, w, lift.from);
   if (lift.t < LIFT_SECONDS) return;
   w.dist = lift.to;
   w.lift = null;
@@ -347,13 +349,14 @@ function advance(state: GameState, w: Wagon, front: Wagon[], dt: number): void {
 function tickWagons(state: GameState, dt: number): void {
   tickCompany(state, dt);
   // From the sheds back, so each one knows how far the one in front has gone.
-  const order = [...state.wagons].sort((a, b) => toGo(state, a) - toGo(state, b));
+  const order = [...state.wagons].sort((a, b) => toGo(state, stands(a)) - toGo(state, stands(b)));
   // On a single line only the last one counts; where lines meet, any of them may.
   const single = fieldOf(state.yard).routes.length === 1;
   let front: Wagon[] = [];
   for (const w of order) {
     if (w.lift) {
       tickLift(state, w, dt);
+      front = [w];
       continue;
     }
     if (w.hp <= 0) continue;

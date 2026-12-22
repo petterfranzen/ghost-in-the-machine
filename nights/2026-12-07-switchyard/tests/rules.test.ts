@@ -4,16 +4,20 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  CROWD, EARLY_SECONDS, EVOLUTIONS, MACHINES, MACHINE_ORDER, MAX_LEVEL, SHED_CONDITION, START_BRASS, WAGONS,
+  CROWD, EARLY_SECONDS, EVOLUTIONS, MACHINES, MACHINE_ORDER, MAX_LEVEL, MIX_FROM, PAIRS_FROM, SHED_CONDITION, START_BRASS, WAGONS,
+  bunchesForWave,
 } from '../src/config.ts';
 import { fieldOf } from '../src/field.ts';
+import { nextCell } from '../src/input.ts';
 import {
   build, canEvolve, canSend, costOf, earlyBonus, evolve, machineAt, newGame, nextRun, nextWave, openYard, scrap, scrapValue, sendWave, setAim, upgrade,
   upgradeCostFor, wagonsLeft, wordsOf,
 } from '../src/state.ts';
 import { pickTargets, step } from '../src/update.ts';
-import { planWave, themeFor, waveCounts } from '../src/waves.ts';
+import { planWave, sideFor, themeFor, waveCounts } from '../src/waves.ts';
 import { YARDS, YARD_ORDER } from '../src/yards.ts';
+import { spend } from '../tools/players.ts';
+import { HABITS } from '../tools/simulate.ts';
 import type { GameState } from '../src/state.ts';
 import type { Aim, Cell, Machine, MachineKey, SpecKey, Wagon, WagonKey } from '../src/types.ts';
 
@@ -87,7 +91,7 @@ test('building is refused when the brass is short', () => {
 test('every machine of a kind makes the next one of that kind dearer, and only that kind', () => {
   const state = rich();
   place(state, 'crane');
-  assert.equal(costOf(state, 'crane'), Math.round(MACHINES.crane.cost * (1 + CROWD)));
+  assert.equal(costOf(state, 'crane'), Math.round(MACHINES.crane.cost * (1 + CROWD.crane)));
   assert.equal(costOf(state, 'shoe'), MACHINES.shoe.cost);
   scrap(state, state.machines[0].id);
   assert.equal(costOf(state, 'crane'), MACHINES.crane.cost);
@@ -160,13 +164,80 @@ test('a wave can be shown before it is sent, and holds just what was shown', () 
 });
 
 test('a wave rolls on in bunches, the slowest wagon of each in front, with a lull between', () => {
-  const plan = planWave('yard|0', 12).filter((s) => !s.golden);
+  const plan = planWave('yard|0', 11).filter((s) => !s.golden);
   const gaps = plan.slice(1).map((s, i) => s.at - plan[i].at);
   assert.ok(gaps.some((g) => g > 2), 'there is a lull');
   assert.ok(gaps.filter((g) => g < 1).length > gaps.length / 2, 'most come close together');
   plan.slice(1).forEach((s, i) => {
     if (gaps[i] < 1) assert.ok(WAGONS[s.key].speed >= WAGONS[plan[i].key].speed);
   });
+});
+
+test('a late wave brings two kinds of trouble, and its bunches come in pairs', () => {
+  assert.equal(sideFor('yard|0', MIX_FROM - 1), null);
+  for (let n = MIX_FROM; n < 24; n += 1) assert.notEqual(sideFor('yard|0', n)?.name, themeFor('yard|0', n).name);
+  const lulls = (n: number, routes = 1): number => {
+    const plan = planWave('yard|0', n, routes).filter((s) => !s.golden);
+    return plan.slice(1).filter((s, i) => s.at - plan[i].at > 1).length;
+  };
+  assert.equal(lulls(PAIRS_FROM - 1), bunchesForWave(PAIRS_FROM - 1) - 1);
+  assert.equal(lulls(PAIRS_FROM), Math.ceil(bunchesForWave(PAIRS_FROM) / 2) - 1);
+  assert.equal(lulls(6, 2), Math.ceil(bunchesForWave(6) / 2) - 1, 'sooner where there are two ways');
+});
+
+test('a grab crane sets every wagon down clear of the others, and further back', () => {
+  const habit = { ...HABITS[0], order: ['crane', 'shoe', 'caps', 'brake'] as MachineKey[], into: { ...HABITS[0].into, crane: ['grab'] as SpecKey[] } };
+  let landings = 0;
+  for (const yard of YARD_ORDER) {
+    const state = newGame('grab', 0, { yard });
+    const field = fieldOf(yard);
+    state.condition = 1e9;
+    for (let i = 0; i < 60 * 60 * 6; i += 1) {
+      if (i % 15 === 0) spend(state, habit);
+      if (state.phase === 'rest') sendWave(state);
+      const up = new Map(state.wagons.filter((w) => w.lift).map((w) => [w.id, w.lift?.from ?? 0]));
+      step(state, DT);
+      for (const w of state.wagons) {
+        const from = up.get(w.id);
+        if (w.lift || from === undefined) continue;
+        landings += 1;
+        assert.ok(w.dist < from - 1, 'it lost ground');
+        for (const o of state.wagons) {
+          const d = o === w || o.lift ? null : field.onto(o, w.route);
+          // Skates tumbling off a wrecked well wagon find their own feet.
+          if (d !== null && o.key !== 'skate' && w.key !== 'skate') assert.ok(Math.abs(d - w.dist) >= (WAGONS[o.key].len + WAGONS[w.key].len) / 2 - 1e-6, yard);
+        }
+      }
+    }
+  }
+  assert.ok(landings > 150, String(landings));
+});
+
+test('a rack does more to a crowd of light wagons, a derail more to heavy ones', () => {
+  const work = (spec: SpecKey, key: WagonKey): number => {
+    const state = rich();
+    state.condition = 1e9;
+    place(state, 'shoe', spec, 4);
+    state.wave = 16;
+    sendWave(state);
+    state.trains[0].spawns = Array.from({ length: 12 }, (_, i) => ({ at: i * 0.55, key, golden: false, route: 0 }));
+    for (let i = 0; i < 60 * 60 && state.phase === 'wave'; i += 1) step(state, DT);
+    return state.machines[0].work;
+  };
+  for (const key of ['skate', 'box'] as const) assert.ok(work('twin', key) > work('derail', key), key);
+  for (const key of ['plate', 'shop'] as const) assert.ok(work('derail', key) > work('twin', key), key);
+});
+
+test('arrow keys go from square to square, over the rails, the way they point on the screen', () => {
+  const state = newGame('keys');
+  const field = fieldOf('hairpin');
+  const from = field.plots()[0];
+  assert.deepEqual(nextCell(state, null, 1, 0, false), from);
+  for (const wide of [false, true]) {
+    const to = nextCell(state, from, 0, 1, wide) as { col: number; row: number };
+    assert.ok(field.canPlant(to.col, to.row));
+    assert.ok(wide ? to.row === from.row && to.col >= from.col : to.col === from.col && to.row >= from.row);
+  }
 });
 
 test('wagons never pass through each other: a quick one queues behind a slow one', () => {

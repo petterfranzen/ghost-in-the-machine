@@ -1,18 +1,19 @@
 // Looks for the best way to play: thousands of made-up habits, the good ones bred
 // on. It answers two questions the fixed table cannot: how far a skilled player
 // gets, and whether every good habit ends up using the same machines.
-//   node tools/search.ts 24 16
+//   node tools/search.ts 24 16 [seed] [yard]
 
 import { EVOLUTIONS, MACHINES, MACHINE_ORDER } from '../src/config.ts';
 import { makeRng, pick } from '../src/rng.ts';
 import { play } from './players.ts';
 import type { Habit } from './players.ts';
-import type { Aim, MachineKey, SpecKey } from '../src/types.ts';
+import type { Aim, MachineKey, SpecKey, YardKey } from '../src/types.ts';
 
 const SPECS = Object.keys(EVOLUTIONS) as SpecKey[];
 const size = Number(process.argv[2] ?? 24);
 const rounds = Number(process.argv[3] ?? 16);
 const rng = makeRng(process.argv[4] ?? 'search');
+const yard = (process.argv[5] ?? 'hairpin') as YardKey;
 const TRAIN = Array.from({ length: 5 }, (_, i) => `train-${i}`);
 const TEST = Array.from({ length: 12 }, (_, i) => `yard-${i}`);
 
@@ -44,7 +45,7 @@ function breed(a: Habit, b: Habit): Habit {
 }
 
 const mean = (h: Habit, seeds: string[]): number => seeds.reduce((s, x) => {
-  const o = play(x, h, 40);
+  const o = play(x, h, 40, yard);
   return s + o.waves + o.state.tally.wrecked / 1000;
 }, 0) / seeds.length;
 
@@ -56,7 +57,7 @@ for (let r = 0; r < rounds; r += 1) {
 }
 pool.sort((a, b) => b.score - a.score);
 for (const { h, score } of pool.slice(0, 5)) {
-  const waves = TEST.map((s) => play(s, h, 40).waves).sort((a, b) => a - b);
+  const waves = TEST.map((s) => play(s, h, 40, yard).waves).sort((a, b) => a - b);
   const into = MACHINE_ORDER.map((k) => h.into[k].join('+')).join(' ');
   console.log(`${score.toFixed(1)} | new seeds ${waves[0]} / ${waves[6]} / ${waves[11]} | ${h.order.join(' ')} | ${into} | where ${h.where.toFixed(2)} cover ${h.cover.toFixed(2)} crew ${h.crew} ${h.call} | ${JSON.stringify(h.aims)}`);
 }

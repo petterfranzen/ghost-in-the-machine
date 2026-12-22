@@ -23,7 +23,7 @@
   --muted: #a9bdbf;
   --brief: #c9d3cf;
   --brass: #e8a92c;
-  --red: #c23b27;
+  --red: #b93625;
   --red-down: #98291a;
   --bad: #ff5a3c;
   --blue: #2f6fa8;
@@ -81,7 +81,8 @@ button {
   touch-action: manipulation;
 }
 
-button:focus-visible {
+button:focus-visible,
+#stage:focus-visible {
   outline: 3px solid var(--cream);
   outline-offset: 2px;
 }
@@ -460,6 +461,20 @@ button:focus-visible {
 .heads .pic {
   width: 28px;
   height: 28px;
+}
+
+/* A late wave can bring seven kinds; they still go on one line. */
+.next--many .heads {
+  gap: 5px;
+}
+
+.next--many .heads li {
+  gap: 2px;
+}
+
+.next--many .heads .pic {
+  width: 24px;
+  height: 24px;
 }
 
 .foot {
@@ -882,14 +897,37 @@ button:focus-visible {
   .card__label {
     font-size: 15px;
   }
+
+  .choice {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'name' 'cost';
+    padding: 0 6px;
+  }
+
+  .choice__pic {
+    display: none;
+  }
+
+  .choice__name,
+  .choice__cost {
+    font-size: 15px;
+  }
+
 }
 
-/* A short phone: the message goes to one line and the next wave to the button. */
+/* Seven kinds and a name do not fit side by side here; the kinds matter more. */
+@media (max-width: 389px) {
+  .next--many .next__name {
+    display: none;
+  }
+}
+
+/* A short phone: the message goes to one line and the next wave closes up. */
 @media (max-height: 720px) {
   body {
-    --rest: 218px;
+    --rest: 242px;
 
-    grid-template-rows: 32px calc(var(--bw) * 692 / 452) 20px 70px 0 48px;
+    grid-template-rows: 32px calc(var(--bw) * 692 / 452) 20px 70px 24px 48px;
     gap: 5px;
   }
 
@@ -898,8 +936,9 @@ button:focus-visible {
     text-overflow: ellipsis;
   }
 
-  .next {
-    display: none;
+  .heads .pic {
+    width: 24px;
+    height: 24px;
   }
 
   .inspect--high {
@@ -1135,6 +1174,11 @@ button:focus-visible {
     gap: 4px 12px;
   }
 
+  .next--many .heads {
+    flex: 1 0 100%;
+    justify-content: space-between;
+  }
+
   .next__name {
     font-size: 19px;
   }
@@ -1257,8 +1301,32 @@ button:focus-visible {
     align-self: center;
   }
 
+  /* The next wave goes on the bottom line, across from the message. */
   .side {
+    position: relative;
     gap: 6px;
+  }
+
+  .next {
+    position: absolute;
+    top: calc(100% + 16px);
+    right: 0;
+    flex-wrap: nowrap;
+    height: 28px;
+    white-space: nowrap;
+  }
+
+  .next--many .heads {
+    flex: none;
+  }
+
+  .heads .pic {
+    width: 28px;
+    height: 28px;
+  }
+
+  .hint {
+    padding-right: 480px;
   }
 
   .foot .send {
@@ -1397,8 +1465,40 @@ button:focus-visible {
     font-size: 15px;
   }
 
+  /* The next wave goes on the bottom line, across from the message. */
+  .side {
+    position: relative;
+  }
+
   .next {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    flex-wrap: nowrap;
+    height: 20px;
+  }
+
+  .next__name {
     display: none;
+  }
+
+  .next .heads {
+    flex: none;
+    gap: 7px;
+    font-size: 16px;
+  }
+
+  .next .heads li {
+    gap: 2px;
+  }
+
+  .next .heads .pic {
+    width: 22px;
+    height: 22px;
+  }
+
+  .hint {
+    padding-right: 290px;
   }
 
   #yards-btn,

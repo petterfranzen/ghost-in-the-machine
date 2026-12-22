@@ -2,7 +2,7 @@
 
 import { EVOLUTIONS, EVOLVE_AT, GOLDEN_EVERY, MACHINES, WAGONS } from './config.ts';
 import { canEvolve, dealSeed, nextWave, statsOf } from './state.ts';
-import { themeFor, waveCounts } from './waves.ts';
+import { sideFor, themeFor, waveCounts } from './waves.ts';
 import type { GameState } from './state.ts';
 import type { Machine, SpecKey, Stats, WagonKey } from './types.ts';
 
@@ -12,7 +12,8 @@ export function preview(state: GameState): { n: number; name: string; groups: { 
   const seed = dealSeed(state);
   const groups = waveCounts(seed, n).map((g) => ({ ...g, golden: false })).sort((a, b) => WAGONS[a.key].speed - WAGONS[b.key].speed);
   if (n % GOLDEN_EVERY === 0) groups.push({ key: 'skate', count: 1, golden: true });
-  return { n, name: themeFor(seed, n).name, groups };
+  const side = sideFor(seed, n);
+  return { n, name: `${themeFor(seed, n).name}${side ? ` + ${side.name.toLowerCase()}` : ''}`, groups };
 }
 
 /** The numbers worth telling apart, in words, in the order they are told. */

@@ -217,10 +217,11 @@ export function paintSheds(c: CanvasRenderingContext2D, p: Vec, wide: boolean, e
   }
 }
 
-/** The shed's lamp, redrawn every frame: green, amber then red as the sheds fill. */
-export function paintShedLamp(c: CanvasRenderingContext2D, p: Vec, wide: boolean, health: number, ends: Vec[]): void {
+/** The colour of the sheds' lamp: green, amber then red as they fill. */
+export const lampFor = (health: number): string => (health > 0.6 ? '#6FCF7C' : health > 0.35 ? '#F2B632' : '#FF5A3C');
+
+export function paintShedLamp(c: CanvasRenderingContext2D, p: Vec, wide: boolean, lamp: string, ends: Vec[]): void {
   const { x, y } = shedBox(p, wide, ends);
-  const lamp = health > 0.6 ? '#6FCF7C' : health > 0.35 ? '#F2B632' : '#FF5A3C';
   // A single line ends at a door; the lamp stands on the post beside it.
   const lx = wide ? x - 6 : p.x + 22;
   const ly = wide ? p.y - 22 : y - 6;

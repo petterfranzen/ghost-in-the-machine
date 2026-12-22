@@ -44,10 +44,21 @@ export function letGo(state: GameState): void {
   state.placing = null;
 }
 
+/** The next square to build on from `from`, going one way across the screen. */
+export function nextCell(state: GameState, from: Cell | null, dx: number, dy: number, wide: boolean): Cell | null {
+  const field = fieldOf(state.yard);
+  if (!from) return field.plots()[0];
+  const [col, row] = wide ? [dy, dx] : [dx, dy];
+  for (let i = 1; i < 11; i += 1) {
+    const to = { col: from.col + col * i, row: from.row + row * i };
+    if (field.canPlant(to.col, to.row)) return to;
+  }
+  return from;
+}
+
 /** A tap on the yard: look at a machine, or pick a square to build on. */
-export function tapField(state: GameState, view: View, x: number, y: number): void {
+export function tapCell(state: GameState, cell: Cell, wide: boolean): void {
   if (state.phase === 'over') return;
-  const cell = cellAt(view, x, y);
   const machine = machineAt(state, cell);
   if (machine) {
     const again = state.inspecting === machine.id;
@@ -58,7 +69,7 @@ export function tapField(state: GameState, view: View, x: number, y: number): vo
     return;
   }
   state.inspecting = null;
-  if (fieldOf(state.yard).canPlant(cell.col, cell.row)) return pickCell(state, cell, view.wide);
+  if (fieldOf(state.yard).canPlant(cell.col, cell.row)) return pickCell(state, cell, wide);
   state.selected = null;
   state.hint = 'You can build on the ballast squares beside the rails.';
 }

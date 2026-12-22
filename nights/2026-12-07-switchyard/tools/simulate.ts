@@ -35,11 +35,15 @@ export const HABITS: Habit[] = [
   with_('Calls every wave at once', { call: 'at once' }),
   with_('Calls when only stragglers are left', { call: 'when thin' }),
   with_('Never calls early', { call: 'late' }),
-  with_('Aims well', { aims: { shoe: 'first', twin: 'weak', derail: 'helper', crane: 'heavy', ball: 'helper', grab: 'first', charge: 'crowd' } }),
+  with_('Aims well', { aims: { shoe: 'first', twin: 'first', derail: 'helper', crane: 'heavy', ball: 'helper', grab: 'first', charge: 'crowd' } }),
   with_('Aims badly', { aims: { shoe: 'fast', twin: 'fast', derail: 'first', crane: 'last', ball: 'last', grab: 'fast', caps: 'last', charge: 'last' } }),
   only('shoe'), only('crane'), only('caps'),
   always('twin', 'shoe'), always('derail', 'shoe'), always('ball', 'crane'), always('grab', 'crane'),
   always('sand', 'brake'), always('clasp', 'brake'), always('charge', 'caps'), always('row', 'caps'),
+  with_('Skilled: spread out, aimed, calls early', {
+    order: ['shoe', 'caps', 'crane', 'brake', 'shoe', 'crane'], where: 0.12, cover: 0.9, call: 'when thin',
+    aims: { shoe: 'first', crane: 'helper', caps: 'crowd', twin: 'weak', derail: 'helper', ball: 'helper', grab: 'first', charge: 'crowd', clasp: 'first' },
+  }),
 ];
 
 const quantile = (v: number[], q: number): number => [...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(v.length * q))];

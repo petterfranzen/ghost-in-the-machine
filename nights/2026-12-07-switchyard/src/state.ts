@@ -103,7 +103,7 @@ export const wordsOf = (m: Pick<Machine, 'key' | 'spec'>): Words => (m.spec ? EV
 /** The price of the next machine of a kind: dearer for each one already standing. */
 export function costOf(state: GameState, key: MachineKey): number {
   const standing = state.machines.filter((m) => m.key === key).length;
-  return Math.round(MACHINES[key].cost * (1 + CROWD * standing));
+  return Math.round(MACHINES[key].cost * (1 + CROWD[key] * standing));
 }
 
 /** Is the machine at the point where it has to choose what to become? */

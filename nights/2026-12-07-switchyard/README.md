@@ -17,7 +17,7 @@ earns its keep here because the whole yard is one typed state object. `GameState
 is checked at every seam — the headless simulator, the unit tests and the page all
 drive the *same* `step()`, so a rule cannot quietly mean two different things in
 two places. The bits that would be fiddly in a dynamic language are the bits this
-game is made of: the four machine kinds, the four wagon kinds and their specs are
+game is made of: the machine kinds, the wagon kinds and their specs are
 all keyed maps, so adding a wagon is a line of data, not a new branch.
 
 ## Build and run
@@ -55,6 +55,7 @@ yard, a different roll of it. The simulator uses the same seeds.
 | **Long press the yard** | Shows every machine's reach at once, until you let go. |
 | **Send wave** | Sends the wave shown above it. Once the last wagon is on the rails you can send the next, for a bonus that runs out in 30 seconds. |
 | **2x** | Runs the same rules twice as fast. |
+| **Arrow keys on the yard** | Move from square to square; Enter builds the machine in hand. |
 | **Yards** | Five yards to choose from, with a map and your best in each. All are open from the start. |
 | **Ledger** | Every machine, what it becomes, and every wagon. |
 
@@ -96,7 +97,9 @@ all of them.
 | Rail brake | 45 | Squeezes the wheels on the rails beside it. No damage. | **Sand drag**: a long run, works on oil. **Clasp brake**: clamps one wagon to a stand. |
 | Rail caps | 55 | A cap on the rail that bangs under a crowd. | **Blasting box**: wide and slow. **Cap layer**: caps wait on the rail, between waves too. |
 
-Each machine of a kind makes the next one of that kind 20% dearer.
+Each machine of a kind makes the next one of that kind 20% dearer, a crane 35%. The two
+shoes suit different work: the rack for light crowds and for early waves, the derail for
+plate, vans, engines and late waves.
 
 | Wagon | What it does |
 | --- | --- |
@@ -106,10 +109,12 @@ Each machine of a kind makes the next one of that kind 20% dearer.
 | Well wagon | Carries two skates, which roll off when it is wrecked. |
 | Oil tank | Brakes slip on it and its neighbours. |
 | Workshop van | Mends its neighbours as they roll. |
-| Runaway engine | Wave 7 and every fifth after. Cannot be lifted or held, and takes a quarter of the sheds. |
+| Runaway engine | Wave 7 and every fifth after. Cannot be lifted or held, and takes 18 of the 100 sheds. |
 
 The first three waves are always the same kind. After that the seed gives each wave
-a theme, and the page shows it before you send it.
+a theme, and the page shows it before you send it. From wave 8 a wave brings a second
+kind of trouble as well, and from wave 12 its bunches come in pairs (from wave 5 where
+there are two ways down), so one good answer stops being enough.
 
 ## How it was built
 
@@ -120,11 +125,12 @@ wreck, a derail) and `src/fx.ts` draws it from its age alone. A yard is only dat
 corner cells for each way down, and hills, in `src/yards.ts`.
 
 `tools/simulate.ts` plays the same `step()` with some twenty ways of playing:
-careless, sensible, one kind of machine only, each specialisation alone, good and
+careless, sensible, skilled, one kind of machine only, each specialisation alone, good and
 bad aims, always and never calling early. `tools/search.ts` looks for the strongest
 one. `tests/balance.test.ts` keeps the promises: a first run ends around waves 10 to
 15 in every yard, carelessness costs sheds from about wave 5, no single machine will
-do, and what machines aim at matters.
+do, what machines aim at matters in every yard, and a skilled player still runs out of
+yard.
 
 ## Iterations
 
@@ -224,7 +230,16 @@ Tachikoma's S5 and S6 pass.
 best from the first yard carries on as Hairpin's. Rails can now pass under a bridge or
 through a hill, and two ways down can share a stretch, where wagons take turns. Waves
 4 to 8 are stronger, so a careless yard loses a wagon or two early instead of
-collapsing at once, and a runaway engine takes a quarter of the sheds, not a third.
+collapsing at once, and a runaway engine takes 18 of the 100 sheds, not a third.
+
+**22 Dec 2026 — harder for people who know what they are doing.** A sensible player
+used to reach wave 19 nearly unhurt. Wagons now pay the same all night, late waves mix
+two kinds of trouble and send bunches in pairs, and cranes cost more each. The drag
+shoe's two futures are closer in strength. A grab crane sets a wagon down only where
+there is room, and the others keep that place free. The next wave is shown on every
+screen size. Everything that turns is now painted once for each of 64 angles and
+copied, and the parts of a wagon under a bridge or a hill are covered afterwards instead
+of clipped, which makes the yard about half as fast again on a slow machine.
 
 ## What I would do next
 

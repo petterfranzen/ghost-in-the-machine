@@ -3,12 +3,12 @@
 // a wave before it is sent and calling it early never changes what comes.
 //
 // It rolls on in bunches: the slowest wagon leads and the quick ones run up behind
-// it and hide there. Between two bunches there is a lull.
+// it and hide there. Between two bunches there is a lull, later only between two pairs.
 
 import {
-  BUNCH_GAP, GOLDEN_EVERY, OPENERS, POINTS, THEMES, WAGONS, bunchesForWave, hasLoco, lullForWave, wavePoints,
+  BUNCH_GAP, GOLDEN_EVERY, MIX_FROM, MIX_SHARE, OPENERS, PAIRS_FROM, PAIRS_FROM_TWO_WAYS, POINTS, THEMES, WAGONS, bunchesForWave, hasLoco, lullForWave, wavePoints,
 } from './config.ts';
-import { makeRng } from './rng.ts';
+import { makeRng, pick } from './rng.ts';
 import type { Theme } from './config.ts';
 import type { Spawn, WagonKey } from './types.ts';
 
@@ -29,9 +29,21 @@ export function themeFor(seed: string, n: number): Theme {
   return THEMES[last];
 }
 
+/** The second kind of trouble a later wave brings along, or null. */
+export function sideFor(seed: string, n: number): Theme | null {
+  if (n < MIX_FROM) return null;
+  const main = themeFor(seed, n);
+  return pick(makeRng(`${seed}|side|${n}`), THEMES.filter((t) => t !== main));
+}
+
 /** How many of each kind wave `n` holds, the engine last. */
 export function waveCounts(seed: string, n: number): Group[] {
-  const { share } = themeFor(seed, n);
+  const side = sideFor(seed, n);
+  const share = { ...themeFor(seed, n).share };
+  if (side) {
+    for (const key of Object.keys(share) as WagonKey[]) share[key] = (share[key] ?? 0) * (1 - MIX_SHARE);
+    for (const key of Object.keys(side.share) as WagonKey[]) share[key] = (share[key] ?? 0) + (side.share[key] ?? 0) * MIX_SHARE;
+  }
   const groups = (Object.keys(share) as WagonKey[]).map((key) => ({
     key,
     count: Math.max(1, Math.round((wavePoints(n) * (share[key] ?? 0)) / POINTS[key])),
@@ -58,6 +70,7 @@ function bunches(groups: Group[], count: number, from: number): WagonKey[][] {
 export function planWave(seed: string, n: number, routes = 1): Spawn[] {
   const rng = makeRng(`${seed}|wave|${n}`);
   const dealt = bunches(waveCounts(seed, n), bunchesForWave(n), Math.floor(rng() * 5));
+  const pairs = n >= (routes > 1 ? PAIRS_FROM_TWO_WAYS : PAIRS_FROM);
   const spawns: Spawn[] = [];
   let at = 0;
   dealt.forEach((bunch, b) => {
@@ -66,7 +79,7 @@ export function planWave(seed: string, n: number, routes = 1): Spawn[] {
       spawns.push({ at, key, golden: false, route });
       at += BUNCH_GAP * (0.8 + 0.4 * rng());
     }
-    at += lullForWave(n) * (0.8 + 0.4 * rng());
+    if (!pairs || b % 2 === 1) at += lullForWave(n) * (0.8 + 0.4 * rng());
   });
   if (n % GOLDEN_EVERY === 0) spawns.push({ at: at - 1, key: 'skate', golden: true, route: n % routes });
   return spawns;

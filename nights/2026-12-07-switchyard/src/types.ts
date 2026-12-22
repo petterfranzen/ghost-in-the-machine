@@ -39,7 +39,7 @@ export interface Yard {
   /** Hills, as two opposite corners. Rails inside one run in a tunnel, where nothing
    *  can strike a wagon, and nothing can be built on one. */
   hills: [Cell, Cell][];
-  /** Wagon strength here against the first yard, so all of them are about as hard. */
+  /** Wagon strength here, set so that all the yards are about as hard. */
   hp: number;
 }
 

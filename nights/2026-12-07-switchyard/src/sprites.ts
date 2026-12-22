@@ -182,33 +182,37 @@ function wagonBody(ctx: CanvasRenderingContext2D, key: WagonKey, golden: boolean
   }
 }
 
+/** Turning a picture costs far more than copying one, so each is painted at the
+ *  nearest of these many angles and copied from then on. */
+const TURNS = 64;
+function nearest(ang: number): [number, number] {
+  const step = ((Math.round((ang / (Math.PI * 2)) * TURNS) % TURNS) + TURNS) % TURNS;
+  return [step, (step / TURNS) * Math.PI * 2];
+}
+
+/** Half the width and height of a box of `long` by `across` once it is turned. */
+const extent = (turn: number, long: number, across: number): Vec => {
+  const [c, d] = [Math.abs(Math.cos(turn)), Math.abs(Math.sin(turn))];
+  return { x: c * long + d * across, y: d * long + c * across };
+};
+
 /**
  * One wagon, drawn from above: a flat body on a cast shadow, turned to lie
  * along the rails. `ang` is radians in screen space, 0 = towards the right.
  * With `scale` (device pixels to a unit) the body is stamped from a picture.
  */
 export function drawWagon(ctx: CanvasRenderingContext2D, key: WagonKey, at: Vec, ang: number, golden: boolean, scale = 0): void {
-  const lit = litSide(ang);
   const whole = (c: CanvasRenderingContext2D, turn: number): void => {
     wagonShadow(c, key, { x: 0, y: 0 }, turn);
     c.rotate(turn);
-    wagonBody(c, key, golden, lit);
+    wagonBody(c, key, golden, litSide(turn));
   };
-  const { l, w, h } = WAGON[key];
-  const long = l / 2 + 3;
-  const across = w / 2 + EDGE;
-  const quarter = Math.round(ang / (Math.PI / 2));
-  if (scale > 0 && Math.abs(ang - quarter * (Math.PI / 2)) < 0.002) {
-    // On a straight, which is most of the way: one upright picture, shadow and all.
-    const [hx, hy] = quarter % 2 === 0 ? [long, across] : [across, long];
-    const box = { x: -hx, y: -hy, w: 2 * hx + LIGHT.x * h, h: 2 * hy + LIGHT.y * h };
-    stamp(ctx, scale, `${key}|${golden}|${quarter}`, at.x, at.y, 0, box, (c) => whole(c, quarter * (Math.PI / 2)));
-    return;
-  }
   if (scale > 0) {
-    wagonShadow(ctx, key, at, ang);
-    const box = { x: -long, y: -across, w: 2 * long, h: 2 * across };
-    stamp(ctx, scale, `${key}|${golden}|bend${lit}`, at.x, at.y, ang, box, (c) => wagonBody(c, key, golden, lit));
+    const { l, w, h } = WAGON[key];
+    const [step, turn] = nearest(ang);
+    const { x, y } = extent(turn, l / 2 + 3, w / 2 + EDGE);
+    const box = { x: -x, y: -y, w: 2 * x + LIGHT.x * h, h: 2 * y + LIGHT.y * h };
+    stamp(ctx, scale, `${key}|${golden}|${step}`, at.x, at.y, box, (c) => whole(c, turn));
     return;
   }
   ctx.save();
@@ -218,7 +222,11 @@ export function drawWagon(ctx: CanvasRenderingContext2D, key: WagonKey, at: Vec,
 }
 
 /** A wagon's health bar, drawn only once it has taken a hit. */
-export function drawHealth(ctx: CanvasRenderingContext2D, at: Vec, share: number): void {
+export function drawHealth(ctx: CanvasRenderingContext2D, at: Vec, share: number, scale = 0): void {
+  if (scale > 0) {
+    const part = Math.max(1, Math.ceil(share * 30));
+    return stamp(ctx, scale, `bar|${part}`, at.x, at.y, { x: -16, y: -23, w: 32, h: 6 }, (c) => drawHealth(c, { x: 0, y: 0 }, part / 30));
+  }
   ctx.fillStyle = C.navy;
   ctx.beginPath();
   ctx.roundRect(at.x - 16, at.y - 23, 32, 6, 3);
@@ -503,7 +511,14 @@ export function drawMachineTop(c: Ctx, m: Look, p: Vec, aim: number, scale = 0, 
   const push = look === 'charge' ? 0 : kick * 5;
   const x = p.x + Math.cos(turn) * push;
   const y = p.y + PIVOT + Math.sin(turn) * push + (look === 'charge' ? 3 - kick * 3 : 0);
-  if (scale > 0) return stamp(c, scale, `top|${look}`, x, y, turn, box, (k) => machineTop(k, look));
+  if (scale > 0) {
+    const [step, at] = nearest(turn);
+    const far = Math.hypot(Math.max(-box.x, box.x + box.w), Math.max(-box.y, box.y + box.h));
+    return stamp(c, scale, `top|${look}|${step}`, x, y, { x: -far, y: -far, w: 2 * far, h: 2 * far, loose: true }, (k) => {
+      k.rotate(at);
+      machineTop(k, look);
+    });
+  }
   c.save();
   c.translate(x, y);
   c.rotate(turn);
@@ -552,7 +567,12 @@ export function drawLoad(c: Ctx, spec: SpecKey | null, at: Vec, h: number): void
  * above that is a jib getting longer. `h` is where the load hangs, or null when it
  * has let go of it and the hook is bare.
  */
-export function drawCrane(c: Ctx, spec: SpecKey | null, p: Vec, aim: number, reach: number, h: number | null): void {
+export function drawCrane(c: Ctx, spec: SpecKey | null, p: Vec, aim: number, reach: number, h: number | null, scale = 0): void {
+  if (scale > 0 && h !== null && h > 0.98 && Math.abs(reach - JIB) < 0.4) {
+    // With nothing to do it is a picture like the rest.
+    const [step, at] = nearest(aim);
+    return stamp(c, scale, `crane|${spec}|${step}`, p.x, p.y, { x: -50, y: -50, w: 114, h: 114, loose: true }, (k) => drawCrane(k, spec, { x: 0, y: 0 }, at, JIB, 1));
+  }
   const y = p.y + PIVOT;
   const at = { x: p.x + Math.cos(aim) * reach, y: y + Math.sin(aim) * reach };
   c.lineCap = 'round';
@@ -652,7 +672,11 @@ export function drawSand(c: Ctx, pts: Vec[]): void {
 }
 
 /** A cap strapped to the rail, waiting. */
-export function drawCap(c: Ctx, at: Vec, ang: number): void {
+export function drawCap(c: Ctx, at: Vec, ang: number, scale = 0): void {
+  if (scale > 0) {
+    const [step, turn] = nearest(ang);
+    return stamp(c, scale, `cap|${step}`, at.x, at.y, { x: -12, y: -12, w: 24, h: 24 }, (k) => drawCap(k, { x: 0, y: 0 }, turn));
+  }
   c.save();
   c.translate(at.x, at.y);
   c.rotate(ang);

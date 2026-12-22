@@ -66,6 +66,7 @@ export class Field {
   private readonly rails = new Set<string>();
   private readonly hill = new Set<string>();
   private readonly cover = new Map<string, Place[]>();
+  private over: Place[] | undefined;
   private readonly common = new Map<string, { head: number; tail: number }>();
 
   constructor(yard: Yard) {
@@ -159,10 +160,11 @@ export class Field {
   /** Where the line runs over itself: the tiles along it of the later pass, which
    *  is the one on the bridge. */
   bridges(): Place[] {
-    return this.routes.flatMap((r, route) => r.cells.flatMap((c, dist) => {
+    this.over ??= this.routes.flatMap((r, route) => r.cells.flatMap((c, dist) => {
       const first = r.cells.findIndex((o) => same(o, c));
       return first < dist ? [{ route, dist }] : [];
     }));
+    return this.over;
   }
 
   /** Where the ways part, one place for each; none when they never ran together. */

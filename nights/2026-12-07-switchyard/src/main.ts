@@ -3,7 +3,7 @@
 // and update.ts; nothing here decides rules.
 
 import { AIMS, EARLY_SECONDS, EVOLUTIONS, MACHINE_ORDER, MACHINES, MAX_LEVEL, WAGONS } from './config.ts';
-import { cellAt, choose, letGo, setRanges, tapField } from './input.ts';
+import { cellAt, choose, letGo, setRanges, nextCell, tapCell } from './input.ts';
 import type { View } from './input.ts';
 import { fieldOf } from './field.ts';
 import { paintYard, render } from './render.ts';
@@ -73,9 +73,14 @@ function writeStore(key: string, value: string): void {
 const seed = new URLSearchParams(location.search).get('seed') ?? 'switchyard';
 /** The rules changed with the rework, so Best starts again and each yard has its own. */
 const bestKey = (yard: YardKey): string => `switchyard.best2.${yard}`;
-const bestOf = (yard: YardKey): number => Number(readStore(bestKey(yard), '0')) || 0;
+/** A saved count, or 0 when what is there is damaged. */
+const saved = (key: string): number => {
+  const n = Number(readStore(key, '0'));
+  return Number.isInteger(n) && n > 0 && n < 1000 ? n : 0;
+};
+const bestOf = (yard: YardKey): number => saved(bestKey(yard));
 const lastYard = YARD_ORDER.find((key) => key === readStore('switchyard.yard', '')) ?? 'hairpin';
-const oldBest = Number(readStore('switchyard.best', '0')) || 0;
+const oldBest = saved('switchyard.best');
 let best = bestOf(lastYard);
 
 function savedHabits(): GameState['habits'] {
@@ -192,7 +197,7 @@ function paintPanel(): void {
     show(c.pic, spec, () => machinePicture(m.key, 56, spec, 3));
     say(c.name, name);
     say(c.brief, brief);
-    say(c.cost, picked ? (state.brass < costs[0] ? `${costs[0]}, you have ${state.brass}` : `Buy \u00b7 ${costs[0]}`) : String(costs[0]));
+    say(c.cost, picked ? (state.brass < costs[0] ? `Need ${costs[0] - state.brass} more` : `Buy \u00b7 ${costs[0]}`) : String(costs[0]));
     flag(c.button, 'choice--picked', picked);
     flag(c.button, 'choice--short', state.brass < costs[0]);
     if (c.button.getAttribute('aria-pressed') !== String(picked)) c.button.setAttribute('aria-pressed', String(picked));
@@ -222,6 +227,7 @@ function paintNext(): void {
   next.dataset.shows = key;
   const { n, name, groups } = preview(state);
   say(nextName, `${n}: ${name}`);
+  flag(next, 'next--many', groups.length > 5);
   nextList.replaceChildren(...groups.map((g) => {
     const item = document.createElement('li');
     const name = g.golden ? 'Brass skate, worth extra' : WAGONS[g.key].name;
@@ -574,7 +580,8 @@ function wire(): void {
     setRanges(state, false);
     if (held) return;
     const box = canvas.getBoundingClientRect();
-    tapField(state, view(), event.clientX - box.left, event.clientY - box.top);
+    const at = view();
+    tapCell(state, cellAt(at, event.clientX - box.left, event.clientY - box.top), at.wide);
     paint();
   });
   canvas.addEventListener('pointermove', (event) => {
@@ -586,6 +593,19 @@ function wire(): void {
     hover = null;
     window.clearTimeout(holdTimer);
     setRanges(state, false);
+  });
+  canvas.addEventListener('keydown', (event) => {
+    const way = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[event.key];
+    const { wide } = board;
+    if (way) {
+      event.preventDefault();
+      const picked = state.inspecting === null ? undefined : machineById(state, state.inspecting);
+      const to = nextCell(state, picked?.cell ?? state.selected ?? hover, ...way, wide);
+      // With a machine in hand the square only shows what it would reach there.
+      if (state.placing) hover = to;
+      else if (to && to !== picked?.cell && to !== state.selected) tapCell(state, to, wide);
+    } else if (event.key === 'Enter' && state.placing && hover) tapCell(state, hover, wide);
+    paint();
   });
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
   canvas.addEventListener('touchstart', (event) => event.preventDefault(), { passive: false });
@@ -625,6 +645,8 @@ function sway(): void {
 function frame(now: number, last = { t: now }): void {
   const dt = Math.min(0.05, (now - last.t) / 1000);
   last.t = now;
+  // Nothing rolls while nobody can see it.
+  if (document.hidden) return void requestAnimationFrame((t) => frame(t, last));
   for (let i = 0; i < (fast ? 2 : 1); i += 1) step(state, dt);
   render(ctx, state, reduced, { ...board, hover, nextRange: nextRange() });
   sway();

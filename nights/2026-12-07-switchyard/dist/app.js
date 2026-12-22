@@ -7,9 +7,9 @@
   var MAX_LEVEL = 4;
   var EVOLVE_AT = 3;
   var SELL_REFUND = 0.6;
-  var CROWD = 0.2;
+  var CROWD = { shoe: 0.2, crane: 0.35, brake: 0.2, caps: 0.2 };
   var WAVE_BONUS_BASE = 14;
-  var WAVE_BONUS_PER = 2;
+  var WAVE_BONUS_PER = 1;
   var EARLY_BASE = 8;
   var EARLY_PER = 2.5;
   var EARLY_SECONDS = 30;
@@ -76,7 +76,7 @@
       name: "Shoe rack",
       costs: [45, 130],
       aims: ["first", "weak", "fast", "helper"],
-      marks: [{ range: 2.2, rate: 1.25, dmg: 17, targets: 2 }, { range: 2.3, rate: 1.3, dmg: 20, targets: 3 }],
+      marks: [{ range: 2.2, rate: 1.25, dmg: 20, targets: 2 }, { range: 2.3, rate: 1.3, dmg: 28, targets: 3 }],
       brief: "Shoes for two wagons at once, and faster.",
       role: "A full rack: every throw goes to two wagons, three at the last mark. Good against packs, poor against plate."
     },
@@ -86,7 +86,7 @@
       name: "Derail",
       costs: [50, 150],
       aims: ["heavy", "first", "helper"],
-      marks: [{ range: 2, rate: 0.36, dmg: 24, bite: 0.1 }, { range: 2.1, rate: 0.42, dmg: 34, bite: 0.13 }],
+      marks: [{ range: 2, rate: 0.36, dmg: 24, bite: 0.08 }, { range: 2.1, rate: 0.42, dmg: 34, bite: 0.1 }],
       brief: "Tips a wheel off the rail. The heavier the wagon, the worse.",
       role: "A hinged wedge lifts the wheel off the rail. It costs a wagon a share of its full strength whatever its plate, so the heavier the better. An engine feels a third of it."
     },
@@ -162,7 +162,7 @@
       leak: 3,
       carries: 0,
       len: 0.6,
-      brief: "Fast and light. It hides behind whatever is slower.",
+      brief: "fast, and hides behind slower wagons.",
       role: "Fast and light, and never alone. It runs up behind slower wagons and hides there. A crane is wasted on it."
     },
     box: {
@@ -175,7 +175,7 @@
       leak: 6,
       carries: 0,
       len: 0.8,
-      brief: "Solid and unhurried.",
+      brief: "solid and unhurried.",
       role: "Solid and unhurried. Nothing special about it except the weight."
     },
     plate: {
@@ -188,7 +188,7 @@
       leak: 9,
       carries: 0,
       len: 0.84,
-      brief: "Plate takes 8 off every blow. Hit it hard, or derail it.",
+      brief: "takes 8 off every blow. Derail it.",
       role: "Plate takes 8 off every blow, so a shoe hardly marks it. Drop something on it, derail it, or crack the plate."
     },
     well: {
@@ -201,7 +201,7 @@
       leak: 6,
       carries: 2,
       len: 0.95,
-      brief: "Two skates ride on it. Wreck it and they roll off.",
+      brief: "wreck it and two skates roll off.",
       role: "Carries two skates. Wreck it and they roll off and run, so do it early, or with something quick close behind."
     },
     oil: {
@@ -214,7 +214,7 @@
       leak: 8,
       carries: 0,
       len: 0.87,
-      brief: "It oils the wheels around it: brakes slip. Sand still bites.",
+      brief: "brakes slip near it. Sand still grips.",
       role: "Leaks oil. Brakes and clasps slip on it and on every wagon close by. Sand still bites."
     },
     shop: {
@@ -227,27 +227,27 @@
       leak: 12,
       carries: 0,
       len: 1,
-      brief: "The fitters inside mend every wagon close to it.",
+      brief: "mends the wagons close to it.",
       role: "Fitters aboard mend the wagons close to it as they roll. Tell a machine to go for vans, or hit harder than they can mend."
     },
     loco: {
       key: "loco",
       name: "Runaway engine",
-      hp: 480,
+      hp: 640,
       speed: 0.62,
       reward: 70,
       armor: 6,
-      leak: 24,
+      leak: 18,
       carries: 0,
       len: 1.3,
-      brief: "Too heavy to lift or hold. Brakes only half work on it.",
-      role: "A locomotive with nobody aboard. Too heavy to lift or hold, brakes only half work on it, and it takes a quarter of the sheds with it."
+      brief: "cannot be lifted or held.",
+      role: "A locomotive with nobody aboard. Too heavy to lift or hold, brakes only half work on it, and it takes 18 of the 100 sheds with it."
     }
   };
   var BUFFER = 0.06;
   var OIL_REACH = 1.6;
   var MEND_REACH = 1.8;
-  var MEND_RATE = 0.045;
+  var MEND_RATE = 0.07;
   var SPLASH_SHARE = 0.6;
   var wavePoints = (n) => 1.3 + 2.35 * n + 0.05 * n * n;
   var POINTS = { skate: 1, box: 2, plate: 3, well: 3.2, oil: 3.4, shop: 6, loco: 0 };
@@ -264,13 +264,16 @@
     { name: "Workshops", from: 8, share: { shop: 0.35, box: 0.2, plate: 0.25, skate: 0.2 } },
     { name: "All sorts", from: 10, share: { shop: 0.2, oil: 0.2, well: 0.25, plate: 0.2, skate: 0.15 } }
   ];
+  var MIX_FROM = 8;
+  var MIX_SHARE = 0.35;
+  var PAIRS_FROM = 12;
+  var PAIRS_FROM_TWO_WAYS = 5;
   var LOCO_FIRST = 7;
   var LOCO_EVERY = 5;
   var hasLoco = (n) => n >= LOCO_FIRST && (n - LOCO_FIRST) % LOCO_EVERY === 0;
   var GOLDEN_EVERY = 5;
-  var EARLY_HP = [1, 1.15, 1.35, 2.1, 2.65, 2.95, 3.25, 3.9, 4.6];
-  var hpMulForWave = (n) => EARLY_HP[n - 1] ?? 4.6 * 1.15 ** (n - 9);
-  var rewardMulForWave = (n) => 1 + 0.02 * (n - 1);
+  var EARLY_HP = [1, 1.15, 1.35, 2, 2.45, 2.75, 3.1, 3.9, 4.7];
+  var hpMulForWave = (n) => EARLY_HP[n - 1] ?? 4.7 * 1.15 ** (Math.min(n, 12) - 9) * 1.16 ** Math.max(0, n - 12);
   var BUNCH_GAP = 0.55;
   var lullForWave = (n) => Math.max(3, 6 - 0.15 * n);
   var bunchesForWave = (n) => Math.min(5, 2 + Math.floor(n / 4));
@@ -294,7 +297,7 @@
       routes: [[at(0, -1), at(0, 0), at(6, 0), at(6, 2), at(0, 2), at(0, 4), at(6, 4), at(6, 6), at(0, 6), at(0, 8), at(3, 8), at(3, 10)]],
       sheds: at(3, 10),
       hills: [],
-      hp: 1
+      hp: 0.94
     },
     flyover: {
       key: "flyover",
@@ -303,7 +306,7 @@
       routes: [[at(3, -1), at(3, 6), at(6, 6), at(6, 2), at(0, 2), at(0, 8), at(3, 8), at(3, 10)]],
       sheds: at(3, 10),
       hills: [],
-      hp: 1.08
+      hp: 1
     },
     tunnel: {
       key: "tunnel",
@@ -312,7 +315,7 @@
       routes: [[at(6, -1), at(6, 1), at(0, 1), at(0, 4), at(6, 4), at(6, 7), at(0, 7), at(0, 9), at(3, 9), at(3, 10)]],
       sheds: at(3, 10),
       hills: [[at(2, 0), at(4, 7)]],
-      hp: 0.62
+      hp: 0.58
     },
     points: {
       key: "points",
@@ -321,7 +324,7 @@
       routes: [BRANCH, mirror(BRANCH)],
       sheds: at(3, 10),
       hills: [],
-      hp: 0.67
+      hp: 0.56
     },
     corners: {
       key: "corners",
@@ -330,7 +333,7 @@
       routes: [CORNER, turned(CORNER)],
       sheds: at(3, 5),
       hills: [],
-      hp: 0.58
+      hp: 0.5
     }
   };
   var YARD_ORDER = ["hairpin", "flyover", "tunnel", "points", "corners"];
@@ -460,10 +463,11 @@
     /** Where the line runs over itself: the tiles along it of the later pass, which
      *  is the one on the bridge. */
     bridges() {
-      return this.routes.flatMap((r, route) => r.cells.flatMap((c, dist) => {
+      this.over ?? (this.over = this.routes.flatMap((r, route) => r.cells.flatMap((c, dist) => {
         const first = r.cells.findIndex((o) => same(o, c));
         return first < dist ? [{ route, dist }] : [];
-      }));
+      })));
+      return this.over;
     }
     /** Where the ways part, one place for each; none when they never ran together. */
     parting() {
@@ -516,6 +520,7 @@
       return ((t ^ t >>> 14) >>> 0) / 4294967296;
     };
   }
+  var pick = (rng, items) => items[Math.floor(rng() * items.length) % items.length];
 
   // src/waves.ts
   function themeFor(seed2, n) {
@@ -527,8 +532,18 @@
     }
     return THEMES[last];
   }
+  function sideFor(seed2, n) {
+    if (n < MIX_FROM) return null;
+    const main = themeFor(seed2, n);
+    return pick(makeRng(`${seed2}|side|${n}`), THEMES.filter((t) => t !== main));
+  }
   function waveCounts(seed2, n) {
-    const { share } = themeFor(seed2, n);
+    const side = sideFor(seed2, n);
+    const share = { ...themeFor(seed2, n).share };
+    if (side) {
+      for (const key of Object.keys(share)) share[key] = (share[key] ?? 0) * (1 - MIX_SHARE);
+      for (const key of Object.keys(side.share)) share[key] = (share[key] ?? 0) + (side.share[key] ?? 0) * MIX_SHARE;
+    }
     const groups = Object.keys(share).map((key) => ({
       key,
       count: Math.max(1, Math.round(wavePoints(n) * (share[key] ?? 0) / POINTS[key]))
@@ -551,6 +566,7 @@
   function planWave(seed2, n, routes = 1) {
     const rng = makeRng(`${seed2}|wave|${n}`);
     const dealt = bunches(waveCounts(seed2, n), bunchesForWave(n), Math.floor(rng() * 5));
+    const pairs = n >= (routes > 1 ? PAIRS_FROM_TWO_WAYS : PAIRS_FROM);
     const spawns = [];
     let at2 = 0;
     dealt.forEach((bunch, b) => {
@@ -559,7 +575,7 @@
         spawns.push({ at: at2, key, golden: false, route });
         at2 += BUNCH_GAP * (0.8 + 0.4 * rng());
       }
-      at2 += lullForWave(n) * (0.8 + 0.4 * rng());
+      if (!pairs || b % 2 === 1) at2 += lullForWave(n) * (0.8 + 0.4 * rng());
     });
     if (n % GOLDEN_EVERY === 0) spawns.push({ at: at2 - 1, key: "skate", golden: true, route: n % routes });
     return spawns;
@@ -613,7 +629,7 @@
   var wordsOf = (m) => m.spec ? EVOLUTIONS[m.spec] : MACHINES[m.key];
   function costOf(state2, key) {
     const standing = state2.machines.filter((m) => m.key === key).length;
-    return Math.round(MACHINES[key].cost * (1 + CROWD * standing));
+    return Math.round(MACHINES[key].cost * (1 + CROWD[key] * standing));
   }
   var canEvolve = (m) => m.level === EVOLVE_AT - 1;
   function upgradeCostFor(m) {
@@ -781,9 +797,18 @@
     state2.selected = null;
     state2.placing = null;
   }
-  function tapField(state2, view2, x, y) {
+  function nextCell(state2, from, dx, dy, wide) {
+    const field = fieldOf(state2.yard);
+    if (!from) return field.plots()[0];
+    const [col, row] = wide ? [dy, dx] : [dx, dy];
+    for (let i = 1; i < 11; i += 1) {
+      const to = { col: from.col + col * i, row: from.row + row * i };
+      if (field.canPlant(to.col, to.row)) return to;
+    }
+    return from;
+  }
+  function tapCell(state2, cell, wide) {
     if (state2.phase === "over") return;
-    const cell = cellAt(view2, x, y);
     const machine = machineAt(state2, cell);
     if (machine) {
       const again = state2.inspecting === machine.id;
@@ -794,7 +819,7 @@
       return;
     }
     state2.inspecting = null;
-    if (fieldOf(state2.yard).canPlant(cell.col, cell.row)) return pickCell(state2, cell, view2.wide);
+    if (fieldOf(state2.yard).canPlant(cell.col, cell.row)) return pickCell(state2, cell, wide);
     state2.selected = null;
     state2.hint = "You can build on the ballast squares beside the rails.";
   }
@@ -889,8 +914,8 @@
     }
     c.stroke();
   }
-  function paintTrack(c, runs, wide, bridge = false) {
-    const lines = runs.map(({ points, from, to }) => {
+  function paintTrack(c, runs2, wide, bridge = false) {
+    const lines = runs2.map(({ points, from, to }) => {
       const pts = [];
       for (let d = from; d <= to + 1e-9; d += 0.05) pts.push(place(railPoint(points, d), wide));
       return pts;
@@ -925,7 +950,7 @@
     c.lineWidth = 5;
     c.lineCap = "butt";
     c.beginPath();
-    for (const { points, from, to } of runs) {
+    for (const { points, from, to } of runs2) {
       for (let d = from + 0.1; d < to; d += 0.2) {
         const p = place(railPoint(points, d), wide);
         const q = place(railPoint(points, d + 0.02), wide);
@@ -1020,9 +1045,9 @@
       else c.fillRect(p.x - 15, e.y < 0 ? y - 4 : y + h - 2, 30, 6);
     }
   }
-  function paintShedLamp(c, p, wide, health, ends) {
+  var lampFor = (health) => health > 0.6 ? "#6FCF7C" : health > 0.35 ? "#F2B632" : "#FF5A3C";
+  function paintShedLamp(c, p, wide, lamp, ends) {
     const { x, y } = shedBox(p, wide, ends);
-    const lamp = health > 0.6 ? "#6FCF7C" : health > 0.35 ? "#F2B632" : "#FF5A3C";
     const lx = wide ? x - 6 : p.x + 22;
     const ly = wide ? p.y - 22 : y - 6;
     c.fillStyle = C.navy;
@@ -1038,37 +1063,60 @@
   // src/stamps.ts
   var stampScale = 0;
   var stamps = /* @__PURE__ */ new Map();
-  function make(scale, want, paint2) {
-    const img = document.createElement("canvas");
-    img.width = Math.ceil(want.w * scale) + 2;
-    img.height = Math.ceil(want.h * scale) + 2;
-    const box = { x: want.x - 1 / scale, y: want.y - 1 / scale, w: img.width / scale, h: img.height / scale };
-    const c = img.getContext("2d");
-    c.setTransform(scale, 0, 0, scale, -box.x * scale, -box.y * scale);
-    paint2(c);
-    return { img, box };
+  function used(c, w, h) {
+    const { data } = c.getImageData(0, 0, w, h);
+    let [x0, y0, x1, y1] = [w, h, 0, 0];
+    for (let y = 0; y < h; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        if (data[(y * w + x) * 4 + 3] === 0) continue;
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x + 1);
+        y0 = Math.min(y0, y);
+        y1 = Math.max(y1, y + 1);
+      }
+    }
+    return x1 > x0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : { x: 0, y: 0, w: 1, h: 1 };
   }
-  function stamp(ctx2, scale, name2, x, y, turn, box, paint2) {
+  function make(scale, want, paint2) {
+    const all = document.createElement("canvas");
+    all.width = Math.ceil(want.w * scale) + 2;
+    all.height = Math.ceil(want.h * scale) + 2;
+    const c = all.getContext("2d", { willReadFrequently: want.loose });
+    c.setTransform(scale, 0, 0, scale, 1 - want.x * scale, 1 - want.y * scale);
+    paint2(c);
+    if (!want.loose) return { img: all, box: { x: want.x - 1 / scale, y: want.y - 1 / scale, w: all.width / scale, h: all.height / scale } };
+    const part = used(c, all.width, all.height);
+    const img = document.createElement("canvas");
+    img.width = part.w;
+    img.height = part.h;
+    img.getContext("2d").drawImage(all, -part.x, -part.y);
+    return { img, box: { x: want.x + (part.x - 1) / scale, y: want.y + (part.y - 1) / scale, w: part.w / scale, h: part.h / scale } };
+  }
+  var landed = () => {
+  };
+  var onStamp = (tell) => {
+    landed = tell;
+  };
+  function stamp(ctx2, scale, name2, x, y, box, paint2) {
     if (scale !== stampScale) {
       stamps.clear();
       stampScale = scale;
     }
     let s = stamps.get(name2);
     if (!s) stamps.set(name2, s = make(scale, box, paint2));
-    if (turn === 0 && scale >= 1.75) {
-      const m = ctx2.getTransform();
-      ctx2.setTransform(1, 0, 0, 1, 0, 0);
-      ctx2.drawImage(s.img, Math.round(m.e + (x + s.box.x) * scale), Math.round(m.f + (y + s.box.y) * scale));
-      ctx2.setTransform(m);
-      return;
-    }
-    ctx2.save();
-    ctx2.translate(x, y);
-    ctx2.rotate(turn);
-    ctx2.drawImage(s.img, s.box.x, s.box.y, s.box.w, s.box.h);
-    ctx2.restore();
+    const m = ctx2.getTransform();
+    let px = m.e + (x + s.box.x) * m.a;
+    let py = m.f + (y + s.box.y) * m.d;
+    const sharp = scale >= 1.75;
+    if (sharp) [px, py] = [Math.round(px), Math.round(py)];
+    ctx2.setTransform(1, 0, 0, 1, 0, 0);
+    ctx2.imageSmoothingEnabled = !sharp;
+    ctx2.drawImage(s.img, px, py);
+    ctx2.imageSmoothingEnabled = true;
+    ctx2.setTransform(m);
+    landed(px - 1, py - 1, px + s.img.width + 1, py + s.img.height + 1);
   }
-  var PATCH = 32;
+  var PATCH = 16;
   var Patches = class {
     constructor(w, h) {
       this.cols = Math.ceil(w / PATCH);
@@ -1084,17 +1132,20 @@
         for (let c = c0; c <= c1; c += 1) this.on[r * this.cols + c] = 1;
       }
     }
-    /** Hand every marked patch to `put` as long flat boxes, and unmark them. */
+    /** Hand every marked patch to `put` as a few flat boxes, and unmark them. */
     drain(put) {
-      for (let r = 0; r < this.rows; r += 1) {
-        for (let c = 0; c < this.cols; c += 1) {
-          if (!this.on[r * this.cols + c]) continue;
+      const { on, cols, rows } = this;
+      for (let r = 0; r < rows; r += 1) {
+        for (let c = 0; c < cols; c += 1) {
+          if (!on[r * cols + c]) continue;
           const from = c;
-          while (c < this.cols && this.on[r * this.cols + c]) c += 1;
-          put(from * PATCH, r * PATCH, (c - from) * PATCH, PATCH);
+          while (c < cols && on[r * cols + c]) c += 1;
+          let to = r + 1;
+          while (to < rows && on.subarray(to * cols + from, to * cols + c).every((v) => v === 1)) to += 1;
+          for (let q = r; q < to; q += 1) on.fill(0, q * cols + from, q * cols + c);
+          put(from * PATCH, r * PATCH, (c - from) * PATCH, (to - r) * PATCH);
         }
       }
-      this.on.fill(0);
     }
   };
 
@@ -1238,27 +1289,27 @@
       ctx2.fillRect(L / 2 - 2, -W2 / 2 + 2, 3, W2 - 4);
     }
   }
+  var TURNS = 64;
+  function nearest(ang) {
+    const step2 = (Math.round(ang / (Math.PI * 2) * TURNS) % TURNS + TURNS) % TURNS;
+    return [step2, step2 / TURNS * Math.PI * 2];
+  }
+  var extent = (turn, long, across) => {
+    const [c, d] = [Math.abs(Math.cos(turn)), Math.abs(Math.sin(turn))];
+    return { x: c * long + d * across, y: d * long + c * across };
+  };
   function drawWagon(ctx2, key, at2, ang, golden, scale = 0) {
-    const lit = litSide(ang);
     const whole = (c, turn) => {
       wagonShadow(c, key, { x: 0, y: 0 }, turn);
       c.rotate(turn);
-      wagonBody(c, key, golden, lit);
+      wagonBody(c, key, golden, litSide(turn));
     };
-    const { l, w, h } = WAGON[key];
-    const long = l / 2 + 3;
-    const across = w / 2 + EDGE;
-    const quarter = Math.round(ang / (Math.PI / 2));
-    if (scale > 0 && Math.abs(ang - quarter * (Math.PI / 2)) < 2e-3) {
-      const [hx, hy] = quarter % 2 === 0 ? [long, across] : [across, long];
-      const box = { x: -hx, y: -hy, w: 2 * hx + LIGHT.x * h, h: 2 * hy + LIGHT.y * h };
-      stamp(ctx2, scale, `${key}|${golden}|${quarter}`, at2.x, at2.y, 0, box, (c) => whole(c, quarter * (Math.PI / 2)));
-      return;
-    }
     if (scale > 0) {
-      wagonShadow(ctx2, key, at2, ang);
-      const box = { x: -long, y: -across, w: 2 * long, h: 2 * across };
-      stamp(ctx2, scale, `${key}|${golden}|bend${lit}`, at2.x, at2.y, ang, box, (c) => wagonBody(c, key, golden, lit));
+      const { l, w, h } = WAGON[key];
+      const [step2, turn] = nearest(ang);
+      const { x, y } = extent(turn, l / 2 + 3, w / 2 + EDGE);
+      const box = { x: -x, y: -y, w: 2 * x + LIGHT.x * h, h: 2 * y + LIGHT.y * h };
+      stamp(ctx2, scale, `${key}|${golden}|${step2}`, at2.x, at2.y, box, (c) => whole(c, turn));
       return;
     }
     ctx2.save();
@@ -1266,7 +1317,11 @@
     whole(ctx2, ang);
     ctx2.restore();
   }
-  function drawHealth(ctx2, at2, share) {
+  function drawHealth(ctx2, at2, share, scale = 0) {
+    if (scale > 0) {
+      const part = Math.max(1, Math.ceil(share * 30));
+      return stamp(ctx2, scale, `bar|${part}`, at2.x, at2.y, { x: -16, y: -23, w: 32, h: 6 }, (c) => drawHealth(c, { x: 0, y: 0 }, part / 30));
+    }
     ctx2.fillStyle = C.navy;
     ctx2.beginPath();
     ctx2.roundRect(at2.x - 16, at2.y - 23, 32, 6, 3);
@@ -1510,7 +1565,14 @@
     const push = look === "charge" ? 0 : kick * 5;
     const x = p.x + Math.cos(turn) * push;
     const y = p.y + PIVOT + Math.sin(turn) * push + (look === "charge" ? 3 - kick * 3 : 0);
-    if (scale > 0) return stamp(c, scale, `top|${look}`, x, y, turn, box, (k) => machineTop(k, look));
+    if (scale > 0) {
+      const [step2, at2] = nearest(turn);
+      const far = Math.hypot(Math.max(-box.x, box.x + box.w), Math.max(-box.y, box.y + box.h));
+      return stamp(c, scale, `top|${look}|${step2}`, x, y, { x: -far, y: -far, w: 2 * far, h: 2 * far, loose: true }, (k) => {
+        k.rotate(at2);
+        machineTop(k, look);
+      });
+    }
     c.save();
     c.translate(x, y);
     c.rotate(turn);
@@ -1551,7 +1613,11 @@
     c.fillRect(at2.x - r, at2.y - r, r * 2, r);
     disc(c, at2.x, at2.y, 2.6 * size, C.brass);
   }
-  function drawCrane(c, spec, p, aim, reach, h) {
+  function drawCrane(c, spec, p, aim, reach, h, scale = 0) {
+    if (scale > 0 && h !== null && h > 0.98 && Math.abs(reach - JIB) < 0.4) {
+      const [step2, at3] = nearest(aim);
+      return stamp(c, scale, `crane|${spec}|${step2}`, p.x, p.y, { x: -50, y: -50, w: 114, h: 114, loose: true }, (k) => drawCrane(k, spec, { x: 0, y: 0 }, at3, JIB, 1));
+    }
     const y = p.y + PIVOT;
     const at2 = { x: p.x + Math.cos(aim) * reach, y: y + Math.sin(aim) * reach };
     c.lineCap = "round";
@@ -1640,7 +1706,11 @@
       }
     });
   }
-  function drawCap(c, at2, ang) {
+  function drawCap(c, at2, ang, scale = 0) {
+    if (scale > 0) {
+      const [step2, turn] = nearest(ang);
+      return stamp(c, scale, `cap|${step2}`, at2.x, at2.y, { x: -12, y: -12, w: 24, h: 24 }, (k) => drawCap(k, { x: 0, y: 0 }, turn));
+    }
     c.save();
     c.translate(at2.x, at2.y);
     c.rotate(ang);
@@ -1806,9 +1876,10 @@
     state2.pops.push({ x: at2.x, y: at2.y, text, colour, life: 1.1 });
   };
   var room = (a, b) => (WAGONS[a].len + WAGONS[b].len) / 2 + BUFFER;
+  var stands = (w) => w.lift ? { route: w.route, dist: w.lift.to } : w;
   function ahead(state2, w, o) {
-    if (o === w || o.lift || o.hp <= 0) return null;
-    const d = fieldOf(state2.yard).onto(o, w.route, POINTS_SLACK);
+    if (o === w || o.hp <= 0) return null;
+    const d = fieldOf(state2.yard).onto(stands(o), w.route, POINTS_SLACK);
     if (d === null || d < w.dist || d === w.dist && o.id > w.id) return null;
     return d - w.dist;
   }
@@ -1840,7 +1911,7 @@
   function introduce(state2, key) {
     if (state2.seen.includes(key)) return;
     state2.seen.push(key);
-    state2.hint = `New on the rails: ${WAGONS[key].name}. ${WAGONS[key].brief}`;
+    state2.hint = `${WAGONS[key].name}: ${WAGONS[key].brief}`;
   }
   function release(state2, train, dt) {
     train.time += dt;
@@ -1848,7 +1919,7 @@
       const s = train.spawns[train.next];
       const field = fieldOf(state2.yard);
       const back = Math.min(0, ...state2.wagons.flatMap((o) => {
-        const d = o.lift ? null : field.onto(o, s.route);
+        const d = field.onto(stands(o), s.route);
         return d === null ? [] : [d - room(o.key, s.key)];
       }));
       roll(state2, s.key, train.n, { route: s.route, dist: back }, s.golden);
@@ -1922,8 +1993,8 @@
     if (stats.bite) hurt(state2, w, w.maxHp * stats.bite * (w.key === "loco" ? LOCO_BITE : 1), s.by);
   }
   var fits = (state2, w, at2) => state2.wagons.every((o) => {
-    if (o === w || o.lift || o.hp <= 0) return true;
-    const d = fieldOf(state2.yard).onto(o, at2.route);
+    if (o === w || o.hp <= 0) return true;
+    const d = fieldOf(state2.yard).onto(stands(o), at2.route, POINTS_SLACK);
     return d === null || Math.abs(d - at2.dist) >= room(o.key, w.key);
   });
   function haulTo(state2, m, w, from) {
@@ -2042,7 +2113,7 @@
   function wreck(state2, w) {
     const spec = WAGONS[w.key];
     const at2 = spot(state2, w);
-    const brass = Math.round(spec.reward * rewardMulForWave(w.wave) * (w.golden ? 8 : 1));
+    const brass = Math.round(spec.reward * (w.golden ? 8 : 1));
     state2.brass += brass;
     state2.tally.wrecked += 1;
     const m = machineById(state2, w.by);
@@ -2066,7 +2137,6 @@
     const m = lift ? machineById(state2, lift.by) : void 0;
     if (!lift) return;
     lift.t += dt;
-    if (m && lift.t < LIFT_SECONDS * 0.6) lift.to = haulTo(state2, m, w, lift.from);
     if (lift.t < LIFT_SECONDS) return;
     w.dist = lift.to;
     w.lift = null;
@@ -2086,12 +2156,13 @@
   }
   function tickWagons(state2, dt) {
     tickCompany(state2, dt);
-    const order = [...state2.wagons].sort((a, b) => toGo(state2, a) - toGo(state2, b));
+    const order = [...state2.wagons].sort((a, b) => toGo(state2, stands(a)) - toGo(state2, stands(b)));
     const single = fieldOf(state2.yard).routes.length === 1;
     let front = [];
     for (const w of order) {
       if (w.lift) {
         tickLift(state2, w, dt);
+        front = [w];
         continue;
       }
       if (w.hp <= 0) continue;
@@ -2178,8 +2249,12 @@
     return [canvas2, c];
   }
   var centre = (cell, wide) => place(cellCentre(cell.col, cell.row), wide);
+  var runs = /* @__PURE__ */ new Map();
   function stretches(state2, cell, range, wide) {
     const field = fieldOf(state2.yard);
+    const key = `${state2.yard}|${cell.col},${cell.row}|${range}|${wide}`;
+    const known = runs.get(key);
+    if (known) return known;
     const out2 = [];
     let last = null;
     for (const q of field.covered(cell, range)) {
@@ -2189,6 +2264,7 @@
       run.line.push(place(railPoint(field.routes[q.route].points, q.dist), wide));
       last = q;
     }
+    runs.set(key, out2);
     return out2;
   }
   var BRIDGE = 0.8;
@@ -2236,6 +2312,21 @@
     draw();
     c.restore();
   }
+  var buried = (p, rx, ry, a, b) => p.x - rx > a.x && p.x + rx < b.x && p.y - ry > a.y && p.y + ry < b.y;
+  function hide(ctx2, over2, wide, p, rx, ry = rx) {
+    for (const box of over2) {
+      const [a, b] = [place(box.a, wide), place(box.b, wide)];
+      const m = ctx2.getTransform();
+      const x0 = Math.max(0, Math.round(m.e + Math.max(a.x, p.x - rx) * m.a));
+      const y0 = Math.max(0, Math.round(m.f + Math.max(a.y, p.y - ry) * m.d));
+      const x1 = Math.min(ctx2.canvas.width, Math.round(m.e + Math.min(b.x, p.x + rx) * m.a));
+      const y1 = Math.min(ctx2.canvas.height, Math.round(m.f + Math.min(b.y, p.y + ry) * m.d));
+      if (x1 <= x0 || y1 <= y0) continue;
+      ctx2.setTransform(1, 0, 0, 1, 0, 0);
+      ctx2.drawImage(still, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+      ctx2.setTransform(m);
+    }
+  }
   var railsOf = /* @__PURE__ */ new Map();
   function otherRails(field, route, wide) {
     if (field.routes.length < 2) return void 0;
@@ -2265,7 +2356,8 @@
     const field = fieldOf(state2.yard);
     const size = `${state2.yard}|${wide}|${w}|${h}`;
     const lit = armed(state2) ? "all" : state2.selected ? `${state2.selected.col},${state2.selected.row}` : "";
-    const built = `${size}|${lit}|${state2.machines.map((m) => `${m.spec ?? m.key}${m.cell.col},${m.cell.row}:${m.level}`).join(" ")}`;
+    const lamp = lampFor(state2.condition / SHED_CONDITION);
+    const built = `${size}|${lit}|${lamp}|${state2.machines.map((m) => `${m.spec ?? m.key}${m.cell.col},${m.cell.row}:${m.level}${m.aim}`).join(" ")}`;
     if (built === stillKey) return false;
     if (size !== groundKey) {
       const [canvas3, c2] = sheet(ground, w, h, frame2);
@@ -2289,7 +2381,11 @@
         beneath(c, coverAt(field, s.at[0]), wide, () => drawBeams(c, s.line, 15.5, m.spec === "clasp", otherRails(field, s.at[0].route, wide)));
       }
     }
-    for (const m of state2.machines) drawMachineBase(c, m, centre(m.cell, wide));
+    for (const m of state2.machines) {
+      drawMachineBase(c, m, centre(m.cell, wide));
+      if (m.aim) drawBadge(c, m.aim, centre(m.cell, wide));
+    }
+    paintShedLamp(c, place(field.sheds, wide), wide, lamp, doors(field, wide));
     patches = new Patches(w, h);
     stillKey = built;
     return true;
@@ -2306,6 +2402,7 @@
     if (step2 < -Math.PI) step2 += Math.PI * 2;
     return from + Math.max(-max, Math.min(max, step2));
   }
+  var atRest = (p) => Math.abs(p.reach - JIB) < 0.4 && p.h > 0.98;
   var poseOf = (m) => {
     let pose = poses.get(m.id);
     if (!pose) poses.set(m.id, pose = { aim: m.key === "crane" ? -0.6 : 0, reach: JIB, h: 1 });
@@ -2413,14 +2510,23 @@
   function paintMoving(ctx2, state2, reduced2, frame2, dt, scale) {
     const { wide } = frame2;
     const field = fieldOf(state2.yard);
+    onStamp((x0, y0, x1, y1) => patches.mark(x0, y0, x1, y1));
     const at2 = (p, rx, ry = rx) => {
       const x = (p.x + BLEED) * scale;
       const y = (p.y + BLEED) * scale;
       patches.mark(x - rx * scale - 1, y - ry * scale - 1, x + rx * scale + 1, y + ry * scale + 1);
       return p;
     };
-    const along = (a, b, r) => {
-      at2({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, Math.abs(a.x - b.x) / 2 + r, Math.abs(a.y - b.y) / 2 + r);
+    const along = (line, r) => {
+      for (let i = 1; i < line.length; i += 1) {
+        const [a, b] = [line[i - 1], line[i]];
+        const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 14));
+        for (let k = 0; k <= n; k += 1) at2({ x: a.x + (b.x - a.x) * k / n, y: a.y + (b.y - a.y) * k / n }, r);
+      }
+    };
+    const round = (p, r) => {
+      for (let y = -r + 5; y < r; y += 10) at2({ x: p.x, y: p.y + y }, Math.sqrt(Math.max(0, r * r - Math.max(0, Math.abs(y) - 5) ** 2)), 5);
+      return p;
     };
     for (const m of state2.machines) {
       if (m.key !== "brake" || m.spec === "sand") continue;
@@ -2429,13 +2535,14 @@
       for (const s of stretches(state2, m.cell, statsOf(m).range, wide)) {
         const [a, b] = [s.at[0], s.at[s.at.length - 1]];
         if (!inside.some((w) => w.route === a.route && w.dist >= a.dist - 0.2 && w.dist <= b.dist + 0.2)) continue;
-        along(s.line[0], s.line[s.line.length - 1], 24);
+        along(s.line.filter((_, i) => i % 2 === 0 || i === s.line.length - 1), 19);
         beneath(ctx2, coverAt(field, a), wide, () => drawBeams(ctx2, s.line, 12.5, m.spec === "clasp", otherRails(field, a.route, wide)));
       }
     }
     for (const cap of state2.caps) {
-      const p = at2(onRails(state2, cap, wide), 14);
-      beneath(ctx2, coverAt(field, cap), wide, () => drawCap(ctx2, p, bearing(p, onRails(state2, { route: cap.route, dist: cap.dist + 0.1 }, wide))));
+      const p = onRails(state2, cap, wide);
+      drawCap(ctx2, p, bearing(p, onRails(state2, { route: cap.route, dist: cap.dist + 0.1 }, wide)), scale);
+      hide(ctx2, coverAt(field, cap), wide, p, 13);
     }
     if (field.routes.length > 1) {
       const next2 = nextRoute(state2);
@@ -2455,26 +2562,26 @@
       let ang = bearing(p, onRails(state2, { route: w.route, dist: w.dist + 0.1 }, wide));
       const half = halfLength(w.key);
       const nose = { x: Math.cos(ang) * half, y: Math.sin(ang) * half };
-      along({ x: p.x - nose.x, y: p.y - nose.y }, { x: p.x + nose.x, y: p.y + nose.y }, 24);
+      const over2 = coverAt(field, w);
+      if (over2.some((box) => buried(p, Math.abs(nose.x) + 26, Math.abs(nose.y) + 26, place(box.a, wide), place(box.b, wide)))) continue;
       if (!reduced2 && tipped.length > 0) {
         const q = field.pointAt(w);
         const hit = tipped.find((m) => Math.hypot(m.x - q.x, m.y - q.y) < 22);
         if (hit) ang += 0.3 * Math.sin(hit.age / 0.35 * Math.PI);
       }
-      beneath(ctx2, coverAt(field, w), wide, () => drawWagon(ctx2, w.key, p, ang, w.golden, scale));
+      drawWagon(ctx2, w.key, p, ang, w.golden, scale);
+      hide(ctx2, over2, wide, p, Math.abs(nose.x) + 30, Math.abs(nose.y) + 30);
     }
     const cranes = [];
     for (const m of state2.machines) {
       const pose = settle(state2, m, wide, dt);
       if (m.key === "crane") {
-        if (m.aim) drawBadge(ctx2, m.aim, at2(centre(m.cell, wide), 26));
         cranes.push({ m, pose });
         continue;
       }
       const stats = statsOf(m);
       const kick = reduced2 || stats.rate === 0 || m.cooldown === 0 ? 0 : Math.max(0, 1 - (1 / stats.rate - m.cooldown) / 0.16);
-      drawMachineTop(ctx2, m, at2(centre(m.cell, wide), 26), pose.aim, scale, kick);
-      if (m.aim) drawBadge(ctx2, m.aim, centre(m.cell, wide));
+      drawMachineTop(ctx2, m, centre(m.cell, wide), pose.aim, scale, kick);
     }
     const hills = hillBoxes(field);
     const hurt2 = rolling.filter((w) => w.hp > 0 && w.hp < w.maxHp && !hills.some((box) => within(field.pointAt(w), box))).sort((a, b) => b.dist - a.dist);
@@ -2482,13 +2589,16 @@
     hurt2.forEach((w, i) => {
       const p = spot2.get(w.id);
       const y = p.y - lifts[i];
-      at2({ x: p.x, y: y - 20 }, 18, 5);
-      drawHealth(ctx2, { x: p.x, y }, w.hp / w.maxHp);
+      drawHealth(ctx2, { x: p.x, y }, w.hp / w.maxHp, scale);
     });
     for (const { m, pose } of cranes) {
       const p = centre(m.cell, wide);
       const tip = { x: p.x + Math.cos(pose.aim) * pose.reach, y: p.y + PIVOT + Math.sin(pose.aim) * pose.reach };
-      along(p, tip, 44);
+      if (!atRest(pose)) {
+        along([{ x: p.x - Math.cos(pose.aim) * 12, y: p.y - Math.sin(pose.aim) * 12 }, p], 20);
+        along([p, { x: tip.x + 14, y: tip.y + 14 }], 24);
+        at2({ x: tip.x + 9, y: tip.y + 9 }, 29);
+      }
       const held2 = state2.wagons.find((w) => w.lift?.by === m.id);
       if (held2) {
         const { at: hang, h, ang } = carried(state2, held2, { x: p.x, y: p.y + PIVOT }, wide);
@@ -2507,7 +2617,7 @@
         drawWagon(ctx2, held2.key, { x: 0, y: 0 }, ang, held2.golden);
         ctx2.restore();
       }
-      drawCrane(ctx2, m.spec, p, pose.aim, pose.reach, pose.h);
+      drawCrane(ctx2, m.spec, p, pose.aim, pose.reach, pose.h, scale);
     }
     if (state2.showRanges) for (const m of state2.machines) paintReach(ctx2, state2, m.cell, statsOf(m).range, wide, at2);
     const picked = state2.inspecting === null ? void 0 : machineById(state2, state2.inspecting);
@@ -2528,13 +2638,12 @@
       drawShot(ctx2, { ...s, ...at2(place(s, wide), 18), tx: to.x, ty: to.y });
     }
     for (const s of state2.shots) if (s.kind === "crane" && !machineById(state2, s.by)) drawLoad(ctx2, s.spec, at2(place({ x: s.tx, y: s.ty }, wide), 40), s.fall / FALL_SECONDS);
-    for (const m of state2.marks) if (m.kind !== "leak") drawMark(ctx2, at2(place(m, wide), spread(m)), m, reduced2);
-    const shed = at2(place(field.sheds, wide), 40);
+    for (const m of state2.marks) if (m.kind !== "leak") drawMark(ctx2, round(place(m, wide), spread(m)), m, reduced2);
     if (state2.marks.some((m) => m.kind === "leak" && m.age < 0.14)) {
+      const shed = at2(place(field.sheds, wide), 32);
       ctx2.fillStyle = "rgba(255,246,220,0.65)";
       ctx2.fillRect(shed.x - 30, shed.y - 30, 60, 60);
     }
-    paintShedLamp(ctx2, shed, wide, state2.condition / SHED_CONDITION, doors(field, wide));
     for (const p of state2.pops) {
       const risen = 22 * (1.1 - p.life);
       const from = place({ x: p.x, y: p.y + risen }, wide);
@@ -2565,14 +2674,16 @@
     lastRun = run;
     const { width: w, height: h } = ctx2.canvas;
     const fresh = readyStill(state2, frame2, w, h);
-    const moving = state2.phase === "wave" || state2.pops.length > 0 || state2.marks.length > 0 || [...poses.values()].some((p) => p.reach > JIB + 0.4 || p.h < 0.98);
+    const moving = state2.phase === "wave" || state2.pops.length > 0 || state2.marks.length > 0 || [...poses.values()].some((p) => !atRest(p));
     const rest = moving ? "" : restKey(state2, frame2);
     if (!fresh && !moving && rest === lastRest) return;
     lastRest = rest;
     const picture2 = still;
     ctx2.setTransform(1, 0, 0, 1, 0, 0);
+    ctx2.imageSmoothingEnabled = false;
     if (fresh) ctx2.drawImage(picture2, 0, 0);
     else patches.drain((x, y, pw, ph) => ctx2.drawImage(picture2, x, y, pw, ph, x, y, pw, ph));
+    ctx2.imageSmoothingEnabled = true;
     const scale = w / frame2.lw;
     ctx2.setTransform(scale, 0, 0, h / frame2.lh, BLEED * scale, BLEED * scale);
     paintMoving(ctx2, state2, reduced2, frame2, dt, scale);
@@ -2584,7 +2695,8 @@
     const seed2 = dealSeed(state2);
     const groups = waveCounts(seed2, n).map((g) => ({ ...g, golden: false })).sort((a, b) => WAGONS[a.key].speed - WAGONS[b.key].speed);
     if (n % GOLDEN_EVERY === 0) groups.push({ key: "skate", count: 1, golden: true });
-    return { n, name: themeFor(seed2, n).name, groups };
+    const side = sideFor(seed2, n);
+    return { n, name: `${themeFor(seed2, n).name}${side ? ` + ${side.name.toLowerCase()}` : ""}`, groups };
   }
   var TOLD = [
     ["damage", (s) => s.dmg ? String(s.dmg) : null],
@@ -2664,14 +2776,18 @@
   }
   var seed = new URLSearchParams(location.search).get("seed") ?? "switchyard";
   var bestKey = (yard2) => `switchyard.best2.${yard2}`;
-  var bestOf = (yard2) => Number(readStore(bestKey(yard2), "0")) || 0;
+  var saved = (key) => {
+    const n = Number(readStore(key, "0"));
+    return Number.isInteger(n) && n > 0 && n < 1e3 ? n : 0;
+  };
+  var bestOf = (yard2) => saved(bestKey(yard2));
   var lastYard = YARD_ORDER.find((key) => key === readStore("switchyard.yard", "")) ?? "hairpin";
-  var oldBest = Number(readStore("switchyard.best", "0")) || 0;
+  var oldBest = saved("switchyard.best");
   var best = bestOf(lastYard);
   function savedHabits() {
     try {
-      const saved = JSON.parse(readStore("switchyard.aims", "{}"));
-      return saved && typeof saved === "object" ? saved : {};
+      const saved2 = JSON.parse(readStore("switchyard.aims", "{}"));
+      return saved2 && typeof saved2 === "object" ? saved2 : {};
     } catch {
       return {};
     }
@@ -2682,7 +2798,7 @@
   var roomy = true;
   var hover = null;
   var holdTimer = 0;
-  var pick = null;
+  var pick2 = null;
   var eyed = null;
   var logical = (wide) => ({ w: (wide ? 660 : 420) + 2 * BLEED, h: (wide ? 420 : 660) + 2 * BLEED });
   function view() {
@@ -2729,7 +2845,7 @@
   }
   function paintPanel() {
     const m = state.inspecting === null ? void 0 : machineById(state, state.inspecting);
-    if (pick && pick.id !== m?.id) pick = null;
+    if (pick2 && pick2.id !== m?.id) pick2 = null;
     if (panel.hidden !== !m) {
       panel.hidden = !m;
       palette.classList.toggle("is-away", Boolean(m));
@@ -2743,7 +2859,7 @@
     say(panelName, wordsOf(m).name);
     say(panelMark, `Mark ${m.level}`);
     say(panelRecord, record(m));
-    say(panelText, outlook(m, pick?.spec ?? null));
+    say(panelText, outlook(m, pick2?.spec ?? null));
     aimRow.hidden = wordsOf(m).aims.length === 0;
     for (const [aim, button] of aimButtons) {
       button.hidden = !wordsOf(m).aims.includes(aim);
@@ -2759,12 +2875,12 @@
       c.button.hidden = !choosing;
       if (!choosing) return;
       const { name: name2, brief, costs } = EVOLUTIONS[spec];
-      const picked = pick?.spec === spec;
+      const picked = pick2?.spec === spec;
       c.button.dataset.spec = spec;
       show(c.pic, spec, () => machinePicture(m.key, 56, spec, 3));
       say(c.name, name2);
       say(c.brief, brief);
-      say(c.cost, picked ? state.brass < costs[0] ? `${costs[0]}, you have ${state.brass}` : `Buy \xB7 ${costs[0]}` : String(costs[0]));
+      say(c.cost, picked ? state.brass < costs[0] ? `Need ${costs[0] - state.brass} more` : `Buy \xB7 ${costs[0]}` : String(costs[0]));
       flag(c.button, "choice--picked", picked);
       flag(c.button, "choice--short", state.brass < costs[0]);
       if (c.button.getAttribute("aria-pressed") !== String(picked)) c.button.setAttribute("aria-pressed", String(picked));
@@ -2790,6 +2906,7 @@
     next.dataset.shows = key;
     const { n, name: name2, groups } = preview(state);
     say(nextName, `${n}: ${name2}`);
+    flag(next, "next--many", groups.length > 5);
     nextList.replaceChildren(...groups.map((g) => {
       const item = document.createElement("li");
       const name3 = g.golden ? "Brass skate, worth extra" : WAGONS[g.key].name;
@@ -2827,7 +2944,7 @@
   function nextRange() {
     const m = state.inspecting === null ? void 0 : machineById(state, state.inspecting);
     if (!m) return null;
-    const spec = eyed && eyed !== "up" ? eyed : pick?.spec ?? null;
+    const spec = eyed && eyed !== "up" ? eyed : pick2?.spec ?? null;
     return canEvolve(m) ? nextStats(m, spec)?.range ?? null : eyed === "up" ? nextStats(m, null)?.range ?? null : null;
   }
   function paint() {
@@ -2908,8 +3025,8 @@
       const spec = button.dataset.spec;
       const id = state.inspecting;
       if (id === null) return;
-      if (pick?.spec === spec) evolve(state, id, spec);
-      else pick = { id, spec };
+      if (pick2?.spec === spec) evolve(state, id, spec);
+      else pick2 = { id, spec };
       paint();
     });
     const eye = (on) => () => {
@@ -3119,7 +3236,8 @@
       setRanges(state, false);
       if (held) return;
       const box = canvas.getBoundingClientRect();
-      tapField(state, view(), event.clientX - box.left, event.clientY - box.top);
+      const at2 = view();
+      tapCell(state, cellAt(at2, event.clientX - box.left, event.clientY - box.top), at2.wide);
       paint();
     });
     canvas.addEventListener("pointermove", (event) => {
@@ -3131,6 +3249,18 @@
       hover = null;
       window.clearTimeout(holdTimer);
       setRanges(state, false);
+    });
+    canvas.addEventListener("keydown", (event) => {
+      const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+      const { wide } = board;
+      if (way) {
+        event.preventDefault();
+        const picked = state.inspecting === null ? void 0 : machineById(state, state.inspecting);
+        const to = nextCell(state, picked?.cell ?? state.selected ?? hover, ...way, wide);
+        if (state.placing) hover = to;
+        else if (to && to !== picked?.cell && to !== state.selected) tapCell(state, to, wide);
+      } else if (event.key === "Enter" && state.placing && hover) tapCell(state, hover, wide);
+      paint();
     });
     canvas.addEventListener("contextmenu", (event) => event.preventDefault());
     canvas.addEventListener("touchstart", (event) => event.preventDefault(), { passive: false });
@@ -3163,6 +3293,7 @@
   function frame(now, last = { t: now }) {
     const dt = Math.min(0.05, (now - last.t) / 1e3);
     last.t = now;
+    if (document.hidden) return void requestAnimationFrame((t) => frame(t, last));
     for (let i = 0; i < (fast ? 2 : 1); i += 1) step(state, dt);
     render(ctx, state, reduced, { ...board, hover, nextRange: nextRange() });
     sway();
