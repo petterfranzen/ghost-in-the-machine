@@ -17,7 +17,7 @@ import { getStorage, INTRO_STEPS, introSeen, markIntroSeen } from './intro.ts';
 import { missing } from './orders.ts';
 import type { RegularId } from './orders.ts';
 import { hashSeed } from './rng.ts';
-import { esc, renderShell } from './render.ts';
+import { esc, plateSize, renderShell } from './render.ts';
 import type { Screen, View } from './render.ts';
 import type { Season } from './calendar.ts';
 
@@ -39,16 +39,19 @@ const storage = getStorage(() => window.localStorage);
 let introDone = introSeen(storage);
 
 const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
-// The glasshouse opens to a wider plate on a desktop; each resize re-lays it.
+// The glasshouse plate is drawn to fit the window; a resize re-lays it.
 const wideView = window.matchMedia('(min-width: 900px)');
-wideView.addEventListener('change', () => render());
+const startPlate = (): [number, number] => [window.innerWidth, Math.round(window.innerHeight * 0.55)];
+const plate = (): [number, number] => (screen === 'start' ? startPlate() : plateSize(window.innerWidth, window.innerHeight));
+let laidOut = '';
+window.addEventListener('resize', () => { if (`${wideView.matches}|${plate()}` !== laidOut) render(); });
 
 const seedFromUrl = (): number | null => {
   const raw = new URLSearchParams(location.search).get('seed');
   return raw ? hashSeed(raw) : null;
 };
 
-const view = (): View => ({ screen, run, sheet, toast, coach, selected, deckOpen, pulse, finePointer: finePointer.matches, wide: wideView.matches });
+const view = (): View => ({ screen, run, sheet, toast, coach, selected, deckOpen, pulse, finePointer: finePointer.matches, wide: wideView.matches, plate: plate() });
 
 // ---- rendering, keeping focus and scroll where they were
 
@@ -68,6 +71,7 @@ function render(): void {
   const focusSel = focusSelector(document.activeElement);
   const scroller = root.querySelector('[data-scroll]') as HTMLElement | null;
   const scrollTop = scroller ? scroller.scrollTop : 0;
+  laidOut = `${wideView.matches}|${plate()}`;
   root.innerHTML = renderShell(view());
   hideTip();
   const newScroller = root.querySelector('[data-scroll]') as HTMLElement | null;
@@ -142,6 +146,10 @@ function tipFor(key: string): Tip | null {
 }
 
 function showTip(el: HTMLElement): void {
+  // With a card picked, a hand card's tooltip would cover the planters it goes on.
+  if (selected !== null && el.dataset.card !== undefined) return;
+  // An almanac page already prints its whole text; a tooltip would only cover the others.
+  if (el.classList.contains('leaf')) return;
   const tip = tipFor(el.dataset.tip as string);
   if (!tip) return;
   tipBox.innerHTML = `<strong>${esc(tip.title)}</strong><span>${esc(tip.body)}</span>`;

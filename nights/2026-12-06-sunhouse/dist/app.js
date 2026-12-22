@@ -393,9 +393,9 @@
     setBlight(run2, run2.blight + 1);
     run2.stats.delivered += 1;
     if (order.filledDay < run2.day) run2.stats.heldDeliveries += 1;
-    const tally2 = run2.stats.deliveredTo[order.regular];
-    tally2.count += 1;
-    for (const [g, n] of Object.entries(order.wants)) tally2.goods[g] = (tally2.goods[g] ?? 0) + (n ?? 0);
+    const tally = run2.stats.deliveredTo[order.regular];
+    tally.count += 1;
+    for (const [g, n] of Object.entries(order.wants)) tally.goods[g] = (tally.goods[g] ?? 0) + (n ?? 0);
     const year = today(run2).year;
     run2.stats.bloomByYear[year - 1] += run2.bloom - before;
     run2.stats.frostByYear[year - 1] = run2.frost;
@@ -581,7 +581,7 @@
   // src/intro.ts
   var INTRO_KEY = "sunhouse.intro.v2";
   var INTRO_STEPS = [
-    { target: "bloom", title: "Bloom: the goal", body: "The village\u2019s goodwill. Every order you deliver adds to it. Fill this ribbon before the third winter." },
+    { target: "bloom", title: "Bloom: the goal", body: "The village\u2019s goodwill. Every order you deliver adds to it. Fill this bar before the third winter." },
     { target: "frost", title: "Frost: the clock", body: "It creeps up every day and leaps when a Gale comes. Each Bloom you deliver pushes it back. If it fills, the sunhouse sleeps." },
     { target: "blight", title: "Blight: the catch", body: "Every delivery feeds it. Too much and harvests shrink, and the Gale hits harder. So deliver when you need the warmth, not all at once." },
     { target: "almanac", title: "The almanac strip", body: "Today\u2019s weather and the next three days. Watch for the Gale: ripe crops left out rot, and fresh goods spoil." },
@@ -615,72 +615,88 @@
   }
 
   // src/art.ts
-  var svg = (box, body, cls = "ink") => `<svg class="${cls}" viewBox="${box}" aria-hidden="true" focusable="false">${body}</svg>`;
-  function portraitSvg(id) {
-    const face = '<circle class="wash-cream" cx="30" cy="25" r="11"/><path d="M26 25 h.1 M34 25 h.1" class="dots"/><path d="M27 30 q3 2 6 0"/>';
-    const shoulders = (wash) => `<path class="wash-${wash}" d="M10 58 q2 -18 20 -20 q18 2 20 20z"/>`;
-    if (id === "baker") {
-      return svg("0 0 60 60", `${shoulders("cream")}<path class="wash-ochre" d="M18 44 h24 v14 h-24z"/>${face}<path class="wash-rust" d="M18 20 q12 -14 24 0 q-12 -5 -24 0z"/><circle class="wash-rust" cx="30" cy="10" r="4"/>`);
+  var svg = (box, body, cls) => `<svg class="${cls}" viewBox="${box}" aria-hidden="true" focusable="false">${body}</svg>`;
+  var n1 = (n) => n.toFixed(1);
+  var leaf = (x, y, dx, dy, w, attrs) => {
+    const l = Math.hypot(dx, dy) || 1, ox = -dy / l * w, oy = dx / l * w;
+    return `<path ${attrs} d="M${n1(x)} ${n1(y)} Q${n1(x + dx * 0.45 + ox)} ${n1(y + dy * 0.45 + oy)} ${n1(x + dx)} ${n1(y + dy)} Q${n1(x + dx * 0.45 - ox)} ${n1(y + dy * 0.45 - oy)} ${n1(x)} ${n1(y)}z"/>`;
+  };
+  var flower = (x, y, r, petal, eye) => {
+    let o = "";
+    for (let a = -90; a < 270; a += 72) {
+      const q = a * Math.PI / 180;
+      o += `<circle ${petal} cx="${n1(x + Math.cos(q) * r * 0.58)}" cy="${n1(y + Math.sin(q) * r * 0.58)}" r="${n1(r * 0.46)}"/>`;
     }
-    if (id === "apothecary") {
-      return svg("0 0 60 60", `${shoulders("slate")}<path d="M27 40 l3 6 l3 -6"/>${face}<circle cx="25.5" cy="25" r="3"/><circle cx="34.5" cy="25" r="3"/><path d="M28.5 25 h3"/><path class="wash-cream" d="M21 31 q9 12 18 0 q-9 4 -18 0z"/><path d="M20 19 q10 -9 20 0"/>`);
+    return `${o}<circle ${eye} cx="${x}" cy="${y}" r="${n1(r * 0.27)}"/>`;
+  };
+  var ear = (x, top, pairs, s, attrs) => {
+    let o = `<ellipse ${attrs} cx="${x}" cy="${n1(top)}" rx="${n1(1.25 * s)}" ry="${n1(2.3 * s)}"/>`;
+    for (let i = 0; i < pairs; i += 1) for (const side of [-1, 1]) {
+      const cx = x + side * 1.9 * s, cy = top + (2.6 + i * 3.1) * s;
+      o += `<ellipse ${attrs} cx="${n1(cx)}" cy="${n1(cy)}" rx="${n1(1.3 * s)}" ry="${n1(2.2 * s)}" transform="rotate(${side * 28} ${n1(cx)} ${n1(cy)})"/>`;
     }
-    return svg("0 0 60 60", `${shoulders("sage")}${face}<path class="wash-ochre" d="M12 18 q18 -8 36 0 q-18 4 -36 0z"/><path class="wash-ochre" d="M21 16 q9 -12 18 0z"/><circle class="wash-rose" cx="40" cy="13" r="3.4"/><path d="M38 15 l-3 3"/>`);
-  }
+    return o;
+  };
   function weatherSvg(w) {
-    const sun = (cx, cy, r) => {
+    const sun = (cx, cy, r, c) => {
       let rays = "";
       for (let a = 0; a < 360; a += 45) {
-        const rad = a * Math.PI / 180;
-        rays += `<path d="M${(cx + Math.cos(rad) * (r + 2)).toFixed(1)} ${(cy + Math.sin(rad) * (r + 2)).toFixed(1)} L${(cx + Math.cos(rad) * (r + 5)).toFixed(1)} ${(cy + Math.sin(rad) * (r + 5)).toFixed(1)}"/>`;
+        const q = a * Math.PI / 180, x = Math.cos(q), y = Math.sin(q);
+        rays += `M${n1(cx + x * (r + 2.6))} ${n1(cy + y * (r + 2.6))} L${n1(cx + x * (r + 5.4))} ${n1(cy + y * (r + 5.4))}`;
       }
-      return `<circle class="wash-ochre" cx="${cx}" cy="${cy}" r="${r}"/>${rays}`;
+      return `<circle fill="${c}" cx="${cx}" cy="${cy}" r="${r}"/><path stroke="${c}" stroke-width="2.4" stroke-linecap="round" d="${rays}"/>`;
     };
-    const cloud = (dx, dy) => `<path class="wash-cloud" transform="translate(${dx} ${dy})" d="M8 22 q-5 0 -5 -4 q0 -4 5 -4 q1 -6 8 -6 q6 0 8 5 q5 0 5 5 q0 4 -5 4z"/>`;
+    const cloud = (dy, c) => `<path fill="${c}" transform="translate(0 ${dy})" d="M8 24 a5.5 5.5 0 0 1 -.4 -11 a8 8 0 0 1 15 -1.6 a6.4 6.4 0 0 1 1.6 12.6z"/>`;
+    const wind = (d) => `<path fill="none" stroke="#4B6069" stroke-width="3" stroke-linecap="round" d="${d}"/>`;
     const body = {
-      sun: sun(16, 16, 6),
-      fair: sun(11, 11, 4.5) + cloud(2, 4),
-      rain: cloud(0, -2) + '<path d="M10 24 l-2 5 M16 24 l-2 5 M22 24 l-2 5" class="rain"/>',
-      frost: '<path d="M16 4 v24 M5.6 10 l20.8 12 M5.6 22 l20.8 -12" class="frostline"/><path d="M13 6 l3 3 l3 -3 M13 26 l3 -3 l3 3" class="frostline"/>',
-      drought: sun(16, 11, 5) + '<path d="M4 26 h24 M10 26 l2 -3 l3 3 M19 26 l2 -2 l2 2" class="crack"/>',
-      gale: '<path d="M3 10 h16 q5 0 5 -4 q0 -3 -3 -3" /><path d="M3 17 h22 q4 0 4 4 q0 3 -3 3"/><path d="M6 24 h10"/><path class="wash-slate" d="M20 8 q4 4 0 8 q6 -2 6 -4z"/>'
+      sun: sun(16, 16, 6.4, "#D9942A"),
+      fair: sun(20, 11, 4.8, "#D9942A") + cloud(3, "#86A5B3"),
+      rain: `${cloud(-3, "#5F8296")}<path stroke="#2F78A3" stroke-width="2.6" stroke-linecap="round" d="M10 24.5 l-1.6 4.5 M17 24.5 l-1.6 4.5 M24 24.5 l-1.6 4.5"/>`,
+      frost: '<path fill="none" stroke="#2F78A3" stroke-width="2.6" stroke-linecap="round" d="M16 4 V28 M5.6 10 L26.4 22 M5.6 22 L26.4 10 M12.6 6.4 L16 9.6 L19.4 6.4 M12.6 25.6 L16 22.4 L19.4 25.6"/>',
+      drought: `${sun(16, 11.6, 5, "#C9562F")}<path fill="#8A6045" d="M2 24 h9 l1.6 3 -1 3 H2z M13.6 24 h7 l-1.4 3 1.6 3 h-7 l1 -3z M23 24 h7 v6 h-6.6 l-1.8 -3z"/>`,
+      gale: wind("M4 11 H18 a4 4 0 1 0 -3.6 -5.6") + wind("M4 17.4 H25 a4 4 0 1 1 -3.8 5.4") + wind("M4 23.8 H14 a2.8 2.8 0 1 1 -2.6 4")
     };
-    return svg("0 0 32 32", body[w], `ink weather weather--${w}`);
+    return svg("0 0 32 32", body[w], `weather weather--${w}`);
   }
   function goodSvg(g) {
+    const cut = 'fill="#FFFBF0"';
     const body = {
-      grain: '<path d="M12 22 V6"/><ellipse class="wash-ochre" cx="10" cy="9" rx="1.6" ry="2.6"/><ellipse class="wash-ochre" cx="14" cy="9" rx="1.6" ry="2.6"/><ellipse class="wash-ochre" cx="10" cy="14" rx="1.6" ry="2.6"/><ellipse class="wash-ochre" cx="14" cy="14" rx="1.6" ry="2.6"/>',
-      flour: '<path class="wash-cream" d="M6 21 q-1 -10 3 -13 l-1 -3 h8 l-1 3 q4 3 3 13z"/><path d="M8 8 h8"/>',
-      herbs: '<path d="M12 22 V8"/><path class="wash-sage" d="M12 12 q-6 -1 -6 -6 q5 1 6 6z"/><path class="wash-sage" d="M12 16 q6 -1 6 -6 q-5 1 -6 6z"/>',
-      dried: '<path d="M9 22 L12 6 M12 22 V6 M15 22 L12 6"/><path class="wash-ochre" d="M8 14 h8 v2 h-8z"/><path class="wash-sage" d="M12 6 q-4 1 -5 4 M12 6 q4 1 5 4"/>',
-      blooms: '<path d="M12 22 V12"/><circle class="wash-rose" cx="12" cy="8" r="4"/><circle class="wash-ochre" cx="12" cy="8" r="1.4"/>',
-      pressed: '<path class="wash-cream" d="M4 4 h16 v16 h-16z"/><circle class="wash-rose" cx="12" cy="11" r="3.4"/><path d="M12 14 v4"/>'
+      grain: `<path stroke="#B8801C" stroke-width="1.7" stroke-linecap="round" d="M12 23 V8"/>${ear(12, 3.6, 4, 1.18, 'fill="#B8801C"')}`,
+      flour: `<path fill="#17303F" d="M8.4 2 Q12 3.6 15.6 2 L14.8 6 H9.2z M7.6 7.4 H16.4 Q21.6 13 19.8 21 Q12 23.6 4.2 21 Q2.4 13 7.6 7.4z"/>${ear(12, 12, 2, 0.95, cut)}`,
+      herbs: `<path stroke="#3E6B4F" stroke-width="1.7" stroke-linecap="round" d="M12 23 V7"/>${leaf(12, 8.4, 0, -7.4, 3.8, 'fill="#3E6B4F"')}${[[13.4, 7], [19.4, 8.4]].map(([y, s]) => leaf(12, y, -s, -5.4, 4.2, 'fill="#3E6B4F"') + leaf(12, y, s, -5.4, 4.2, 'fill="#3E6B4F"')).join("")}`,
+      dried: `<path fill="#8A6045" d="M8.4 1.4 L11 8 H13 L15.6 1.4 L13.2 2.6 L12 1 L10.8 2.6z"/><rect fill="#D07A4C" x="8.8" y="7.6" width="6.4" height="2.6"/>${[[-7.6, 10.4], [-4, 12.4], [0, 13], [4, 12.4], [7.6, 10.4]].map(([dx, dy]) => leaf(12, 10, dx, dy, 3, 'fill="#8A6045"')).join("")}`,
+      blooms: `<path stroke="#3E6B4F" stroke-width="2" stroke-linecap="round" d="M12 23 V13"/>${leaf(12, 21.4, 7, -4.4, 2.6, 'fill="#3E6B4F"')}${flower(12, 8.2, 8, 'fill="#C2506C"', 'fill="#F2BE45"')}`,
+      pressed: `<path fill="#6B4A72" fill-rule="evenodd" d="M2 2 H22 V22 H2z M4.8 4.8 V19.2 H19.2 V4.8z"/><path stroke="#6B4A72" stroke-width="1.6" d="M12 18.6 V11"/>${flower(12, 10.4, 5.4, 'fill="#6B4A72"', cut)}`
     };
-    return svg("0 0 24 24", body[g], "ink good");
+    return svg("0 0 24 24", body[g], "good-art");
   }
-  function hedgeSvg() {
-    let bush = "";
-    for (let i = 0; i < 7; i += 1) bush += `<circle cx="${10 + i * 12}" cy="${26 - i % 2 * 5}" r="9"/>`;
-    return `<svg class="hedge" viewBox="0 0 92 44" aria-hidden="true" focusable="false"><g fill="#2E5D4B">${bush}</g><path d="M2 40 q46 -6 88 0" fill="none" stroke="#8A6045" stroke-width="3"/></svg>`;
+  function hedgeSvg(cut = false) {
+    let o = "";
+    if (cut) for (let i = 0; i < 6; i += 1) o += `<path stroke="#6E8F78" stroke-width="4" stroke-linecap="round" d="M${11 + i * 14} 44 l${i % 2 ? 2 : -2} ${-9 - i % 3 * 3}"/>`;
+    else {
+      const at = [[12, 32, 12], [80, 32, 12], [28, 24, 14], [64, 24, 14], [46, 17, 15], [36, 34, 13], [58, 34, 13]];
+      for (const [x, y, r] of at) o += `<circle fill="#2E5D4B" cx="${x}" cy="${y}" r="${r}"/>`;
+      for (const [x, y, r] of at) o += `<path fill="none" stroke="#5E9079" stroke-width="2" stroke-linecap="round" d="M${n1(x - r * 0.6)} ${n1(y - r * 0.15)} A${n1(r * 0.62)} ${n1(r * 0.62)} 0 0 1 ${n1(x - r * 0.05)} ${n1(y - r * 0.62)}"/>`;
+    }
+    return svg("0 0 92 46", o, "hedge");
   }
-  function pressedFlowerSvg(wash) {
-    let petals = "";
-    for (let a = 0; a < 360; a += 72) petals += `<ellipse class="wash-${wash}" cx="10" cy="5.5" rx="3" ry="4.4" transform="rotate(${a} 10 10)"/>`;
-    return svg("0 0 20 20", `${petals}<circle class="wash-ochre" cx="10" cy="10" r="2"/>`, "ink pressed");
-  }
-  function basketSvg() {
-    return svg("0 0 32 24", '<path class="wash-ochre" d="M3 9 h26 l-3 13 h-20z"/><path d="M8 9 q8 -12 16 0"/><path d="M6 14 h20 M7 18 h18"/>', "ink basket-art");
+  function pressedFlowerSvg() {
+    return svg("0 0 20 20", flower(10, 10, 9, 'fill="#D2603F"', 'fill="#F2BE45"'), "pressed");
   }
   function toolSvg(id) {
+    const line = (d, w, cls = "s") => `<path class="s ${cls}" stroke-width="${w}" d="${d}"/>`;
     const body = {
-      water: '<path class="wash-slate" d="M8 14 h14 v14 h-14z"/><path d="M22 18 l8 -6 l1 2 M8 17 q-5 0 -5 5 M10 14 q5 -6 10 0"/><path d="M31 15 l2 1 M31 13 l2 -1" class="rain"/>',
-      mulch: '<path class="wash-ochre" d="M3 28 q15 -14 30 0z"/><path d="M8 25 l5 -3 M14 22 l6 2 M20 20 l5 4 M10 27 l7 -2 M18 26 l8 -1"/>',
-      cloche: '<path class="wash-cloud" d="M7 28 q0 -20 11 -20 q11 0 11 20z"/><path d="M18 8 v-3 M15 5 h6 M4 28 h28"/><path d="M18 26 v-6" /><path class="wash-sage" d="M18 22 q-4 -1 -4 -4 q4 1 4 4z"/>',
-      feed: '<path class="wash-cream" d="M9 30 q-3 -12 2 -18 l-1 -4 h14 l-1 4 q5 6 2 18z"/><path d="M11 12 h12 M14 20 h6 M17 17 v6"/>',
-      prune: '<circle cx="11" cy="26" r="4"/><circle cx="23" cy="26" r="4"/><path d="M13 23 L24 6 M21 23 L10 6"/><path class="wash-rust" d="M24 6 l-3 6 l2 1z"/>',
-      compost: '<path class="wash-ochre" d="M4 30 q14 -22 28 0z"/><path d="M10 26 q2 -3 4 0 M18 22 q2 -3 4 0 M22 27 q2 -3 4 0"/><path class="wash-sage" d="M16 14 q-3 -4 0 -7 q3 3 0 7z"/>'
+      water: `<path class="p" d="M12.5 13 H26 L27.6 31 H11z"/><path class="p" d="M12.6 26 L4.6 12.6 L7 11 L12.8 17.6z"/><path class="p" d="M1.4 13.6 L8.6 8.4 L9.8 10.2 L2.6 15.4z"/>${line("M14 13 Q14 4.4 19.4 4.4 Q24.6 4.4 24.8 13", 2.4)}${line("M26.8 16.4 Q34 16.6 33 22.6 Q32 27.4 27.6 27.6", 2.4)}<rect class="h-gold" x="11.9" y="18.6" width="14.8" height="3.2"/>${[[2.2, 19.6], [6.2, 22], [2.8, 27]].map(([x, y]) => `<path class="p" d="M${x} ${y - 2.6} Q${x + 2.4} ${y + 1} ${x} ${y + 1.8} Q${x - 2.4} ${y + 1} ${x} ${y - 2.6}z"/>`).join("")}`,
+      mulch: `<path class="p" d="M1.5 31 Q8 14.6 18 14.6 Q28 14.6 34.5 31z"/>${line("M3 24.4 L13.6 19.6 M9 15.6 L18.6 21.4 M19.4 11.6 L15.4 24.4 M27.4 13.4 L19.8 25.8 M33.4 23.4 L22 20.4 M7.4 28.6 L18 26.6 M21.6 28.8 L31 27", 1.9, "h-gold-l")}`,
+      cloche: `<path class="p" opacity=".34" d="M6 29 V18 Q6 6.4 18 6.4 Q30 6.4 30 18 V29z"/>${line("M6 29 V18 Q6 6.4 18 6.4 Q30 6.4 30 18 V29", 2.2)}<circle class="p" cx="18" cy="3.8" r="2.7"/><rect class="p" x="2.6" y="28.4" width="30.8" height="3.4"/>${line("M18 28 V17.4", 2.2, "h-leaf-l")}${leaf(18, 21.6, -8, -6.6, 4.6, 'class="h-leaf"')}${leaf(18, 19.4, 7.6, -6.8, 4.6, 'class="h-leaf"')}`,
+      feed: `<path class="p" d="M10.4 2 Q14 4.4 18 2.6 Q22 4.4 25.6 2 L23 8.6 H13z"/><path class="p" d="M12.4 11.4 H23.6 Q33.4 19 30 31.4 Q18 34 6 31.4 Q2.6 19 12.4 11.4z"/><rect class="h-rust" x="11.6" y="8.2" width="12.8" height="3.6"/>${leaf(13, 28.4, 10.6, -11.6, 8.4, 'fill="#3E6B4F"')}`,
+      prune: `<path class="p" d="M16 19.4 L6.6 1.6 Q3 11.4 13.4 21.6z"/><path class="p" d="M20 19.4 L29.4 1.6 Q33 11.4 22.6 21.6z"/>${line("M21 17.6 Q12 22 10.4 31", 4.2, "h-rust-l")}${line("M15 17.6 Q24 22 25.6 31", 4.2, "h-rust-l")}<circle class="p" cx="18" cy="19.2" r="2.5"/>`,
+      compost: `<path fill="#A9BFA9" d="M7 16 Q11 7.6 18 9 Q26 7.6 29 16z"/>${leaf(17.6, 12, -9.4, -7.4, 5, 'class="h-leaf"')}${leaf(18.4, 12, 8.6, -10, 5.4, 'class="h-leaf"')}<path class="p" d="M3.4 15 H32.6 V19 H3.4z M3.4 21 H32.6 V25 H3.4z M3.4 27 H32.6 V31 H3.4z M6 13 H9.6 V33 H6z M26.4 13 H30 V33 H26.4z"/>`,
+      mill: `<path class="p" d="M8.4 10.2 H27.6 L30.4 31 Q18 34 5.6 31z"/><path class="p" d="M7.4 3.4 L10.6 5 L14.2 3 L18 5 L21.8 3 L25.4 5 L28.6 3.4 V8.4 H7.4z"/>${ear(18, 15.4, 4, 1.24, 'class="h-gold"').replaceAll('class="h-gold"', 'fill="#C98A1B"')}<path stroke="#C98A1B" stroke-width="1.8" stroke-linecap="round" d="M18 30 V17"/>`,
+      dry: `<rect class="p" x="2" y="1.6" width="32" height="3"/>${line("M18 4 V10", 2)}${line("M18 11 L14 6.6 M18 11 L22 6.6", 2)}<rect class="h-rust" x="13.8" y="10.4" width="8.4" height="3"/>${[[-12.4, 14], [-6.4, 17.4], [0, 19], [6.4, 17.4], [12.4, 14]].map(([dx, dy]) => line(`M18 13 L${18 + dx} ${13 + dy}`, 1.8) + leaf(18 + dx * 0.4, 13 + dy * 0.4, dx * 0.25 - 4, dy * 0.3, 1.8, 'class="p"') + leaf(18 + dx * 0.4, 13 + dy * 0.4, dx * 0.25 + 4, dy * 0.3, 1.8, 'class="p"') + leaf(18 + dx * 0.72, 13 + dy * 0.72, dx * 0.4, dy * 0.4, 3.6, 'class="h-gold"')).join("")}`,
+      press: `<path class="p" fill-rule="evenodd" d="M3 5.6 H33 V31.6 H3z M7.4 10 V27.2 H28.6 V10z"/><path class="p" d="M5.4 1.4 H11 V4 H5.4z M25 1.4 H30.6 V4 H25z M7.2 3 H9.2 V6 H7.2z M26.8 3 H28.8 V6 H26.8z"/>${line("M18 26.6 V19", 2)}${leaf(18, 26, 6.4, -4.6, 2.6, 'class="p"')}${leaf(18, 26, -6.4, -4.6, 2.6, 'class="p"')}${flower(18, 16.4, 6.4, 'class="h-rose"', 'class="h-gold"')}`
     };
-    return svg("0 0 36 34", body[id] ?? "", "ink tool");
+    return svg("0 0 36 34", body[id] ?? "", "tool");
   }
 
   // src/plants.ts
@@ -795,7 +811,7 @@
       }
     }
     const veil = `<rect y="14" width="${w}" height="${f1((bench - 14) * Math.min(1, frost))}" fill="#EAF4F8" opacity="${(0.1 + frost * 0.22).toFixed(2)}"/>`;
-    return `${veil}<path d="${d}" fill="none" stroke="#F4FAFC" stroke-width="1.3" stroke-linecap="round" opacity=".9"/>`;
+    return `${veil}<path d="${d}" fill="none" stroke="#F4FAFC" stroke-width="${w < 620 ? 0.9 : 1.3}" stroke-linecap="round" opacity="${w < 620 ? 0.65 : 0.8}"/>`;
   }
   var SKY = {
     sun: ["#2F78A3", "#7FB6CC"],
@@ -805,8 +821,8 @@
     drought: ["#8A5A3A", "#D9A566"],
     gale: ["#1C3346", "#486478"]
   };
-  function glasshouse(w, h, weather, frost, uid = "sky") {
-    const [a, b] = SKY[weather], eave = Math.round(h * 0.3), ridge = 14, bench = h - 58;
+  function glasshouse(w, h, weather, frost, uid = "sky", staging = 58, shelf = 0) {
+    const [a, b] = SKY[weather], eave = Math.round(h * 0.3), ridge = 14, bench = h - staging;
     const bars = Math.max(6, Math.round(w / 88)), step = w / bars;
     let o = "", x = 0;
     o += `<defs><linearGradient id="${uid}" x2="0" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>`;
@@ -827,11 +843,21 @@
     }
     for (let y = eave + 62; y < bench - 20; y += 62) o += `<path stroke-width="1.4" d="M0 ${y} H${w}"/>`;
     o += `</g><path d="M${f1(w * 0.08)} ${ridge} L${f1(w * 0.3)} ${f1(bench)} h${f1(w * 0.09)} L${f1(w * 0.17)} ${ridge}z" fill="#fff" opacity=".10"/><path d="M${f1(w * 0.55)} ${ridge} L${f1(w * 0.77)} ${f1(bench)} h${f1(w * 0.03)} L${f1(w * 0.58)} ${ridge}z" fill="#fff" opacity=".10"/>`;
-    o += `<rect y="${f1(bench)}" width="${w}" height="58" fill="#4A3024"/><rect y="${f1(bench)}" width="${w}" height="7" fill="#8A6045"/><rect y="${f1(bench + 7)}" width="${w}" height="4" fill="#3B251B"/>`;
+    o += `<rect y="${f1(bench)}" width="${w}" height="${staging}" fill="#4A3024"/><rect y="${f1(bench)}" width="${w}" height="7" fill="#8A6045"/><rect y="${f1(bench + 7)}" width="${w}" height="4" fill="#3B251B"/>`;
+    if (shelf) o += `<rect y="${f1(shelf)}" width="${w}" height="8" fill="#8A6045"/><rect y="${f1(shelf + 8)}" width="${w}" height="4" fill="#3B251B"/>`;
     return `<svg class="house" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" preserveAspectRatio="none" aria-hidden="true">${o}</svg>`;
   }
 
   // src/render.ts
+  function plateSize(iw, ih) {
+    const clamp = (lo, n, hi) => Math.round(Math.max(lo, Math.min(hi, n)));
+    if (iw >= 900) {
+      const w2 = Math.min(iw, 1320) - 48 - 24 - (iw < 1200 ? 340 : 384);
+      return [w2, clamp(280, ih - 384, w2 * 0.6)];
+    }
+    const w = iw - 32;
+    return [w, clamp(264, ih - 368, w < 620 ? 288 + Math.max(0, ih - 844) / 2 : w * 0.5)];
+  }
   var esc = (text) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   var NB = "\xA0";
   var plural = (n, word) => `${n}${NB}${word}${n === 1 ? "" : "s"}`;
@@ -864,10 +890,7 @@
     if (opts.selected) classes.push("is-selected");
     if (opts.dim) classes.push("is-dim");
     if (opts.target) classes.push("is-target");
-    let art = "";
-    if (card.crop) art = plantSvg(card.crop, 99, true);
-    else if (card.process) art = goodSvg(card.process === "grain" ? "flour" : card.process === "herbs" ? "dried" : "pressed");
-    else art = toolSvg(card.id);
+    const art = card.crop ? plantSvg(card.crop, 99, true) : toolSvg(card.id);
     const label = `${card.name}. ${card.text}`;
     return `<button class="${classes.join(" ")}" type="button"${data} data-tip="card:${esc(card.id)}" aria-label="${esc(label)}"${opts.selected ? ' aria-current="true"' : ""}>
     <span class="card__art">${art}</span>
@@ -877,10 +900,9 @@
   }
   function ribbon(name, label, value, max, note, pulse2, extra = "") {
     const pct = Math.max(0, Math.min(100, value / max * 100));
-    const wash = { bloom: "sage", frost: "slate", blight: "rust" }[name];
     return `<button class="ribbon ribbon--${name}${pulse2 ? " pulse" : ""}" type="button" data-tip="bar:${name}" data-coach="${name}" aria-label="${label}: ${value} of ${max}. ${esc(note)}">
-    <span class="ribbon__head"><span class="ribbon__label">${label}</span><span class="ribbon__value">${value}<small> / ${max}</small></span></span>
-    <span class="ribbon__track">${extra}<span class="ribbon__fill" style="width:${pct.toFixed(1)}%"></span><span class="ribbon__flower" style="left:${pct.toFixed(1)}%">${pressedFlowerSvg(wash)}</span></span>
+    <span class="ribbon__head"><span class="ribbon__label">${label}</span> <span class="ribbon__value"><b>${value}</b>/${max}</span></span>
+    <span class="ribbon__track"><span class="ribbon__fill" style="width:${pct.toFixed(1)}%"></span>${extra}</span>
     <span class="ribbon__note">${esc(note)}</span>
   </button>`;
   }
@@ -889,28 +911,31 @@
     const info = today(r);
     const nextGale = r.weather.findIndex((w, d) => d >= r.day && w === "gale");
     const frostNote = info.season === "gale" ? `The Gale blows: +${frostToday(r, "gale")} a day` : nextGale > 0 ? `Gale in ${plural(nextGale - r.day, "day")}: +${galeJump(r)} on arrival` : `+${frostToday(r, "fair")} a day`;
-    const blightNote = r.blight > BLIGHT_SAFE ? `Harvests \u2212${r.blight - BLIGHT_SAFE} each` : r.blightFloor ? `Floor ${r.blightFloor} \xB7 safe up to ${BLIGHT_SAFE}` : `Safe up to ${BLIGHT_SAFE}`;
+    const blightNote = r.blight > BLIGHT_SAFE ? `Harvests \u2212${r.blight - BLIGHT_SAFE} each` : r.blightFloor ? `Floor ${r.blightFloor}, safe up to ${BLIGHT_SAFE}` : `Safe up to ${BLIGHT_SAFE}`;
     const floor = r.blightFloor ? `<span class="ribbon__floor" style="width:${(r.blightFloor / BLIGHT_MAX * 100).toFixed(1)}%"></span>` : "";
     const safe = `<span class="ribbon__safe" style="left:${(BLIGHT_SAFE / BLIGHT_MAX * 100).toFixed(1)}%"></span>`;
-    return `<section class="ribbons" aria-label="The three bars">
+    return `<section class="ribbons${v.wide ? "" : " tally"}" aria-label="The three bars">
     ${ribbon("bloom", "Bloom", r.bloom, BLOOM_GOAL, `${BLOOM_GOAL - r.bloom} to go`, v.pulse.includes("bloom"))}
     ${ribbon("frost", "Frost", r.frost, FROST_MAX, frostNote, v.pulse.includes("frost"))}
     ${ribbon("blight", "Blight", r.blight, BLIGHT_MAX, blightNote, v.pulse.includes("blight"), floor + safe)}
   </section>`;
   }
-  function almanacStrip(r) {
+  var endButton = '<button class="primary" type="button" data-end>End the day</button>';
+  function almanacStrip(v) {
+    const r = v.run;
     const days = forecast(r.weather, r.day).map((f, i) => {
       const label = i === 0 ? "Today" : `Day ${f.day + 1}`;
       const season = f.info.dayOfSeason === 0 && i > 0 ? `<span class="day__season">${SEASON_NAME[f.info.season]}</span>` : "";
-      return `<button class="day day--${f.weather}${i === 0 ? " day--today" : ""}" type="button" data-tip="weather:${f.day}" aria-label="${label}: ${WEATHER_NAME[f.weather]}, ${SEASON_NAME[f.info.season]}">
-      ${season}<span class="day__when">${label}</span>${weatherSvg(f.weather)}<span class="day__what">${WEATHER_NAME[f.weather]}</span>
+      return `<button class="day day--${f.weather} day--in-${f.info.season}${i === 0 ? " day--today" : ""}${season ? " day--turn" : ""}" type="button" data-tip="weather:${f.day}" aria-label="${label}: ${WEATHER_NAME[f.weather]}, ${SEASON_NAME[f.info.season]}">
+      ${weatherSvg(f.weather)}<span class="day__when">${label}${season}</span><span class="day__what">${WEATHER_NAME[f.weather]}</span>
     </button>`;
     }).join("");
-    const pages = r.pages.map((p) => `<button class="page-chip" type="button" data-tip="page:${p}">${esc(PAGES[p].name)}</button>`).join("");
-    return `<section class="almanac" data-coach="almanac" aria-label="The almanac: the weather ahead">
-    <div class="almanac__days">${days}</div>
-    ${pages ? `<div class="almanac__pages"><span class="caption">Almanac pages</span>${pages}</div>` : ""}
-  </section>`;
+    return `<section class="almanac" data-coach="almanac" aria-label="The almanac: the weather ahead">${days}${v.wide ? endButton : ""}</section>`;
+  }
+  var tagsInHeader = (v) => v.wide === true && (v.plate?.[0] ?? 824) >= 824;
+  function pageTags(r) {
+    if (!r.pages.length) return "";
+    return `<div class="pages" role="group" aria-label="Your almanac pages">${r.pages.map((p) => `<button class="page-chip" type="button" data-tip="page:${p}">${esc(PAGES[p].name)}</button>`).join("")}</div>`;
   }
   function planterHtml(r, p, i, targets) {
     const target = targets.includes(i);
@@ -930,9 +955,10 @@
       const flags = [p.mulch && "mulch", p.cloche && "cloche", p.fed && `fed +${p.fed}`].filter(Boolean).join(" \xB7 ");
       const yields = Object.entries(harvestYield(r, p)).map(([g, n]) => `${n} ${g}`).join(" + ");
       name = crop.name;
-      state = ripe ? `Harvest ${yields}` : `${Math.min(p.growth, crop.days)} of ${crop.days} growth`;
+      const pair = Object.keys(crop.yields).length > 1;
+      state = ripe ? pair ? yields : `Harvest ${yields}` : `${Math.min(p.growth, crop.days)} of ${crop.days} growth`;
       art = `<span class="bed__art">${plantSvg(p.crop, p.growth, ripe)}${p.cloche ? '<span class="mark mark--cloche" aria-hidden="true"></span>' : ""}</span>`;
-      label = `Planter ${i + 1}${p.hedge ? " (hedge ground)" : ""}: ${crop.name}, ${state}${flags ? `, ${flags}` : ""}.`;
+      label = `Planter ${i + 1}${p.hedge ? " (hedge ground)" : ""}: ${crop.name}, ${ripe && pair ? "Harvest " : ""}${state}${flags ? `, ${flags}` : ""}.`;
     }
     return `<button class="${classes.join(" ")}" type="button" data-planter="${i}" data-tip="planter:${i}" aria-label="${esc(label)}">${art}<span class="bed__box">${boxMarks}<span class="bed__name">${esc(name)}</span><span class="bed__state">${esc(state)}</span></span></button>`;
   }
@@ -940,36 +966,37 @@
   var sceneHtml = "";
   function garden(v) {
     const r = v.run;
-    const wide = v.wide === true;
-    const w = wide ? 824 : 358, h = wide ? 416 : 288;
+    const [w, h] = v.plate ?? (v.wide ? [824, 416] : [358, 288]);
     const targets = v.selected !== null && CARDS[r.hand[v.selected]]?.target !== "hand" ? targetsFor(r, v.selected) : [];
     const beds = r.planters.map((p, i) => planterHtml(r, p, i, targets)).join("");
     let hedge = "";
     if (r.planters.length < PLANTERS_MAX) {
       const open = hedgeAvailable(r);
       hedge = `<button class="bed bed--wild${open ? "" : " is-done"}" type="button" data-hedge data-tip="hedge" aria-label="The hedge. ${open ? `${r.stats.cleared === 0 ? `Its wildlife adds ${HEDGE_POLLEN} to every harvest. ` : ""}Clear it for one more planter, raising Blight.` : "Already cleared this year."}">
-      <span class="bed__art bed__art--hedge">${hedgeSvg()}</span><span class="bed__label"><span class="bed__name">The hedge</span><span class="bed__state">${hedgeStands(r) ? `Uncut: harvests +${HEDGE_POLLEN}` : open ? "Clear for a planter" : "Cut back this year"}</span></span></button>`;
+      <span class="bed__art bed__art--hedge">${hedgeSvg(r.clearedYear === today(r).year)}</span><span class="bed__label"><span class="bed__name">The hedge</span><span class="bed__state">${hedgeStands(r) ? `Harvests +${HEDGE_POLLEN}` : open ? "Clear for a planter" : "Cut back this year"}</span></span></button>`;
     }
-    const cols = r.planters.length + (hedge ? 1 : 0);
+    const cells = r.planters.length + (hedge ? 1 : 0);
+    const oneRow = (w - 32) / cells >= 104;
+    const row = oneRow ? h - 24 : Math.floor((h - 16) / 2);
+    const box = oneRow ? 54 : 42, foot = oneRow ? 8 : 13;
+    const art = Math.min(row - box - foot - 4, Math.round((h - 58) * 0.486));
     const weather = r.weather[r.day];
     const key = `${w}|${h}|${weather}|${r.frost}|${beds}${hedge}`;
     if (key !== sceneKey) {
       sceneKey = key;
-      sceneHtml = `<section class="garden" data-coach="garden" aria-label="The planters"><h2 class="heading">The sunhouse</h2>
-      <div class="scene" style="width:${w}px;height:${h}px">${glasshouse(w, h, weather, r.frost / FROST_MAX)}
-        <div class="beds" style="--cols:${cols}">${beds}${hedge}</div>
+      const plate2 = oneRow ? glasshouse(w, h, weather, r.frost / FROST_MAX) : glasshouse(w, h, weather, r.frost / FROST_MAX, "sky", 13, h - row - 13);
+      sceneHtml = `<section class="garden" data-coach="garden" aria-label="The planters">
+      <div class="scene" style="height:${h}px">${plate2}
+        <div class="beds${oneRow ? "" : " beds--two"}" style="--cols:${oneRow ? cells : 3};--row:${row}px;--art:${art}px;--box:${box}px;--foot:${foot}px">${beds}${hedge}</div>
       </div></section>`;
     }
     return sceneHtml;
   }
   function orderHtml(r, o) {
     const ok = canFill(r.larder, o.wants);
-    const want = Object.entries(o.wants).map(([g, n]) => {
-      const short = (missing(r.larder, o.wants)[g] ?? 0) > 0;
-      return `<span class="want${short ? " want--short" : ""}">${goodSvg(g)}<span>${n}</span></span>`;
-    }).join("");
+    const want = Object.entries(o.wants).map(([g, n]) => `<span class="want">${goodSvg(g)}<b>${n}${NB}${g}</b></span>`).join("");
     return `<button class="order${ok ? " can-fill" : ""}" type="button" data-fill="${o.id}" data-tip="order:${o.id}" aria-label="${esc(`Order: ${goodsText(o.wants)} for ${o.bloom} Bloom. ${ok ? "Tap to fill." : "Not enough in the larder yet."}`)}">
-    <span class="order__wants">${want}</span><span class="order__foot"><span class="order__pay">${o.bloom} Bloom</span><span class="order__act">${ok ? "Fill" : "need more"}</span></span>
+    <span class="order__wants">${want}</span><span class="order__foot"><span class="order__pay">${o.bloom} Bloom</span>${ok ? '<span class="order__act">Fill</span>' : ""}</span>
   </button>`;
   }
   function village(v) {
@@ -981,7 +1008,7 @@
       const orders = r.offers[id];
       const body = gale ? '<p class="regular__note">Shut in by the Gale.</p>' : orders.length ? orders.map((o) => orderHtml(r, o)).join("") : '<p class="regular__note">Nothing more this season.</p>';
       return `<article class="regular">
-      <button class="regular__who" type="button" data-tip="regular:${id}" aria-label="${esc(`${info.name}, ${info.title}. Likes ${info.likes}`)}">${portraitSvg(id)}<span class="regular__name">${esc(info.name)}</span><span class="regular__title">${esc(info.title)}</span></button>
+      <button class="regular__who" type="button" data-tip="regular:${id}" aria-label="${esc(`${info.name}, ${info.title}. Likes ${info.likes}`)}"><span class="regular__name">${esc(info.name)}</span><span class="regular__title">${esc(info.title.replace("the ", ""))}</span></button>
       <div class="regular__orders">${body}</div>
     </article>`;
     }).join("");
@@ -989,18 +1016,14 @@
       const bloom = deliveryBloom(r, o);
       const relief = frostRelief(bloom, r.frost);
       return `<button class="held${trading ? "" : " is-shut"}" type="button" data-deliver="${o.id}" data-tip="held:${o.id}" aria-label="${esc(`Held for ${REGULAR_INFO[o.regular].name}: deliver for ${bloom} Bloom, Frost minus ${relief}, Blight plus 1.`)}">
-      <span class="held__who">${esc(REGULAR_INFO[o.regular].name)}</span><span class="held__pay">+${bloom} Bloom</span><span class="held__fx">Frost \u2212${relief} \xB7 Blight +1</span><span class="held__act">${trading ? "Deliver" : "After the Gale"}</span>
+      <span class="held__who">${esc(REGULAR_INFO[o.regular].name)}</span><span class="held__fx">+${bloom}${NB}Bloom, Frost${NB}\u2212${relief}, Blight${NB}+1</span><span class="held__act">${trading ? "Deliver" : "After the Gale"}</span>
     </button>`;
     }).join("");
-    const larder = GOODS.map((g) => `<button class="good${r.larder[g] ? "" : " is-none"}" type="button" data-tip="good:${g}" aria-label="${r.larder[g]} ${GOOD_NAME[g]}">${goodSvg(g)}<span>${r.larder[g]}</span></button>`).join("");
-    return `<section class="village" data-coach="village" aria-label="The village">
-    <h2 class="heading">The regulars</h2>
-    <div class="regulars">${regs}</div>
-    <div class="store">
-      <div class="basket"><h3 class="subheading">${basketSvg()} Basket</h3>${held || '<p class="basket__empty">Filled orders wait here until you deliver them.</p>'}</div>
-      <div class="larder"><h3 class="subheading">Larder</h3><div class="larder__goods">${larder}</div></div>
-    </div>
-  </section>`;
+    const goods = GOODS.map((g) => `<button class="good${r.larder[g] ? "" : " is-none"}" type="button" data-tip="good:${g}" aria-label="${r.larder[g]} ${GOOD_NAME[g]}">${goodSvg(g)}<b>${r.larder[g]}</b><span>${g}</span></button>`).join("");
+    const regulars = `<div class="regulars">${regs}</div>`;
+    const larder = `<div class="larder"><h2 class="heading">Larder</h2><div class="larder__goods">${goods}</div></div>`;
+    const basket = held || v.wide ? `<div class="basket"><h2 class="heading">Basket</h2><div class="basket__list">${held || '<p class="basket__empty">Filled orders wait here until you deliver them.</p>'}</div></div>` : "";
+    return `<section class="village" data-coach="village" aria-label="The village">${v.wide ? regulars + larder + (tagsInHeader(v) ? "" : pageTags(r)) + basket : larder + basket + regulars}</section>`;
   }
   function handArea(v) {
     const r = v.run;
@@ -1015,33 +1038,32 @@
     })).join("");
     const tap = v.finePointer ? "Click" : "Tap";
     let hint;
-    if (sel) hint = compostPick ? `${tap} a card to compost it for good, or ${tap.toLowerCase()} Compost again to cancel.` : `${tap} a glowing planter for ${sel.name}, or ${tap.toLowerCase()} the card again to cancel.`;
+    if (sel) hint = compostPick ? `${tap} a card to compost it for good, or Compost again to cancel.` : `${tap} a glowing planter for ${sel.name}, or the card again to cancel.`;
     else if (left === 0) hint = "No plays left. End the day when ready.";
-    else hint = `${tap} a card to play it \xB7 hold it to read it`;
+    else hint = `${tap} a card to play it, hold it to read it.`;
     const news = Boolean(v.toast) && !r.pending.length && v.coach === null && v.screen === "play";
     const away = v.coach !== null && INTRO_STEPS[v.coach].target !== "hand";
     const dots = Array.from({ length: playsPerDay(r) }, (_, k) => `<i class="${k < left ? "on" : ""}"></i>`).join("");
     return `<footer class="hand-area${away ? " is-away" : ""}" data-coach="hand">
     <p class="hint${news ? " hint--news" : ""}" aria-live="polite">${esc(news ? v.toast ?? "" : hint)}</p>
-    <div class="hand" data-hand>${cards || '<p class="hand__empty">No cards left in hand.</p>'}</div>
+    <div class="hand" data-hand style="--n:${Math.max(5, r.hand.length)}">${cards || '<p class="hand__empty">No cards left in hand.</p>'}</div>
     <div class="actions">
-      <span class="plays" aria-label="${plural(left, "play")} left today"><span class="plays__dots" aria-hidden="true">${dots}</span><span class="caption">${plural(left, "play")} left</span></span>
-      <button class="primary" type="button" data-end>End the day</button>
+      <span class="plays" aria-label="${plural(left, "play")} left today"><span class="plays__dots" aria-hidden="true">${dots}</span><span class="plays__text">${plural(left, "play")} left</span></span>
+      ${v.wide ? "" : endButton}
     </div>
   </footer>`;
   }
-  function tally(r) {
-    return `<p class="tally" aria-hidden="true"><span class="tally__bloom">Bloom <b>${r.bloom}</b>/${BLOOM_GOAL}</span><span class="tally__frost">Frost <b>${r.frost}</b>/${FROST_MAX}</span><span class="tally__blight">Blight <b>${r.blight}</b>/${BLIGHT_MAX}</span></p>`;
-  }
-  function header(r) {
+  function header(v) {
+    const r = v.run;
     const info = dayInfo(r.day);
     return `<header class="top">
     <span class="title">Sunhouse</span>
     <button class="when" type="button" data-tip="season:${info.season}" aria-label="Year ${info.year}, ${SEASON_NAME[info.season]}, day ${info.dayOfSeason + 1} of ${info.seasonLength}">
-      <span class="when__year">Year ${info.year} of 3</span><span class="when__season">${SEASON_NAME[info.season]} \xB7 day ${info.dayOfSeason + 1}/${info.seasonLength}</span>
+      <span class="when__year">Year ${info.year} of 3</span><span class="when__season">${SEASON_NAME[info.season]}, day ${info.dayOfSeason + 1}/${info.seasonLength}</span>
     </button>
+    ${tagsInHeader(v) ? pageTags(r) : ""}${v.wide ? ribbons(v) : ""}
     <span class="top__btns">
-      <button class="top__btn" type="button" data-deck-list aria-label="Your seed tin: ${r.deck.length} cards">Tin ${r.deck.length}</button>
+      <button class="top__btn" type="button" data-deck-list aria-label="Your seed tin: ${r.deck.length} cards">Tin <b>${r.deck.length}</b></button>
       <button class="top__btn" type="button" data-help aria-label="How to play">?</button>
     </span>
   </header>`;
@@ -1116,7 +1138,7 @@
       return `<div class="year" role="img" aria-label="${esc(label)}">
       <span class="year__track" aria-hidden="true">
         <span class="year__bar" style="height:${bar.toFixed(1)}%"></span>
-        <span class="year__mark" style="bottom:${bar.toFixed(1)}%">${pressedFlowerSvg("rose")}</span>
+        <span class="year__mark" style="bottom:${bar.toFixed(1)}%">${pressedFlowerSvg()}</span>
         <span class="year__frost" style="bottom:${line.toFixed(1)}%"></span>
       </span>
       <span class="year__label" aria-hidden="true">Year${NB}${i + 1}</span>
@@ -1150,20 +1172,23 @@
     <ul class="kw">${lines}</ul>
     <div class="sheet__btns"><button class="primary" type="button" data-restart>New season</button></div></div></div>`;
   }
-  function startScreen() {
+  function startScreen(v) {
+    const [w, h] = v.plate ?? (v.wide ? [1280, 440] : [390, 460]);
+    const crops = v.wide ? ["wheat", "chamomile", "sweetpea", "poppy", "lavender", "marigold", "sage", "rye"] : ["wheat", "marigold", "poppy", "lavender"];
+    const plants = crops.map((id) => `<span class="bed is-ripe"><span class="bed__art">${plantSvg(id, 99, true)}</span><span class="bed__box"><span class="bed__name">${CROPS[id].name}</span></span></span>`).join("");
     return `<main class="start">
-    <div class="start__art">${plantSvg("lavender", 9, true)}${plantSvg("wheat", 9, true)}${plantSvg("poppy", 9, true)}</div>
+    <div class="start__art" style="height:${h}px;--art:${Math.round(Math.min((h - 58) * 0.6, w / crops.length * 1.6))}px">${glasshouse(w, h, "fair", 0)}<div class="start__bench" aria-hidden="true">${plants}</div></div>
     <h1 class="start__title">Sunhouse</h1>
-    <p class="start__lede">A field journal of three years in a small glasshouse. Grow for the village, keep the Frost off the glass, and mind the Blight.</p>
-    <p class="start__how">Bloom against Frost: every order you deliver warms the sunhouse, and feeds the blight.</p>
+    <p class="start__lede">Three years in a small glasshouse. Grow for the village, keep the Frost off the glass, and mind the Blight.</p>
     <button class="primary" type="button" data-start>Open the journal</button>
   </main>`;
   }
   function renderShell(v) {
-    if (v.screen === "start") return startScreen() + sheetLayer(v);
+    if (v.screen === "start") return startScreen(v) + sheetLayer(v);
     const r = v.run;
     const layers = v.screen === "won" || v.screen === "lost" ? endLayer(v) : v.coach !== null ? coachLayer(v) : r.pending.length ? choiceLayer(r) : v.deckOpen ? deckLayer(r) : "";
-    return `${header(r)}${tally(r)}<main class="page" data-scroll><div class="page__col">${ribbons(v)}${almanacStrip(r)}${garden(v)}</div><div class="page__col">${village(v)}</div></main>${handArea(v)}${layers}${sheetLayer(v)}`;
+    const table = v.wide ? `${header(v)}<main class="page" data-scroll><div class="page__col">${almanacStrip(v)}${garden(v)}${handArea(v)}</div>${village(v)}</main>` : `${header(v)}<main class="page" data-scroll>${ribbons(v)}${almanacStrip(v)}${garden(v)}${village(v)}${pageTags(r)}</main>${handArea(v)}`;
+    return `<div class="table${v.wide ? " table--wide" : ""}">${table}</div>${layers}${sheetLayer(v)}`;
   }
 
   // src/main.ts
@@ -1181,12 +1206,17 @@
   var introDone = introSeen(storage);
   var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
   var wideView = window.matchMedia("(min-width: 900px)");
-  wideView.addEventListener("change", () => render());
+  var startPlate = () => [window.innerWidth, Math.round(window.innerHeight * 0.55)];
+  var plate = () => screen === "start" ? startPlate() : plateSize(window.innerWidth, window.innerHeight);
+  var laidOut = "";
+  window.addEventListener("resize", () => {
+    if (`${wideView.matches}|${plate()}` !== laidOut) render();
+  });
   var seedFromUrl = () => {
     const raw = new URLSearchParams(location.search).get("seed");
     return raw ? hashSeed(raw) : null;
   };
-  var view = () => ({ screen, run, sheet, toast, coach, selected, deckOpen, pulse, finePointer: finePointer.matches, wide: wideView.matches });
+  var view = () => ({ screen, run, sheet, toast, coach, selected, deckOpen, pulse, finePointer: finePointer.matches, wide: wideView.matches, plate: plate() });
   var lastDialog = "";
   function focusSelector(el) {
     if (!el || !root.contains(el)) return null;
@@ -1201,6 +1231,7 @@
     const focusSel = focusSelector(document.activeElement);
     const scroller = root.querySelector("[data-scroll]");
     const scrollTop = scroller ? scroller.scrollTop : 0;
+    laidOut = `${wideView.matches}|${plate()}`;
     root.innerHTML = renderShell(view());
     hideTip();
     const newScroller = root.querySelector("[data-scroll]");
@@ -1284,6 +1315,8 @@
     return null;
   }
   function showTip(el) {
+    if (selected !== null && el.dataset.card !== void 0) return;
+    if (el.classList.contains("leaf")) return;
     const tip = tipFor(el.dataset.tip);
     if (!tip) return;
     tipBox.innerHTML = `<strong>${esc(tip.title)}</strong><span>${esc(tip.body)}</span>`;

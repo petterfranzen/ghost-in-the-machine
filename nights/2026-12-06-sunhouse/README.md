@@ -54,7 +54,7 @@ core loop and the look, and keeps only the deck-building and the garden:
   rule for the rest of the run: longer light, many hands, the millwheel,
   patience, a cold frame, hardy stock, bees, a cellar, a rain barrel, an early
   thaw.
-- **The field-journal look.** Ruled cream paper, ink line drawings of every
+- **The field-journal look** (replaced on 21 Dec, see *The sunprints*). Ruled cream paper, ink line drawings of every
   crop at five growth stages, watercolour washes, ribbon gauges, and cards
   drawn as seed envelopes (seeds), garden tags (practices) and jar labels
   (processing). There is no dark board and nothing glows.
@@ -97,6 +97,32 @@ the summary is drawn from what actually happened and not from a re-run. The
 layout is a two-column grid of ruler lines and a small flex row of columns, so
 it holds at 390x844 and 1280x800 without scrolling.
 
+## The sunprints (21 December)
+
+> Petter: the game looks "very amateurish".
+
+Early botanical albums were cyanotypes: plants laid on blue paper in the sun.
+The rules, the balance and every word on the cards are unchanged; the page is
+now drawn that way.
+
+- **One glasshouse.** The planters are a single plate (`src/house.ts`). Its sky
+  is today's weather. Growing crops are pale prints and take colour only when
+  ripe (`src/plants.ts`). The crystal ferns on the panes are the Frost gauge:
+  they reach as far down as the Frost is high.
+- **A page laid out around it.** On a desktop the gauges sit in the header, End
+  the day closes the almanac row, the hand is under the plate and the village
+  has its own column. On a phone the gauges and the hand hold still and the
+  page scrolls between them. `plateSize` in `src/render.ts` gives the plate what
+  the window has left, so the hand never covers a planter.
+- **Cards as prints.** Blue plates for seeds, green for garden work, madder red
+  for processing. The nine tools, the goods and the weather are redrawn as
+  solid shapes (`src/art.ts`).
+
+**Fonts**, both under the SIL Open Font License 1.1 and served from `fonts/`
+with their licences beside them: Fraunces (variable, from
+`@fontsource-variable/fraunces` 5.3.2) and Alegreya Sans 400 and 700 (from
+`@fontsource/alegreya-sans` 5.3.1), Latin subsets, 84 KB in all.
+
 ## The idea
 
 A deck-builder is built for a phone: a handful of big cards, one thumb, short
@@ -124,11 +150,11 @@ reproduces it byte for byte.
   **Hold** a card to read it.
 - **Tap a ripe planter** to harvest it into the larder. What just happened is
   told in the line above your hand, so it never covers the page.
-- On a phone, the three numbers stay in sight in a row under the header.
+- On a phone, the three gauges stay in sight in a row under the header.
 - **Tap an order** to fill it from the larder, then **tap a basket order** to
   deliver it.
 - **Cut back the hedge** from its bed. A sheet asks you to confirm.
-- **Tap a ribbon, a day, a regular or a page** to read what it means. On a
+- **Tap a gauge, a day, a regular or a page** to read what it means. On a
   desktop, hover it. With a keyboard, Tab to it for the tooltip, then press
   Enter for the sheet.
 - **End the day** to grow everything by the day's weather.
@@ -141,7 +167,7 @@ reproduces it byte for byte.
 
 The rules are pure functions over one run state (`src/garden.ts`, with
 `calendar.ts`, `orders.ts` and `cards.ts` for the tables). `render.ts` turns
-the state into HTML, `art.ts` draws the ink SVGs, and `main.ts` turns gestures
+the state into HTML, `art.ts`, `plants.ts` and `house.ts` draw the SVGs, and `main.ts` turns gestures
 into calls. That split let `tools/simulate.ts` play whole runs over the real
 rules with six strategies, 2000 seeded runs each (`npm run sim`):
 
@@ -169,7 +195,7 @@ There is **no sound**. The house decided on quiet nights for now.
 
 ## Tests and checks
 
-- `node --test tests/*.test.ts` runs 35 tests. They cover the calendar and
+- `node --test tests/*.test.ts` runs 38 tests. They cover the calendar and
   seeded weather, sowing, growth, harvest and the Blight penalty, orders filled,
   held and delivered, Frost relief, the Gale, the hedge and its Blight floor,
   drafts and pages, wins and losses, the explanations, the walkthrough's
@@ -186,6 +212,11 @@ There is **no sound**. The house decided on quiet nights for now.
   covers its target, the bars out of view after the walkthrough, and any card
   or packet name that wraps inside a word (in hands of 5 and 6 at both sizes).
   Long names may break only at a soft hyphen between syllables (Chamo-mile).
+  On fourteen turns at 390x844 and twelve days at 1280x800 it also checks, before
+  anything scrolls, that every planter label, card and larder cell is on the
+  screen with nothing over it, that no type is under 12px and that nothing to
+  tap on the phone is under 44px; on the desktop, that the orders are in view
+  too and the page does not scroll.
 
 ## Iteration 1 (kept for the record)
 

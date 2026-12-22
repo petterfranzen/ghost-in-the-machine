@@ -16,7 +16,7 @@ export interface IntroStep {
 }
 
 export const INTRO_STEPS: IntroStep[] = [
-  { target: 'bloom', title: 'Bloom: the goal', body: 'The village’s goodwill. Every order you deliver adds to it. Fill this ribbon before the third winter.' },
+  { target: 'bloom', title: 'Bloom: the goal', body: 'The village’s goodwill. Every order you deliver adds to it. Fill this bar before the third winter.' },
   { target: 'frost', title: 'Frost: the clock', body: 'It creeps up every day and leaps when a Gale comes. Each Bloom you deliver pushes it back. If it fills, the sunhouse sleeps.' },
   { target: 'blight', title: 'Blight: the catch', body: 'Every delivery feeds it. Too much and harvests shrink, and the Gale hits harder. So deliver when you need the warmth, not all at once.' },
   { target: 'almanac', title: 'The almanac strip', body: 'Today’s weather and the next three days. Watch for the Gale: ripe crops left out rot, and fresh goods spoil.' },

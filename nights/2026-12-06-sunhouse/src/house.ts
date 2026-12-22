@@ -19,7 +19,7 @@ function frostFerns(w: number, bench: number, step: number, frost: number): stri
     }
   }
   const veil = `<rect y="14" width="${w}" height="${f1((bench - 14) * Math.min(1, frost))}" fill="#EAF4F8" opacity="${(0.1 + frost * 0.22).toFixed(2)}"/>`;
-  return `${veil}<path d="${d}" fill="none" stroke="#F4FAFC" stroke-width="1.3" stroke-linecap="round" opacity=".9"/>`;
+  return `${veil}<path d="${d}" fill="none" stroke="#F4FAFC" stroke-width="${w < 620 ? 0.9 : 1.3}" stroke-linecap="round" opacity="${w < 620 ? 0.65 : 0.8}"/>`;
 }
 
 const SKY: Record<Weather, [string, string]> = {
@@ -27,8 +27,10 @@ const SKY: Record<Weather, [string, string]> = {
   frost: ['#1B3F66', '#7F9FC0'], drought: ['#8A5A3A', '#D9A566'], gale: ['#1C3346', '#486478'],
 };
 
-export function glasshouse(w: number, h: number, weather: Weather, frost: number, uid = 'sky'): string {
-  const [a, b] = SKY[weather], eave = Math.round(h * 0.3), ridge = 14, bench = h - 58;
+// staging: how deep the bench along the bottom is. shelf: the y of a second
+// bench higher up, for the phone's two rows of planters.
+export function glasshouse(w: number, h: number, weather: Weather, frost: number, uid = 'sky', staging = 58, shelf = 0): string {
+  const [a, b] = SKY[weather], eave = Math.round(h * 0.3), ridge = 14, bench = h - staging;
   const bars = Math.max(6, Math.round(w / 88)), step = w / bars;
   let o = '', x = 0;
   o += `<defs><linearGradient id="${uid}" x2="0" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>`;
@@ -49,6 +51,7 @@ export function glasshouse(w: number, h: number, weather: Weather, frost: number
   }
   for (let y = eave + 62; y < bench - 20; y += 62) o += `<path stroke-width="1.4" d="M0 ${y} H${w}"/>`;
   o += `</g><path d="M${f1(w * 0.08)} ${ridge} L${f1(w * 0.3)} ${f1(bench)} h${f1(w * 0.09)} L${f1(w * 0.17)} ${ridge}z" fill="#fff" opacity=".10"/><path d="M${f1(w * 0.55)} ${ridge} L${f1(w * 0.77)} ${f1(bench)} h${f1(w * 0.03)} L${f1(w * 0.58)} ${ridge}z" fill="#fff" opacity=".10"/>`;
-  o += `<rect y="${f1(bench)}" width="${w}" height="58" fill="#4A3024"/><rect y="${f1(bench)}" width="${w}" height="7" fill="#8A6045"/><rect y="${f1(bench + 7)}" width="${w}" height="4" fill="#3B251B"/>`;
+  o += `<rect y="${f1(bench)}" width="${w}" height="${staging}" fill="#4A3024"/><rect y="${f1(bench)}" width="${w}" height="7" fill="#8A6045"/><rect y="${f1(bench + 7)}" width="${w}" height="4" fill="#3B251B"/>`;
+  if (shelf) o += `<rect y="${f1(shelf)}" width="${w}" height="8" fill="#8A6045"/><rect y="${f1(shelf + 8)}" width="${w}" height="4" fill="#3B251B"/>`;
   return `<svg class="house" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" preserveAspectRatio="none" aria-hidden="true">${o}</svg>`;
 }
