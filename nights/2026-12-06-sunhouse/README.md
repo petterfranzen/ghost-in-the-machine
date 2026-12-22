@@ -7,10 +7,57 @@ sunhouse, fill orders for three village regulars, and race the village's
 pushes the Frost back; **Blight** in the beds is the third pressure, and it
 makes each Gale bite harder.
 
-There are no timers and no scores. A short, skippable walkthrough on the first
+You choose what each year holds, what your crops turn into, and which of four
+glasshouses to play in. There are no timers and no scores. A short, skippable walkthrough on the first
 day points at each ribbon, the almanac, the planters, the regulars and the
 hand, and every card, ribbon, day, regular, order and almanac page explains
 itself when you hold it, hover it or focus it.
+
+## Iterations
+
+- **22 December, iteration 4.** The run is now something you steer: crops change
+  into one of two strains, each year opens with a choice of two occasions, a
+  delivery costs a play, and three harder glasshouses open as you win. Why: the
+  owner's verdict asked for more decisions, a clear direction and weaker
+  growth, and the simulator agreed (below).
+- 21 December: the sunprint art direction. Rules unchanged.
+- 6 December, iterations 1 to 3: walkthrough and explanations, then the move
+  from a card duel to a race of Bloom against Frost, then the run summary.
+
+## Iteration 4: a run you steer
+
+**What was wrong.** 1000 runs of the old rules, plus a player that tries every
+move and looks ahead:
+
+- Skill bought nothing. Looking ahead won 67%, a simple rule of thumb 68%.
+- Playing cards at random with sensible drafts won 18%, so most of a day's
+  choices hardly mattered. 27% of days ended with plays left over.
+- Delivering was free, so the only question was when, and the answer was
+  always "when Frost is high".
+- 87% of the losses came in year 3. Nothing before it said you were behind.
+- Every run had the same goal in the same place.
+
+**What changed.**
+
+1. **Strains.** Pick a crop twice and it becomes one of two, for good: Wheat
+   turns to Millwheat (flour, no milling) or Longstraw (more grain, and straw
+   that mulches the next crop). Sixteen strains, each with its own print.
+2. **The year's occasion.** Two are offered each year. Each wants certain
+   goods, gives the year one rule (muddy lanes, tired soil, a sharper Gale) and
+   earns Bloom and an almanac page. Missing it costs what you set aside.
+3. **Plays are worth fighting over.** The first delivery of a day takes a play,
+   and the basket holds three. A spare play can light the stove (Frost −2).
+4. **Where you are going.** Bloom has a mark for each Gale. In High summer the
+   Frost gauge shows where the Gale will leave it, in red when that ends the
+   run. The date opens a plan of all three years.
+5. **Four glasshouses.** Walled garden, Sea wall, North slope and Old ruin, each
+   with its own tin and one rule. The last two open after one and two wins.
+
+Bloom's goal is 120 (was 96) and the Gale's jump grows each year: 9, 15, 21.
+
+**Saves.** The run in hand and the glasshouses won are kept in the browser
+(`src/save.ts`). A save that is old, damaged or refused is ignored and the game
+starts afresh.
 
 ## Iteration 2 (after Petter's second look)
 
@@ -166,16 +213,20 @@ reproduces it byte for byte.
   told in the line above your hand, so it never covers the page.
 - On a phone, the three gauges stay in sight in a row under the header.
 - **Tap an order** to fill it from the larder, then **tap a basket order** to
-  deliver it.
+  deliver it. The dot on Deliver is the play it takes.
+- **Tap the year's occasion** to set aside what you have of what it wants. With
+  nothing to give, it opens the plan. So does the date.
+- **Light the stove** for one play, once a day.
 - **Cut back the hedge** from its bed. A sheet asks you to confirm.
 - **Tap a gauge, a day, a regular or a page** to read what it means. On a
   desktop, hover it. With a keyboard, Tab to it for the tooltip, then press
   Enter for the sheet.
 - **End the day** to grow everything by the day's weather.
-- **Deck** (the tin) and **?** in the header list your cards and replay the
+- **Tin** and **?** in the header list your cards and replay the
   walkthrough. Escape closes any sheet.
 - **At the end**, the run's record is on the page: the orders each regular
-  took, and Bloom by year against the Frost. **New season** starts again.
+  took, Bloom by year against the Frost, the occasions kept and the strains
+  grown. Try again, or go back to the glasshouses.
 
 ## How it was built
 
@@ -183,43 +234,35 @@ The rules are pure functions over one run state (`src/garden.ts`, with
 `calendar.ts`, `orders.ts` and `cards.ts` for the tables). `render.ts` turns
 the state into HTML, `art.ts`, `plants.ts` and `house.ts` draw the SVGs, and `main.ts` turns gestures
 into calls. That split let `tools/simulate.ts` play whole runs over the real
-rules with six strategies, 2000 seeded runs each (`npm run sim`):
+rules (`npm run sim`):
 
-| Strategy | Win rate | Median days | Est. minutes |
-|---|---|---|---|
-| thoughtful (plans with the forecast, holds for Frost, clears once) | 67.8% | 34 | 16.8 |
-| never-deliver | 0.0% | 13 | 6.3 |
-| deliver-now (never holds) | 18.9% | 17 | 8.4 |
-| never-clear (keeps the hedge and its wildlife) | 44.0% | 34 | 15.4 |
-| always-clear (cuts it every year) | 0.7% | 26 | 13.4 |
-| seeds-only (never plays a practice or processing card) | 0.7% | 26 | 11.0 |
+@@TABLE@@
 
-Estimated minutes count 10 s a day, 6 s a card play, 3 s for each harvest, fill
-or delivery and 20 s for each draft or page. Median days are for the whole run,
-won or lost. A run ends at day 42 if the Frost has not won first.
+*Careless* takes the first thing offered. *Sensible* follows a rule of thumb for
+everything. *Skilled* tries each move on imagined futures, seeing only what a
+player sees; it is more patient than a person, so read its rate as the ceiling.
+The other rows are the sensible player with one bad habit.
 
-Balance notes: Blight first slowed growth, which became a death spiral, so it
-now cuts harvest yields once it passes 2. The hedge was not worth cutting until
-hedge ground grew and yielded more. Blight eases each Thaw and High summer,
-not once a year. After QA, leaving the hedge got its own reward (the wildlife
-bonus), which took never-clear from 16.5% to 44% and left the thoughtful
-player where it was.
+Estimated minutes count 10 s a day, 6 s a card play, 3 s for each quick tap and
+20 s for each choice. Median days are for the whole run, won or lost; a lost run
+is shorter.
 
 There is **no sound**. The house decided on quiet nights for now.
 
 ## Tests and checks
 
-- `node --test tests/*.test.ts` runs 43 tests. They cover the calendar and
-  seeded weather, sowing, growth, harvest and the Blight penalty, orders filled,
-  held and delivered, Frost relief, the Gale, the hedge and its Blight floor,
-  drafts and pages, wins and losses, the explanations, the walkthrough's
-  storage fallback, the screen's HTML, and the balance targets on a small
-  sample.
-- `npm run sim` prints the full balance table, 2000 runs per strategy.
+- `node --test tests/*.test.ts` runs @@N@@ tests: the rules (calendar, crops,
+  orders, the Gale, the hedge, strains, occasions, year rules, the walk, the
+  stove, the glasshouses), saves (carried on exactly, old and damaged ones
+  ignored), the words, the page's HTML, and the balance promises on a small
+  sample. The skilled player makes it take a minute or two.
+- `npm run sim` prints the full balance table (about half an hour, nearly all of it
+  the skilled player).
 - `NODE_PATH=/opt/node-tools/node_modules PW_CHROMIUM_PATH=/opt/pw-browsers/chromium node check.mjs`
   serves `dist/` and plays it by touch at 390×844 and with a mouse and
   keyboard at 1280×800. It covers the walkthrough (remembered, and fine with
-  storage blocked), the almanac page and the draft, explanations by tap, hold,
+  storage blocked), the glasshouses, the occasion, a changing crop, the draft, a
+  reload that carries the run on, explanations by tap, hold,
   hover and focus, sowing by touch and keyboard, an order filled and delivered,
   a Gale, a run to its end, and a new run started by touch. It fails on any
   text that spills, any control that cannot be reached, a walkthrough box that
@@ -230,7 +273,8 @@ There is **no sound**. The house decided on quiet nights for now.
   anything scrolls, that every planter label, card and larder cell is on the
   screen with nothing over it, that no type is under 12px and that nothing to
   tap on the phone is under 44px; on the desktop, that the orders are in view
-  too and the page does not scroll.
+  too and the page does not scroll. Shorter passes cover 360x740, 390x664,
+  844x390, 1280x720 and 1440x900.
 
 ## Iteration 1 (kept for the record)
 

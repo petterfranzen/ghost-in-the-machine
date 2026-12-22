@@ -205,6 +205,9 @@ function planterHtml(r: Run, p: Planter, i: number, targets: number[]): string {
 // The planters are one picture now: a glasshouse plate with the sky outside and
 // the frost on the panes, and the beds laid over it. Built as a string, cached
 // by its arguments, so a re-render that changes nothing leaves it alone.
+// Six planters in a row on a phone on its side: the words that the yellow rim
+// and the hedge already say are left out.
+const short = (html: string): string => html.replace(/bed__state">Harvest /g, 'bed__state">').replace('Clear for a planter', 'Clear it').replace('Cut back this year', 'Cut back');
 let sceneKey = '';
 let sceneHtml = '';
 function garden(v: View): string {
@@ -233,7 +236,7 @@ function garden(v: View): string {
     const plate = oneRow ? glasshouse(w, h, weather, r.frost / FROST_MAX, 'sky', low ? 46 : 58, 0, r.house) : glasshouse(w, h, weather, r.frost / FROST_MAX, 'sky', 13, h - row - 13, r.house);
     sceneHtml = `<section class="garden" data-coach="garden" aria-label="The planters">
       <div class="scene" style="height:${h}px">${plate}<div class="scene__night"></div>
-        <div class="beds${oneRow ? '' : ' beds--two'}" style="--cols:${oneRow ? cells : 3};--row:${row}px;--art:${art}px;--box:${box}px;--foot:${foot}px">${beds}${hedge}</div>
+        <div class="beds${oneRow ? '' : ' beds--two'}" style="--cols:${oneRow ? cells : 3};--row:${row}px;--art:${art}px;--box:${box}px;--foot:${foot}px">${low && cells > 5 ? short(beds + hedge) : beds + hedge}</div>
       </div></section>`;
   }
   return sceneHtml;

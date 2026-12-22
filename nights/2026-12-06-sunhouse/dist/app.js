@@ -91,13 +91,13 @@
   var DRAFT_SEEDS = ["wheat", "rye", "chamomile", "sage", "sweetpea", "poppy", "marigold", "lavender"];
   var DRAFT_TOOLS = ["water", "mulch", "cloche", "feed", "prune", "compost"];
   var PAGES = {
-    longlight: { id: "longlight", name: "Long light", text: "Draw 7 cards a day. Each Gale day adds 1 more Frost." },
-    manyhands: { id: "manyhands", name: "Many hands", text: "Play 3 cards a day. Draw 4, not 5." },
+    longlight: { id: "longlight", name: "Long light", text: "Draw 7 cards a day, not 5." },
+    manyhands: { id: "manyhands", name: "Many hands", text: "Play 3 cards a day, not 2. Every Gale from now on adds 3 more." },
     millwheel: { id: "millwheel", name: "Mill wheel", text: "Mill, Dry and Press turn up to 5 goods." },
     patience: { id: "patience", name: "Patient village", text: "A held order pays 2 more Bloom when you deliver it." },
     coldframe: { id: "coldframe", name: "Cold frames", text: "Every crop grows 1 on cold nights and in drought." },
     hardy: { id: "hardy", name: "Hardy stock", text: "Blight no longer withers crops when a Gale comes." },
-    bees: { id: "bees", name: "Bee skeps", text: "Sunny days grow crops 3. Blight +1 now." },
+    bees: { id: "bees", name: "Bee skeps", text: "Sunny days grow crops 3, not 2." },
     cellar: { id: "cellar", name: "Root cellar", text: "Fresh goods no longer spoil when the Gale comes." },
     barrel: { id: "barrel", name: "Rain barrel", text: "Water is free: it does not count as one of your plays." },
     earlythaw: { id: "earlythaw", name: "Early thaw", text: "Frost \u22128 now. Every Gale from now on adds 2 more." }
@@ -266,8 +266,8 @@
   function missing(larder, wants) {
     const out = {};
     for (const [g, n] of Object.entries(wants)) {
-      const short = (n ?? 0) - larder[g];
-      if (short > 0) out[g] = short;
+      const short2 = (n ?? 0) - larder[g];
+      if (short2 > 0) out[g] = short2;
     }
     return out;
   }
@@ -289,7 +289,7 @@
     lowsun: { id: "lowsun", name: "Low sun", text: "Sunny days grow crops 1 less." },
     fussy: { id: "fussy", name: "Short purses", text: "Each regular takes only one of their two orders a season." },
     hard: { id: "hard", name: "Hard weather", text: "Each cold night and each day of drought adds 2 more Frost." },
-    sharp: { id: "sharp", name: "A sharp Gale", text: "The Gale adds 4 more Frost when it arrives." },
+    sharp: { id: "sharp", name: "A sharp Gale", text: "The Gale adds 3 more Frost when it arrives." },
     close: { id: "close", name: "Close air", text: "High summer raises Blight by 1 instead of easing it." }
   };
   function occasionBloom(wants, year) {
@@ -396,7 +396,7 @@
   var thisYear = (run2) => run2.years.find((y) => y.year === dayInfo(run2.day).year) ?? null;
   var yearRule = (run2, id) => thisYear(run2)?.rule === id;
   var has = (run2, page) => run2.pages.includes(page);
-  var handSize = (run2) => HAND_SIZE + (has(run2, "longlight") ? 2 : 0) - (has(run2, "manyhands") ? 1 : 0);
+  var handSize = (run2) => HAND_SIZE + (has(run2, "longlight") ? 2 : 0);
   var playsPerDay = (run2) => PLAYS_PER_DAY + (has(run2, "manyhands") ? 1 : 0);
   var playsLeft = (run2) => Math.max(0, playsPerDay(run2) - run2.plays);
   var processMax = (run2) => has(run2, "millwheel") ? 5 : PROCESS_MAX;
@@ -621,7 +621,6 @@
   }
   function gainPage(run2, page) {
     run2.pages.push(page);
-    if (page === "bees") setBlight(run2, run2.blight + 1);
     if (page === "earlythaw") run2.frost = Math.max(0, run2.frost - 8);
   }
   function choose(run2, option) {
@@ -651,10 +650,10 @@
     const seeds = pickN(DRAFT_SEEDS, 2, rng);
     return shuffle([...seeds, pickN(DRAFT_TOOLS, 1, rng)[0]], rng);
   }
-  var SHARP_GALE = 4;
+  var SHARP_GALE = 3;
   var HARD_FROST = 2;
   var RUIN_FLOOR = 1;
-  var galeJump = (run2) => GALE_JUMP[today(run2).year - 1] + run2.blight * GALE_JUMP_PER_BLIGHT + (has(run2, "earlythaw") ? 2 : 0) + (yearRule(run2, "sharp") ? SHARP_GALE : 0);
+  var galeJump = (run2) => GALE_JUMP[today(run2).year - 1] + run2.blight * GALE_JUMP_PER_BLIGHT + (has(run2, "earlythaw") ? 2 : 0) + (has(run2, "manyhands") ? 3 : 0) + (yearRule(run2, "sharp") ? SHARP_GALE : 0);
   function beginDay(run2) {
     const info = today(run2);
     if (isSeasonStart(run2.day)) {
@@ -717,7 +716,7 @@
     return Math.max(0, g);
   }
   function frostToday(run2, weather) {
-    return FROST_PER_DAY + (weather === "gale" && has(run2, "longlight") ? 1 : 0) + ((weather === "frost" || weather === "drought") && yearRule(run2, "hard") ? HARD_FROST : 0) + (run2.house === "north" ? 1 : 0);
+    return FROST_PER_DAY + ((weather === "frost" || weather === "drought") && yearRule(run2, "hard") ? HARD_FROST : 0) + (run2.house === "north" ? 1 : 0);
   }
   function frostAhead(run2) {
     const left = daysToGale(run2.day);
@@ -1227,7 +1226,7 @@
   };
   var STRAIN_LOOK = {
     millwheat: { head: "white", tall: 0.88, wide: 1.12 },
-    longstraw: { head: "orange", tall: 1.06, wide: 0.92 },
+    longstraw: { head: "orange", wide: 0.86 },
     winterrye: { head: "ice", tall: 0.94 },
     scatterrye: { head: "leaf", wide: 1.15 },
     balmdaisy: { head: "rose", eye: "white" },
@@ -1241,7 +1240,7 @@
     smokegold: { head: "rust", eye: "gold" },
     embergold: { head: "red", eye: "gold" },
     lowlavender: { head: "rose", tall: 0.72, wide: 1.1 },
-    tallavender: { head: "violet", tall: 1.06, wide: 1.12 }
+    tallavender: { head: "violet", wide: 1.14 }
   };
   function plant(id, g, ripe, strain) {
     const look = strain ? STRAIN_LOOK[strain] : void 0;
@@ -1568,6 +1567,7 @@
     }
     return `<button class="${classes.join(" ")}" type="button" data-planter="${i}" data-tip="planter:${i}" aria-label="${esc(label)}">${art}<span class="bed__box">${boxMarks}<span class="bed__name">${esc(name)}</span><span class="bed__state">${stateHtml || esc(state)}</span></span></button>`;
   }
+  var short = (html) => html.replace(/bed__state">Harvest /g, 'bed__state">').replace("Clear for a planter", "Clear it").replace("Cut back this year", "Cut back");
   var sceneKey = "";
   var sceneHtml = "";
   function garden(v) {
@@ -1594,7 +1594,7 @@
       const plate2 = oneRow ? glasshouse(w, h, weather, r.frost / FROST_MAX, "sky", low ? 46 : 58, 0, r.house) : glasshouse(w, h, weather, r.frost / FROST_MAX, "sky", 13, h - row - 13, r.house);
       sceneHtml = `<section class="garden" data-coach="garden" aria-label="The planters">
       <div class="scene" style="height:${h}px">${plate2}<div class="scene__night"></div>
-        <div class="beds${oneRow ? "" : " beds--two"}" style="--cols:${oneRow ? cells : 3};--row:${row}px;--art:${art}px;--box:${box}px;--foot:${foot}px">${beds}${hedge}</div>
+        <div class="beds${oneRow ? "" : " beds--two"}" style="--cols:${oneRow ? cells : 3};--row:${row}px;--art:${art}px;--box:${box}px;--foot:${foot}px">${low && cells > 5 ? short(beds + hedge) : beds + hedge}</div>
       </div></section>`;
     }
     return sceneHtml;
@@ -1700,11 +1700,11 @@
     const r = v.run;
     const info = dayInfo(r.day);
     const season = `${SEASON_NAME[info.season]}, day ${info.dayOfSeason + 1}/${info.seasonLength}`;
-    const short = `${info.season === "summer" ? "Summer" : SEASON_NAME[info.season]} ${info.dayOfSeason + 1}/${info.seasonLength}`;
+    const short2 = `${info.season === "summer" ? "Summer" : SEASON_NAME[info.season]} ${info.dayOfSeason + 1}/${info.seasonLength}`;
     return `<header class="top">
     ${v.wide ? '<span class="title">Sunhouse</span>' : ""}
     <button class="when" type="button" data-plan data-tip="season:${info.season}" aria-label="Year ${info.year}, ${SEASON_NAME[info.season]}, day ${info.dayOfSeason + 1} of ${info.seasonLength}. See all three years.">
-      <span class="when__year">Year ${info.year} of 3${v.wide ? `, ${HOUSES[r.house].name}` : ""}</span><span class="when__season">${v.wide ? season : short}</span>
+      <span class="when__year">Year ${info.year} of 3${v.wide ? `, ${HOUSES[r.house].name}` : ""}</span><span class="when__season">${v.wide ? season : short2}</span>
     </button>
     ${v.wide ? "" : occasionHtml(r, false)}
     ${tagsInHeader(v) ? pageTags(r) : ""}${v.wide ? ribbons(v) : ""}
@@ -2291,8 +2291,8 @@
       return;
     }
     if (!fillOrder(run, id)) {
-      const short = missing(run.larder, o.wants);
-      setToast(Object.keys(short).length ? `Still need ${goodsText(short)}.` : "Not now.");
+      const short2 = missing(run.larder, o.wants);
+      setToast(Object.keys(short2).length ? `Still need ${goodsText(short2)}.` : "Not now.");
       render();
       return;
     }

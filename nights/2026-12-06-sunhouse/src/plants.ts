@@ -23,14 +23,14 @@ const HEAD_COLOUR: Record<string, string> = {
 // A strain keeps its crop's shape but not its colour, and may stand taller or
 // lower, so you can tell at a glance what a planter holds.
 const STRAIN_LOOK: Record<string, { head: string; eye?: string; tall?: number; wide?: number }> = {
-  millwheat: { head: 'white', tall: 0.88, wide: 1.12 }, longstraw: { head: 'orange', tall: 1.06, wide: 0.92 },
+  millwheat: { head: 'white', tall: 0.88, wide: 1.12 }, longstraw: { head: 'orange', wide: 0.86 },
   winterrye: { head: 'ice', tall: 0.94 }, scatterrye: { head: 'leaf', wide: 1.15 },
   balmdaisy: { head: 'rose', eye: 'white' }, gooddaisy: { head: 'gold', eye: 'rust', wide: 1.12 },
   atticsage: { head: 'rust' }, woodysage: { head: 'gold', wide: 1.12 },
   albumpea: { head: 'violet', eye: 'gold' }, scentedpea: { head: 'white', eye: 'rose' },
   showpoppy: { head: 'orange', wide: 1.1 }, fieldpoppy: { head: 'rose', tall: 0.9 },
   smokegold: { head: 'rust', eye: 'gold' }, embergold: { head: 'red', eye: 'gold' },
-  lowlavender: { head: 'rose', tall: 0.72, wide: 1.1 }, tallavender: { head: 'violet', tall: 1.06, wide: 1.12 },
+  lowlavender: { head: 'rose', tall: 0.72, wide: 1.1 }, tallavender: { head: 'violet', wide: 1.14 },
 };
 
 export function plant(id: string, g: number, ripe: boolean, strain?: string): string {
