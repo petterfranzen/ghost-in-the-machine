@@ -1,10 +1,10 @@
 // A headless balance check: play the yard without a browser, over and over, with
 // a dozen habits, and print how far each gets.
-//   node tools/simulate.ts 40
+//   node tools/simulate.ts 40 [yard]
 
 import { play } from './players.ts';
 import type { Habit } from './players.ts';
-import type { MachineKey, SpecKey } from '../src/types.ts';
+import type { MachineKey, SpecKey, YardKey } from '../src/types.ts';
 
 type Into = Record<MachineKey, SpecKey[]>;
 const BOTH: Into = { shoe: ['twin', 'derail'], crane: ['ball', 'grab'], brake: ['sand', 'clasp'], caps: ['charge', 'row'] };
@@ -46,9 +46,11 @@ const quantile = (v: number[], q: number): number => [...v].sort((a, b) => a - b
 
 if (process.argv[1]?.endsWith('simulate.ts')) {
   const runs = Number(process.argv[2] ?? 40);
+  const yard = (process.argv[3] ?? 'hairpin') as YardKey;
   console.log('| Habit | Worst | Median | Best | Minutes | Sheds after wave 3 / 5 / 8 |\n| --- | --- | --- | --- | --- | --- |');
   for (const h of HABITS) {
-    const out = Array.from({ length: runs }, (_, i) => play(`yard-${i}`, h, 30));
+    if (h.plan && yard !== 'hairpin') continue;
+    const out = Array.from({ length: runs }, (_, i) => play(`yard-${i}`, h, 30, yard));
     const waves = out.map((o) => o.waves);
     const left = (n: number): number => quantile(out.map((o) => o.sheds[n - 1] ?? 0), 0.5);
     console.log(`| ${h.name} | ${Math.min(...waves)} | ${quantile(waves, 0.5)} | ${Math.max(...waves)} | ${quantile(out.map((o) => o.minutes), 0.5).toFixed(0)} | ${left(3)} / ${left(5)} / ${left(8)} |`);

@@ -3,7 +3,7 @@
 A daylight shunting yard. Runaway wagons roll down the rails toward the sheds at
 the foot of the yard, and you stop them with what a real yard has: drag shoes,
 cranes, rail brakes and detonating caps. A run starts when you send a wave and ends
-when the sheds are full. **Best** is the most waves you have cleared.
+when the sheds are full. **Best** is the most waves you have cleared in that yard.
 
 It is about choices. Every machine turns into one of two things, you tell it which
 wagon to go for, and you may send the next wave before the last one is done, for
@@ -36,6 +36,7 @@ It loads a plain `<script>`, not a module, so the whole game runs straight from
 npm run typecheck  # tsc --noEmit
 npm test           # node --test: rules, drawing sums, balance, no browser needed
 npm run sim        # headless balance runs, 40 seeds for each way of playing
+node tools/simulate.ts 40 points   # the same in another yard
 ```
 
 `?seed=<anything>` in the URL changes the order the wagons come in — the same
@@ -54,6 +55,7 @@ yard, a different roll of it. The simulator uses the same seeds.
 | **Long press the yard** | Shows every machine's reach at once, until you let go. |
 | **Send wave** | Sends the wave shown above it. Once the last wagon is on the rails you can send the next, for a bonus that runs out in 30 seconds. |
 | **2x** | Runs the same rules twice as fast. |
+| **Yards** | Five yards to choose from, with a map and your best in each. All are open from the start. |
 | **Ledger** | Every machine, what it becomes, and every wagon. |
 
 The first visit also opens a short walkthrough pointing at each counter; it is
@@ -69,6 +71,21 @@ skippable, and it will not come back once skipped.
 - **A machine between two runs** of rail covers both, and a grab crane there can set
   a wagon down a long way back.
 - **A brass skate every fifth wave** is worth six times the brass.
+
+## The yards
+
+| Yard | What to plan around |
+| --- | --- |
+| **Hairpin** | One line folded back on itself. A machine between two runs covers both. |
+| **Flyover** | The line crosses over itself, so the squares at the bridge see every wagon twice. |
+| **The hill** | Nothing can touch a wagon inside the hill. Be ready on both sides. |
+| **The points** | Two ways round, and the points change after every bunch. |
+| **Two inclines** | Wagons come from opposite corners to sheds in the middle. |
+
+Every yard is drawn by hand on the same squares and keeps the first one's symmetry:
+a mirror, a half turn, or a repeat. Each has one number that sets how strong its
+wagons are, found with the simulator, so a first run ends at about the same wave in
+all of them.
 
 ## Machines and wagons
 
@@ -89,7 +106,7 @@ Each machine of a kind makes the next one of that kind 20% dearer.
 | Well wagon | Carries two skates, which roll off when it is wrecked. |
 | Oil tank | Brakes slip on it and its neighbours. |
 | Workshop van | Mends its neighbours as they roll. |
-| Runaway engine | Wave 7 and every fifth after. Cannot be lifted or held. |
+| Runaway engine | Wave 7 and every fifth after. Cannot be lifted or held, and takes a quarter of the sheds. |
 
 The first three waves are always the same kind. After that the seed gives each wave
 a theme, and the page shows it before you send it.
@@ -100,13 +117,14 @@ The yard is a pure function. `src/state.ts` holds the whole game in one plain ob
 and the moves that change it; `src/update.ts` is a single `step(state, dt)`. Nothing
 in there touches the page. Whatever happens leaves a *mark* in the state (a bang, a
 wreck, a derail) and `src/fx.ts` draws it from its age alone. A yard is only data:
-corner cells, tunnels and closed squares in `src/yards.ts`.
+corner cells for each way down, and hills, in `src/yards.ts`.
 
 `tools/simulate.ts` plays the same `step()` with some twenty ways of playing:
 careless, sensible, one kind of machine only, each specialisation alone, good and
 bad aims, always and never calling early. `tools/search.ts` looks for the strongest
 one. `tests/balance.test.ts` keeps the promises: a first run ends around waves 10 to
-15, no single machine will do, and what machines aim at matters.
+15 in every yard, carelessness costs sheds from about wave 5, no single machine will
+do, and what machines aim at matters.
 
 ## Iterations
 
@@ -201,6 +219,12 @@ went. The rules are new, so **Best** starts again; the old one is kept in the Le
 The page now works out the board's size from the window, so the controls stay against
 it at any shape. The shake, the flash on Sheds and the 2x switch come from
 Tachikoma's S5 and S6 pass.
+
+**22 Dec 2026 — more yards.** The one yard became five, each with its own best; the
+best from the first yard carries on as Hairpin's. Rails can now pass under a bridge or
+through a hill, and two ways down can share a stretch, where wagons take turns. Waves
+4 to 8 are stronger, so a careless yard loses a wagon or two early instead of
+collapsing at once, and a runaway engine takes a quarter of the sheds, not a third.
 
 ## What I would do next
 

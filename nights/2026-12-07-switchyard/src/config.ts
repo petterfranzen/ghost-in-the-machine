@@ -147,9 +147,9 @@ export const WAGONS: Record<WagonKey, WagonSpec> = {
     role: 'Fitters aboard mend the wagons close to it as they roll. Tell a machine to go for vans, or hit harder than they can mend.',
   },
   loco: {
-    key: 'loco', name: 'Runaway engine', hp: 480, speed: 0.62, reward: 70, armor: 6, leak: 35, carries: 0, len: 1.3,
+    key: 'loco', name: 'Runaway engine', hp: 480, speed: 0.62, reward: 70, armor: 6, leak: 24, carries: 0, len: 1.3,
     brief: 'Too heavy to lift or hold. Brakes only half work on it.',
-    role: 'A locomotive with nobody aboard. Too heavy to lift or hold, brakes only half work on it, and it takes a third of the sheds with it.',
+    role: 'A locomotive with nobody aboard. Too heavy to lift or hold, brakes only half work on it, and it takes a quarter of the sheds with it.',
   },
 };
 
@@ -192,7 +192,10 @@ export const LOCO_EVERY = 5;
 export const hasLoco = (n: number): boolean => n >= LOCO_FIRST && (n - LOCO_FIRST) % LOCO_EVERY === 0;
 export const GOLDEN_EVERY = 5;
 
-export const hpMulForWave = (n: number): number => 1.215 ** Math.min(n - 1, 8) * 1.15 ** Math.max(0, n - 9);
+/** Wagon strength. Three friendly waves, then a jump that a careless layout feels as
+ *  a wagon or two getting through, then a steady climb. */
+const EARLY_HP = [1, 1.15, 1.35, 2.1, 2.65, 2.95, 3.25, 3.9, 4.6];
+export const hpMulForWave = (n: number): number => EARLY_HP[n - 1] ?? 4.6 * 1.15 ** (n - 9);
 export const rewardMulForWave = (n: number): number => 1 + 0.02 * (n - 1);
 /** Seconds between wagons in a bunch, and the lull between two bunches. */
 export const BUNCH_GAP = 0.55;

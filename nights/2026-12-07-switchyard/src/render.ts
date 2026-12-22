@@ -4,16 +4,18 @@
 // frame drew on, then draws what moves.
 
 import { MACHINES, SHED_CONDITION, cellCentre } from './config.ts';
-import { TILE, fieldOf } from './field.ts';
+import { H, TILE, W, fieldOf } from './field.ts';
 import { drawMark, spread } from './fx.ts';
-import { C, paintGround, paintPlot, paintShedLamp, paintSheds, paintTrack } from './paint.ts';
+import { C, paintGround, paintHill, paintPlot, paintShedLamp, paintSheds, paintSignal, paintTrack } from './paint.ts';
 import {
   drawBadge, drawBeams, drawCap, drawCrane, drawHealth, drawLoad, drawMachineBase, drawMachineTop, drawPop, drawSand, drawShot, drawWagon, halfLength, JIB, PIVOT,
 } from './sprites.ts';
 import { Patches } from './stamps.ts';
-import { costOf, machineAt, machineById, statsOf } from './state.ts';
+import { costOf, dealSeed, machineAt, machineById, nextWave, statsOf } from './state.ts';
 import { FALL_SECONDS, LIFT_SECONDS, inReach, pickTargets } from './update.ts';
 import { BLEED, place, railPoint } from './view.ts';
+import { planWave } from './waves.ts';
+import type { Field } from './field.ts';
 import type { GameState } from './state.ts';
 import type { Cell, Machine, MachineKey, Place, Shot, SpecKey, Vec, Wagon } from './types.ts';
 
@@ -77,6 +79,92 @@ function stretches(state: GameState, cell: Cell, range: number, wide: boolean): 
   return out;
 }
 
+/** How far a bridge reaches either side of what it crosses, in tiles. */
+const BRIDGE = 0.8;
+
+function paintBridges(c: CanvasRenderingContext2D, field: Field, wide: boolean): void {
+  for (const b of field.bridges()) paintTrack(c, [{ points: field.routes[b.route].points, from: b.dist - BRIDGE, to: b.dist + BRIDGE }], wide, true);
+}
+
+const doors = (field: Field, wide: boolean): Vec[] => field.ends().map((e) => place(e, wide));
+
+/** Everything about a yard that never changes: its map, at any size. */
+export function paintYard(c: CanvasRenderingContext2D, field: Field, wide: boolean, lw: number, lh: number): void {
+  paintGround(c, lw, lh);
+  c.save();
+  c.translate(BLEED, BLEED);
+  for (const cell of field.plots()) paintPlot(c, centre(cell, wide), false);
+  paintTrack(c, field.routes.map((r) => ({ points: r.points, from: 0, to: r.length })), wide);
+  paintBridges(c, field, wide);
+  const mouths = field.mouths().map((m) => ({ at: place(m.at, wide), across: place(m.along, wide).x !== 0 }));
+  for (const box of hillBoxes(field)) paintHill(c, place(box.a, wide), place(box.b, wide), mouths);
+  paintSheds(c, place(field.sheds, wide), wide, doors(field, wide));
+  c.restore();
+}
+
+/** The hills in yard pixels. One that touches the edge of the board runs off it. */
+const hillBoxes = (field: Field): { a: Vec; b: Vec }[] => field.yard.hills.map(([a, b]) => ({
+  a: { x: a.col * TILE, y: a.row === 0 ? -2 * BLEED : a.row * TILE },
+  b: { x: (b.col + 1) * TILE, y: (b.row + 1) * TILE },
+}));
+
+/** What lies over the rails at a place: a hill, or a bridge the line runs under. */
+function coverAt(field: Field, at: Place): { a: Vec; b: Vec }[] {
+  const over = hillBoxes(field);
+  for (const b of field.bridges()) {
+    if (at.dist > b.dist - 1.5) continue;
+    const p = field.pointAt(b);
+    const q = field.pointAt({ route: b.route, dist: b.dist + 0.1 });
+    const [w, h] = Math.abs(q.x - p.x) > 1 ? [BRIDGE * TILE, 23] : [23, BRIDGE * TILE];
+    over.push({ a: { x: p.x - w, y: p.y - h }, b: { x: p.x + w, y: p.y + h } });
+  }
+  return over;
+}
+
+/** Draw something on the rails, leaving out whatever is hidden from above. */
+function beneath(c: CanvasRenderingContext2D, over: { a: Vec; b: Vec }[], wide: boolean, draw: () => void): void {
+  if (over.length === 0) return draw();
+  c.save();
+  c.beginPath();
+  c.rect(-200, -200, 1200, 1200);
+  for (const box of over) {
+    const [a, b] = [place(box.a, wide), place(box.b, wide)];
+    c.rect(a.x, a.y, b.x - a.x, b.y - a.y);
+  }
+  c.clip('evenodd');
+  draw();
+  c.restore();
+}
+
+/** Is a point on the rails of another way down? Beams stop short of those. */
+const railsOf = new Map<string, Vec[]>();
+function otherRails(field: Field, route: number, wide: boolean): ((x: number, y: number) => boolean) | undefined {
+  if (field.routes.length < 2) return undefined;
+  const key = `${field.yard.key}|${route}|${wide}`;
+  let pts = railsOf.get(key);
+  if (!pts) {
+    const line = (r: (typeof field.routes)[number]): Vec[] => Array.from({ length: Math.floor(r.length * 8) }, (_, k) => place(railPoint(r.points, k / 8), wide));
+    const own = line(field.routes[route]);
+    // Rails the two have in common are its own.
+    pts = field.routes.flatMap((r, i) => (i === route ? [] : line(r).filter((p) => own.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > 5))));
+    railsOf.set(key, pts);
+  }
+  const rails = pts;
+  return (x, y) => rails.some((p) => Math.hypot(p.x - x, p.y - y) < 20);
+}
+
+const within = (p: Vec, box: { a: Vec; b: Vec }): boolean => p.x > box.a.x && p.x < box.b.x && p.y > box.a.y && p.y < box.b.y;
+
+/** The way the next bunch will take, where there is more than one. */
+let sent = { key: '', routes: [] as number[] };
+function nextRoute(state: GameState): number {
+  const train = state.trains[state.trains.length - 1];
+  if (train && train.next < train.spawns.length) return train.spawns[train.next].route;
+  const key = `${dealSeed(state)}|${state.yard}|${nextWave(state)}`;
+  if (sent.key !== key) sent = { key, routes: planWave(dealSeed(state), nextWave(state), fieldOf(state.yard).routes.length).map((s) => s.route) };
+  return sent.routes[0];
+}
+
 /** May the armed machine be paid for? Then every free square is lit. */
 const armed = (state: GameState): boolean => state.placing !== null && state.brass >= costOf(state, state.placing);
 
@@ -91,11 +179,7 @@ function readyStill(state: GameState, frame: Frame, w: number, h: number): boole
   if (size !== groundKey) {
     const [canvas, c] = sheet(ground, w, h, frame);
     ground = canvas;
-    paintGround(c, frame.lw, frame.lh);
-    c.translate(BLEED, BLEED);
-    for (const cell of field.plots()) paintPlot(c, centre(cell, wide), false);
-    for (const r of field.routes) paintTrack(c, r.points, r.length, wide);
-    paintSheds(c, place(field.sheds, wide), wide);
+    paintYard(c, field, wide, frame.lw, frame.lh);
     groundKey = size;
   }
   const [canvas, c] = sheet(still, w, h, frame);
@@ -107,10 +191,12 @@ function readyStill(state: GameState, frame: Frame, w: number, h: number): boole
     if ((lit === 'all' || picked) && !machineAt(state, cell)) paintPlot(c, centre(cell, wide), true);
   }
   for (const m of state.machines) {
-    if (m.spec === 'sand') for (const s of stretches(state, m.cell, statsOf(m).range, wide)) drawSand(c, s.line);
+    if (m.spec === 'sand') for (const s of stretches(state, m.cell, statsOf(m).range, wide)) beneath(c, coverAt(field, s.at[0]), wide, () => drawSand(c, s.line));
   }
   for (const m of state.machines) {
-    if (m.key === 'brake' && m.spec !== 'sand') for (const s of stretches(state, m.cell, statsOf(m).range, wide)) drawBeams(c, s.line, 15.5, m.spec === 'clasp');
+    if (m.key === 'brake' && m.spec !== 'sand') for (const s of stretches(state, m.cell, statsOf(m).range, wide)) {
+      beneath(c, coverAt(field, s.at[0]), wide, () => drawBeams(c, s.line, 15.5, m.spec === 'clasp', otherRails(field, s.at[0].route, wide)));
+    }
   }
   for (const m of state.machines) drawMachineBase(c, m, centre(m.cell, wide));
   patches = new Patches(w, h);
@@ -154,6 +240,8 @@ const poseOf = (m: Machine): Pose => {
 const starts = new WeakMap<Shot, Pose>();
 const ease = (t: number): number => (t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t));
 
+const hold = (v: number, most: number): number => Math.max(18, Math.min(most - 18, v));
+
 /** Where a lifted wagon hangs: carried round the crane from one stretch to the other. */
 export function carried(state: GameState, w: Wagon, p: Vec, wide: boolean): { at: Vec; h: number; ang: number } {
   const lift = w.lift as NonNullable<Wagon['lift']>;
@@ -166,7 +254,8 @@ export function carried(state: GameState, w: Wagon, p: Vec, wide: boolean): { at
   const far = Math.hypot(a.x - p.x, a.y - p.y) * (1 - k) + Math.hypot(b.x - p.x, b.y - p.y) * k;
   const lies = (d: number): number => bearing(onRails(state, { route: w.route, dist: d }, wide), onRails(state, { route: w.route, dist: d + 0.1 }, wide));
   return {
-    at: { x: p.x + Math.cos(ang) * far, y: p.y + Math.sin(ang) * far },
+    // It swings the short way round, but never out over the edge of the board.
+    at: { x: hold(p.x + Math.cos(ang) * far, wide ? H : W), y: hold(p.y + Math.sin(ang) * far, wide ? W : H) },
     h: Math.min(ease(t / 0.2), ease((1 - t) / 0.2)),
     ang: turnTowards(lies(lift.from), lies(lift.to), Infinity) * k + lies(lift.from) * (1 - k),
   };
@@ -196,11 +285,12 @@ function settle(state: GameState, m: Machine, wide: boolean, dt: number): Pose {
       pose.h = t < 0.55 ? 1 : 1 - ((t - 0.55) / 0.45) ** 2;
       return pose;
     }
-    pose.reach += (JIB - pose.reach) * Math.min(1, dt * 7);
+    // The jib comes in before it swings on to the next one.
+    pose.reach += (JIB - pose.reach) * Math.min(1, dt * 12);
     pose.h += (1 - pose.h) * Math.min(1, dt * 7);
   }
   const want = placedAim(state, m, wide);
-  if (want !== null) pose.aim = turnTowards(pose.aim, want, TURN_RATE * dt);
+  if (want !== null) pose.aim = turnTowards(pose.aim, want, TURN_RATE * dt * (pose.reach > JIB * 1.6 ? 0.15 : 1));
   return pose;
 }
 
@@ -293,17 +383,27 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
       const [a, b] = [s.at[0], s.at[s.at.length - 1]];
       if (!inside.some((w) => w.route === a.route && w.dist >= a.dist - 0.2 && w.dist <= b.dist + 0.2)) continue;
       along(s.line[0], s.line[s.line.length - 1], 24);
-      drawBeams(ctx, s.line, 12.5, m.spec === 'clasp');
+      beneath(ctx, coverAt(field, a), wide, () => drawBeams(ctx, s.line, 12.5, m.spec === 'clasp', otherRails(field, a.route, wide)));
     }
   }
   for (const cap of state.caps) {
     const p = at(onRails(state, cap, wide), 14);
-    drawCap(ctx, p, bearing(p, onRails(state, { route: cap.route, dist: cap.dist + 0.1 }, wide)));
+    beneath(ctx, coverAt(field, cap), wide, () => drawCap(ctx, p, bearing(p, onRails(state, { route: cap.route, dist: cap.dist + 0.1 }, wide))));
+  }
+  if (field.routes.length > 1) {
+    const next = nextRoute(state);
+    const parts = field.parting();
+    field.routes.forEach((_, route) => {
+      const dist = parts.length > 0 ? parts[route].dist + 1 : 0.6;
+      const p = at(onRails(state, { route, dist }, wide), 13);
+      paintSignal(ctx, p, bearing(p, onRails(state, { route, dist: dist + 0.1 }, wide)), route === next);
+    });
   }
 
   const tipped = state.marks.filter((m) => m.kind === 'derail' && m.age < 0.35);
   const spot = new Map<number, Vec>();
-  const rolling = state.wagons.filter((w) => !w.lift);
+  // Further along goes on top: at a bridge that is the wagon on it.
+  const rolling = state.wagons.filter((w) => !w.lift).sort((a, b) => a.dist - b.dist);
   for (const w of rolling) {
     const p = onRails(state, w, wide);
     spot.set(w.id, p);
@@ -316,7 +416,7 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
       const hit = tipped.find((m) => Math.hypot(m.x - q.x, m.y - q.y) < 22);
       if (hit) ang += 0.3 * Math.sin((hit.age / 0.35) * Math.PI);
     }
-    drawWagon(ctx, w.key, p, ang, w.golden, scale);
+    beneath(ctx, coverAt(field, w), wide, () => drawWagon(ctx, w.key, p, ang, w.golden, scale));
   }
 
   const cranes: { m: Machine; pose: Pose }[] = [];
@@ -334,7 +434,8 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
     if (m.aim) drawBadge(ctx, m.aim, centre(m.cell, wide));
   }
 
-  const hurt = rolling.filter((w) => w.hp > 0 && w.hp < w.maxHp).sort((a, b) => b.dist - a.dist);
+  const hills = hillBoxes(field);
+  const hurt = rolling.filter((w) => w.hp > 0 && w.hp < w.maxHp && !hills.some((box) => within(field.pointAt(w), box))).sort((a, b) => b.dist - a.dist);
   const lifts = stackBars(hurt.map((w) => spot.get(w.id) as Vec));
   hurt.forEach((w, i) => {
     const p = spot.get(w.id) as Vec;
@@ -396,7 +497,7 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
     ctx.fillStyle = 'rgba(255,246,220,0.65)';
     ctx.fillRect(shed.x - 30, shed.y - 30, 60, 60);
   }
-  paintShedLamp(ctx, shed, wide, state.condition / SHED_CONDITION);
+  paintShedLamp(ctx, shed, wide, state.condition / SHED_CONDITION, doors(field, wide));
   for (const p of state.pops) {
     // The rules let a pop drift in their own frame; on the turned board that is
     // sideways, so take it back to where it began and let it rise up the screen.
@@ -408,7 +509,7 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
 
 /** What the picture depends on between waves, when nothing moves by itself. */
 const restKey = (state: GameState, frame: Frame): string =>
-  [state.inspecting, state.machines.map((m) => m.aim).join(), state.placing, state.showRanges, state.condition, state.caps.length, frame.nextRange,
+  [state.wave, state.inspecting, state.machines.map((m) => m.aim).join(), state.placing, state.showRanges, state.condition, state.caps.length, frame.nextRange,
     frame.hover?.col, frame.hover?.row, state.selected?.col, state.selected?.row, state.brass >= 0 && armed(state)].join('|');
 let lastRest = '';
 

@@ -8,7 +8,7 @@ import {
 } from '../src/config.ts';
 import { fieldOf } from '../src/field.ts';
 import {
-  build, canEvolve, canSend, costOf, earlyBonus, evolve, machineAt, newGame, nextRun, nextWave, scrap, scrapValue, sendWave, setAim, upgrade,
+  build, canEvolve, canSend, costOf, earlyBonus, evolve, machineAt, newGame, nextRun, nextWave, openYard, scrap, scrapValue, sendWave, setAim, upgrade,
   upgradeCostFor, wagonsLeft, wordsOf,
 } from '../src/state.ts';
 import { pickTargets, step } from '../src/update.ts';
@@ -359,6 +359,55 @@ test('an undefended yard fills the sheds, the run ends and says so, and a new on
   assert.equal(state.condition, SHED_CONDITION);
   assert.equal(state.best, best);
   assert.deepEqual(state.wagons, []);
+});
+
+test('where two ways meet, wagons take turns and never overlap', () => {
+  for (const yard of ['points', 'corners'] as const) {
+    const state = newGame('meet', 0, { yard });
+    state.condition = 1e9;
+    const field = fieldOf(yard);
+    let met = 0;
+    for (let n = 0; n < 6; n += 1) {
+      while (!canSend(state)) step(state, DT);
+      sendWave(state);
+      for (let i = 0; i < 700; i += 1) {
+        step(state, DT);
+        const last = state.wagons.filter((w) => w.dist > 0).map((w) => ({ w, left: field.routes[w.route].length - w.dist })).filter((o) => o.left < 3.5);
+        for (const a of last) {
+          for (const b of last) {
+            if (a.w.id >= b.w.id || a.w.route === b.w.route) continue;
+            if (field.onto(a.w, b.w.route) === null || field.onto(b.w, a.w.route) === null) continue;
+            met += 1;
+            assert.ok(Math.abs(a.left - b.left) >= (WAGONS[a.w.key].len + WAGONS[b.w.key].len) / 2 - 1e-6, yard);
+          }
+        }
+      }
+    }
+    if (yard === 'points') assert.ok(met > 0, 'they did meet');
+  }
+});
+
+test('bunches take the ways in turn, and nothing can touch a wagon inside a hill', () => {
+  const routes = [...new Set(planWave('yard|0', 9, 2).map((s) => s.route))].sort();
+  assert.deepEqual(routes, [0, 1]);
+  const field = fieldOf('tunnel');
+  for (const cell of field.plots()) {
+    for (const q of field.covered(cell, 3)) assert.ok(field.inSight(q));
+  }
+  assert.ok(field.mouths().length === 6);
+  assert.ok(!field.canPlant(3, 3), 'and nothing is built on it');
+});
+
+test('each yard keeps its own best, and changing yard starts a clean run', () => {
+  const state = rich();
+  state.best = 12;
+  place(state, 'shoe');
+  openYard(state, 'flyover', 4);
+  assert.equal(state.yard, 'flyover');
+  assert.equal(state.best, 4);
+  assert.equal(state.brass, START_BRASS);
+  assert.deepEqual(state.machines, []);
+  assert.equal(fieldOf(state.yard).bridges().length, 1);
 });
 
 test('every yard is sound: rails join up, plots lie off them, and every way ends at the sheds', () => {

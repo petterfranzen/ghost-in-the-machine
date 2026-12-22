@@ -20,6 +20,8 @@ const MAX_LIFTS = 2;
 /** A derail costs an engine this much of the usual share. */
 const LOCO_BITE = 0.33;
 const CAP_SPACING = 0.5;
+/** Rail either side of a set of points on which only one wagon at a time may stand. */
+const POINTS_SLACK = 0.8;
 
 const machinePoint = (m: Machine): Vec => cellCentre(m.cell.col, m.cell.row);
 const apart = (p: Vec, q: Vec): number => Math.hypot(p.x - q.x, p.y - q.y);
@@ -38,14 +40,14 @@ const room = (a: Wagon['key'], b: Wagon['key']): number => (WAGONS[a].len + WAGO
  *  on other rails, or off them. */
 function ahead(state: GameState, w: Wagon, o: Wagon): number | null {
   if (o === w || o.lift || o.hp <= 0) return null;
-  const d = fieldOf(state.yard).onto(o, w.route);
+  const d = fieldOf(state.yard).onto(o, w.route, POINTS_SLACK);
   if (d === null || d < w.dist || (d === w.dist && o.id > w.id)) return null;
   return d - w.dist;
 }
 
 function roll(state: GameState, key: Wagon['key'], wave: number, at: Place, golden: boolean): Wagon {
   const spec = WAGONS[key];
-  const hp = Math.round(spec.hp * hpMulForWave(wave) * (golden ? 3 : 1));
+  const hp = Math.round(spec.hp * hpMulForWave(wave) * fieldOf(state.yard).yard.hp * (golden ? 3 : 1));
   const w: Wagon = {
     id: state.nextId, key, wave, route: at.route, dist: at.dist, hp, maxHp: hp, armor: spec.armor, slow: 1, golden, oiled: false,
     heldUntil: 0, heldBy: [], lifts: 0, lift: null, by: 0,
@@ -67,7 +69,11 @@ function release(state: GameState, train: Train, dt: number): void {
   while (train.next < train.spawns.length && train.spawns[train.next].at <= train.time) {
     const s: Spawn = train.spawns[train.next];
     // With the way in blocked it waits its turn on the incline, off the board.
-    const back = Math.min(0, ...state.wagons.filter((o) => !o.lift && o.route === s.route).map((o) => o.dist - room(o.key, s.key)));
+    const field = fieldOf(state.yard);
+    const back = Math.min(0, ...state.wagons.flatMap((o) => {
+      const d = o.lift ? null : field.onto(o, s.route);
+      return d === null ? [] : [d - room(o.key, s.key)];
+    }));
     roll(state, s.key, train.n, { route: s.route, dist: back }, s.golden);
     introduce(state, s.key);
     train.next += 1;

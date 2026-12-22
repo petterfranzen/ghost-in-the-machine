@@ -81,6 +81,11 @@ export function nextRun(state: GameState): void {
   Object.assign(state, newGame(state.seed, state.run + 1, { best, seen, habits, yard }));
 }
 
+/** Leave this yard for another. Whatever was going on here is over. */
+export function openYard(state: GameState, yard: YardKey, best: number): void {
+  Object.assign(state, newGame(state.seed, state.run + 1, { best, seen: state.seen, habits: state.habits, yard }));
+}
+
 /** Each run deals its own waves, the same ones for the same seed. */
 export const dealSeed = (state: GameState): string => `${state.seed}|${state.run}`;
 

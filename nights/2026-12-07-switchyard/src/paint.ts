@@ -66,96 +66,162 @@ export function paintPlot(c: CanvasRenderingContext2D, p: Vec, lit: boolean): vo
   c.stroke();
 }
 
-/** The rail ribbon along the whole route, in the `wide` frame. */
-export function paintTrack(c: CanvasRenderingContext2D, route: Vec[], tiles: number, wide: boolean): void {
-  const at = (d: number): Vec => place(railPoint(route, d), wide);
-  const pts: Vec[] = [];
-  for (let d = 0; d <= tiles; d += 0.05) pts.push(at(d));
-  const line = (off: number): void => {
-    c.beginPath();
-    pts.forEach((p, i) => {
-      const q = pts[Math.min(i + 1, pts.length - 1)];
-      const o = pts[Math.max(i - 1, 0)];
-      const l = Math.hypot(q.x - o.x, q.y - o.y) || 1;
-      const x = p.x - ((q.y - o.y) / l) * off;
-      const y = p.y + ((q.x - o.x) / l) * off;
-      if (i) c.lineTo(x, y);
-      else c.moveTo(x, y);
-    });
+/** A stretch of a route to lay track on, in tiles. */
+export interface Run {
+  points: Vec[];
+  from: number;
+  to: number;
+}
+
+/** The rail ribbon along every run at once, layer by layer, so that where two ways
+ *  part or meet the rails run into each other. A `bridge` has square ends. */
+export function paintTrack(c: CanvasRenderingContext2D, runs: Run[], wide: boolean, bridge = false): void {
+  const lines = runs.map(({ points, from, to }) => {
+    const pts: Vec[] = [];
+    for (let d = from; d <= to + 1e-9; d += 0.05) pts.push(place(railPoint(points, d), wide));
+    return pts;
+  });
+  const all = (off: number, colour: string, width: number, dx = 0, dy = dx): void => {
+    c.strokeStyle = colour;
+    c.lineWidth = width;
+    for (const pts of lines) {
+      c.beginPath();
+      pts.forEach((p, i) => {
+        const q = pts[Math.min(i + 1, pts.length - 1)];
+        const o = pts[Math.max(i - 1, 0)];
+        const l = Math.hypot(q.x - o.x, q.y - o.y) || 1;
+        const x = p.x - ((q.y - o.y) / l) * off + dx;
+        const y = p.y + ((q.x - o.x) / l) * off + dy;
+        if (i) c.lineTo(x, y);
+        else c.moveTo(x, y);
+      });
+      c.stroke();
+    }
   };
-  c.lineJoin = c.lineCap = 'round';
-  c.save();
-  c.translate(2, 3);
-  line(0);
-  c.strokeStyle = 'rgba(120,88,52,0.55)';
-  c.lineWidth = 38;
-  c.stroke();
-  c.restore();
-  line(0);
-  c.strokeStyle = C.bed;
-  c.lineWidth = 36;
-  c.stroke();
-  c.strokeStyle = C.bedLit;
-  c.lineWidth = 28;
-  c.stroke();
+  c.lineJoin = 'round';
+  c.lineCap = bridge ? 'butt' : 'round';
+  if (bridge) {
+    all(0, C.shadow, 46, 7);
+    all(0, '#8D9CA4', 46);
+    all(0, C.navy, 40);
+  } else all(0, 'rgba(120,88,52,0.55)', 38, 2, 3);
+  all(0, C.bed, 36);
+  all(0, C.bedLit, 28);
   c.strokeStyle = C.sleeper;
   c.lineWidth = 5;
   c.lineCap = 'butt';
-  for (let d = 0.1; d < tiles; d += 0.2) {
-    const p = at(d);
-    const q = at(Math.min(tiles, d + 0.02));
-    const l = Math.hypot(q.x - p.x, q.y - p.y) || 1;
-    const nx = (-(q.y - p.y) / l) * 12;
-    const ny = ((q.x - p.x) / l) * 12;
-    c.beginPath();
-    c.moveTo(p.x - nx, p.y - ny);
-    c.lineTo(p.x + nx, p.y + ny);
-    c.stroke();
+  c.beginPath();
+  for (const { points, from, to } of runs) {
+    for (let d = from + 0.1; d < to; d += 0.2) {
+      const p = place(railPoint(points, d), wide);
+      const q = place(railPoint(points, d + 0.02), wide);
+      const l = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+      const nx = (-(q.y - p.y) / l) * 12;
+      const ny = ((q.x - p.x) / l) * 12;
+      c.moveTo(p.x - nx, p.y - ny);
+      c.lineTo(p.x + nx, p.y + ny);
+    }
   }
-  for (const off of [-7, 7]) {
-    c.save();
-    c.translate(1.5, 1.5);
-    line(off);
-    c.strokeStyle = C.railDark;
-    c.lineWidth = 3;
-    c.stroke();
-    c.restore();
-    line(off);
-    c.strokeStyle = C.rail;
-    c.lineWidth = 2.2;
-    c.stroke();
+  c.stroke();
+  c.lineCap = bridge ? 'butt' : 'round';
+  for (const off of [-7, 7]) all(off, C.railDark, 3, 1.5);
+  for (const off of [-7, 7]) all(off, C.rail, 2.2);
+}
+
+/** A hill seen from above: grass in three steps, trees, and a stone mouth where each
+ *  rail goes in. `mouths` say where, and whether the rail runs across the page. */
+export function paintHill(c: CanvasRenderingContext2D, a: Vec, b: Vec, mouths: { at: Vec; across: boolean }[]): void {
+  const [w, h] = [b.x - a.x, b.y - a.y];
+  cast(c, 13, () => c.roundRect(a.x, a.y, w, h, 18));
+  ['#7D8C55', '#8D9C61', '#9CAA70'].forEach((colour, i) => {
+    const by = i * Math.min(w, h) * 0.13;
+    c.fillStyle = colour;
+    c.beginPath();
+    c.roundRect(a.x + by * 0.8, a.y + by * 0.7, w - by * 2, h - by * 2, 18 + i * 14);
+    c.fill();
+  });
+  for (let i = 0; i < 26; i += 1) {
+    const x = a.x + 16 + hash(i, 31) * (w - 34);
+    const y = a.y + 16 + hash(i, 32) * (h - 34);
+    const r = 5 + hash(i, 33) * 5;
+    if (mouths.some((m) => Math.hypot(m.at.x - x, m.at.y - y) < 34)) continue;
+    c.fillStyle = C.shadow;
+    c.beginPath();
+    c.arc(x + 4, y + 4, r, 0, 7);
+    c.fill();
+    c.fillStyle = '#4F6B42';
+    c.beginPath();
+    c.arc(x, y, r, 0, 7);
+    c.fill();
+    c.fillStyle = '#6A8653';
+    c.beginPath();
+    c.arc(x - r * 0.25, y - r * 0.25, r * 0.55, 0, 7);
+    c.fill();
+  }
+  for (const { at, across } of mouths) {
+    const [mw, mh] = across ? [12, 54] : [54, 12];
+    c.fillStyle = '#C9BFA8';
+    c.fillRect(at.x - mw / 2, at.y - mh / 2, mw, mh);
+    c.fillStyle = C.navy;
+    if (across) c.fillRect(at.x - mw / 2, at.y - 18, mw, 36);
+    else c.fillRect(at.x - 18, at.y - mh / 2, 36, mh);
   }
 }
 
-const shedBox = (p: Vec, wide: boolean): { x: number; y: number; w: number; h: number } => {
+/** The signal by a way in: green for the way the next bunch takes. */
+export function paintSignal(c: CanvasRenderingContext2D, p: Vec, ang: number, on: boolean): void {
+  c.save();
+  c.translate(p.x, p.y);
+  c.rotate(ang);
+  c.fillStyle = C.navy;
+  c.beginPath();
+  c.arc(0, 0, 11, 0, 7);
+  c.fill();
+  c.fillStyle = on ? '#6FCF7C' : '#8A4A40';
+  c.beginPath();
+  c.moveTo(-5, -6);
+  c.lineTo(6, 0);
+  c.lineTo(-5, 6);
+  c.fill();
+  c.restore();
+}
+
+/** Where the sheds stand. With rails from one side they reach away from it. */
+const shedBox = (p: Vec, wide: boolean, ends: Vec[]): { x: number; y: number; w: number; h: number } => {
+  if (ends.length > 1) return { x: p.x - 26, y: p.y - 26, w: 52, h: 52 };
   const w = wide ? 48 : 58;
   const h = wide ? 58 : 48;
   return { x: wide ? p.x - 20 : p.x - 29, y: wide ? p.y - 29 : p.y - 20, w, h };
 };
 
-/** A sawtooth roof seen from above, filling its own cell and the bleed only. */
-export function paintSheds(c: CanvasRenderingContext2D, p: Vec, wide: boolean): void {
-  const { x, y, w, h } = shedBox(p, wide);
+/** A sawtooth roof seen from above. `ends` are the ways the rails come in, as steps
+ *  from the sheds to the rail: a door for each. */
+export function paintSheds(c: CanvasRenderingContext2D, p: Vec, wide: boolean, ends: Vec[]): void {
+  const { x, y, w, h } = shedBox(p, wide, ends);
+  const across = ends[0].x !== 0;
   cast(c, 12, () => c.rect(x, y, w, h));
-  c.fillStyle = C.red;
-  c.fillRect(x, y, w, h);
-  for (let i = 0; i < 4; i += 1) {
+  const n = 4;
+  for (let i = 0; i < n; i += 1) {
+    const s = (across ? w : h) / n;
     c.fillStyle = i % 2 ? C.redDim : '#E2603F';
-    if (wide) c.fillRect(x + i * 12, y, 12, h);
-    else c.fillRect(x, y + i * 12, w, 12);
+    if (across) c.fillRect(x + i * s, y, s, h);
+    else c.fillRect(x, y + i * s, w, s);
     c.fillStyle = 'rgba(245,233,207,0.85)';
-    if (wide) c.fillRect(x + i * 12 + 2, y + 8, 3, h - 16);
-    else c.fillRect(x + 8, y + i * 12 + 2, w - 16, 3);
+    if (across) c.fillRect(x + i * s + 2, y + 8, 3, h - 16);
+    else c.fillRect(x + 8, y + i * s + 2, w - 16, 3);
   }
   c.fillStyle = C.navy;
-  if (wide) c.fillRect(x - 4, p.y - 15, 6, 30);
-  else c.fillRect(p.x - 15, y - 4, 30, 6);
+  for (const e of ends) {
+    if (e.x) c.fillRect(e.x < 0 ? x - 4 : x + w - 2, p.y - 15, 6, 30);
+    else c.fillRect(p.x - 15, e.y < 0 ? y - 4 : y + h - 2, 30, 6);
+  }
 }
 
 /** The shed's lamp, redrawn every frame: green, amber then red as the sheds fill. */
-export function paintShedLamp(c: CanvasRenderingContext2D, p: Vec, wide: boolean, health: number): void {
-  const { x, y } = shedBox(p, wide);
+export function paintShedLamp(c: CanvasRenderingContext2D, p: Vec, wide: boolean, health: number, ends: Vec[]): void {
+  const { x, y } = shedBox(p, wide, ends);
   const lamp = health > 0.6 ? '#6FCF7C' : health > 0.35 ? '#F2B632' : '#FF5A3C';
+  // A single line ends at a door; the lamp stands on the post beside it.
   const lx = wide ? x - 6 : p.x + 22;
   const ly = wide ? p.y - 22 : y - 6;
   c.fillStyle = C.navy;

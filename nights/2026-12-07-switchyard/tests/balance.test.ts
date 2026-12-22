@@ -6,20 +6,36 @@ import test from 'node:test';
 
 import { HABITS } from '../tools/simulate.ts';
 import { play } from '../tools/players.ts';
+import { YARD_ORDER } from '../src/yards.ts';
+import type { YardKey } from '../src/types.ts';
 
 const SEEDS = 9;
 /** Waves cleared by a named player, worst first. */
-const waves = (name: string): number[] => {
+const waves = (name: string, yard: YardKey = 'hairpin'): number[] => {
   const habit = HABITS.find((h) => h.name.startsWith(name));
   assert.ok(habit, name);
-  return Array.from({ length: SEEDS }, (_, i) => play(`yard-${i}`, habit, 30).state.tally.cleared).sort((a, b) => a - b);
+  return Array.from({ length: SEEDS }, (_, i) => play(`yard-${i}`, habit, 30, yard).state.tally.cleared).sort((a, b) => a - b);
 };
 const middle = (list: number[]): number => list[Math.floor(list.length / 2)];
 
 test('the first waves are friendly, and a first run ends around waves 10 to 15', () => {
   const first = waves('First run');
-  assert.ok(first[0] >= 7, String(first));
+  assert.ok(first[0] >= 6, String(first));
   assert.ok(middle(first) >= 9 && middle(first) <= 15, String(first));
+});
+
+test('carelessness costs sheds from about wave 5, a little at first', () => {
+  const habit = HABITS.find((h) => h.name.startsWith('Careless')) as (typeof HABITS)[number];
+  const left = Array.from({ length: SEEDS }, (_, i) => play(`yard-${i}`, habit, 6).state.condition);
+  assert.ok(middle(left) < 100 && middle(left) > 50, String(left));
+});
+
+test('every yard is about as hard, and care pays in all of them', () => {
+  for (const yard of YARD_ORDER) {
+    const [first, careless, sensible] = ['First run', 'Careless', 'Sensible'].map((n) => middle(waves(n, yard)));
+    assert.ok(first >= 8 && first <= 15, `${yard}: first run ${first}`);
+    assert.ok(careless + 3 <= sensible, `${yard}: careless ${careless}, sensible ${sensible}`);
+  }
 });
 
 test('a careless layout at the entrance ends sooner than a sensible one', () => {

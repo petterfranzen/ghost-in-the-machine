@@ -20,7 +20,7 @@
     </header>
 
     <main class="yard">
-      <canvas id="stage" width="452" height="692" aria-label="The shunting yard: rails run from the incline at the top left down to the sheds at the right. On a wide screen the board is turned on its side, entry on the left and sheds on the right."></canvas>
+      <canvas id="stage" width="452" height="692" aria-label="The shunting yard: rails run from the incline to the sheds, with squares beside them to build on."></canvas>
     </main>
 
     <p class="hint" id="hint">Build on the ballast beside the rails, then send the first wave.</p>
@@ -48,6 +48,7 @@
         <ul class="heads" id="next-list"></ul>
       </section>
       <footer class="foot">
+        <button class="act" type="button" id="yards-btn">Yards</button>
         <button class="act" type="button" id="ledger-btn">Ledger</button>
         <button class="act" type="button" id="speed" role="switch" aria-checked="false" aria-label="Run at double speed">2&times;</button>
         <button class="send" type="button" id="send" data-wide><span class="send__fill" id="send-fill"></span><span class="send__text" id="send-text">Send wave 1</span><span class="send__sub" id="send-sub"></span></button>
@@ -78,7 +79,23 @@
           <span id="over-work"></span>
         </div>
         <p class="over__rest" id="over-rest"></p>
-        <button class="send" type="button" id="again" data-wide>New run</button>
+        <div class="over__acts">
+          <button class="act" type="button" id="over-yards">Another yard</button>
+          <button class="send" type="button" id="again" data-wide>New run</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="ledger" id="yards" role="dialog" aria-modal="true" aria-labelledby="yards-title" hidden>
+      <div class="ledger__sheet">
+        <div class="panel__head">
+          <h2 class="panel__title" id="yards-title">Choose a yard</h2>
+          <button class="act" type="button" id="yards-close">Close</button>
+        </div>
+        <div class="panel__body">
+          <p class="panel__p yards__note" id="yards-note"></p>
+          <div class="plans" id="yards-list"></div>
+        </div>
       </div>
     </section>
 

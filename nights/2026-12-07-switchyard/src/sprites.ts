@@ -601,13 +601,15 @@ export function drawMachine(c: Ctx, m: Look & { level: number }, at: Vec, aim = 
 
 // ---- on the rails
 
-/** Brake beams either side of a stretch of rail, `gap` out from its middle. */
-export function drawBeams(c: Ctx, pts: Vec[], gap: number, heavy: boolean): void {
+/** Brake beams either side of a stretch of rail, `gap` out from its middle. They
+ *  stop wherever `blocked` says another line is in the way. */
+export function drawBeams(c: Ctx, pts: Vec[], gap: number, heavy: boolean, blocked: (x: number, y: number) => boolean = () => false): void {
   if (pts.length < 2) return;
   c.lineCap = 'butt';
   c.lineJoin = 'round';
   for (const side of [-gap, gap]) {
     const line = (): void => {
+      let down = false;
       c.beginPath();
       pts.forEach((p, i) => {
         const a = pts[Math.max(0, i - 1)];
@@ -615,8 +617,10 @@ export function drawBeams(c: Ctx, pts: Vec[], gap: number, heavy: boolean): void
         const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
         const x = p.x - ((b.y - a.y) / l) * side;
         const y = p.y + ((b.x - a.x) / l) * side;
-        if (i) c.lineTo(x, y);
+        const off = blocked(x, y);
+        if (down && !off) c.lineTo(x, y);
         else c.moveTo(x, y);
+        down = !off;
       });
     };
     line();

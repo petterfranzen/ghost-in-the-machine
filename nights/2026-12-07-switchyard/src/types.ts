@@ -6,7 +6,7 @@ export type SpecKey = 'twin' | 'derail' | 'ball' | 'grab' | 'sand' | 'clasp' | '
 export type WagonKey = 'skate' | 'box' | 'plate' | 'well' | 'oil' | 'shop' | 'loco';
 /** Which wagon in reach a machine goes for. */
 export type Aim = 'first' | 'last' | 'heavy' | 'weak' | 'fast' | 'crowd' | 'helper';
-export type YardKey = 'hairpin';
+export type YardKey = 'hairpin' | 'flyover' | 'tunnel' | 'points' | 'corners';
 export type Phase = 'rest' | 'wave' | 'over';
 
 /** A grid cell, integer column and row. */
@@ -36,10 +36,11 @@ export interface Yard {
   /** Corner cells of each way down, entry first. Every route ends at the sheds. */
   routes: Cell[][];
   sheds: Cell;
-  /** Rail cells under a roof: nothing can strike a wagon there. */
-  tunnels: Cell[];
-  /** Squares beside the rails that cannot be built on. */
-  closed: Cell[];
+  /** Hills, as two opposite corners. Rails inside one run in a tunnel, where nothing
+   *  can strike a wagon, and nothing can be built on one. */
+  hills: [Cell, Cell][];
+  /** Wagon strength here against the first yard, so all of them are about as hard. */
+  hp: number;
 }
 
 /** What a machine does at one mark. Lengths are in tiles, times in seconds. */

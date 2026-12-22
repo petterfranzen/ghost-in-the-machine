@@ -237,11 +237,11 @@
       speed: 0.62,
       reward: 70,
       armor: 6,
-      leak: 35,
+      leak: 24,
       carries: 0,
       len: 1.3,
       brief: "Too heavy to lift or hold. Brakes only half work on it.",
-      role: "A locomotive with nobody aboard. Too heavy to lift or hold, brakes only half work on it, and it takes a third of the sheds with it."
+      role: "A locomotive with nobody aboard. Too heavy to lift or hold, brakes only half work on it, and it takes a quarter of the sheds with it."
     }
   };
   var BUFFER = 0.06;
@@ -268,7 +268,8 @@
   var LOCO_EVERY = 5;
   var hasLoco = (n) => n >= LOCO_FIRST && (n - LOCO_FIRST) % LOCO_EVERY === 0;
   var GOLDEN_EVERY = 5;
-  var hpMulForWave = (n) => 1.215 ** Math.min(n - 1, 8) * 1.15 ** Math.max(0, n - 9);
+  var EARLY_HP = [1, 1.15, 1.35, 2.1, 2.65, 2.95, 3.25, 3.9, 4.6];
+  var hpMulForWave = (n) => EARLY_HP[n - 1] ?? 4.6 * 1.15 ** (n - 9);
   var rewardMulForWave = (n) => 1 + 0.02 * (n - 1);
   var BUNCH_GAP = 0.55;
   var lullForWave = (n) => Math.max(3, 6 - 0.15 * n);
@@ -280,18 +281,59 @@
 
   // src/yards.ts
   var at = (col, row) => ({ col, row });
+  var mirror = (route) => route.map((c) => at(6 - c.col, c.row));
+  var turned = (route) => route.map((c) => at(6 - c.col, 10 - c.row));
+  var BRANCH = [at(3, -1), at(3, 1), at(0, 1), at(0, 3), at(2, 3), at(2, 5), at(0, 5), at(0, 7), at(3, 7), at(3, 10)];
+  var CORNER = [at(0, -1), at(0, 10), at(4, 10), at(4, 7), at(2, 7), at(2, 5), at(3, 5)];
   var YARDS = {
     hairpin: {
       key: "hairpin",
-      name: "Hairpin yard",
-      idea: "One line, folded back on itself: a machine between two runs covers both.",
+      name: "Hairpin",
+      idea: "One line folded back on itself. A machine between two runs covers both.",
       // Lanes sit two rows apart so a strip of ballast lies between each pair.
       routes: [[at(0, -1), at(0, 0), at(6, 0), at(6, 2), at(0, 2), at(0, 4), at(6, 4), at(6, 6), at(0, 6), at(0, 8), at(3, 8), at(3, 10)]],
       sheds: at(3, 10),
-      tunnels: [],
-      closed: []
+      hills: [],
+      hp: 1
+    },
+    flyover: {
+      key: "flyover",
+      name: "Flyover",
+      idea: "The line crosses over itself. The four squares at the bridge see every wagon twice.",
+      routes: [[at(3, -1), at(3, 6), at(6, 6), at(6, 2), at(0, 2), at(0, 8), at(3, 8), at(3, 10)]],
+      sheds: at(3, 10),
+      hills: [],
+      hp: 1.08
+    },
+    tunnel: {
+      key: "tunnel",
+      name: "The hill",
+      idea: "Nothing can touch a wagon inside the hill, so be ready on both sides of it.",
+      routes: [[at(6, -1), at(6, 1), at(0, 1), at(0, 4), at(6, 4), at(6, 7), at(0, 7), at(0, 9), at(3, 9), at(3, 10)]],
+      sheds: at(3, 10),
+      hills: [[at(2, 0), at(4, 7)]],
+      hp: 0.62
+    },
+    points: {
+      key: "points",
+      name: "The points",
+      idea: "The points change after every bunch: left, right, left. The strip in the middle reaches both.",
+      routes: [BRANCH, mirror(BRANCH)],
+      sheds: at(3, 10),
+      hills: [],
+      hp: 0.67
+    },
+    corners: {
+      key: "corners",
+      name: "Two inclines",
+      idea: "Two ways in, from opposite corners, and the sheds in the middle. Neither side can be left alone.",
+      routes: [CORNER, turned(CORNER)],
+      sheds: at(3, 5),
+      hills: [],
+      hp: 0.58
     }
   };
+  var YARD_ORDER = ["hairpin", "flyover", "tunnel", "points", "corners"];
 
   // src/field.ts
   var TILE = GRID.tile;
@@ -335,22 +377,22 @@
   var Field = class {
     constructor(yard2) {
       this.rails = /* @__PURE__ */ new Set();
-      this.roofs = /* @__PURE__ */ new Set();
-      this.shut = /* @__PURE__ */ new Set();
+      this.hill = /* @__PURE__ */ new Set();
       this.cover = /* @__PURE__ */ new Map();
       this.common = /* @__PURE__ */ new Map();
       this.yard = yard2;
       this.routes = yard2.routes.map((r) => new Route(r));
       this.sheds = cellCentre(yard2.sheds.col, yard2.sheds.row);
       for (const r of this.routes) for (const c of r.cells) this.rails.add(name(c.col, c.row));
-      for (const c of yard2.tunnels) this.roofs.add(name(c.col, c.row));
-      for (const c of yard2.closed) this.shut.add(name(c.col, c.row));
+      for (const [a, b] of yard2.hills) {
+        for (let row = a.row; row <= b.row; row += 1) for (let col = a.col; col <= b.col; col += 1) this.hill.add(name(col, row));
+      }
     }
     isPath(col, row) {
       return this.rails.has(name(col, row));
     }
     canPlant(col, row) {
-      return col >= 0 && row >= 0 && col < GRID.cols && row < GRID.rows && !this.isPath(col, row) && !this.shut.has(name(col, row));
+      return col >= 0 && row >= 0 && col < GRID.cols && row < GRID.rows && !this.isPath(col, row) && !this.hill.has(name(col, row));
     }
     /** Every square you may build on. */
     plots() {
@@ -363,24 +405,26 @@
     pointAt(at2) {
       return this.routes[at2.route].pointAt(at2.dist);
     }
-    /** Can a machine see this place? Not off the board, and not under a roof. */
+    /** Can a machine see this place? Not off the board, and not inside a hill. */
     inSight(at2) {
       if (at2.dist < IN_SIGHT) return false;
-      if (this.roofs.size === 0) return true;
+      if (this.hill.size === 0) return true;
       const p = this.pointAt(at2);
-      return !this.roofs.has(name(Math.floor(p.x / TILE), Math.floor(p.y / TILE)));
+      return !this.hill.has(name(Math.floor(p.x / TILE), Math.floor(p.y / TILE)));
     }
     /**
      * The same place measured along another route, or null where the two do not
      * share rails. Routes may share a way in and a way out, and cross between.
+     * `slack` counts that much rail either side of the points as shared too, so that
+     * wagons coming together there take turns.
      */
-    onto(at2, route) {
+    onto(at2, route, slack = 0) {
       if (at2.route === route) return at2.dist;
       const [a, b] = [this.routes[at2.route], this.routes[route]];
       const { head, tail } = this.shared(at2.route, route);
-      if (at2.dist <= head) return at2.dist;
+      if (head >= 0 && at2.dist <= head + slack) return at2.dist;
       const left = a.length - at2.dist;
-      return left <= tail ? b.length - left : null;
+      return tail >= 0 && left <= tail + slack ? b.length - left : null;
     }
     /** How many tiles two routes have in common from the entry, and into the sheds. */
     shared(r, q) {
@@ -395,6 +439,39 @@
       const out2 = { head: head - 1, tail: tail - 1 };
       this.common.set(key, out2);
       return out2;
+    }
+    /** Where rails go in under a hill: on the edge between two squares. */
+    mouths() {
+      return this.routes.flatMap((r) => r.cells.slice(1).flatMap((c, i) => {
+        const o = r.cells[i];
+        if (this.hill.has(name(o.col, o.row)) === this.hill.has(name(c.col, c.row))) return [];
+        const [p, q] = [cellCentre(o.col, o.row), cellCentre(c.col, c.row)];
+        return [{ at: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, along: { x: q.x - p.x, y: q.y - p.y } }];
+      }));
+    }
+    /** Which sides the rails reach the sheds from, as steps of one square. */
+    ends() {
+      const steps = this.routes.map((r) => {
+        const [o, c] = r.cells.slice(-2);
+        return { x: o.col - c.col, y: o.row - c.row };
+      });
+      return steps.filter((s, i) => steps.findIndex((q) => q.x === s.x && q.y === s.y) === i);
+    }
+    /** Where the line runs over itself: the tiles along it of the later pass, which
+     *  is the one on the bridge. */
+    bridges() {
+      return this.routes.flatMap((r, route) => r.cells.flatMap((c, dist) => {
+        const first = r.cells.findIndex((o) => same(o, c));
+        return first < dist ? [{ route, dist }] : [];
+      }));
+    }
+    /** Where the ways part, one place for each; none when they never ran together. */
+    parting() {
+      if (this.routes.length < 2) return [];
+      return this.routes.flatMap((_, route) => {
+        const { head } = this.shared(route, route === 0 ? 1 : 0);
+        return head >= 0 ? [{ route, dist: head }] : [];
+      });
     }
     /** The rail a machine on `cell` covers, every tenth of a tile, entry first. This
      *  is what the rules use and what the drawing lights up. */
@@ -525,6 +602,9 @@
     if (state2.phase !== "over") return;
     const { best: best2, seen, habits, yard: yard2 } = state2;
     Object.assign(state2, newGame(state2.seed, state2.run + 1, { best: best2, seen, habits, yard: yard2 }));
+  }
+  function openYard(state2, yard2, best2) {
+    Object.assign(state2, newGame(state2.seed, state2.run + 1, { best: best2, seen: state2.seen, habits: state2.habits, yard: yard2 }));
   }
   var dealSeed = (state2) => `${state2.seed}|${state2.run}`;
   var machineAt = (state2, cell) => state2.machines.find((m) => m.cell.col === cell.col && m.cell.row === cell.row);
@@ -809,89 +889,139 @@
     }
     c.stroke();
   }
-  function paintTrack(c, route, tiles, wide) {
-    const at2 = (d) => place(railPoint(route, d), wide);
-    const pts = [];
-    for (let d = 0; d <= tiles; d += 0.05) pts.push(at2(d));
-    const line = (off) => {
-      c.beginPath();
-      pts.forEach((p, i) => {
-        const q = pts[Math.min(i + 1, pts.length - 1)];
-        const o = pts[Math.max(i - 1, 0)];
-        const l = Math.hypot(q.x - o.x, q.y - o.y) || 1;
-        const x = p.x - (q.y - o.y) / l * off;
-        const y = p.y + (q.x - o.x) / l * off;
-        if (i) c.lineTo(x, y);
-        else c.moveTo(x, y);
-      });
+  function paintTrack(c, runs, wide, bridge = false) {
+    const lines = runs.map(({ points, from, to }) => {
+      const pts = [];
+      for (let d = from; d <= to + 1e-9; d += 0.05) pts.push(place(railPoint(points, d), wide));
+      return pts;
+    });
+    const all = (off, colour, width, dx = 0, dy = dx) => {
+      c.strokeStyle = colour;
+      c.lineWidth = width;
+      for (const pts of lines) {
+        c.beginPath();
+        pts.forEach((p, i) => {
+          const q = pts[Math.min(i + 1, pts.length - 1)];
+          const o = pts[Math.max(i - 1, 0)];
+          const l = Math.hypot(q.x - o.x, q.y - o.y) || 1;
+          const x = p.x - (q.y - o.y) / l * off + dx;
+          const y = p.y + (q.x - o.x) / l * off + dy;
+          if (i) c.lineTo(x, y);
+          else c.moveTo(x, y);
+        });
+        c.stroke();
+      }
     };
-    c.lineJoin = c.lineCap = "round";
-    c.save();
-    c.translate(2, 3);
-    line(0);
-    c.strokeStyle = "rgba(120,88,52,0.55)";
-    c.lineWidth = 38;
-    c.stroke();
-    c.restore();
-    line(0);
-    c.strokeStyle = C.bed;
-    c.lineWidth = 36;
-    c.stroke();
-    c.strokeStyle = C.bedLit;
-    c.lineWidth = 28;
-    c.stroke();
+    c.lineJoin = "round";
+    c.lineCap = bridge ? "butt" : "round";
+    if (bridge) {
+      all(0, C.shadow, 46, 7);
+      all(0, "#8D9CA4", 46);
+      all(0, C.navy, 40);
+    } else all(0, "rgba(120,88,52,0.55)", 38, 2, 3);
+    all(0, C.bed, 36);
+    all(0, C.bedLit, 28);
     c.strokeStyle = C.sleeper;
     c.lineWidth = 5;
     c.lineCap = "butt";
-    for (let d = 0.1; d < tiles; d += 0.2) {
-      const p = at2(d);
-      const q = at2(Math.min(tiles, d + 0.02));
-      const l = Math.hypot(q.x - p.x, q.y - p.y) || 1;
-      const nx = -(q.y - p.y) / l * 12;
-      const ny = (q.x - p.x) / l * 12;
-      c.beginPath();
-      c.moveTo(p.x - nx, p.y - ny);
-      c.lineTo(p.x + nx, p.y + ny);
-      c.stroke();
+    c.beginPath();
+    for (const { points, from, to } of runs) {
+      for (let d = from + 0.1; d < to; d += 0.2) {
+        const p = place(railPoint(points, d), wide);
+        const q = place(railPoint(points, d + 0.02), wide);
+        const l = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+        const nx = -(q.y - p.y) / l * 12;
+        const ny = (q.x - p.x) / l * 12;
+        c.moveTo(p.x - nx, p.y - ny);
+        c.lineTo(p.x + nx, p.y + ny);
+      }
     }
-    for (const off of [-7, 7]) {
-      c.save();
-      c.translate(1.5, 1.5);
-      line(off);
-      c.strokeStyle = C.railDark;
-      c.lineWidth = 3;
-      c.stroke();
-      c.restore();
-      line(off);
-      c.strokeStyle = C.rail;
-      c.lineWidth = 2.2;
-      c.stroke();
+    c.stroke();
+    c.lineCap = bridge ? "butt" : "round";
+    for (const off of [-7, 7]) all(off, C.railDark, 3, 1.5);
+    for (const off of [-7, 7]) all(off, C.rail, 2.2);
+  }
+  function paintHill(c, a, b, mouths) {
+    const [w, h] = [b.x - a.x, b.y - a.y];
+    cast(c, 13, () => c.roundRect(a.x, a.y, w, h, 18));
+    ["#7D8C55", "#8D9C61", "#9CAA70"].forEach((colour, i) => {
+      const by = i * Math.min(w, h) * 0.13;
+      c.fillStyle = colour;
+      c.beginPath();
+      c.roundRect(a.x + by * 0.8, a.y + by * 0.7, w - by * 2, h - by * 2, 18 + i * 14);
+      c.fill();
+    });
+    for (let i = 0; i < 26; i += 1) {
+      const x = a.x + 16 + hash(i, 31) * (w - 34);
+      const y = a.y + 16 + hash(i, 32) * (h - 34);
+      const r = 5 + hash(i, 33) * 5;
+      if (mouths.some((m) => Math.hypot(m.at.x - x, m.at.y - y) < 34)) continue;
+      c.fillStyle = C.shadow;
+      c.beginPath();
+      c.arc(x + 4, y + 4, r, 0, 7);
+      c.fill();
+      c.fillStyle = "#4F6B42";
+      c.beginPath();
+      c.arc(x, y, r, 0, 7);
+      c.fill();
+      c.fillStyle = "#6A8653";
+      c.beginPath();
+      c.arc(x - r * 0.25, y - r * 0.25, r * 0.55, 0, 7);
+      c.fill();
+    }
+    for (const { at: at2, across } of mouths) {
+      const [mw, mh] = across ? [12, 54] : [54, 12];
+      c.fillStyle = "#C9BFA8";
+      c.fillRect(at2.x - mw / 2, at2.y - mh / 2, mw, mh);
+      c.fillStyle = C.navy;
+      if (across) c.fillRect(at2.x - mw / 2, at2.y - 18, mw, 36);
+      else c.fillRect(at2.x - 18, at2.y - mh / 2, 36, mh);
     }
   }
-  var shedBox = (p, wide) => {
+  function paintSignal(c, p, ang, on) {
+    c.save();
+    c.translate(p.x, p.y);
+    c.rotate(ang);
+    c.fillStyle = C.navy;
+    c.beginPath();
+    c.arc(0, 0, 11, 0, 7);
+    c.fill();
+    c.fillStyle = on ? "#6FCF7C" : "#8A4A40";
+    c.beginPath();
+    c.moveTo(-5, -6);
+    c.lineTo(6, 0);
+    c.lineTo(-5, 6);
+    c.fill();
+    c.restore();
+  }
+  var shedBox = (p, wide, ends) => {
+    if (ends.length > 1) return { x: p.x - 26, y: p.y - 26, w: 52, h: 52 };
     const w = wide ? 48 : 58;
     const h = wide ? 58 : 48;
     return { x: wide ? p.x - 20 : p.x - 29, y: wide ? p.y - 29 : p.y - 20, w, h };
   };
-  function paintSheds(c, p, wide) {
-    const { x, y, w, h } = shedBox(p, wide);
+  function paintSheds(c, p, wide, ends) {
+    const { x, y, w, h } = shedBox(p, wide, ends);
+    const across = ends[0].x !== 0;
     cast(c, 12, () => c.rect(x, y, w, h));
-    c.fillStyle = C.red;
-    c.fillRect(x, y, w, h);
-    for (let i = 0; i < 4; i += 1) {
+    const n = 4;
+    for (let i = 0; i < n; i += 1) {
+      const s = (across ? w : h) / n;
       c.fillStyle = i % 2 ? C.redDim : "#E2603F";
-      if (wide) c.fillRect(x + i * 12, y, 12, h);
-      else c.fillRect(x, y + i * 12, w, 12);
+      if (across) c.fillRect(x + i * s, y, s, h);
+      else c.fillRect(x, y + i * s, w, s);
       c.fillStyle = "rgba(245,233,207,0.85)";
-      if (wide) c.fillRect(x + i * 12 + 2, y + 8, 3, h - 16);
-      else c.fillRect(x + 8, y + i * 12 + 2, w - 16, 3);
+      if (across) c.fillRect(x + i * s + 2, y + 8, 3, h - 16);
+      else c.fillRect(x + 8, y + i * s + 2, w - 16, 3);
     }
     c.fillStyle = C.navy;
-    if (wide) c.fillRect(x - 4, p.y - 15, 6, 30);
-    else c.fillRect(p.x - 15, y - 4, 30, 6);
+    for (const e of ends) {
+      if (e.x) c.fillRect(e.x < 0 ? x - 4 : x + w - 2, p.y - 15, 6, 30);
+      else c.fillRect(p.x - 15, e.y < 0 ? y - 4 : y + h - 2, 30, 6);
+    }
   }
-  function paintShedLamp(c, p, wide, health) {
-    const { x, y } = shedBox(p, wide);
+  function paintShedLamp(c, p, wide, health, ends) {
+    const { x, y } = shedBox(p, wide, ends);
     const lamp = health > 0.6 ? "#6FCF7C" : health > 0.35 ? "#F2B632" : "#FF5A3C";
     const lx = wide ? x - 6 : p.x + 22;
     const ly = wide ? p.y - 22 : y - 6;
@@ -1465,12 +1595,13 @@
     if (m.key === "crane") drawCrane(c, m.spec, at2, aim, 24, 0.1);
     else drawMachineTop(c, m, at2, aim);
   }
-  function drawBeams(c, pts, gap, heavy) {
+  function drawBeams(c, pts, gap, heavy, blocked = () => false) {
     if (pts.length < 2) return;
     c.lineCap = "butt";
     c.lineJoin = "round";
     for (const side of [-gap, gap]) {
       const line = () => {
+        let down = false;
         c.beginPath();
         pts.forEach((p, i) => {
           const a = pts[Math.max(0, i - 1)];
@@ -1478,8 +1609,10 @@
           const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
           const x = p.x - (b.y - a.y) / l * side;
           const y = p.y + (b.x - a.x) / l * side;
-          if (i) c.lineTo(x, y);
+          const off = blocked(x, y);
+          if (down && !off) c.lineTo(x, y);
           else c.moveTo(x, y);
+          down = !off;
         });
       };
       line();
@@ -1664,6 +1797,7 @@
   var MAX_LIFTS = 2;
   var LOCO_BITE = 0.33;
   var CAP_SPACING = 0.5;
+  var POINTS_SLACK = 0.8;
   var machinePoint = (m) => cellCentre(m.cell.col, m.cell.row);
   var apart = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
   var spot = (state2, at2) => fieldOf(state2.yard).pointAt(at2);
@@ -1674,13 +1808,13 @@
   var room = (a, b) => (WAGONS[a].len + WAGONS[b].len) / 2 + BUFFER;
   function ahead(state2, w, o) {
     if (o === w || o.lift || o.hp <= 0) return null;
-    const d = fieldOf(state2.yard).onto(o, w.route);
+    const d = fieldOf(state2.yard).onto(o, w.route, POINTS_SLACK);
     if (d === null || d < w.dist || d === w.dist && o.id > w.id) return null;
     return d - w.dist;
   }
   function roll(state2, key, wave, at2, golden) {
     const spec = WAGONS[key];
-    const hp = Math.round(spec.hp * hpMulForWave(wave) * (golden ? 3 : 1));
+    const hp = Math.round(spec.hp * hpMulForWave(wave) * fieldOf(state2.yard).yard.hp * (golden ? 3 : 1));
     const w = {
       id: state2.nextId,
       key,
@@ -1712,7 +1846,11 @@
     train.time += dt;
     while (train.next < train.spawns.length && train.spawns[train.next].at <= train.time) {
       const s = train.spawns[train.next];
-      const back = Math.min(0, ...state2.wagons.filter((o) => !o.lift && o.route === s.route).map((o) => o.dist - room(o.key, s.key)));
+      const field = fieldOf(state2.yard);
+      const back = Math.min(0, ...state2.wagons.flatMap((o) => {
+        const d = o.lift ? null : field.onto(o, s.route);
+        return d === null ? [] : [d - room(o.key, s.key)];
+      }));
       roll(state2, s.key, train.n, { route: s.route, dist: back }, s.golden);
       introduce(state2, s.key);
       train.next += 1;
@@ -2053,6 +2191,74 @@
     }
     return out2;
   }
+  var BRIDGE = 0.8;
+  function paintBridges(c, field, wide) {
+    for (const b of field.bridges()) paintTrack(c, [{ points: field.routes[b.route].points, from: b.dist - BRIDGE, to: b.dist + BRIDGE }], wide, true);
+  }
+  var doors = (field, wide) => field.ends().map((e) => place(e, wide));
+  function paintYard(c, field, wide, lw, lh) {
+    paintGround(c, lw, lh);
+    c.save();
+    c.translate(BLEED, BLEED);
+    for (const cell of field.plots()) paintPlot(c, centre(cell, wide), false);
+    paintTrack(c, field.routes.map((r) => ({ points: r.points, from: 0, to: r.length })), wide);
+    paintBridges(c, field, wide);
+    const mouths = field.mouths().map((m) => ({ at: place(m.at, wide), across: place(m.along, wide).x !== 0 }));
+    for (const box of hillBoxes(field)) paintHill(c, place(box.a, wide), place(box.b, wide), mouths);
+    paintSheds(c, place(field.sheds, wide), wide, doors(field, wide));
+    c.restore();
+  }
+  var hillBoxes = (field) => field.yard.hills.map(([a, b]) => ({
+    a: { x: a.col * TILE, y: a.row === 0 ? -2 * BLEED : a.row * TILE },
+    b: { x: (b.col + 1) * TILE, y: (b.row + 1) * TILE }
+  }));
+  function coverAt(field, at2) {
+    const over2 = hillBoxes(field);
+    for (const b of field.bridges()) {
+      if (at2.dist > b.dist - 1.5) continue;
+      const p = field.pointAt(b);
+      const q = field.pointAt({ route: b.route, dist: b.dist + 0.1 });
+      const [w, h] = Math.abs(q.x - p.x) > 1 ? [BRIDGE * TILE, 23] : [23, BRIDGE * TILE];
+      over2.push({ a: { x: p.x - w, y: p.y - h }, b: { x: p.x + w, y: p.y + h } });
+    }
+    return over2;
+  }
+  function beneath(c, over2, wide, draw) {
+    if (over2.length === 0) return draw();
+    c.save();
+    c.beginPath();
+    c.rect(-200, -200, 1200, 1200);
+    for (const box of over2) {
+      const [a, b] = [place(box.a, wide), place(box.b, wide)];
+      c.rect(a.x, a.y, b.x - a.x, b.y - a.y);
+    }
+    c.clip("evenodd");
+    draw();
+    c.restore();
+  }
+  var railsOf = /* @__PURE__ */ new Map();
+  function otherRails(field, route, wide) {
+    if (field.routes.length < 2) return void 0;
+    const key = `${field.yard.key}|${route}|${wide}`;
+    let pts = railsOf.get(key);
+    if (!pts) {
+      const line = (r) => Array.from({ length: Math.floor(r.length * 8) }, (_, k) => place(railPoint(r.points, k / 8), wide));
+      const own = line(field.routes[route]);
+      pts = field.routes.flatMap((r, i) => i === route ? [] : line(r).filter((p) => own.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > 5)));
+      railsOf.set(key, pts);
+    }
+    const rails = pts;
+    return (x, y) => rails.some((p) => Math.hypot(p.x - x, p.y - y) < 20);
+  }
+  var within = (p, box) => p.x > box.a.x && p.x < box.b.x && p.y > box.a.y && p.y < box.b.y;
+  var sent = { key: "", routes: [] };
+  function nextRoute(state2) {
+    const train = state2.trains[state2.trains.length - 1];
+    if (train && train.next < train.spawns.length) return train.spawns[train.next].route;
+    const key = `${dealSeed(state2)}|${state2.yard}|${nextWave(state2)}`;
+    if (sent.key !== key) sent = { key, routes: planWave(dealSeed(state2), nextWave(state2), fieldOf(state2.yard).routes.length).map((s) => s.route) };
+    return sent.routes[0];
+  }
   var armed = (state2) => state2.placing !== null && state2.brass >= costOf(state2, state2.placing);
   function readyStill(state2, frame2, w, h) {
     const { wide } = frame2;
@@ -2064,11 +2270,7 @@
     if (size !== groundKey) {
       const [canvas3, c2] = sheet(ground, w, h, frame2);
       ground = canvas3;
-      paintGround(c2, frame2.lw, frame2.lh);
-      c2.translate(BLEED, BLEED);
-      for (const cell of field.plots()) paintPlot(c2, centre(cell, wide), false);
-      for (const r of field.routes) paintTrack(c2, r.points, r.length, wide);
-      paintSheds(c2, place(field.sheds, wide), wide);
+      paintYard(c2, field, wide, frame2.lw, frame2.lh);
       groundKey = size;
     }
     const [canvas2, c] = sheet(still, w, h, frame2);
@@ -2080,10 +2282,12 @@
       if ((lit === "all" || picked) && !machineAt(state2, cell)) paintPlot(c, centre(cell, wide), true);
     }
     for (const m of state2.machines) {
-      if (m.spec === "sand") for (const s of stretches(state2, m.cell, statsOf(m).range, wide)) drawSand(c, s.line);
+      if (m.spec === "sand") for (const s of stretches(state2, m.cell, statsOf(m).range, wide)) beneath(c, coverAt(field, s.at[0]), wide, () => drawSand(c, s.line));
     }
     for (const m of state2.machines) {
-      if (m.key === "brake" && m.spec !== "sand") for (const s of stretches(state2, m.cell, statsOf(m).range, wide)) drawBeams(c, s.line, 15.5, m.spec === "clasp");
+      if (m.key === "brake" && m.spec !== "sand") for (const s of stretches(state2, m.cell, statsOf(m).range, wide)) {
+        beneath(c, coverAt(field, s.at[0]), wide, () => drawBeams(c, s.line, 15.5, m.spec === "clasp", otherRails(field, s.at[0].route, wide)));
+      }
     }
     for (const m of state2.machines) drawMachineBase(c, m, centre(m.cell, wide));
     patches = new Patches(w, h);
@@ -2109,6 +2313,7 @@
   };
   var starts = /* @__PURE__ */ new WeakMap();
   var ease = (t) => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
+  var hold = (v, most) => Math.max(18, Math.min(most - 18, v));
   function carried(state2, w, p, wide) {
     const lift = w.lift;
     const a = onRails(state2, { route: w.route, dist: lift.from }, wide);
@@ -2120,7 +2325,8 @@
     const far = Math.hypot(a.x - p.x, a.y - p.y) * (1 - k) + Math.hypot(b.x - p.x, b.y - p.y) * k;
     const lies = (d) => bearing(onRails(state2, { route: w.route, dist: d }, wide), onRails(state2, { route: w.route, dist: d + 0.1 }, wide));
     return {
-      at: { x: p.x + Math.cos(ang) * far, y: p.y + Math.sin(ang) * far },
+      // It swings the short way round, but never out over the edge of the board.
+      at: { x: hold(p.x + Math.cos(ang) * far, wide ? H : W), y: hold(p.y + Math.sin(ang) * far, wide ? W : H) },
       h: Math.min(ease(t / 0.2), ease((1 - t) / 0.2)),
       ang: turnTowards(lies(lift.from), lies(lift.to), Infinity) * k + lies(lift.from) * (1 - k)
     };
@@ -2148,11 +2354,11 @@
         pose.h = t < 0.55 ? 1 : 1 - ((t - 0.55) / 0.45) ** 2;
         return pose;
       }
-      pose.reach += (JIB - pose.reach) * Math.min(1, dt * 7);
+      pose.reach += (JIB - pose.reach) * Math.min(1, dt * 12);
       pose.h += (1 - pose.h) * Math.min(1, dt * 7);
     }
     const want = placedAim(state2, m, wide);
-    if (want !== null) pose.aim = turnTowards(pose.aim, want, TURN_RATE * dt);
+    if (want !== null) pose.aim = turnTowards(pose.aim, want, TURN_RATE * dt * (pose.reach > JIB * 1.6 ? 0.15 : 1));
     return pose;
   }
   var MAX_LIFT = 5;
@@ -2224,16 +2430,25 @@
         const [a, b] = [s.at[0], s.at[s.at.length - 1]];
         if (!inside.some((w) => w.route === a.route && w.dist >= a.dist - 0.2 && w.dist <= b.dist + 0.2)) continue;
         along(s.line[0], s.line[s.line.length - 1], 24);
-        drawBeams(ctx2, s.line, 12.5, m.spec === "clasp");
+        beneath(ctx2, coverAt(field, a), wide, () => drawBeams(ctx2, s.line, 12.5, m.spec === "clasp", otherRails(field, a.route, wide)));
       }
     }
     for (const cap of state2.caps) {
       const p = at2(onRails(state2, cap, wide), 14);
-      drawCap(ctx2, p, bearing(p, onRails(state2, { route: cap.route, dist: cap.dist + 0.1 }, wide)));
+      beneath(ctx2, coverAt(field, cap), wide, () => drawCap(ctx2, p, bearing(p, onRails(state2, { route: cap.route, dist: cap.dist + 0.1 }, wide))));
+    }
+    if (field.routes.length > 1) {
+      const next2 = nextRoute(state2);
+      const parts = field.parting();
+      field.routes.forEach((_, route) => {
+        const dist = parts.length > 0 ? parts[route].dist + 1 : 0.6;
+        const p = at2(onRails(state2, { route, dist }, wide), 13);
+        paintSignal(ctx2, p, bearing(p, onRails(state2, { route, dist: dist + 0.1 }, wide)), route === next2);
+      });
     }
     const tipped = state2.marks.filter((m) => m.kind === "derail" && m.age < 0.35);
     const spot2 = /* @__PURE__ */ new Map();
-    const rolling = state2.wagons.filter((w) => !w.lift);
+    const rolling = state2.wagons.filter((w) => !w.lift).sort((a, b) => a.dist - b.dist);
     for (const w of rolling) {
       const p = onRails(state2, w, wide);
       spot2.set(w.id, p);
@@ -2246,7 +2461,7 @@
         const hit = tipped.find((m) => Math.hypot(m.x - q.x, m.y - q.y) < 22);
         if (hit) ang += 0.3 * Math.sin(hit.age / 0.35 * Math.PI);
       }
-      drawWagon(ctx2, w.key, p, ang, w.golden, scale);
+      beneath(ctx2, coverAt(field, w), wide, () => drawWagon(ctx2, w.key, p, ang, w.golden, scale));
     }
     const cranes = [];
     for (const m of state2.machines) {
@@ -2261,7 +2476,8 @@
       drawMachineTop(ctx2, m, at2(centre(m.cell, wide), 26), pose.aim, scale, kick);
       if (m.aim) drawBadge(ctx2, m.aim, centre(m.cell, wide));
     }
-    const hurt2 = rolling.filter((w) => w.hp > 0 && w.hp < w.maxHp).sort((a, b) => b.dist - a.dist);
+    const hills = hillBoxes(field);
+    const hurt2 = rolling.filter((w) => w.hp > 0 && w.hp < w.maxHp && !hills.some((box) => within(field.pointAt(w), box))).sort((a, b) => b.dist - a.dist);
     const lifts = stackBars(hurt2.map((w) => spot2.get(w.id)));
     hurt2.forEach((w, i) => {
       const p = spot2.get(w.id);
@@ -2318,7 +2534,7 @@
       ctx2.fillStyle = "rgba(255,246,220,0.65)";
       ctx2.fillRect(shed.x - 30, shed.y - 30, 60, 60);
     }
-    paintShedLamp(ctx2, shed, wide, state2.condition / SHED_CONDITION);
+    paintShedLamp(ctx2, shed, wide, state2.condition / SHED_CONDITION, doors(field, wide));
     for (const p of state2.pops) {
       const risen = 22 * (1.1 - p.life);
       const from = place({ x: p.x, y: p.y + risen }, wide);
@@ -2326,6 +2542,7 @@
     }
   }
   var restKey = (state2, frame2) => [
+    state2.wave,
     state2.inspecting,
     state2.machines.map((m) => m.aim).join(),
     state2.placing,
@@ -2427,6 +2644,7 @@
   var sendFill = el("#send-fill");
   var ledger = el("#ledger");
   var over = el("#over");
+  var yards = el("#yards");
   var tour = el("#tour");
   var tourText = el("#tour-text");
   var tourNext = el("#tour-next");
@@ -2445,9 +2663,11 @@
     }
   }
   var seed = new URLSearchParams(location.search).get("seed") ?? "switchyard";
-  var BEST = "switchyard.best2.hairpin";
+  var bestKey = (yard2) => `switchyard.best2.${yard2}`;
+  var bestOf = (yard2) => Number(readStore(bestKey(yard2), "0")) || 0;
+  var lastYard = YARD_ORDER.find((key) => key === readStore("switchyard.yard", "")) ?? "hairpin";
   var oldBest = Number(readStore("switchyard.best", "0")) || 0;
-  var best = Number(readStore(BEST, "0")) || 0;
+  var best = bestOf(lastYard);
   function savedHabits() {
     try {
       const saved = JSON.parse(readStore("switchyard.aims", "{}"));
@@ -2456,9 +2676,10 @@
       return {};
     }
   }
-  var state = newGame(seed, 0, { best, habits: savedHabits() });
+  var state = newGame(seed, 0, { yard: lastYard, best, habits: savedHabits() });
   var fast = readStore("switchyard.fast", "") === "1";
   var held = false;
+  var roomy = true;
   var hover = null;
   var holdTimer = 0;
   var pick = null;
@@ -2556,7 +2777,7 @@
     const bonus = earlyBonus(state);
     if (sendBtn.disabled !== !ready) sendBtn.disabled = !ready;
     say(sendText, ready ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
-    const early = bonus > 0 ? `+${bonus} brass now, ${left} left` : `${left} left`;
+    const early = bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ""}` : `${left} left`;
     say(sendSub, state.phase === "rest" ? "When you are ready" : ready ? early : `${left} left`);
     flag(sendBtn, "send--early", state.phase === "wave" && ready);
     const share = state.phase === "rest" || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / EARLY_SECONDS);
@@ -2564,7 +2785,7 @@
     if (sendFill.style.transform !== fill) sendFill.style.transform = fill;
   }
   function paintNext() {
-    const key = `${state.run}|${nextWave(state)}`;
+    const key = `${state.yard}|${state.run}|${nextWave(state)}`;
     if (next.dataset.shows === key) return;
     next.dataset.shows = key;
     const { n, name: name2, groups } = preview(state);
@@ -2585,7 +2806,7 @@
     if (!done) return;
     const { cleared, through, wrecked, early, top, record: isRecord } = state.tally;
     say(el("#over-waves"), cleared === 1 ? "1 wave cleared" : `${cleared} waves cleared`);
-    say(el("#over-best"), isRecord ? "Your best run in this yard." : `Best in this yard: ${state.best}.`);
+    say(el("#over-best"), isRecord ? `Your best in ${YARDS[state.yard].name}.` : `Best in ${YARDS[state.yard].name}: ${state.best}.`);
     const list = Object.keys(WAGONS).filter((k) => through[k]).map((k) => {
       const item = document.createElement("li");
       item.append(wagonPicture(k, 40), String(through[k]));
@@ -2618,7 +2839,7 @@
     paintOver();
     if (state.best > best) {
       best = state.best;
-      writeStore(BEST, String(best));
+      writeStore(bestKey(state.yard), String(best));
     }
   }
   function picture(css, units, paint2) {
@@ -2757,8 +2978,55 @@
     { text: "Tap a square beside the rails, then a machine. Hold a finger on the yard to see what every machine reaches.", target: "#palette" },
     { text: "Brass pays for machines. You get it for wrecking wagons and clearing waves. Tap a machine to improve it. At mark 3 you choose what it becomes.", target: "#hud-brass" },
     { text: "A picked machine can also be told what to go for: the first wagon, the heaviest, the weakest. It matters more each wave.", target: ".yard" },
-    { text: "Send a wave when you are ready. Send the next one before this one is done and it pays extra, if you can hold both.", target: "#send" }
+    { text: "Send a wave when you are ready. Send the next one before this one is done and it pays extra, if you can hold both.", target: "#send" },
+    { text: "There are five yards, each with its own trick and its own best. Start wherever you like.", target: "#yards-btn" }
   ];
+  function map(yard2) {
+    const wide = isWide();
+    const { w, h } = logical(wide);
+    const pic = document.createElement("canvas");
+    const k = 0.55;
+    pic.width = Math.round(w * k);
+    pic.height = Math.round(h * k);
+    pic.className = "map";
+    pic.setAttribute("aria-hidden", "true");
+    const c = pic.getContext("2d");
+    c.scale(k, k);
+    paintYard(c, fieldOf(yard2), wide, w, h);
+    return pic;
+  }
+  function openYards() {
+    const busy = state.phase !== "over" && (state.wave > 1 || state.phase === "wave" || state.machines.length > 0);
+    el("#yards-note").textContent = busy ? "Going to another yard ends the run you are in." : "Each yard keeps its own best.";
+    el("#yards-list").replaceChildren(...YARD_ORDER.map((key) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "plan";
+      const here = key === state.yard;
+      button.innerHTML = `<span class="plan__name">${YARDS[key].name}</span><span class="plan__best">${here ? "You are here \xB7 " : ""}Best ${here ? state.best : bestOf(key)}</span><span class="plan__idea">${YARDS[key].idea}</span>`;
+      if (here) button.setAttribute("aria-current", "true");
+      button.prepend(map(key));
+      button.addEventListener("click", () => goTo(key));
+      return button;
+    }));
+    yards.hidden = false;
+    el("#yards-close").focus();
+  }
+  function closeYards() {
+    if (yards.hidden) return;
+    yards.hidden = true;
+    el("#yards-btn").focus();
+  }
+  function goTo(key) {
+    if (key !== state.yard) {
+      best = bestOf(key);
+      openYard(state, key, best);
+      writeStore("switchyard.yard", key);
+      state.hint = YARDS[key].idea;
+    } else if (state.phase === "over") nextRun(state);
+    closeYards();
+    paint();
+  }
   var tourAt = -1;
   function tourStep(at2) {
     document.querySelectorAll(".touring").forEach((node) => node.classList.remove("touring"));
@@ -2797,8 +3065,15 @@
     });
     document.addEventListener("keydown", (event) => {
       if (event.key !== "Escape") return;
-      if (ledger.hidden) letGo(state);
+      if (ledger.hidden && yards.hidden) letGo(state);
       closeLedger();
+      closeYards();
+    });
+    el("#yards-btn").addEventListener("click", openYards);
+    el("#over-yards").addEventListener("click", openYards);
+    el("#yards-close").addEventListener("click", closeYards);
+    yards.addEventListener("click", (event) => {
+      if (event.target === yards) closeYards();
     });
     el("#inspect-back").addEventListener("click", () => {
       letGo(state);
@@ -2876,6 +3151,7 @@
       canvas.style.width = `${cw}px`;
       canvas.style.height = `${ch}px`;
     }
+    roomy = sendBtn.clientWidth > 180;
     return { wide, lw: w, lh: h };
   }
   function sway() {

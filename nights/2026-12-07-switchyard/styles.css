@@ -485,13 +485,14 @@ button:focus-visible {
   cursor: default;
 }
 
+#yards-btn,
 #ledger-btn {
-  flex: 0 0 64px;
+  flex: 0 0 56px;
   padding: 0;
 }
 
 #speed {
-  flex: 0 0 48px;
+  flex: 0 0 44px;
   padding: 0;
   font-size: 20px;
 }
@@ -547,6 +548,7 @@ button:focus-visible {
 }
 
 @media (hover: hover) {
+  .plan:hover,
   .card:hover,
   .act:hover:not(:disabled) {
     background: var(--panel-up);
@@ -565,6 +567,7 @@ button:focus-visible {
   #scrap:hover,
   .inspect__back:hover,
   #speed[aria-checked='false']:hover,
+  #yards-btn:hover,
   #ledger-btn:hover,
   .panel__head .act:hover {
     background: #315767;
@@ -676,6 +679,52 @@ button:focus-visible {
   color: var(--brief);
 }
 
+/* ---- the yards: a small map of each ---- */
+
+.yards__note {
+  margin: 14px 0;
+}
+
+.plans {
+  display: grid;
+  gap: 8px;
+}
+
+.plan {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr;
+  gap: 2px 14px;
+  padding: 10px 12px 10px 10px;
+  text-align: left;
+  background: var(--panel);
+}
+
+.map {
+  display: block;
+  grid-row: 1 / 4;
+  width: 100%;
+}
+
+.plan__name {
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.plan__best {
+  font-weight: 700;
+  color: var(--brass);
+}
+
+.plan__idea {
+  color: var(--brief);
+}
+
+.plan[aria-current='true'] {
+  box-shadow: inset 0 0 0 2px var(--cream);
+}
+
 /* ---- the end of a run ---- */
 
 .over {
@@ -748,8 +797,12 @@ button:focus-visible {
   margin: 14px 0 18px;
 }
 
+.over__acts {
+  display: flex;
+  gap: 8px;
+}
+
 #again {
-  width: 100%;
   min-height: 56px;
 }
 
@@ -812,6 +865,16 @@ button:focus-visible {
 }
 
 @media (max-width: 374px) {
+  .foot .act {
+    padding: 0 8px;
+  }
+
+  .foot .send {
+    padding: 0 4px;
+    font-size: 18px;
+    letter-spacing: 0;
+  }
+
   .card {
     padding: 1px 2px 0;
   }
@@ -1086,6 +1149,7 @@ button:focus-visible {
     gap: 10px;
   }
 
+  #yards-btn,
   #ledger-btn {
     flex: 1;
   }
@@ -1102,6 +1166,10 @@ button:focus-visible {
 
   .send__sub {
     font-size: 17px;
+  }
+
+  .plan {
+    grid-template-columns: 154px minmax(0, 1fr);
   }
 
   .ledger__sheet {
@@ -1333,28 +1401,23 @@ button:focus-visible {
     display: none;
   }
 
-  .foot {
-    flex-wrap: nowrap;
-  }
-
+  #yards-btn,
   #ledger-btn {
-    flex: 0 0 56px;
-    font-size: 16px;
+    font-size: 17px;
   }
 
   #speed {
-    flex: 0 0 44px;
+    flex: 0 0 56px;
   }
 
   .foot .send {
-    flex: 1 1 0;
-    height: 48px;
-    font-size: 17px;
-    letter-spacing: 0;
+    height: 46px;
+    font-size: 20px;
   }
 
   .send__sub {
-    font-size: 14px;
+    font-size: 16px;
+    line-height: 1;
   }
 
   /* Side by side: how far it got on the left, who did the work on the right. */
@@ -1371,7 +1434,7 @@ button:focus-visible {
   }
 
   .over__sheet > .panel__title,
-  .over__sheet > .send {
+  .over__sheet > .over__acts {
     grid-column: 1 / -1;
   }
 

@@ -64,8 +64,7 @@ export class Field {
   readonly routes: Route[];
   readonly sheds: Vec;
   private readonly rails = new Set<string>();
-  private readonly roofs = new Set<string>();
-  private readonly shut = new Set<string>();
+  private readonly hill = new Set<string>();
   private readonly cover = new Map<string, Place[]>();
   private readonly common = new Map<string, { head: number; tail: number }>();
 
@@ -74,8 +73,9 @@ export class Field {
     this.routes = yard.routes.map((r) => new Route(r));
     this.sheds = cellCentre(yard.sheds.col, yard.sheds.row);
     for (const r of this.routes) for (const c of r.cells) this.rails.add(name(c.col, c.row));
-    for (const c of yard.tunnels) this.roofs.add(name(c.col, c.row));
-    for (const c of yard.closed) this.shut.add(name(c.col, c.row));
+    for (const [a, b] of yard.hills) {
+      for (let row = a.row; row <= b.row; row += 1) for (let col = a.col; col <= b.col; col += 1) this.hill.add(name(col, row));
+    }
   }
 
   isPath(col: number, row: number): boolean {
@@ -83,7 +83,7 @@ export class Field {
   }
 
   canPlant(col: number, row: number): boolean {
-    return col >= 0 && row >= 0 && col < GRID.cols && row < GRID.rows && !this.isPath(col, row) && !this.shut.has(name(col, row));
+    return col >= 0 && row >= 0 && col < GRID.cols && row < GRID.rows && !this.isPath(col, row) && !this.hill.has(name(col, row));
   }
 
   /** Every square you may build on. */
@@ -99,25 +99,27 @@ export class Field {
     return this.routes[at.route].pointAt(at.dist);
   }
 
-  /** Can a machine see this place? Not off the board, and not under a roof. */
+  /** Can a machine see this place? Not off the board, and not inside a hill. */
   inSight(at: Place): boolean {
     if (at.dist < IN_SIGHT) return false;
-    if (this.roofs.size === 0) return true;
+    if (this.hill.size === 0) return true;
     const p = this.pointAt(at);
-    return !this.roofs.has(name(Math.floor(p.x / TILE), Math.floor(p.y / TILE)));
+    return !this.hill.has(name(Math.floor(p.x / TILE), Math.floor(p.y / TILE)));
   }
 
   /**
    * The same place measured along another route, or null where the two do not
    * share rails. Routes may share a way in and a way out, and cross between.
+   * `slack` counts that much rail either side of the points as shared too, so that
+   * wagons coming together there take turns.
    */
-  onto(at: Place, route: number): number | null {
+  onto(at: Place, route: number, slack = 0): number | null {
     if (at.route === route) return at.dist;
     const [a, b] = [this.routes[at.route], this.routes[route]];
     const { head, tail } = this.shared(at.route, route);
-    if (at.dist <= head) return at.dist;
+    if (head >= 0 && at.dist <= head + slack) return at.dist;
     const left = a.length - at.dist;
-    return left <= tail ? b.length - left : null;
+    return tail >= 0 && left <= tail + slack ? b.length - left : null;
   }
 
   /** How many tiles two routes have in common from the entry, and into the sheds. */
@@ -133,6 +135,43 @@ export class Field {
     const out = { head: head - 1, tail: tail - 1 };
     this.common.set(key, out);
     return out;
+  }
+
+  /** Where rails go in under a hill: on the edge between two squares. */
+  mouths(): { at: Vec; along: Vec }[] {
+    return this.routes.flatMap((r) => r.cells.slice(1).flatMap((c, i) => {
+      const o = r.cells[i];
+      if (this.hill.has(name(o.col, o.row)) === this.hill.has(name(c.col, c.row))) return [];
+      const [p, q] = [cellCentre(o.col, o.row), cellCentre(c.col, c.row)];
+      return [{ at: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, along: { x: q.x - p.x, y: q.y - p.y } }];
+    }));
+  }
+
+  /** Which sides the rails reach the sheds from, as steps of one square. */
+  ends(): Vec[] {
+    const steps = this.routes.map((r) => {
+      const [o, c] = r.cells.slice(-2);
+      return { x: o.col - c.col, y: o.row - c.row };
+    });
+    return steps.filter((s, i) => steps.findIndex((q) => q.x === s.x && q.y === s.y) === i);
+  }
+
+  /** Where the line runs over itself: the tiles along it of the later pass, which
+   *  is the one on the bridge. */
+  bridges(): Place[] {
+    return this.routes.flatMap((r, route) => r.cells.flatMap((c, dist) => {
+      const first = r.cells.findIndex((o) => same(o, c));
+      return first < dist ? [{ route, dist }] : [];
+    }));
+  }
+
+  /** Where the ways part, one place for each; none when they never ran together. */
+  parting(): Place[] {
+    if (this.routes.length < 2) return [];
+    return this.routes.flatMap((_, route) => {
+      const { head } = this.shared(route, route === 0 ? 1 : 0);
+      return head >= 0 ? [{ route, dist: head }] : [];
+    });
   }
 
   /** The rail a machine on `cell` covers, every tenth of a tile, entry first. This

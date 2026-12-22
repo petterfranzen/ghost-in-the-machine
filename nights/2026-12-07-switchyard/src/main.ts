@@ -5,18 +5,20 @@
 import { AIMS, EARLY_SECONDS, EVOLUTIONS, MACHINE_ORDER, MACHINES, MAX_LEVEL, WAGONS } from './config.ts';
 import { cellAt, choose, letGo, setRanges, tapField } from './input.ts';
 import type { View } from './input.ts';
-import { render } from './render.ts';
+import { fieldOf } from './field.ts';
+import { paintYard, render } from './render.ts';
 import type { Frame } from './render.ts';
 import { nextStats, outlook, preview, record } from './page.ts';
 import { drawAim, drawMachine, drawWagon } from './sprites.ts';
 import { BLEED, isWide } from './view.ts';
 import {
-  canEvolve, canSend, costOf, earlyBonus, evolve, machineById, newGame, nextRun, nextWave, scrap, scrapValue, sendWave, setAim, upgrade,
+  canEvolve, canSend, costOf, earlyBonus, evolve, machineById, newGame, nextRun, nextWave, openYard, scrap, scrapValue, sendWave, setAim, upgrade,
   upgradeCostFor, wagonsLeft, wordsOf,
 } from './state.ts';
 import type { GameState } from './state.ts';
 import { step } from './update.ts';
-import type { Aim, Cell, MachineKey, SpecKey, WagonKey } from './types.ts';
+import { YARDS, YARD_ORDER } from './yards.ts';
+import type { Aim, Cell, MachineKey, SpecKey, WagonKey, YardKey } from './types.ts';
 
 const el = <T extends HTMLElement>(sel: string): T => document.querySelector(sel) as T;
 
@@ -45,6 +47,7 @@ const sendSub = el('#send-sub');
 const sendFill = el('#send-fill');
 const ledger = el('#ledger');
 const over = el('#over');
+const yards = el('#yards');
 const tour = el('#tour');
 const tourText = el('#tour-text');
 const tourNext = el<HTMLButtonElement>('#tour-next');
@@ -69,9 +72,11 @@ function writeStore(key: string, value: string): void {
 
 const seed = new URLSearchParams(location.search).get('seed') ?? 'switchyard';
 /** The rules changed with the rework, so Best starts again and each yard has its own. */
-const BEST = 'switchyard.best2.hairpin';
+const bestKey = (yard: YardKey): string => `switchyard.best2.${yard}`;
+const bestOf = (yard: YardKey): number => Number(readStore(bestKey(yard), '0')) || 0;
+const lastYard = YARD_ORDER.find((key) => key === readStore('switchyard.yard', '')) ?? 'hairpin';
 const oldBest = Number(readStore('switchyard.best', '0')) || 0;
-let best = Number(readStore(BEST, '0')) || 0;
+let best = bestOf(lastYard);
 
 function savedHabits(): GameState['habits'] {
   try {
@@ -82,9 +87,11 @@ function savedHabits(): GameState['habits'] {
   }
 }
 
-const state: GameState = newGame(seed, 0, { best, habits: savedHabits() });
+const state: GameState = newGame(seed, 0, { yard: lastYard, best, habits: savedHabits() });
 let fast = readStore('switchyard.fast', '') === '1';
 let held = false;
+/** Is there room on the send button for the bonus and the count? */
+let roomy = true;
 let hover: Cell | null = null;
 let holdTimer = 0;
 /** What a mark 2 machine would become if you tapped again, and whose choice it is. */
@@ -201,7 +208,7 @@ function paintSend(): void {
   const bonus = earlyBonus(state);
   if (sendBtn.disabled !== !ready) sendBtn.disabled = !ready;
   say(sendText, ready ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
-  const early = bonus > 0 ? `+${bonus} brass now, ${left} left` : `${left} left`;
+  const early = bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ''}` : `${left} left`;
   say(sendSub, state.phase === 'rest' ? 'When you are ready' : ready ? early : `${left} left`);
   flag(sendBtn, 'send--early', state.phase === 'wave' && ready);
   const share = state.phase === 'rest' || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / EARLY_SECONDS);
@@ -210,7 +217,7 @@ function paintSend(): void {
 }
 
 function paintNext(): void {
-  const key = `${state.run}|${nextWave(state)}`;
+  const key = `${state.yard}|${state.run}|${nextWave(state)}`;
   if (next.dataset.shows === key) return;
   next.dataset.shows = key;
   const { n, name, groups } = preview(state);
@@ -233,7 +240,7 @@ function paintOver(): void {
   if (!done) return;
   const { cleared, through, wrecked, early, top, record: isRecord } = state.tally;
   say(el('#over-waves'), cleared === 1 ? '1 wave cleared' : `${cleared} waves cleared`);
-  say(el('#over-best'), isRecord ? 'Your best run in this yard.' : `Best in this yard: ${state.best}.`);
+  say(el('#over-best'), isRecord ? `Your best in ${YARDS[state.yard].name}.` : `Best in ${YARDS[state.yard].name}: ${state.best}.`);
   const list = (Object.keys(WAGONS) as WagonKey[]).filter((k) => through[k]).map((k) => {
     const item = document.createElement('li');
     item.append(wagonPicture(k, 40), String(through[k]));
@@ -269,7 +276,7 @@ function paint(): void {
   paintOver();
   if (state.best > best) {
     best = state.best;
-    writeStore(BEST, String(best));
+    writeStore(bestKey(state.yard), String(best));
   }
 }
 
@@ -420,7 +427,61 @@ const TOUR: { text: string; target: string | null }[] = [
   { text: 'Brass pays for machines. You get it for wrecking wagons and clearing waves. Tap a machine to improve it. At mark 3 you choose what it becomes.', target: '#hud-brass' },
   { text: 'A picked machine can also be told what to go for: the first wagon, the heaviest, the weakest. It matters more each wave.', target: '.yard' },
   { text: 'Send a wave when you are ready. Send the next one before this one is done and it pays extra, if you can hold both.', target: '#send' },
+  { text: 'There are five yards, each with its own trick and its own best. Start wherever you like.', target: '#yards-btn' },
 ];
+// ---- choosing a yard
+
+/** A yard's own ground, rails and sheds, painted small, lying as the board lies. */
+function map(yard: YardKey): HTMLCanvasElement {
+  const wide = isWide();
+  const { w, h } = logical(wide);
+  const pic = document.createElement('canvas');
+  const k = 0.55;
+  pic.width = Math.round(w * k);
+  pic.height = Math.round(h * k);
+  pic.className = 'map';
+  pic.setAttribute('aria-hidden', 'true');
+  const c = pic.getContext('2d') as CanvasRenderingContext2D;
+  c.scale(k, k);
+  paintYard(c, fieldOf(yard), wide, w, h);
+  return pic;
+}
+
+function openYards(): void {
+  const busy = state.phase !== 'over' && (state.wave > 1 || state.phase === 'wave' || state.machines.length > 0);
+  el('#yards-note').textContent = busy ? 'Going to another yard ends the run you are in.' : 'Each yard keeps its own best.';
+  el('#yards-list').replaceChildren(...YARD_ORDER.map((key) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'plan';
+    const here = key === state.yard;
+    button.innerHTML = `<span class="plan__name">${YARDS[key].name}</span><span class="plan__best">${here ? 'You are here \u00b7 ' : ''}Best ${here ? state.best : bestOf(key)}</span><span class="plan__idea">${YARDS[key].idea}</span>`;
+    if (here) button.setAttribute('aria-current', 'true');
+    button.prepend(map(key));
+    button.addEventListener('click', () => goTo(key));
+    return button;
+  }));
+  yards.hidden = false;
+  el('#yards-close').focus();
+}
+
+function closeYards(): void {
+  if (yards.hidden) return;
+  yards.hidden = true;
+  el('#yards-btn').focus();
+}
+
+function goTo(key: YardKey): void {
+  if (key !== state.yard) {
+    best = bestOf(key);
+    openYard(state, key, best);
+    writeStore('switchyard.yard', key);
+    state.hint = YARDS[key].idea;
+  } else if (state.phase === 'over') nextRun(state);
+  closeYards();
+  paint();
+}
+
 let tourAt = -1;
 
 function tourStep(at: number): void {
@@ -463,9 +524,14 @@ function wire(): void {
   ledger.addEventListener('click', (event) => { if (event.target === ledger) closeLedger(); });
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
-    if (ledger.hidden) letGo(state);
+    if (ledger.hidden && yards.hidden) letGo(state);
     closeLedger();
+    closeYards();
   });
+  el('#yards-btn').addEventListener('click', openYards);
+  el('#over-yards').addEventListener('click', openYards);
+  el('#yards-close').addEventListener('click', closeYards);
+  yards.addEventListener('click', (event) => { if (event.target === yards) closeYards(); });
   el('#inspect-back').addEventListener('click', () => {
     letGo(state);
     paint();
@@ -543,6 +609,7 @@ function fit(): Frame {
     canvas.style.width = `${cw}px`;
     canvas.style.height = `${ch}px`;
   }
+  roomy = sendBtn.clientWidth > 180;
   return { wide, lw: w, lh: h };
 }
 
