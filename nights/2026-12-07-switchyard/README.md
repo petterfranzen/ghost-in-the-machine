@@ -152,6 +152,36 @@ next pass is the poster look. Opening the file also got easier: the script tag i
 plain `<script>` now instead of a module, so `dist/index.html` plays from `file://`
 with no server. The night's previous verdict was still "pending review".
 
+**22 Dec 2026 — S2: the wagons and the machines are seen from above.** The old
+side-on sprites were the last thing on the board still drawn as if the light and
+the camera were at eye level; they are gone. A wagon is now a flat body on a cast
+shadow, four of them with four colours and four different roofs — a skate with
+timber slats, a box with planked sides and a cream stringer, a plate with rivets
+and a red stripe, a bogie with three wheels and brass end plates — lit on
+whichever long side faces the upper-left light as the wagon turns, so the lit half
+and the shadow never disagree. Wagons draw in ascending distance order, so the
+one further up the line lies over the one behind it.
+
+A machine is a slate base with brass bars for its mk under it, and one saturated
+shape on top: the chock's ring and wedge, the magnet's blue drum and its cream
+beam, the sand drag's four orange faces around a sand pan, the fog signal's red
+lamp. Each keeps its last aim and swings towards the wagon it is firing at at up
+to 8 radians a second by the shorter way, holding still when nothing is in reach;
+the aim is `atan2` between the two points *as drawn*, so on the turned board a
+machine points the way it looks rather than at a phantom quarter-turn off, which
+is what the side-on sprites' `- PI / 2` had been hiding. Shots are the poster's
+small marks: a chock tumbling at 12 radians a second, a straight magnet beam from
+the jib tip to the wagon, a red fog dot with a cream ring. Pops are one size now,
+18px bold with a 4px navy edge under it. Everything shadows down and to the right
+by its own height: 4 for a skate, 11 for a bogie, 12 for a shed.
+
+Two layout fixes come with it. On the phone the picked machine's inspect panel
+used to make the page grid grow a second column — the board slid into it and the
+message line collapsed to 8px, with Send wave down to 71. Every item of the
+narrow grid now claims column 1, and a test reads the stylesheet to make sure it
+stays that way. The hint's "choose a machine below" was also wrong on a wide
+screen, where the cards are to the right.
+
 ## What I would do next
 
 - A **scrap yard**: some runs, a wagon you stop stays on the ballast as an

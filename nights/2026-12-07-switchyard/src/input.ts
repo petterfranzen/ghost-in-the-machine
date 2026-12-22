@@ -52,18 +52,20 @@ export function tapField(state: GameState, view: View, x: number, y: number): vo
     state.hint = `${MACHINES[machine.key].name}, mk ${machine.level}. ${MACHINES[machine.key].brief}`;
     return;
   }
-  if (canPlant(col, row)) return pickCell(state, { col, row });
+  if (canPlant(col, row)) return pickCell(state, { col, row }, view.wide);
   state.hint = 'That is the running line — build on the ballast beside it.';
 }
 
-function pickCell(state: GameState, cell: Cell): void {
+function pickCell(state: GameState, cell: Cell, wide: boolean): void {
   if (state.placing) {
     build(state, cell, state.placing);
     return;
   }
   state.selected = cell;
   state.inspecting = null;
-  state.hint = 'Ballast picked. Choose a machine below, or tap another square.';
+  state.hint = wide
+    ? 'Ballast picked. Choose a machine on the right, or tap another square.'
+    : 'Ballast picked. Choose a machine below, or tap another square.';
 }
 
 /** A tap on a machine card: build on the picked square, or arm the card. */

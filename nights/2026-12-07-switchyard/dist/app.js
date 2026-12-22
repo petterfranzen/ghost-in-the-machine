@@ -378,17 +378,17 @@
       state2.hint = `${MACHINES[machine.key].name}, mk ${machine.level}. ${MACHINES[machine.key].brief}`;
       return;
     }
-    if (canPlant(col, row)) return pickCell(state2, { col, row });
+    if (canPlant(col, row)) return pickCell(state2, { col, row }, view2.wide);
     state2.hint = "That is the running line \u2014 build on the ballast beside it.";
   }
-  function pickCell(state2, cell) {
+  function pickCell(state2, cell, wide) {
     if (state2.placing) {
       build(state2, cell, state2.placing);
       return;
     }
     state2.selected = cell;
     state2.inspecting = null;
-    state2.hint = "Ballast picked. Choose a machine below, or tap another square.";
+    state2.hint = wide ? "Ballast picked. Choose a machine on the right, or tap another square." : "Ballast picked. Choose a machine below, or tap another square.";
   }
   function choose(state2, key2) {
     const spec = MACHINES[key2];
@@ -550,9 +550,9 @@
     if (wide) c.fillRect(x - 4, p.y - 15, 6, 30);
     else c.fillRect(p.x - 15, y - 4, 30, 6);
   }
-  function paintShedLamp(c, p, wide, health2) {
+  function paintShedLamp(c, p, wide, health) {
     const { x, y } = shedBox(p, wide);
-    const lamp = health2 > 0.6 ? "#6FCF7C" : health2 > 0.35 ? "#F2B632" : "#FF5A3C";
+    const lamp = health > 0.6 ? "#6FCF7C" : health > 0.35 ? "#F2B632" : "#FF5A3C";
     const lx = wide ? x - 6 : p.x + 22;
     const ly = wide ? p.y - 22 : y - 6;
     c.fillStyle = C.navy;
@@ -564,10 +564,6 @@
     c.arc(lx, ly, 3.6, 0, 7);
     c.fill();
   }
-  var INK = "#2e3336";
-  var PAPER = "#f4f1e8";
-  var BRASS = "#d9a03a";
-  var SLEEPER = "#6f6250";
   function roundRect(ctx2, x, y, w, h, r) {
     const radius = Math.min(r, w / 2, h / 2);
     ctx2.beginPath();
@@ -580,236 +576,311 @@
   }
 
   // src/sprites.ts
-  var STEEL = "#57616a";
-  var WHEEL = "#454d53";
-  var WHEEL_HUB = "#8b959f";
-  var wheel = (ctx2, x, y, r) => {
-    ctx2.fillStyle = WHEEL;
-    ctx2.beginPath();
-    ctx2.arc(x, y, r, 0, Math.PI * 2);
-    ctx2.fill();
-    ctx2.fillStyle = WHEEL_HUB;
-    ctx2.beginPath();
-    ctx2.arc(x, y, r * 0.35, 0, Math.PI * 2);
-    ctx2.fill();
+  var WAGON = {
+    skate: { l: 30, w: 16, h: 4, a: "#2E9C95", b: "#1F746F" },
+    box: { l: 42, w: 22, h: 8, a: "#C0623A", b: "#94452A" },
+    plate: { l: 44, w: 22, h: 9, a: "#C3CED3", b: "#8D9CA4" },
+    bogie: { l: 54, w: 24, h: 11, a: "#4F7F55", b: "#355C3C" }
   };
-  function wheels(ctx2, half, y, gap) {
-    for (const side of [-1, 1]) {
-      wheel(ctx2, side * half, y, 3.4);
-      if (gap > 0) wheel(ctx2, side * (half - gap), y, 3.4);
-    }
-  }
-  function pips(ctx2, m, p) {
-    for (let i = 0; i < m.level; i += 1) {
-      ctx2.fillStyle = BRASS;
-      ctx2.beginPath();
-      ctx2.arc(p.x - 9 + i * 6, p.y + 24, 2.2, 0, Math.PI * 2);
-      ctx2.fill();
-    }
-  }
-  function body(ctx2, w, h, y, colour) {
-    ctx2.fillStyle = colour;
-    roundRect(ctx2, -w / 2, y - h / 2, w, h, 3);
-    ctx2.fill();
-    ctx2.strokeStyle = INK;
-    ctx2.lineWidth = 1.4;
-    ctx2.stroke();
-  }
-  function drawChock(ctx2, m, p) {
-    for (let i = 0; i < Math.min(m.level, 3); i += 1) {
-      const y = p.y + 14 - i * 7;
-      ctx2.fillStyle = i === 2 && m.level > 3 ? BRASS : MACHINES[m.key].colour;
-      ctx2.beginPath();
-      ctx2.moveTo(p.x - 13, y);
-      ctx2.lineTo(p.x + 13, y);
-      ctx2.lineTo(p.x + 4, y - 9);
-      ctx2.lineTo(p.x - 4, y - 9);
-      ctx2.closePath();
-      ctx2.fill();
-      ctx2.strokeStyle = INK;
-      ctx2.lineWidth = 1.4;
-      ctx2.stroke();
-    }
-  }
-  function drawMagnet(ctx2, p, aim) {
+  var GOLD = { a: "#F6C445", b: "#C98A14" };
+  function drawWagon(ctx2, key2, at, ang, golden, hurt) {
+    const s = WAGON[key2];
+    const a = golden ? GOLD.a : s.a;
+    const b = golden ? GOLD.b : s.b;
+    const L = s.l;
+    const W2 = s.w;
     ctx2.save();
-    ctx2.translate(p.x, p.y);
-    ctx2.fillStyle = STEEL;
-    roundRect(ctx2, -11, 0, 22, 24, 4);
-    ctx2.fill();
-    ctx2.strokeStyle = INK;
-    ctx2.stroke();
-    ctx2.rotate(aim);
-    ctx2.fillStyle = "#5f8fbe";
-    roundRect(ctx2, -4.5, -44, 9, 44, 4);
-    ctx2.fill();
-    ctx2.stroke();
-    ctx2.fillStyle = "#c2544a";
+    ctx2.translate(at.x + LIGHT.x * s.h, at.y + LIGHT.y * s.h);
+    ctx2.rotate(ang);
+    ctx2.fillStyle = C.shadow;
     ctx2.beginPath();
-    ctx2.arc(0, -46, 7, Math.PI, 0);
+    ctx2.roundRect(-L / 2, -W2 / 2, L, W2, 3);
     ctx2.fill();
-    ctx2.stroke();
-    ctx2.fillStyle = BRASS;
-    ctx2.fillRect(-3, -50, 6, 4);
     ctx2.restore();
-  }
-  function drawSand(ctx2, p, t, level) {
-    ctx2.fillStyle = "#b0895a";
-    ctx2.beginPath();
-    ctx2.moveTo(p.x - 14, p.y - 6);
-    ctx2.lineTo(p.x + 14, p.y - 6);
-    ctx2.lineTo(p.x + 8, p.y - 22);
-    ctx2.lineTo(p.x - 8, p.y - 22);
-    ctx2.closePath();
-    ctx2.fill();
-    ctx2.strokeStyle = INK;
-    ctx2.lineWidth = 1.4;
-    ctx2.stroke();
-    ctx2.fillStyle = "#d8c39a";
-    for (let i = 0; i < 5 + level * 2; i += 1) {
-      const drift = (t * 24 + hash(i, level) * 200) % 200 / 2 - 50;
-      ctx2.beginPath();
-      ctx2.arc(p.x + drift * 0.3, p.y + 4 + hash(i + 9, level) * 18, 1.6, 0, Math.PI * 2);
-      ctx2.fill();
-    }
-  }
-  function drawFog(ctx2, p, t) {
-    ctx2.strokeStyle = INK;
-    ctx2.lineWidth = 2;
-    for (const lean of [-1, 0, 1]) {
-      ctx2.beginPath();
-      ctx2.moveTo(p.x, p.y + 18);
-      ctx2.lineTo(p.x + lean * 11, p.y - 8);
-      ctx2.stroke();
-    }
-    ctx2.fillStyle = "#c2544a";
-    roundRect(ctx2, p.x - 7, p.y - 14, 14, 10, 3);
-    ctx2.fill();
-    ctx2.stroke();
-    ctx2.globalAlpha = 0.5 + 0.3 * Math.sin(t * 3);
-    ctx2.fillStyle = PAPER;
-    ctx2.beginPath();
-    ctx2.arc(p.x + 6, p.y - 20 - 3 * Math.sin(t * 2), 5, 0, Math.PI * 2);
-    ctx2.fill();
-    ctx2.globalAlpha = 1;
-  }
-  function drawMachine(ctx2, m, at, aim, t) {
-    const p = at;
-    ctx2.save();
-    if (m.key === "chock") drawChock(ctx2, m, p);
-    if (m.key === "magnet") drawMagnet(ctx2, p, aim);
-    if (m.key === "sander") drawSand(ctx2, p, t, m.level);
-    if (m.key === "fog") drawFog(ctx2, p, t);
-    pips(ctx2, m, p);
-    ctx2.restore();
-  }
-  function drawWagonBody(ctx2, w, at, ang) {
-    const spec = WAGONS[w.key];
-    const colour = w.golden ? BRASS : spec.colour;
     ctx2.save();
     ctx2.translate(at.x, at.y);
     ctx2.rotate(ang);
-    if (w.key === "skate") {
-      body(ctx2, 30, 12, -4, colour);
-      wheels(ctx2, 11, 4, 0);
-    } else if (w.key === "box") {
-      body(ctx2, 42, 22, -1, colour);
-      ctx2.strokeStyle = INK;
-      ctx2.lineWidth = 1.2;
+    ctx2.fillStyle = C.navy;
+    ctx2.fillRect(-L / 2 - 3, -W2 / 2 + 4, 3, 3);
+    ctx2.fillRect(-L / 2 - 3, W2 / 2 - 7, 3, 3);
+    ctx2.fillRect(L / 2, -W2 / 2 + 4, 3, 3);
+    ctx2.fillRect(L / 2, W2 / 2 - 7, 3, 3);
+    const lit = Math.sin(ang) * LIGHT.x - Math.cos(ang) * LIGHT.y < 0 ? -1 : 1;
+    ctx2.fillStyle = b;
+    ctx2.beginPath();
+    ctx2.roundRect(-L / 2, -W2 / 2, L, W2, 3);
+    ctx2.fill();
+    ctx2.fillStyle = a;
+    ctx2.beginPath();
+    ctx2.roundRect(-L / 2, lit < 0 ? -W2 / 2 : 0, L, W2 / 2, 3);
+    ctx2.fill();
+    if (key2 === "skate") {
+      ctx2.fillStyle = C.sleeper;
+      for (let x = -L / 2 + 5; x < L / 2 - 2; x += 6) ctx2.fillRect(x, -W2 / 2, 1.4, W2);
+      ctx2.fillStyle = C.sand;
+      ctx2.fillRect(-7, -5, 9, 9);
+      ctx2.fillStyle = "#C8A868";
+      ctx2.fillRect(3, -3, 7, 7);
+    }
+    if (key2 === "box") {
+      ctx2.fillStyle = "rgba(20,37,45,0.35)";
+      for (let x = -14; x <= 14; x += 7) ctx2.fillRect(x - 0.6, -W2 / 2, 1.3, W2);
+      ctx2.fillStyle = C.cream;
+      ctx2.fillRect(-L / 2 + 3, -0.8, L - 6, 1.6);
+    }
+    if (key2 === "plate") {
+      ctx2.strokeStyle = C.navy;
+      ctx2.lineWidth = 1.4;
       ctx2.beginPath();
-      ctx2.moveTo(-6, -11);
-      ctx2.lineTo(-6, 10);
+      ctx2.roundRect(-L / 2 + 4, -W2 / 2 + 4, L - 8, W2 - 8, 1);
       ctx2.stroke();
-      wheels(ctx2, 15, 13, 6);
-    } else if (w.key === "plate") {
-      body(ctx2, 46, 9, 0, STEEL);
-      ctx2.fillStyle = colour;
-      roundRect(ctx2, -20, -16, 40, 14, 2);
-      ctx2.fill();
-      ctx2.stroke();
-      wheels(ctx2, 16, 8, 7);
-      ctx2.fillStyle = WHEEL_HUB;
-      for (let i = 0; i < 4; i += 1) {
+      ctx2.fillStyle = C.navy;
+      for (let x = -16; x <= 16; x += 8) {
+        ctx2.fillRect(x - 0.9, -W2 / 2 + 1.4, 1.8, 1.8);
+        ctx2.fillRect(x - 0.9, W2 / 2 - 3.2, 1.8, 1.8);
+      }
+      ctx2.fillStyle = C.red;
+      ctx2.fillRect(-4, -W2 / 2 + 4, 8, W2 - 8);
+    }
+    if (key2 === "bogie") {
+      ctx2.fillStyle = C.navy;
+      for (const x of [-15, 0, 15]) {
         ctx2.beginPath();
-        ctx2.arc(-15 + i * 10, -13, 1.2, 0, Math.PI * 2);
+        ctx2.arc(x, 0, 5, 0, Math.PI * 2);
         ctx2.fill();
       }
-    } else {
-      body(ctx2, 52, 24, -2, colour);
-      ctx2.fillStyle = SLEEPER;
-      ctx2.fillRect(-26, -14, 52, 3);
-      wheels(ctx2, 18, 13, 10);
+      ctx2.fillStyle = "#8FB58B";
+      for (const x of [-15, 0, 15]) {
+        ctx2.beginPath();
+        ctx2.arc(x, 0, 2.6, 0, Math.PI * 2);
+        ctx2.fill();
+      }
+      ctx2.fillStyle = C.brass;
+      ctx2.fillRect(-L / 2 + 2, -W2 / 2, 3, W2);
+      ctx2.fillRect(L / 2 - 5, -W2 / 2, 3, W2);
+    }
+    if (hurt > 0) {
+      ctx2.globalAlpha = 0.75 * hurt;
+      ctx2.fillStyle = "#FFF8E4";
+      ctx2.beginPath();
+      ctx2.roundRect(-L / 2, -W2 / 2, L, W2, 3);
+      ctx2.fill();
+      ctx2.globalAlpha = 1;
     }
     ctx2.restore();
   }
-  function health(ctx2, w, at) {
-    if (w.hp >= w.maxHp) return;
-    const share = Math.max(0, w.hp / w.maxHp);
-    ctx2.fillStyle = "rgba(46, 51, 54, 0.5)";
-    ctx2.fillRect(at.x - 14, at.y - 26, 28, 4);
-    ctx2.fillStyle = share > 0.4 ? "#7fae6b" : "#d96a5a";
-    ctx2.fillRect(at.x - 14, at.y - 26, 28 * share, 4);
-  }
-  function drawWagon(ctx2, w, at, ang, t) {
-    drawWagonBody(ctx2, w, at, ang);
-    health(ctx2, w, at);
-    if (!w.golden) return;
-    ctx2.globalAlpha = 0.5 + 0.4 * Math.sin(t * 5);
-    ctx2.fillStyle = "#f2c14e";
+  function drawHealth(ctx2, at, share) {
+    ctx2.fillStyle = C.navy;
     ctx2.beginPath();
-    ctx2.arc(at.x, at.y - 20, 3.4, 0, Math.PI * 2);
+    ctx2.roundRect(at.x - 16, at.y - 23, 32, 6, 3);
     ctx2.fill();
-    ctx2.globalAlpha = 1;
+    ctx2.fillStyle = share > 0.5 ? "#6FCF7C" : share > 0.25 ? "#F2B632" : "#FF5A3C";
+    ctx2.beginPath();
+    ctx2.roundRect(at.x - 15, at.y - 22, 30 * share, 4, 2);
+    ctx2.fill();
   }
-  function drawShoe(ctx2, s) {
+  function drawMachine(ctx2, key2, at, level, aim, kick) {
+    const p = at;
+    cast(ctx2, 4, () => ctx2.roundRect(p.x - 21, p.y - 21, 42, 42, 6));
+    ctx2.fillStyle = C.slate;
+    ctx2.beginPath();
+    ctx2.roundRect(p.x - 21, p.y - 21, 42, 42, 6);
+    ctx2.fill();
+    ctx2.fillStyle = "rgba(52,88,100,0.56)";
+    ctx2.beginPath();
+    ctx2.roundRect(p.x - 21, p.y - 21, 42, 3, [6, 6, 0, 0]);
+    ctx2.fill();
+    ctx2.save();
+    ctx2.translate(p.x, p.y - 2);
+    if (key2 === "chock") {
+      cast(ctx2, 6, () => ctx2.arc(0, 0, 13, 0, Math.PI * 2));
+      ctx2.rotate(aim);
+      ctx2.fillStyle = C.navy;
+      ctx2.beginPath();
+      ctx2.arc(0, 0, 13, 0, Math.PI * 2);
+      ctx2.fill();
+      ctx2.translate(-4 * kick, 0);
+      ctx2.fillStyle = "#F2B632";
+      ctx2.beginPath();
+      ctx2.moveTo(-10, -11);
+      ctx2.lineTo(6, -11);
+      ctx2.lineTo(17, 0);
+      ctx2.lineTo(6, 11);
+      ctx2.lineTo(-10, 11);
+      ctx2.closePath();
+      ctx2.fill();
+      ctx2.save();
+      ctx2.clip();
+      ctx2.fillStyle = C.navy;
+      for (const x of [-9, -1, 7]) {
+        ctx2.beginPath();
+        ctx2.moveTo(x, -12);
+        ctx2.lineTo(x + 4, -12);
+        ctx2.lineTo(x + 10, 0);
+        ctx2.lineTo(x + 4, 12);
+        ctx2.lineTo(x, 12);
+        ctx2.lineTo(x + 6, 0);
+        ctx2.fill();
+      }
+      ctx2.restore();
+    }
+    if (key2 === "magnet") {
+      const ex = Math.cos(aim) * 30;
+      const ey = Math.sin(aim) * 30;
+      ctx2.lineCap = "round";
+      ctx2.strokeStyle = C.shadow;
+      ctx2.lineWidth = 7;
+      ctx2.beginPath();
+      ctx2.moveTo(9, 9);
+      ctx2.lineTo(ex + 9, ey + 9);
+      ctx2.stroke();
+      ctx2.fillStyle = C.blue;
+      ctx2.beginPath();
+      ctx2.arc(0, 0, 14, 0, Math.PI * 2);
+      ctx2.fill();
+      ctx2.fillStyle = C.blueLit;
+      ctx2.beginPath();
+      ctx2.arc(-2, -2, 9, 0, Math.PI * 2);
+      ctx2.fill();
+      ctx2.rotate(aim);
+      ctx2.fillStyle = C.navy;
+      ctx2.fillRect(-17, -7, 9, 14);
+      ctx2.fillStyle = C.cream;
+      ctx2.fillRect(-8, -4, 38, 2.4);
+      ctx2.fillRect(-8, 1.6, 38, 2.4);
+      ctx2.strokeStyle = C.cream;
+      ctx2.lineWidth = 1.3;
+      ctx2.beginPath();
+      for (let x = -6; x < 28; x += 6) {
+        ctx2.moveTo(x, -3);
+        ctx2.lineTo(x + 6, 3);
+      }
+      ctx2.stroke();
+      ctx2.fillStyle = C.red;
+      ctx2.beginPath();
+      ctx2.arc(30, 0, 8 + 2 * kick, 0, Math.PI * 2);
+      ctx2.fill();
+      ctx2.fillStyle = C.cream;
+      ctx2.beginPath();
+      ctx2.arc(30, 0, 3.4, 0, Math.PI * 2);
+      ctx2.fill();
+    }
+    if (key2 === "sander") {
+      cast(ctx2, 8, () => ctx2.rect(-15, -15, 30, 30));
+      const face = (col, pts) => {
+        ctx2.fillStyle = col;
+        ctx2.beginPath();
+        pts.forEach(([x, y], i) => i ? ctx2.lineTo(x, y) : ctx2.moveTo(x, y));
+        ctx2.fill();
+      };
+      face("#A9521D", [[-15, -15], [15, -15], [6, -6], [-6, -6]]);
+      face("#A9521D", [[-15, -15], [-6, -6], [-6, 6], [-15, 15]]);
+      face("#F09A52", [[15, -15], [15, 15], [6, 6], [6, -6]]);
+      face(C.orange, [[-15, 15], [15, 15], [6, 6], [-6, 6]]);
+      ctx2.fillStyle = C.sand;
+      ctx2.beginPath();
+      ctx2.roundRect(-9, -9, 18, 18, 5);
+      ctx2.fill();
+      ctx2.fillStyle = "#D9B871";
+      ctx2.beginPath();
+      ctx2.arc(1, 1, 4 + kick * 2, 0, Math.PI * 2);
+      ctx2.fill();
+    }
+    if (key2 === "fog") {
+      cast(ctx2, 8, () => ctx2.arc(0, 0, 15, 0, Math.PI * 2));
+      ctx2.fillStyle = C.redDim;
+      ctx2.beginPath();
+      ctx2.arc(0, 0, 15, 0, Math.PI * 2);
+      ctx2.fill();
+      ctx2.fillStyle = C.red;
+      ctx2.beginPath();
+      ctx2.arc(-1, -1, 13, 0, Math.PI * 2);
+      ctx2.fill();
+      ctx2.strokeStyle = C.cream;
+      ctx2.lineWidth = 2.4;
+      ctx2.beginPath();
+      ctx2.arc(-1, -1, 9, 0, Math.PI * 2);
+      ctx2.stroke();
+      ctx2.fillStyle = C.navy;
+      ctx2.beginPath();
+      ctx2.arc(-1, -1, 5 + 3 * kick, 0, Math.PI * 2);
+      ctx2.fill();
+      ctx2.rotate(aim);
+      ctx2.fillStyle = C.brass;
+      ctx2.fillRect(10, -4, 9, 8);
+    }
+    ctx2.restore();
+    for (let i = 0; i < 4; i += 1) {
+      ctx2.fillStyle = i < level ? C.brass : C.navy;
+      ctx2.fillRect(p.x - 15 + i * 8, p.y + 16.5, 6, 3);
+    }
+  }
+  function drawChock(ctx2, s, t) {
     ctx2.save();
     ctx2.translate(s.x, s.y);
-    ctx2.rotate(Math.atan2(s.ty - s.y, s.tx - s.x) + Math.PI / 2);
-    ctx2.fillStyle = s.colour;
+    ctx2.rotate(t * 12);
+    ctx2.fillStyle = "#F2B632";
     ctx2.beginPath();
-    ctx2.moveTo(-6, 5);
-    ctx2.lineTo(6, 5);
-    ctx2.lineTo(2, -4);
-    ctx2.lineTo(-2, -4);
+    ctx2.moveTo(-5, 3.5);
+    ctx2.lineTo(5, 3.5);
+    ctx2.lineTo(2.5, -3.5);
+    ctx2.lineTo(-2.5, -3.5);
     ctx2.closePath();
     ctx2.fill();
     ctx2.restore();
   }
-  function drawArc(ctx2, s) {
-    const angle = Math.atan2(s.ty - s.y, s.tx - s.x);
-    ctx2.strokeStyle = s.colour;
-    ctx2.lineWidth = 2.4;
+  function drawBeam(ctx2, s) {
+    const aim = Math.atan2(s.ty - s.y, s.tx - s.x);
+    const tipX = s.x + Math.cos(aim) * 30;
+    const tipY = s.y + Math.sin(aim) * 30;
+    ctx2.lineCap = "round";
+    ctx2.strokeStyle = "#4C8FC9";
+    ctx2.globalAlpha = 0.5;
+    ctx2.lineWidth = 7;
     ctx2.beginPath();
-    ctx2.moveTo(s.x, s.y);
-    for (let i = 1; i <= 3; i += 1) {
-      const r = i * 5;
-      const wobble = (hash(i, s.dmg) - 0.5) * 5;
-      ctx2.lineTo(s.x + Math.cos(angle) * r - Math.sin(angle) * wobble, s.y + Math.sin(angle) * r + Math.cos(angle) * wobble);
-    }
+    ctx2.moveTo(tipX, tipY);
+    ctx2.lineTo(s.tx, s.ty);
+    ctx2.stroke();
+    ctx2.globalAlpha = 1;
+    ctx2.strokeStyle = "#CFE6F7";
+    ctx2.lineWidth = 3;
+    ctx2.beginPath();
+    ctx2.moveTo(tipX, tipY);
+    ctx2.lineTo(s.tx, s.ty);
     ctx2.stroke();
   }
   function drawShot(ctx2, s, t) {
-    if (s.kind === "magnet") return drawArc(ctx2, s);
-    if (s.kind === "fog") {
-      ctx2.globalAlpha = 0.55;
-      ctx2.fillStyle = PAPER;
-      ctx2.beginPath();
-      ctx2.arc(s.x, s.y, 3.5 + Math.sin(t * 12), 0, Math.PI * 2);
-      ctx2.fill();
-      ctx2.globalAlpha = 1;
-      ctx2.fillStyle = s.colour;
-      ctx2.beginPath();
-      ctx2.arc(s.x, s.y, 2.5, 0, Math.PI * 2);
-      ctx2.fill();
+    if (s.kind === "magnet") {
+      drawBeam(ctx2, s);
       return;
     }
-    drawShoe(ctx2, s);
+    if (s.kind === "fog") {
+      ctx2.fillStyle = "#D2452F";
+      ctx2.beginPath();
+      ctx2.arc(s.x, s.y, 5, 0, Math.PI * 2);
+      ctx2.fill();
+      ctx2.strokeStyle = C.cream;
+      ctx2.lineWidth = 2;
+      ctx2.beginPath();
+      ctx2.arc(s.x, s.y, 5, 0, Math.PI * 2);
+      ctx2.stroke();
+      return;
+    }
+    drawChock(ctx2, s, t);
   }
+  var POP_INK = "#14252D";
+  var POP_CREAM = "#FFF6DC";
+  var POP_LOSS_IN = "#d96a5a";
+  var POP_LOSS_OUT = "#FF5A3C";
   function drawPop(ctx2, p) {
     ctx2.globalAlpha = Math.min(1, p.life);
-    ctx2.fillStyle = p.colour;
-    ctx2.font = "600 13px ui-sans-serif, system-ui, sans-serif";
+    ctx2.font = '700 18px "Arial Narrow", sans-serif';
     ctx2.textAlign = "center";
+    ctx2.lineJoin = "round";
+    ctx2.lineWidth = 4;
+    ctx2.strokeStyle = POP_INK;
+    ctx2.strokeText(p.text, p.x, p.y);
+    ctx2.fillStyle = p.colour === POP_LOSS_IN ? POP_LOSS_OUT : POP_CREAM;
     ctx2.fillText(p.text, p.x, p.y);
     ctx2.globalAlpha = 1;
   }
@@ -817,6 +888,9 @@
   // src/render.ts
   var layer = null;
   var layerKey = "";
+  var TURN_RATE = 8;
+  var aims = /* @__PURE__ */ new Map();
+  var clock = 0;
   function paintStatic(c, wide, lw, lh) {
     paintGround(c, lw, lh);
     c.save();
@@ -837,22 +911,44 @@
     return canvas2;
   }
   var placeShot = (s, wide) => wide ? { ...s, x: s.y, y: s.x, tx: s.ty, ty: s.tx } : s;
-  var placePop = (p, wide) => wide ? { ...p, x: p.y, y: p.x } : p;
-  function aimFor(state2, m, wide) {
-    const p = place(cellCentre(m.cell.col, m.cell.row), wide);
-    let nearest = -1;
-    let best2 = Infinity;
+  var placePop = (p, wide) => wide ? { ...p, y: p.x, x: p.y } : p;
+  var reachOf = (m) => MACHINES[m.key].range * (1 + 0.12 * (m.level - 1)) * 60;
+  function aimTarget(state2, m) {
+    const p = cellCentre(m.cell.col, m.cell.row);
+    const r = reachOf(m);
+    let best2 = null;
     for (const w of state2.wagons) {
-      const q2 = pointAt(w.dist);
-      const d = Math.hypot(q2.x - p.x, q2.y - p.y);
-      if (d < best2) {
-        best2 = d;
-        nearest = w.dist;
-      }
+      if (w.hp <= 0) continue;
+      const q = pointAt(w.dist);
+      if (Math.hypot(q.x - p.x, q.y - p.y) > r) continue;
+      if (!best2 || w.dist > best2.dist) best2 = w;
     }
-    if (nearest < 0) return 0;
-    const q = place(pointAt(nearest), wide);
-    return Math.atan2(q.y - p.y, q.x - p.x) - Math.PI / 2;
+    return best2;
+  }
+  function placedAim(state2, m, wide) {
+    const target = aimTarget(state2, m);
+    if (!target) return null;
+    const p = place(cellCentre(m.cell.col, m.cell.row), wide);
+    const q = place(pointAt(target.dist), wide);
+    return Math.atan2(q.y - p.y, q.x - p.x);
+  }
+  function turnTowards(from, to, max) {
+    let step2 = (to - from) % (Math.PI * 2);
+    if (step2 > Math.PI) step2 -= Math.PI * 2;
+    if (step2 < -Math.PI) step2 += Math.PI * 2;
+    return from + Math.max(-max, Math.min(max, step2));
+  }
+  function aimFor(state2, m, wide, dt) {
+    const want = placedAim(state2, m, wide);
+    const held2 = aims.get(m.id);
+    if (want === null) return held2 ?? 0;
+    if (held2 === void 0) {
+      aims.set(m.id, want);
+      return want;
+    }
+    const turn = turnTowards(held2, want, TURN_RATE * dt);
+    aims.set(m.id, turn);
+    return turn;
   }
   function paintRanges(ctx2, state2, wide) {
     for (const m of state2.machines) {
@@ -878,25 +974,34 @@
     roundRect(ctx2, p.x - 28, p.y - 28, 56, 56, 8);
     ctx2.stroke();
   }
-  function paintDynamic(ctx2, state2, t, wide) {
+  function paintDynamic(ctx2, state2, t, wide, dt) {
     ctx2.save();
     ctx2.translate(BLEED, BLEED);
     paintSelected(ctx2, state2, wide);
     if (state2.showRanges) paintRanges(ctx2, state2, wide);
-    for (const m of state2.machines) drawMachine(ctx2, m, place(cellCentre(m.cell.col, m.cell.row), wide), aimFor(state2, m, wide), t);
     const route2 = routePoints();
-    for (const w of state2.wagons) {
+    const rolling = [...state2.wagons].sort((a, b) => a.dist - b.dist);
+    for (const w of rolling) {
       const at = place(railPoint(route2, w.dist), wide);
       const next = place(railPoint(route2, w.dist + 0.1), wide);
-      drawWagon(ctx2, w, at, Math.atan2(next.y - at.y, next.x - at.x), t);
+      drawWagon(ctx2, w.key, at, Math.atan2(next.y - at.y, next.x - at.x), w.golden, 0);
+    }
+    for (const m of state2.machines) {
+      drawMachine(ctx2, m.key, place(cellCentre(m.cell.col, m.cell.row), wide), m.level, aimFor(state2, m, wide, dt), 0);
+    }
+    for (const w of rolling) {
+      if (w.hp >= w.maxHp) continue;
+      drawHealth(ctx2, place(railPoint(route2, w.dist), wide), Math.max(0, w.hp / w.maxHp));
     }
     for (const s of state2.shots) drawShot(ctx2, placeShot(s, wide), t);
-    for (const p of state2.pops) drawPop(ctx2, placePop(p, wide));
     paintShedLamp(ctx2, place(shedsCentre, wide), wide, state2.condition / SHED_CONDITION);
+    for (const p of state2.pops) drawPop(ctx2, placePop(p, wide));
     ctx2.restore();
   }
   function render(ctx2, state2, reduced2, frame2) {
     const t = reduced2 ? 0 : state2.elapsed;
+    const dt = reduced2 ? Infinity : Math.max(0, Math.min(0.1, state2.elapsed - clock));
+    clock = state2.elapsed;
     const w = Math.max(1, Math.round(frame2.lw * frame2.scale * frame2.dpr));
     const h = Math.max(1, Math.round(frame2.lh * frame2.scale * frame2.dpr));
     const key2 = `${frame2.wide}|${w}|${h}`;
@@ -910,7 +1015,7 @@
     ctx2.clearRect(0, 0, ctx2.canvas.width, ctx2.canvas.height);
     if (layer) ctx2.drawImage(layer, dx, dy, w, h);
     ctx2.setTransform(frame2.scale * frame2.dpr, 0, 0, frame2.scale * frame2.dpr, dx, dy);
-    paintDynamic(ctx2, state2, t, frame2.wide);
+    paintDynamic(ctx2, state2, t, frame2.wide, dt);
   }
 
   // src/update.ts
