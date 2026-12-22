@@ -2632,7 +2632,7 @@
     paint2(c);
     return pic;
   }
-  var machinePicture = (key, css, spec = null, level = 1) => picture(css, 56, (c) => drawMachine(c, { key, spec, level }, { x: 26, y: 27 }));
+  var machinePicture = (key, css, spec = null, level = 1) => picture(css, 62, (c) => drawMachine(c, { key, spec, level }, { x: 24, y: 33 }));
   var wagonPicture = (key, css, golden = false) => picture(css, key === "loco" ? 80 : 60, (c) => drawWagon(c, key, key === "loco" ? { x: 38, y: 38 } : { x: 28, y: 28 }, 0, golden));
   var EDGE2 = { shoe: "#F2B632", crane: "#4C8FC9", brake: "#DE7A35", caps: "#D2452F" };
   var LOW_ROW = 9;

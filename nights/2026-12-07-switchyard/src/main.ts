@@ -290,7 +290,7 @@ function picture(css: number, units: number, paint: (c: CanvasRenderingContext2D
 }
 
 const machinePicture = (key: MachineKey, css: number, spec: SpecKey | null = null, level = 1): HTMLCanvasElement =>
-  picture(css, 56, (c) => drawMachine(c, { key, spec, level }, { x: 26, y: 27 }));
+  picture(css, 62, (c) => drawMachine(c, { key, spec, level }, { x: 24, y: 33 }));
 
 const wagonPicture = (key: WagonKey, css: number, golden = false): HTMLCanvasElement =>
   picture(css, key === 'loco' ? 80 : 60, (c) => drawWagon(c, key, key === 'loco' ? { x: 38, y: 38 } : { x: 28, y: 28 }, 0, golden));
