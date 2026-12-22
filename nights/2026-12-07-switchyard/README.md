@@ -27,15 +27,17 @@ all keyed maps, so adding a wagon is a line of data, not a new branch.
 
 ```bash
 npm install
-npm run build      # esbuild -> dist/ (index.html, styles.css, app.js)
+npm run build      # esbuild -> dist/ (index.html, styles.css, app.js, fonts/)
 python3 -m http.server 8000 -d dist
 ```
 
 Or just open `dist/index.html` — `dist/` is committed and Pages serves it as is.
+It loads a plain `<script>`, not a module, so the whole game runs straight from
+`file://` with no server and no local build.
 
 ```bash
 npm run typecheck  # tsc --noEmit
-npm test           # node --test: nine rules checks, no browser needed
+npm test           # node --test: the rules and the drawing sums, no browser needed
 npm run sim 300    # headless balance runs
 ```
 
@@ -52,7 +54,7 @@ yard, a different roll of it. The simulator uses the same seeds.
 | **Upgrade** | Spends brass for more damage and reach — four marks. |
 | **Scrap** | Refunds a little over half of everything you put in. |
 | **Long press the yard** | Shows every machine's reach at once, until you let go. |
-| **Send wave** | Pushes the next wave over the incline. The gap between waves is yours. |
+| **Send wave** | Pushes the next wave over the incline. The gap between waves is yours. While a wave runs, the same button counts down the wagons left. |
 | **Ledger** | The card for every machine and every wagon, on screen, always. |
 
 The first visit also opens a short walkthrough pointing at each counter; it is
@@ -72,7 +74,9 @@ skippable, and it will not come back once skipped.
 - **A brass special every fifth wave**: a gold-coloured wagon worth six times the
   brass, and faster than anything else on the rails.
 - **The sheds' lamp** goes amber-to-red as the sheds fill up, so you can read the
-  danger without reading the number.
+  danger without reading the number. It sits on the shed's navy post and is the one
+  piece of the board repainted every frame, so it turns the instant a wagon lands a
+  bite — the ground, the plots, the track and the shed itself are painted once.
 
 ## Machines and wagons
 
@@ -115,6 +119,89 @@ resets *in place* (`Object.assign` onto the same object, `src/state.ts`), so eve
 holder of the state — the frame loop, the HUD, the pointer handlers — keeps
 working without a single re-registration: no game-over screen and no button: the sheds
 refill, Best keeps the high-water mark, and the next run waits for you to send it.
+
+## Iterations
+
+**21 Dec 2026 — S1: the board turns to landscape, and the track becomes one
+ribbon.** On a wide screen the yard is now drawn on its side — entry at the left,
+sheds at the right — with a fixed right-hand column of machine cards, the inspect
+panel and the two controls, so the board fills the desktop instead of standing as
+a narrow strip: 952 by 622 px and 82 px squares at 1280x800, about 3.3 times the
+old area. Under 900 px wide nothing about the picture is turned: the same
+portrait yard, now 374 by 573 px at 390x844 with the cards four across.
+
+The rule coordinates never move. `src/view.ts` is new and holds the whole trick:
+`place(point, wide)` swaps x and y for drawing and `toLogical` swaps them back for
+taps, so `field.ts`, the route, the grid and every tuned number stay exactly as
+they were, and the canvas is never rotated or mirrored — which would have thrown
+the one hard light down and to the right into the wrong corner. `railPoint` walks
+the same route with each corner rounded by a half-tile quadratic, and wagons use it
+too, so a wagon and the rails it rides on can never disagree about where a bend is.
+
+The track is one continuous ribbon now: a soft cast shadow, ballast, a lighter
+inner band, sleepers stepped along the route and two cream rails offset either side,
+each with its own dark offset shade. The ground, the plots, the track and the shed
+are the same in every frame, so they are painted once into an off-screen canvas at
+device resolution and stamped down with a single `drawImage`; only the machine
+sprites, the wagons, the shots and the shed's lamp are drawn fresh. The lamp moved
+out of the static shed painter for exactly that reason.
+
+The palette, the type, the cards' small pictures and the wagon and machine sprites
+are still the old ones — this iteration is the board and the page grid, and the
+next pass is the poster look. Opening the file also got easier: the script tag is a
+plain `<script>` now instead of a module, so `dist/index.html` plays from `file://`
+with no server. The night's previous verdict was still "pending review".
+
+**22 Dec 2026 — S2: the wagons and the machines are seen from above.** The old
+side-on sprites were the last thing on the board still drawn as if the light and
+the camera were at eye level; they are gone. A wagon is now a flat body on a cast
+shadow, four of them with four colours and four different roofs — a skate with
+timber slats, a box with planked sides and a cream stringer, a plate with rivets
+and a red stripe, a bogie with three wheels and brass end plates — lit on
+whichever long side faces the upper-left light as the wagon turns, so the lit half
+and the shadow never disagree. Wagons draw in ascending distance order, so the
+one further up the line lies over the one behind it.
+
+A machine is a slate base with brass bars for its mk under it, and one saturated
+shape on top: the chock's ring and wedge, the magnet's blue drum and its cream
+beam, the sand drag's four orange faces around a sand pan, the fog signal's red
+lamp. Each keeps its last aim and swings towards the wagon it is firing at at up
+to 8 radians a second by the shorter way, holding still when nothing is in reach;
+the aim is `atan2` between the two points *as drawn*, so on the turned board a
+machine points the way it looks rather than at a phantom quarter-turn off, which
+is what the side-on sprites' `- PI / 2` had been hiding. Shots are the poster's
+small marks: a chock tumbling at 12 radians a second, a straight magnet beam from
+the jib tip to the wagon, a red fog dot with a cream ring. Pops are one size now,
+18px bold with a 4px navy edge under it. Everything shadows down and to the right
+by its own height: 4 for a skate, 11 for a bogie, 12 for a shed.
+
+Two layout fixes come with it. On the phone the picked machine's inspect panel
+used to make the page grid grow a second column — the board slid into it and the
+message line collapsed to 8px, with Send wave down to 71. Every item of the
+narrow grid now claims column 1, and a test reads the stylesheet to make sure it
+stays that way. The hint's "choose a machine below" was also wrong on a wide
+screen, where the cards are to the right.
+
+**22 Dec 2026 — S3: the poster's margin, and a board that keeps up.** The page
+around the yard is now set in Barlow Condensed on navy: the title and four numbers
+on one ruled line, cards that carry the machine's own drawing, its price and what
+it is for, and one signal-red **Send wave**. While a wave runs that button counts
+the wagons left and its blue drains away. The Ledger is a sheet from the right (the
+whole screen on a phone) with every machine and wagon drawn beside its entry. A
+phone held sideways gets the turned board too. Two weights of the font are in
+`fonts/`, taken from `@fontsource/barlow-condensed` 5.3.1 with its OFL-1.1 licence.
+
+S1 and S2 had made the board slower than the old one, mostly from stamping the
+whole still picture every frame. Now a frame puts back only the patches the last
+frame drew on (`src/stamps.ts`), the machines' bases are part of the still picture,
+and each wagon and each turning part is painted once at the screen's own pixel size
+and stamped after that. Between waves nothing is painted until something changes.
+
+The magnet's beam now runs from the crane's magnet to the wagon as drawn, and the
+crane follows that wagon while the beam is live; it used to start from the shot's
+own place in the air. Where wagons bunch up in the sand they still overlap, because
+the rules let them, but the short ones now lie on top of the long ones, each has a
+dark edge, and their health bars stack instead of hiding one another.
 
 ## What I would do next
 

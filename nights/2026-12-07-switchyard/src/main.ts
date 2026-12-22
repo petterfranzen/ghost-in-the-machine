@@ -1,11 +1,14 @@
 // Wiring: the frame loop, the HUD, the palette, the ledger and the walkthrough.
 // The world itself lives in state.ts and update.ts; nothing here decides rules.
 
-import { MACHINE_ORDER, MACHINES, WAGONS } from './config.ts';
-import { H, W } from './field.ts';
+import { MACHINE_ORDER, MACHINES, MAX_LEVEL, WAGONS } from './config.ts';
 import { choose, setRanges, tapField } from './input.ts';
 import type { View } from './input.ts';
 import { render } from './render.ts';
+import type { Frame } from './render.ts';
+import { sentences, waveLeft } from './page.ts';
+import { drawMachine, drawWagon } from './sprites.ts';
+import { BLEED, isWide } from './view.ts';
 import { machineById, newGame, scrap, scrapValue, sendWave, upgrade, upgradeCostFor } from './state.ts';
 import type { GameState } from './state.ts';
 import { step } from './update.ts';
@@ -15,14 +18,18 @@ const el = <T extends HTMLElement>(sel: string): T => document.querySelector(sel
 
 const canvas = el<HTMLCanvasElement>('#stage');
 const yard = el('.yard');
-const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+const ctx = canvas.getContext('2d', { alpha: false }) as CanvasRenderingContext2D;
 const hud = { best: el('#hud-best'), wave: el('#hud-wave'), brass: el('#hud-brass'), sheds: el('#hud-sheds') };
 const hint = el('#hint');
 const palette = el('#palette');
 const actions = el('#inspect');
+const inspectName = el('#inspect-name');
+const inspectMark = el('#inspect-mark');
 const upgradeBtn = el<HTMLButtonElement>('#upgrade');
 const scrapBtn = el<HTMLButtonElement>('#scrap');
 const sendBtn = el<HTMLButtonElement>('#send');
+const sendText = el('#send-text');
+const sendFill = el('#send-fill');
 const ledger = el('#ledger');
 const tour = el('#tour');
 const tourText = el('#tour-text');
@@ -52,47 +59,69 @@ const state: GameState = newGame(seed, 0, best);
 let held = false;
 let holdTimer = 0;
 
+/** The logical canvas: the yard plus a bleed all round, turned on its side when wide. */
+const logical = (wide: boolean): { w: number; h: number } => ({ w: (wide ? 660 : 420) + 2 * BLEED, h: (wide ? 420 : 660) + 2 * BLEED });
+
 function view(): View {
   const rect = canvas.getBoundingClientRect();
-  const scale = Math.min(rect.width / W, rect.height / H);
-  return { ox: (rect.width - W * scale) / 2, oy: (rect.height - H * scale) / 2, scale };
+  const wide = isWide();
+  const { w, h } = logical(wide);
+  const scale = Math.min(rect.width / w, rect.height / h);
+  return { ox: (rect.width - w * scale) / 2, oy: (rect.height - h * scale) / 2, scale, wide };
+}
+
+/** Write to the page only what changed: paint runs every frame. */
+function say(node: HTMLElement, text: string): void {
+  if (node.textContent !== text) node.textContent = text;
+}
+
+function flag(node: HTMLElement, name: string, on: boolean): void {
+  if (node.classList.contains(name) !== on) node.classList.toggle(name, on);
 }
 
 function paintHud(): void {
-  hud.best.textContent = String(state.best);
-  hud.wave.textContent = String(state.wave);
-  hud.brass.textContent = String(state.brass);
-  hud.sheds.textContent = String(state.condition);
-  hud.sheds.dataset.low = state.condition <= 35 ? 'yes' : 'no';
-  hint.textContent = state.hint;
+  say(hud.best, String(state.best));
+  say(hud.wave, String(state.wave));
+  say(hud.brass, String(state.brass));
+  say(hud.sheds, String(state.condition));
+  flag(hud.sheds, 'is-low', state.condition <= 35);
+  say(hint, state.hint);
 }
 
-function paintCard(button: HTMLButtonElement, key: MachineKey): void {
-  const spec = MACHINES[key];
-  button.classList.toggle('card--arms', state.placing === key);
-  button.classList.toggle('card--short', state.brass < spec.cost);
-  button.setAttribute('aria-disabled', String(state.brass < spec.cost));
+function paintPalette(): void {
+  for (const [key, button] of cards) {
+    const short = state.brass < MACHINES[key].cost;
+    flag(button, 'card--arms', state.placing === key);
+    flag(button, 'card--short', short);
+    if (button.getAttribute('aria-disabled') !== String(short)) button.setAttribute('aria-disabled', String(short));
+  }
 }
 
 function paintActions(): void {
   const machine = state.inspecting === null ? undefined : machineById(state, state.inspecting);
-  actions.hidden = !machine;
+  if (actions.hidden !== !machine) actions.hidden = !machine;
   if (!machine) return;
+  // On a short phone the bar would lie on the lowest plots: go to the top for those.
+  flag(actions, 'inspect--high', machine.cell.row >= LOW_ROW);
   const cost = upgradeCostFor(machine);
-  upgradeBtn.textContent = machine.level >= 4 ? 'Fully upgraded' : `Upgrade \u00b7 ${cost}`;
-  upgradeBtn.disabled = machine.level >= 4 || state.brass < cost;
-  scrapBtn.textContent = `Scrap \u00b7 +${scrapValue(machine)}`;
+  const full = machine.level >= MAX_LEVEL;
+  say(inspectName, MACHINES[machine.key].name);
+  say(inspectMark, `Mark ${machine.level} of ${MAX_LEVEL}`);
+  say(upgradeBtn, full ? 'Top mark' : `Upgrade \u00b7 ${cost}`);
+  const off = full || state.brass < cost;
+  if (upgradeBtn.disabled !== off) upgradeBtn.disabled = off;
+  say(scrapBtn, `Scrap \u00b7 +${scrapValue(machine)}`);
 }
 
-function paintPalette(): void {
-  for (const button of palette.querySelectorAll<HTMLButtonElement>('button')) {
-    paintCard(button, button.dataset.key as MachineKey);
-  }
-}
-
+/** Between waves the button sends one; during a wave it counts the wagons down. */
 function paintSend(): void {
-  sendBtn.disabled = state.phase !== 'rest';
-  sendBtn.textContent = state.phase === 'rest' ? `Send wave ${state.wave}` : `Wave ${state.wave} rolling`;
+  const rest = state.phase === 'rest';
+  const left = waveLeft(state);
+  if (sendBtn.disabled !== !rest) sendBtn.disabled = !rest;
+  say(sendText, rest ? `Send wave ${state.wave}` : `Wave ${state.wave}: ${left} left`);
+  const share = rest ? 0 : left / Math.max(1, state.spawns.length);
+  const fill = `scaleX(${share.toFixed(3)})`;
+  if (sendFill.style.transform !== fill) sendFill.style.transform = fill;
 }
 
 function paint(): void {
@@ -106,6 +135,36 @@ function paint(): void {
   }
 }
 
+// ---- the printed margin: pictures of the things themselves
+
+/** A small canvas holding one drawing, `units` rule units across at `css` pixels. */
+function picture(css: number, units: number, paint: (c: CanvasRenderingContext2D) => void): HTMLCanvasElement {
+  const pic = document.createElement('canvas');
+  // Twice the pixels at least, so the phone's smaller size and a sharp screen both look crisp.
+  const px = Math.round(css * Math.max(2, Math.min(3, window.devicePixelRatio || 1)));
+  pic.width = pic.height = px;
+  pic.className = 'pic';
+  pic.setAttribute('aria-hidden', 'true');
+  const c = pic.getContext('2d') as CanvasRenderingContext2D;
+  c.scale(px / units, px / units);
+  paint(c);
+  return pic;
+}
+
+const machinePicture = (key: MachineKey, css: number): HTMLCanvasElement =>
+  picture(css, 56, (c) => drawMachine(c, key, { x: 26, y: 28 }, 1, -0.6));
+
+const wagonPicture = (key: WagonKey, css: number): HTMLCanvasElement =>
+  picture(css, 60, (c) => drawWagon(c, key, { x: 28, y: 28 }, 0, false));
+
+/** The colour each machine wears on the board, for the edge of its card. */
+const EDGE: Record<MachineKey, string> = { chock: '#F2B632', magnet: '#4C8FC9', sander: '#DE7A35', fog: '#D2452F' };
+
+/** From this row down, a machine is under the phone's inspect bar on a short screen. */
+const LOW_ROW = 9;
+
+const cards = new Map<MachineKey, HTMLButtonElement>();
+
 function buildPalette(): void {
   for (const key of MACHINE_ORDER) {
     const spec = MACHINES[key];
@@ -113,36 +172,46 @@ function buildPalette(): void {
     button.type = 'button';
     button.className = 'card';
     button.dataset.key = key;
-    button.innerHTML = `<span class="card__swatch" style="background:${spec.colour}"></span><span class="card__label">${spec.name}</span><span class="card__tag">${spec.cost}</span>`;
+    button.style.setProperty('--edge', EDGE[key]);
+    button.innerHTML = `<span class="card__label">${spec.name}</span><span class="card__tag">${spec.cost}</span><span class="card__brief">${sentences(spec.brief)}</span>`;
+    button.prepend(machinePicture(key, 64));
     button.setAttribute('aria-label', `${spec.name}, ${spec.cost} brass. ${spec.role}`);
     button.addEventListener('click', () => {
       choose(state, key);
       paint();
     });
-    button.addEventListener('mouseenter', () => {
-      hint.textContent = `${spec.name} \u2014 ${spec.brief}`;
-    });
-    button.addEventListener('focus', () => {
-      hint.textContent = `${spec.name} \u2014 ${spec.brief}`;
-    });
+    cards.set(key, button);
     palette.append(button);
   }
 }
 
-function ledgerRow(name: string, tag: string, role: string, colour: string): string {
-  return `<li class="row"><span class="card__swatch" style="background:${colour}"></span><span class="row__name">${name}</span><span class="row__tag">${tag}</span><span class="row__role">${role}</span></li>`;
+function ledgerRows(rows: { pic: HTMLCanvasElement; name: string; tag: string; role: string }[]): HTMLElement {
+  const list = document.createElement('ul');
+  list.className = 'rows';
+  for (const { pic, name, tag, role } of rows) {
+    const row = document.createElement('li');
+    row.className = 'row';
+    row.innerHTML = `<span class="row__name">${name}</span><span class="row__tag">${tag}</span><span class="row__role">${sentences(role)}</span>`;
+    row.prepend(pic);
+    list.append(row);
+  }
+  return list;
 }
 
 function buildLedger(): void {
-  const machines = MACHINE_ORDER.map((key) => ledgerRow(MACHINES[key].name, `${MACHINES[key].cost} brass`, MACHINES[key].role, MACHINES[key].colour)).join('');
+  const heading = (text: string): HTMLElement => {
+    const h = document.createElement('h2');
+    h.className = 'panel__h';
+    h.textContent = text;
+    return h;
+  };
+  const machines = MACHINE_ORDER.map((key) => ({ pic: machinePicture(key, 56), name: MACHINES[key].name, tag: `${MACHINES[key].cost} brass`, role: MACHINES[key].role }));
   const wagons = (Object.keys(WAGONS) as WagonKey[]).map((key) => {
     const spec = WAGONS[key];
     const plate = spec.armor > 0 ? ` \u00b7 armour ${spec.armor}` : '';
-    return ledgerRow(spec.name, `${spec.hp} hp${plate}`, spec.role, spec.colour);
-  }).join('');
-  el('#ledger-body').innerHTML =
-    `<h2 class="panel__h">Machines you build</h2><ul class="rows">${machines}</ul>` +
-    `<h2 class="panel__h">What rolls down the rails</h2><ul class="rows">${wagons}</ul>`;
+    return { pic: wagonPicture(key, 56), name: spec.name, tag: `${spec.hp} hp${plate}`, role: spec.role };
+  });
+  el('#ledger-body').append(heading('Machines you build'), ledgerRows(machines), heading('What rolls down the rails'), ledgerRows(wagons));
 }
 
 const TOUR: { text: string; target: string | null }[] = [
@@ -180,11 +249,19 @@ function openLedger(): void {
   el('#ledger-close').focus();
 }
 
+function closeLedger(): void {
+  if (ledger.hidden) return;
+  ledger.hidden = true;
+  el('#ledger-btn').focus();
+}
+
 function wire(): void {
   tourNext.addEventListener('click', () => tourStep(tourAt + 1));
   el('#tour-skip').addEventListener('click', closeTour);
   el('#ledger-btn').addEventListener('click', openLedger);
-  el('#ledger-close').addEventListener('click', () => { ledger.hidden = true; });
+  el('#ledger-close').addEventListener('click', closeLedger);
+  ledger.addEventListener('click', (event) => { if (event.target === ledger) closeLedger(); });
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeLedger(); });
   sendBtn.addEventListener('click', () => {
     sendWave(state);
     paint();
@@ -220,49 +297,42 @@ function wire(): void {
   canvas.addEventListener('touchstart', (event) => event.preventDefault(), { passive: false });
 }
 
-/** The yard keeps its own proportions: fit the canvas into the space it has. */
-function sizeCanvas(): void {
-  const box = yard.getBoundingClientRect();
-  const scale = Math.min((box.width - 2) / 420, (box.height - 2) / 660);
-  const css = `${Math.max(120, Math.round(420 * scale))}px`;
-  if (canvas.style.width !== css) {
-    canvas.style.width = css;
-    canvas.style.height = `${Math.max(190, Math.round(660 * scale))}px`;
-  }
-}
-
-function fit(): View {
-  sizeCanvas();
-  const rect = canvas.getBoundingClientRect();
+/** The board keeps its own proportions: fit the whole canvas into the space it has. */
+function fit(): Frame {
+  const wide = isWide();
+  const { w, h } = logical(wide);
+  const room = yard.getBoundingClientRect();
+  const scale = Math.max(0.1, Math.min(room.width / w, room.height / h));
+  const cw = Math.round(w * scale);
+  const ch = Math.round(h * scale);
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const width = Math.max(1, Math.round(rect.width * dpr));
-  const height = Math.max(1, Math.round(rect.height * dpr));
+  const width = Math.round(cw * dpr);
+  const height = Math.round(ch * dpr);
   if (canvas.width !== width || canvas.height !== height) {
     canvas.width = width;
     canvas.height = height;
+    canvas.style.width = `${cw}px`;
+    canvas.style.height = `${ch}px`;
   }
-  return view();
+  return { wide, lw: w, lh: h };
 }
 
 function frame(now: number, last = { t: now }): void {
   const dt = Math.min(0.05, (now - last.t) / 1000);
   last.t = now;
   step(state, dt);
-  const seen = fit();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.setTransform(seen.scale * dprOf(), 0, 0, seen.scale * dprOf(), seen.ox * dprOf(), seen.oy * dprOf());
-  render(ctx, state, reduced);
+  render(ctx, state, reduced, board);
   paint();
   requestAnimationFrame((t) => frame(t, last));
 }
 
-const dprOf = (): number => Math.min(2, window.devicePixelRatio || 1);
+let board = fit();
+new ResizeObserver(() => { board = fit(); }).observe(yard);
+window.addEventListener('resize', () => { board = fit(); });
 
 buildPalette();
 buildLedger();
 wire();
 paint();
 if (readStore('switchyard.toured', '') === '') openTour();
-fit();
 requestAnimationFrame((t) => frame(t));
