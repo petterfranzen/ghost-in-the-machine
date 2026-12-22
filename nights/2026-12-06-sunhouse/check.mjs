@@ -14,7 +14,7 @@ import { extname, join } from 'node:path';
 
 const HERE = new URL('./', import.meta.url).pathname;
 const DIST = join(HERE, 'dist');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
 const server = createServer((rq, rs) => {
   const rel = decodeURIComponent(rq.url.split('?')[0]).replace(/^\/+/, '') || 'index.html';
   const file = join(DIST, rel);
@@ -118,6 +118,37 @@ async function unreachable(page) {
   }).map((b) => b.getAttribute('aria-label') || b.textContent.trim().slice(0, 30)));
 }
 
+// The table as it is laid out, before anything scrolls: every planter's label
+// and the hedge's, and every card in the hand, can be hit at its four corners
+// and its centre. On a desktop so can the orders, the larder and End the day,
+// and nothing needs scrolling; on a phone, the larder too. Also: type no
+// smaller than 12px, and on a phone nothing to tap smaller than 44px.
+async function layout(page, phone) {
+  return page.evaluate((phone) => {
+    const out = [];
+    const scroller = document.querySelector('[data-scroll]');
+    const was = scroller.scrollTop;
+    scroller.scrollTop = 0;
+    const parts = ['.bed__box', '.bed__label', '.bed__name', '.bed__state', '[data-hand] .card', '.good', '[data-end]', ...(phone ? [] : ['.regular__who', '.order', '.day'])];
+    for (const el of document.querySelectorAll(parts.join())) {
+      const r = el.getBoundingClientRect();
+      const name = `${el.className || el.tagName} "${el.textContent.trim().replace(/\s+/g, ' ').slice(0, 24)}"`;
+      if (r.top < 0 || r.left < 0 || r.right > window.innerWidth || r.bottom > window.innerHeight) { out.push(`${name} is off the screen`); continue; }
+      const at = [[0.5, 0.5], [0.04, 0.1], [0.96, 0.1], [0.04, 0.9], [0.96, 0.9]];
+      if (at.some(([x, y]) => { const hit = document.elementFromPoint(r.left + r.width * x, r.top + r.height * y); return !hit || !(el.contains(hit) || (hit.contains(el) && el.closest('button') === hit.closest('button'))); })) out.push(`${name} is covered`);
+    }
+    if (!phone && scroller.scrollHeight > scroller.clientHeight) out.push(`the page scrolls by ${scroller.scrollHeight - scroller.clientHeight}px`);
+    if (phone) for (const b of document.querySelectorAll('.app button')) {
+      const r = b.getBoundingClientRect();
+      if (r.width && (r.width < 43.5 || r.height < 43.5)) out.push(`"${b.textContent.trim().slice(0, 20)}" is only ${r.width.toFixed(0)}x${r.height.toFixed(0)}`);
+    }
+    const walk = document.createTreeWalker(document.querySelector('.app'), NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) if (walk.currentNode.textContent.trim() && parseFloat(getComputedStyle(walk.currentNode.parentElement).fontSize) < 12) out.push(`"${walk.currentNode.textContent.trim()}" is under 12px`);
+    scroller.scrollTop = was;
+    return [...new Set(out)];
+  }, phone);
+}
+
 // Make the opening choices: an almanac page, then a seed packet.
 async function makeChoices(page, tapFn) {
   for (let i = 0; i < 3 && (await count(page, '[data-choose]')); i += 1) await tapFn(page, '[data-choose="0"]');
@@ -208,6 +239,7 @@ let ended = false;
 for (let day = 0; day < 60 && !ended; day += 1) {
   await makeChoices(page, tap);
   if (await count(page, '[data-restart]')) { ended = true; break; }
+  if (day < 14) for (const what of await layout(page, true)) check(false, `390px, turn ${day + 1}: ${what}`);
   while (await count(page, '.bed.is-ripe')) await tap(page, '.bed.is-ripe');
   for (let i = 0; i < 2; i += 1) {
     const seed = await page.$$eval('[data-hand] .card', (cards) => cards.findIndex((c) => c.classList.contains('card--seed')));
@@ -289,6 +321,25 @@ check(!(await desk.locator('.tally').isVisible()), 'the phone tally shows on the
 check((await spills(desk)).length === 0, `text spills at 1280px: ${(await spills(desk)).join(' | ')}`);
 check(await desk.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'sideways scroll (desktop)');
 check((await unreachable(desk)).length === 0, `controls covered at 1280px: ${(await unreachable(desk)).join(' | ')}`);
+// A few more days with the mouse, the layout looked at on each: planters full,
+// a card picked, the hedge cut back.
+check(await desk.evaluate(() => [...document.fonts].some((f) => f.family.includes('Fraunces') && f.status === 'loaded') && [...document.fonts].some((f) => f.family.includes('Alegreya') && f.status === 'loaded')), 'the two typefaces did not load');
+check((await count(desk, '[data-end]')) === 1, 'there is not exactly one End the day button');
+for (let day = 2; day < 14 && !(await count(desk, '[data-restart]')); day += 1) {
+  for (let i = 0; i < 3 && (await count(desk, '[data-choose]')); i += 1) await desk.click('[data-choose="0"]');
+  if (day === 7 && (await count(desk, '[data-hedge]'))) { await desk.click('[data-hedge]'); await desk.click('[data-hedge-confirm]'); check((await count(desk, '[data-planter]')) === 5, 'cutting the hedge did not add a planter'); }
+  const seed = await desk.$$eval('[data-hand] .card', (cards) => cards.findIndex((c) => c.classList.contains('card--seed')));
+  if (seed >= 0 && (await count(desk, '.bed.is-empty'))) {
+    await desk.click(`[data-card="${seed}"]`);
+    check(!(await desk.locator('#tip').isVisible()), 'a picked card\'s tooltip covers the planters');
+    for (const what of await layout(desk, false)) check(false, `1280px, day ${day}, a seed picked: ${what}`);
+    await desk.click('.bed.is-target');
+  }
+  if (await count(desk, '.order.can-fill')) await desk.click('.order.can-fill');
+  await desk.mouse.move(5, 5);
+  for (const what of await layout(desk, false)) check(false, `1280px, day ${day}: ${what}`);
+  await desk.click('[data-end]');
+}
 await wide.close();
 
 // Every card fits its box, in the hand and in a draft, at phone and desktop size.
@@ -315,6 +366,15 @@ for (const options of [PHONE, DESKTOP]) {
       rows.push(row);
     }
     hand.replaceWith(...rows);
+    // And the packets three to a row, as in a real draft.
+    const choices = document.querySelector('.choices');
+    const packets = [...choices.children];
+    choices.replaceWith(...Array.from({ length: Math.ceil(packets.length / 3) }, (_, i) => {
+      const row = document.createElement('div');
+      row.className = 'choices';
+      packets.slice(i * 3, i * 3 + 3).forEach((c) => row.appendChild(c));
+      return row;
+    }));
     return [...document.querySelectorAll('.card')].filter((c) => [...c.children].some((k) => k.scrollWidth > k.clientWidth + 1 || k.getBoundingClientRect().bottom > c.getBoundingClientRect().bottom + 1))
       .map((c) => c.querySelector('.card__name').textContent);
   }, perRow);
@@ -329,4 +389,4 @@ server.close();
 
 if (errors.length) { console.log('console errors:\n  ' + errors.join('\n  ')); process.exit(1); }
 if (fail.length) { console.log('FAILED:\n  ' + fail.join('\n  ')); process.exit(1); }
-console.log('smoke check passed: walkthrough (never covering its target, remembered, and fine without storage), the phone tally, news in the hint line, no name broken inside a word, almanac and draft, explanations by tap, hold, hover and focus, sowing by touch and keyboard, an order filled and delivered, a Gale, a run to its end and a new one by touch, every text fits');
+console.log('smoke check passed: walkthrough (never covering its target, remembered, and fine without storage), the phone tally, news in the hint line, no name broken inside a word, almanac and draft, explanations by tap, hold, hover and focus, sowing by touch and keyboard, an order filled and delivered, a Gale, a run to its end and a new one by touch, every text fits, and at both sizes every planter, card and good in plain sight without scrolling');

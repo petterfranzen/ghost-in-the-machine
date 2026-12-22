@@ -8,7 +8,7 @@ import { choose, newRun } from '../src/garden.ts';
 import { barTip, cardTipById, KEYWORDS, orderTip, pageTip, SEASON_TIP } from '../src/glossary.ts';
 import { getStorage, INTRO_KEY, INTRO_STEPS, introSeen, markIntroSeen } from '../src/intro.ts';
 import type { StorageLike } from '../src/intro.ts';
-import { cardHtml, cardShort, renderShell } from '../src/render.ts';
+import { cardHtml, cardShort, plateSize, renderShell } from '../src/render.ts';
 import type { View } from '../src/render.ts';
 import { REGULAR_INFO } from '../src/orders.ts';
 import { playRun, simulate } from '../tools/simulate.ts';
@@ -80,6 +80,18 @@ test('the page shows three ribbons, four days of almanac, the planters and hedge
   assert.equal((html.match(/class="regular"/g) ?? []).length, 3);
   assert.equal((html.match(/data-card="/g) ?? []).length, v.run.hand.length);
   assert.ok(!/combat|enemy|intent|energy/i.test(html), 'no card-duel words on the page');
+});
+
+test('the plate leaves the hand its room, and End the day is on the page once, in either layout', () => {
+  assert.deepEqual(plateSize(1280, 800), [824, 416]);
+  assert.deepEqual(plateSize(390, 844), [358, 288]);
+  // header 60, almanac 64, message and hand 224, foot 12
+  for (const [w, h] of [[1280, 800], [1440, 900], [1024, 768], [1920, 1080]]) assert.ok(plateSize(w, h)[1] + 360 <= h, `${w}x${h}`);
+  for (const wide of [true, false]) {
+    const html = renderShell({ ...viewOf(), wide });
+    assert.equal((html.match(/data-end/g) ?? []).length, 1);
+    assert.equal(html.includes('tally'), !wide);
+  }
 });
 
 test('a selected seed lights up the empty planters; the choice layers and the end page render', () => {
