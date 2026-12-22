@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#14252D" />
     <title>Switchyard</title>
-    <meta name="description" content="A daylight shunting yard you defend with brakes, sand and magnets." />
+    <meta name="description" content="A daylight shunting yard you defend with shoes, cranes, brakes and caps." />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
@@ -13,7 +13,7 @@
       <h1 class="title">Switchyard</h1>
       <div class="stats">
         <div class="stat"><span class="stat__label">Wave</span><span class="stat__v" id="hud-wave">1</span></div>
-        <div class="stat"><span class="stat__label">Brass</span><span class="stat__v" id="hud-brass">75</span></div>
+        <div class="stat"><span class="stat__label">Brass</span><span class="stat__v" id="hud-brass">120</span></div>
         <div class="stat"><span class="stat__label">Sheds</span><span class="stat__v" id="hud-sheds">100</span></div>
         <div class="stat"><span class="stat__label">Best</span><span class="stat__v" id="hud-best">0</span></div>
       </div>
@@ -28,13 +28,29 @@
     <aside class="side">
       <section class="palette" id="palette" aria-label="Machines you can build"></section>
       <section class="inspect" id="inspect" aria-label="The machine you picked" hidden>
-        <p class="inspect__who"><b id="inspect-name"></b> <span id="inspect-mark"></span></p>
-        <button class="act" type="button" id="upgrade">Upgrade</button>
-        <button class="act" type="button" id="scrap">Scrap</button>
+        <div class="inspect__who">
+          <span class="inspect__pic" id="inspect-pic"></span>
+          <b id="inspect-name"></b>
+          <span class="inspect__mark" id="inspect-mark"></span>
+          <span class="inspect__record" id="inspect-record"></span>
+        </div>
+        <p class="inspect__h">Goes for</p>
+        <div class="aims" id="aims" role="group" aria-label="What it goes for"></div>
+        <p class="inspect__text" id="inspect-text" aria-live="polite"></p>
+        <div class="inspect__acts">
+          <button class="act act--up" type="button" id="upgrade">Upgrade</button>
+          <button class="act" type="button" id="scrap">Scrap</button>
+        </div>
+        <button class="act inspect__back" type="button" id="inspect-back">Back to machines</button>
+      </section>
+      <section class="next" id="next" aria-label="The next wave">
+        <span class="next__name" id="next-name"></span>
+        <ul class="heads" id="next-list"></ul>
       </section>
       <footer class="foot">
         <button class="act" type="button" id="ledger-btn">Ledger</button>
-        <button class="send" type="button" id="send" data-wide><span class="send__fill" id="send-fill"></span><span class="send__text" id="send-text">Send wave 1</span></button>
+        <button class="act" type="button" id="speed" role="switch" aria-checked="false" aria-label="Run at double speed">2&times;</button>
+        <button class="send" type="button" id="send" data-wide><span class="send__fill" id="send-fill"></span><span class="send__text" id="send-text">Send wave 1</span><span class="send__sub" id="send-sub"></span></button>
       </footer>
     </aside>
 
@@ -45,6 +61,24 @@
           <button class="act" type="button" id="ledger-close">Close</button>
         </div>
         <div class="panel__body" id="ledger-body"></div>
+      </div>
+    </section>
+
+    <section class="over" id="over" role="dialog" aria-modal="true" aria-labelledby="over-title" hidden>
+      <div class="over__sheet">
+        <h2 class="panel__title" id="over-title">The sheds are full</h2>
+        <p class="over__waves" id="over-waves"></p>
+        <p class="over__best" id="over-best"></p>
+        <h3 class="panel__h">Got through</h3>
+        <ul class="heads" id="over-through"></ul>
+        <div class="over__worker" id="over-worker">
+          <h3 class="panel__h">Did the most work</h3>
+          <span id="over-pic"></span>
+          <b id="over-name"></b>
+          <span id="over-work"></span>
+        </div>
+        <p class="over__rest" id="over-rest"></p>
+        <button class="send" type="button" id="again" data-wide>New run</button>
       </div>
     </section>
 

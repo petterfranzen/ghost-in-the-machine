@@ -1,18 +1,22 @@
-// Wiring: the frame loop, the HUD, the palette, the ledger and the walkthrough.
-// The world itself lives in state.ts and update.ts; nothing here decides rules.
+// Wiring: the frame loop, the HUD, the palette, the panel for a picked machine, the
+// ledger, the walkthrough and the end of a run. The world itself lives in state.ts
+// and update.ts; nothing here decides rules.
 
-import { MACHINE_ORDER, MACHINES, MAX_LEVEL, WAGONS } from './config.ts';
-import { choose, setRanges, tapField } from './input.ts';
+import { AIMS, EARLY_SECONDS, EVOLUTIONS, MACHINE_ORDER, MACHINES, MAX_LEVEL, WAGONS } from './config.ts';
+import { cellAt, choose, letGo, setRanges, tapField } from './input.ts';
 import type { View } from './input.ts';
 import { render } from './render.ts';
 import type { Frame } from './render.ts';
-import { sentences, waveLeft } from './page.ts';
-import { drawMachine, drawWagon } from './sprites.ts';
+import { nextStats, outlook, preview, record } from './page.ts';
+import { drawAim, drawMachine, drawWagon } from './sprites.ts';
 import { BLEED, isWide } from './view.ts';
-import { machineById, newGame, scrap, scrapValue, sendWave, upgrade, upgradeCostFor } from './state.ts';
+import {
+  canEvolve, canSend, costOf, earlyBonus, evolve, machineById, newGame, nextRun, nextWave, scrap, scrapValue, sendWave, setAim, upgrade,
+  upgradeCostFor, wagonsLeft, wordsOf,
+} from './state.ts';
 import type { GameState } from './state.ts';
 import { step } from './update.ts';
-import type { MachineKey, WagonKey } from './types.ts';
+import type { Aim, Cell, MachineKey, SpecKey, WagonKey } from './types.ts';
 
 const el = <T extends HTMLElement>(sel: string): T => document.querySelector(sel) as T;
 
@@ -22,15 +26,25 @@ const ctx = canvas.getContext('2d', { alpha: false }) as CanvasRenderingContext2
 const hud = { best: el('#hud-best'), wave: el('#hud-wave'), brass: el('#hud-brass'), sheds: el('#hud-sheds') };
 const hint = el('#hint');
 const palette = el('#palette');
-const actions = el('#inspect');
-const inspectName = el('#inspect-name');
-const inspectMark = el('#inspect-mark');
+const panel = el('#inspect');
+const panelPic = el('#inspect-pic');
+const panelName = el('#inspect-name');
+const panelMark = el('#inspect-mark');
+const panelRecord = el('#inspect-record');
+const panelText = el('#inspect-text');
+const aimRow = el('#aims');
 const upgradeBtn = el<HTMLButtonElement>('#upgrade');
 const scrapBtn = el<HTMLButtonElement>('#scrap');
+const next = el('#next');
+const nextName = el('#next-name');
+const nextList = el('#next-list');
+const speedBtn = el<HTMLButtonElement>('#speed');
 const sendBtn = el<HTMLButtonElement>('#send');
 const sendText = el('#send-text');
+const sendSub = el('#send-sub');
 const sendFill = el('#send-fill');
 const ledger = el('#ledger');
+const over = el('#over');
 const tour = el('#tour');
 const tourText = el('#tour-text');
 const tourNext = el<HTMLButtonElement>('#tour-next');
@@ -54,10 +68,29 @@ function writeStore(key: string, value: string): void {
 }
 
 const seed = new URLSearchParams(location.search).get('seed') ?? 'switchyard';
-let best = Number(readStore('switchyard.best', '0')) || 0;
-const state: GameState = newGame(seed, 0, best);
+/** The rules changed with the rework, so Best starts again and each yard has its own. */
+const BEST = 'switchyard.best2.hairpin';
+const oldBest = Number(readStore('switchyard.best', '0')) || 0;
+let best = Number(readStore(BEST, '0')) || 0;
+
+function savedHabits(): GameState['habits'] {
+  try {
+    const saved: unknown = JSON.parse(readStore('switchyard.aims', '{}'));
+    return saved && typeof saved === 'object' ? (saved as GameState['habits']) : {};
+  } catch {
+    return {};
+  }
+}
+
+const state: GameState = newGame(seed, 0, { best, habits: savedHabits() });
+let fast = readStore('switchyard.fast', '') === '1';
 let held = false;
+let hover: Cell | null = null;
 let holdTimer = 0;
+/** What a mark 2 machine would become if you tapped again, and whose choice it is. */
+let pick: { id: number; spec: SpecKey } | null = null;
+/** The step under the mouse or the keyboard, whose reach the board shows. */
+let eyed: SpecKey | 'up' | null = null;
 
 /** The logical canvas: the yard plus a bleed all round, turned on its side when wide. */
 const logical = (wide: boolean): { w: number; h: number } => ({ w: (wide ? 660 : 420) + 2 * BLEED, h: (wide ? 420 : 660) + 2 * BLEED });
@@ -85,53 +118,158 @@ function paintHud(): void {
   say(hud.brass, String(state.brass));
   say(hud.sheds, String(state.condition));
   flag(hud.sheds, 'is-low', state.condition <= 35);
+  flag(hud.sheds, 'is-hit', state.marks.some((m) => m.kind === 'leak' && m.age < 0.4));
   say(hint, state.hint);
 }
 
+function able(node: HTMLElement, on: boolean): void {
+  if (node.getAttribute('aria-disabled') !== String(!on)) node.setAttribute('aria-disabled', String(!on));
+}
+
 function paintPalette(): void {
-  for (const [key, button] of cards) {
-    const short = state.brass < MACHINES[key].cost;
+  for (const [key, { button, tag }] of cards) {
+    const cost = costOf(state, key);
+    const short = state.brass < cost;
+    say(tag, String(cost));
     flag(button, 'card--arms', state.placing === key);
     flag(button, 'card--short', short);
-    if (button.getAttribute('aria-disabled') !== String(short)) button.setAttribute('aria-disabled', String(short));
+    able(button, !short);
+    const label = `${MACHINES[key].name}, ${cost} brass. ${MACHINES[key].role}`;
+    if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
   }
 }
 
-function paintActions(): void {
-  const machine = state.inspecting === null ? undefined : machineById(state, state.inspecting);
-  if (actions.hidden !== !machine) actions.hidden = !machine;
-  if (!machine) return;
-  // On a short phone the bar would lie on the lowest plots: go to the top for those.
-  flag(actions, 'inspect--high', machine.cell.row >= LOW_ROW);
-  const cost = upgradeCostFor(machine);
-  const full = machine.level >= MAX_LEVEL;
-  say(inspectName, MACHINES[machine.key].name);
-  say(inspectMark, `Mark ${machine.level} of ${MAX_LEVEL}`);
-  say(upgradeBtn, full ? 'Top mark' : `Upgrade \u00b7 ${cost}`);
-  const off = full || state.brass < cost;
-  if (upgradeBtn.disabled !== off) upgradeBtn.disabled = off;
-  say(scrapBtn, `Scrap \u00b7 +${scrapValue(machine)}`);
+/** Swap a node's picture only when it should show something else. */
+function show(node: HTMLElement, key: string, make: () => HTMLCanvasElement): void {
+  if (node.dataset.shows === key) return;
+  node.dataset.shows = key;
+  node.replaceChildren(make());
 }
 
-/** Between waves the button sends one; during a wave it counts the wagons down. */
+function paintPanel(): void {
+  const m = state.inspecting === null ? undefined : machineById(state, state.inspecting);
+  if (pick && pick.id !== m?.id) pick = null;
+  if (panel.hidden !== !m) {
+    panel.hidden = !m;
+    palette.classList.toggle('is-away', Boolean(m));
+    eyed = null;
+  }
+  if (!m) return;
+  const choosing = canEvolve(m);
+  // Where the panel must lie over the foot of the board, go to its head for a low machine.
+  flag(panel, 'inspect--high', m.cell.row >= LOW_ROW);
+  flag(panel, 'inspect--choosing', choosing);
+  show(panelPic, `${m.spec ?? m.key}${m.level}`, () => machinePicture(m.key, 72, m.spec, m.level));
+  say(panelName, wordsOf(m).name);
+  say(panelMark, `Mark ${m.level}`);
+  say(panelRecord, record(m));
+  say(panelText, outlook(m, pick?.spec ?? null));
+  aimRow.hidden = wordsOf(m).aims.length === 0;
+  for (const [aim, button] of aimButtons) {
+    button.hidden = !wordsOf(m).aims.includes(aim);
+    if (button.getAttribute('aria-pressed') !== String(m.aim === aim)) button.setAttribute('aria-pressed', String(m.aim === aim));
+  }
+
+  upgradeBtn.hidden = choosing;
+  const cost = upgradeCostFor(m);
+  say(upgradeBtn, cost === null ? 'Top mark' : `Mark ${m.level + 1} \u00b7 ${cost}`);
+  const off = cost === null || state.brass < cost;
+  if (upgradeBtn.disabled !== off) upgradeBtn.disabled = off;
+  MACHINES[m.key].specs.forEach((spec, i) => {
+    const c = choices[i];
+    c.button.hidden = !choosing;
+    if (!choosing) return;
+    const { name, brief, costs } = EVOLUTIONS[spec];
+    const picked = pick?.spec === spec;
+    c.button.dataset.spec = spec;
+    show(c.pic, spec, () => machinePicture(m.key, 56, spec, 3));
+    say(c.name, name);
+    say(c.brief, brief);
+    say(c.cost, picked ? (state.brass < costs[0] ? `${costs[0]}, you have ${state.brass}` : `Buy \u00b7 ${costs[0]}`) : String(costs[0]));
+    flag(c.button, 'choice--picked', picked);
+    flag(c.button, 'choice--short', state.brass < costs[0]);
+    if (c.button.getAttribute('aria-pressed') !== String(picked)) c.button.setAttribute('aria-pressed', String(picked));
+  });
+  say(scrapBtn, `Scrap +${scrapValue(m)}`);
+}
+
+/** The button sends a wave when it may, says what sending early pays, and while the
+ *  last wave is still rolling on it counts the wagons down. */
 function paintSend(): void {
-  const rest = state.phase === 'rest';
-  const left = waveLeft(state);
-  if (sendBtn.disabled !== !rest) sendBtn.disabled = !rest;
-  say(sendText, rest ? `Send wave ${state.wave}` : `Wave ${state.wave}: ${left} left`);
-  const share = rest ? 0 : left / Math.max(1, state.spawns.length);
+  const ready = canSend(state);
+  const left = wagonsLeft(state);
+  const bonus = earlyBonus(state);
+  if (sendBtn.disabled !== !ready) sendBtn.disabled = !ready;
+  say(sendText, ready ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
+  const early = bonus > 0 ? `+${bonus} brass now, ${left} left` : `${left} left`;
+  say(sendSub, state.phase === 'rest' ? 'When you are ready' : ready ? early : `${left} left`);
+  flag(sendBtn, 'send--early', state.phase === 'wave' && ready);
+  const share = state.phase === 'rest' || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / EARLY_SECONDS);
   const fill = `scaleX(${share.toFixed(3)})`;
   if (sendFill.style.transform !== fill) sendFill.style.transform = fill;
+}
+
+function paintNext(): void {
+  const key = `${state.run}|${nextWave(state)}`;
+  if (next.dataset.shows === key) return;
+  next.dataset.shows = key;
+  const { n, name, groups } = preview(state);
+  say(nextName, `${n}: ${name}`);
+  nextList.replaceChildren(...groups.map((g) => {
+    const item = document.createElement('li');
+    const name = g.golden ? 'Brass skate, worth extra' : WAGONS[g.key].name;
+    item.append(wagonPicture(g.key, 32, g.golden), String(g.count));
+    item.title = name;
+    item.setAttribute('aria-label', `${g.count} ${name}`);
+    return item;
+  }));
+}
+
+/** The end of a run: how far it got, what got through and what worked hardest. */
+function paintOver(): void {
+  const done = state.phase === 'over';
+  if (over.hidden !== done) return;
+  over.hidden = !done;
+  if (!done) return;
+  const { cleared, through, wrecked, early, top, record: isRecord } = state.tally;
+  say(el('#over-waves'), cleared === 1 ? '1 wave cleared' : `${cleared} waves cleared`);
+  say(el('#over-best'), isRecord ? 'Your best run in this yard.' : `Best in this yard: ${state.best}.`);
+  const list = (Object.keys(WAGONS) as WagonKey[]).filter((k) => through[k]).map((k) => {
+    const item = document.createElement('li');
+    item.append(wagonPicture(k, 40), String(through[k]));
+    item.title = WAGONS[k].name;
+    item.setAttribute('aria-label', `${through[k]} ${WAGONS[k].name}`);
+    return item;
+  });
+  el('#over-through').replaceChildren(...list);
+  el('#over-worker').hidden = !top;
+  if (top) {
+    el('#over-pic').replaceChildren(machinePicture(top.key, 72, top.spec, top.level));
+    say(el('#over-name'), `${wordsOf(top).name}, mark ${top.level}`);
+    say(el('#over-work'), record(top));
+  }
+  say(el('#over-rest'), `${wrecked} wagons wrecked in all.${early > 0 ? ` ${early} brass earned by sending early.` : ''}`);
+  el('#again').focus();
+}
+
+/** The reach the board shows next to the present one. */
+function nextRange(): number | null {
+  const m = state.inspecting === null ? undefined : machineById(state, state.inspecting);
+  if (!m) return null;
+  const spec = eyed && eyed !== 'up' ? eyed : pick?.spec ?? null;
+  return canEvolve(m) ? nextStats(m, spec)?.range ?? null : eyed === 'up' ? nextStats(m, null)?.range ?? null : null;
 }
 
 function paint(): void {
   paintHud();
   paintPalette();
-  paintActions();
+  paintPanel();
   paintSend();
+  paintNext();
+  paintOver();
   if (state.best > best) {
     best = state.best;
-    writeStore('switchyard.best', String(best));
+    writeStore(BEST, String(best));
   }
 }
 
@@ -151,19 +289,20 @@ function picture(css: number, units: number, paint: (c: CanvasRenderingContext2D
   return pic;
 }
 
-const machinePicture = (key: MachineKey, css: number): HTMLCanvasElement =>
-  picture(css, 56, (c) => drawMachine(c, key, { x: 26, y: 28 }, 1, -0.6));
+const machinePicture = (key: MachineKey, css: number, spec: SpecKey | null = null, level = 1): HTMLCanvasElement =>
+  picture(css, 56, (c) => drawMachine(c, { key, spec, level }, { x: 26, y: 27 }));
 
-const wagonPicture = (key: WagonKey, css: number): HTMLCanvasElement =>
-  picture(css, 60, (c) => drawWagon(c, key, { x: 28, y: 28 }, 0, false));
+const wagonPicture = (key: WagonKey, css: number, golden = false): HTMLCanvasElement =>
+  picture(css, key === 'loco' ? 80 : 60, (c) => drawWagon(c, key, key === 'loco' ? { x: 38, y: 38 } : { x: 28, y: 28 }, 0, golden));
 
 /** The colour each machine wears on the board, for the edge of its card. */
-const EDGE: Record<MachineKey, string> = { chock: '#F2B632', magnet: '#4C8FC9', sander: '#DE7A35', fog: '#D2452F' };
+const EDGE: Record<MachineKey, string> = { shoe: '#F2B632', crane: '#4C8FC9', brake: '#DE7A35', caps: '#D2452F' };
 
-/** From this row down, a machine is under the phone's inspect bar on a short screen. */
+/** From this row down, a machine may be under the panel on a short phone. */
 const LOW_ROW = 9;
 
-const cards = new Map<MachineKey, HTMLButtonElement>();
+const cards = new Map<MachineKey, { button: HTMLButtonElement; tag: HTMLElement }>();
+const aimButtons = new Map<Aim, HTMLButtonElement>();
 
 function buildPalette(): void {
   for (const key of MACHINE_ORDER) {
@@ -173,25 +312,68 @@ function buildPalette(): void {
     button.className = 'card';
     button.dataset.key = key;
     button.style.setProperty('--edge', EDGE[key]);
-    button.innerHTML = `<span class="card__label">${spec.name}</span><span class="card__tag">${spec.cost}</span><span class="card__brief">${sentences(spec.brief)}</span>`;
-    button.prepend(machinePicture(key, 64));
-    button.setAttribute('aria-label', `${spec.name}, ${spec.cost} brass. ${spec.role}`);
+    button.innerHTML = `<span class="card__label">${spec.name}</span><span class="card__tag"></span><span class="card__brief">${spec.brief}</span>`;
+    button.prepend(machinePicture(key, 80));
     button.addEventListener('click', () => {
       choose(state, key);
       paint();
     });
-    cards.set(key, button);
+    cards.set(key, { button, tag: button.querySelector('.card__tag') as HTMLElement });
     palette.append(button);
   }
 }
 
-function ledgerRows(rows: { pic: HTMLCanvasElement; name: string; tag: string; role: string }[]): HTMLElement {
+function buildAims(): void {
+  for (const aim of Object.keys(AIMS) as Aim[]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'aim';
+    button.append(picture(14, 12, (c) => drawAim(c, aim, 6, 6)), AIMS[aim].label);
+    button.setAttribute('aria-label', `Go for ${AIMS[aim].says}`);
+    button.addEventListener('click', () => {
+      if (state.inspecting !== null && setAim(state, state.inspecting, aim)) writeStore('switchyard.aims', JSON.stringify(state.habits));
+      paint();
+    });
+    aimButtons.set(aim, button);
+    aimRow.append(button);
+  }
+}
+
+/** The two things a mark 2 machine can become. The first tap shows, the second buys. */
+const choices = [0, 1].map(() => {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'choice';
+  button.hidden = true;
+  const part = (cls: string): HTMLElement => {
+    const span = document.createElement('span');
+    span.className = `choice__${cls}`;
+    button.append(span);
+    return span;
+  };
+  const parts = { button, pic: part('pic'), name: part('name'), cost: part('cost'), brief: part('brief') };
+  button.addEventListener('click', () => {
+    const spec = button.dataset.spec as SpecKey;
+    const id = state.inspecting;
+    if (id === null) return;
+    if (pick?.spec === spec) evolve(state, id, spec);
+    else pick = { id, spec };
+    paint();
+  });
+  const eye = (on: boolean) => (): void => { eyed = on ? (button.dataset.spec as SpecKey) : null; };
+  button.addEventListener('pointerenter', eye(true));
+  button.addEventListener('pointerleave', eye(false));
+  upgradeBtn.before(button);
+  return parts;
+});
+
+function ledgerRows(rows: { pic: HTMLCanvasElement; name: string; tag: string; role: string; sub?: boolean }[]): HTMLElement {
   const list = document.createElement('ul');
   list.className = 'rows';
-  for (const { pic, name, tag, role } of rows) {
+  for (const { pic, name, tag, role, sub } of rows) {
     const row = document.createElement('li');
-    row.className = 'row';
-    row.innerHTML = `<span class="row__name">${name}</span><span class="row__tag">${tag}</span><span class="row__role">${sentences(role)}</span>`;
+    row.className = sub ? 'row row--sub' : 'row';
+    row.innerHTML = `<span class="row__name">${name}</span><span class="row__tag">${tag}</span><span class="row__role">${role}</span>`;
     row.prepend(pic);
     list.append(row);
   }
@@ -205,21 +387,39 @@ function buildLedger(): void {
     h.textContent = text;
     return h;
   };
-  const machines = MACHINE_ORDER.map((key) => ({ pic: machinePicture(key, 56), name: MACHINES[key].name, tag: `${MACHINES[key].cost} brass`, role: MACHINES[key].role }));
+  const text = (words: string): HTMLElement => {
+    const p = document.createElement('p');
+    p.className = 'panel__p';
+    p.textContent = words;
+    return p;
+  };
+  const machines = MACHINE_ORDER.flatMap((key) => [
+    { pic: machinePicture(key, 56), name: MACHINES[key].name, tag: `${MACHINES[key].cost} brass`, role: MACHINES[key].role },
+    ...MACHINES[key].specs.map((spec) => ({
+      pic: machinePicture(key, 56, spec, 3), name: EVOLUTIONS[spec].name, tag: `${EVOLUTIONS[spec].costs[0]} brass`, role: EVOLUTIONS[spec].role, sub: true,
+    })),
+  ]);
   const wagons = (Object.keys(WAGONS) as WagonKey[]).map((key) => {
     const spec = WAGONS[key];
     const plate = spec.armor > 0 ? ` \u00b7 armour ${spec.armor}` : '';
     return { pic: wagonPicture(key, 56), name: spec.name, tag: `${spec.hp} hp${plate}`, role: spec.role };
   });
-  el('#ledger-body').append(heading('Machines you build'), ledgerRows(machines), heading('What rolls down the rails'), ledgerRows(wagons));
+  const old = oldBest > 0 ? [heading('Before the rework'), text(`Your best was ${oldBest} waves. The rules are new, so Best counts from the start again.`)] : [];
+  el('#ledger-body').append(
+    heading('How the yard works'),
+    text(`Every machine improves to mark 2. At mark 3 it becomes one of two things, for good. Mark ${MAX_LEVEL} is the last. Each machine of a kind makes the next one of that kind dearer.`),
+    text('Wagons cannot pass each other, so quick ones bunch up behind slow ones. Two brakes on the same rail work no harder than one.'),
+    text('Once the last wagon of a wave is on the rails you may send the next. The sooner you do, the more brass it pays.'),
+    heading('Machines you build'), ledgerRows(machines), heading('What rolls down the rails'), ledgerRows(wagons), ...old,
+  );
 }
 
 const TOUR: { text: string; target: string | null }[] = [
-  { text: 'This is the yard. Anything that gets past your machines takes a bite out of Sheds; when that is empty the sheds refill and the next run waits for you to send a wave, while Best keeps your high-water mark.', target: '#hud-sheds' },
-  { text: 'Brass is what you build with. It comes from wrecking wagons and from clearing waves \u2014 there is nothing to pick up off the ground.', target: '#hud-brass' },
-  { text: 'Tap a square of ballast, then a machine \u2014 or pick the machine first and tap squares after. Long press the yard to see every machine\u2019s reach.', target: '#palette' },
-  { text: 'Every wagon is different: some are armoured, some are fast, some are just heavy. The Ledger lists them, and the game names each one the first time it rolls on.', target: '#ledger-btn' },
-  { text: 'When you are ready, send the wave. The gap between waves is yours to spend.', target: '#send' },
+  { text: 'Runaway wagons roll down the rails to your sheds. Each one that gets there costs you some. At none the run is over.', target: '#hud-sheds' },
+  { text: 'Tap a square beside the rails, then a machine. Hold a finger on the yard to see what every machine reaches.', target: '#palette' },
+  { text: 'Brass pays for machines. You get it for wrecking wagons and clearing waves. Tap a machine to improve it. At mark 3 you choose what it becomes.', target: '#hud-brass' },
+  { text: 'A picked machine can also be told what to go for: the first wagon, the heaviest, the weakest. It matters more each wave.', target: '.yard' },
+  { text: 'Send a wave when you are ready. Send the next one before this one is done and it pays extra, if you can hold both.', target: '#send' },
 ];
 let tourAt = -1;
 
@@ -261,7 +461,26 @@ function wire(): void {
   el('#ledger-btn').addEventListener('click', openLedger);
   el('#ledger-close').addEventListener('click', closeLedger);
   ledger.addEventListener('click', (event) => { if (event.target === ledger) closeLedger(); });
-  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeLedger(); });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    if (ledger.hidden) letGo(state);
+    closeLedger();
+  });
+  el('#inspect-back').addEventListener('click', () => {
+    letGo(state);
+    paint();
+  });
+  el('#again').addEventListener('click', () => {
+    nextRun(state);
+    paint();
+    sendBtn.focus();
+  });
+  speedBtn.addEventListener('click', () => {
+    fast = !fast;
+    writeStore('switchyard.fast', fast ? '1' : '');
+    speedBtn.setAttribute('aria-checked', String(fast));
+  });
+  speedBtn.setAttribute('aria-checked', String(fast));
   sendBtn.addEventListener('click', () => {
     sendWave(state);
     paint();
@@ -270,6 +489,9 @@ function wire(): void {
     if (state.inspecting !== null) upgrade(state, state.inspecting);
     paint();
   });
+  for (const [type, on] of [['pointerenter', true], ['pointerleave', false], ['focus', true], ['blur', false]] as const) {
+    upgradeBtn.addEventListener(type, () => { eyed = on ? 'up' : null; });
+  }
   scrapBtn.addEventListener('click', () => {
     if (state.inspecting !== null) scrap(state, state.inspecting);
     paint();
@@ -289,7 +511,13 @@ function wire(): void {
     tapField(state, view(), event.clientX - box.left, event.clientY - box.top);
     paint();
   });
+  canvas.addEventListener('pointermove', (event) => {
+    if (event.pointerType !== 'mouse') return;
+    const box = canvas.getBoundingClientRect();
+    hover = cellAt(view(), event.clientX - box.left, event.clientY - box.top);
+  });
   canvas.addEventListener('pointerleave', () => {
+    hover = null;
     window.clearTimeout(holdTimer);
     setRanges(state, false);
   });
@@ -305,7 +533,8 @@ function fit(): Frame {
   const scale = Math.max(0.1, Math.min(room.width / w, room.height / h));
   const cw = Math.round(w * scale);
   const ch = Math.round(h * scale);
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  // At most two pixels to one, and never more than a big screen can fill in time.
+  const dpr = Math.min(2, window.devicePixelRatio || 1, Math.max(1, Math.sqrt(4.5e6 / (cw * ch))));
   const width = Math.round(cw * dpr);
   const height = Math.round(ch * dpr);
   if (canvas.width !== width || canvas.height !== height) {
@@ -317,11 +546,21 @@ function fit(): Frame {
   return { wide, lw: w, lh: h };
 }
 
+/** A wagon in the sheds shakes the whole board for a moment. The canvas itself
+ *  moves, so nothing has to be painted again. */
+function sway(): void {
+  const hits = reduced ? [] : state.marks.filter((m) => m.kind === 'leak' && m.age < 0.22).map((m) => 1 - m.age / 0.22);
+  const by = 4 * Math.max(0, ...hits);
+  const to = by === 0 ? '' : `translate(${(Math.sin(state.elapsed * 48) * by).toFixed(1)}px, ${(Math.cos(state.elapsed * 41) * by).toFixed(1)}px)`;
+  if (canvas.style.transform !== to) canvas.style.transform = to;
+}
+
 function frame(now: number, last = { t: now }): void {
   const dt = Math.min(0.05, (now - last.t) / 1000);
   last.t = now;
-  step(state, dt);
-  render(ctx, state, reduced, board);
+  for (let i = 0; i < (fast ? 2 : 1); i += 1) step(state, dt);
+  render(ctx, state, reduced, { ...board, hover, nextRange: nextRange() });
+  sway();
   paint();
   requestAnimationFrame((t) => frame(t, last));
 }
@@ -331,6 +570,7 @@ new ResizeObserver(() => { board = fit(); }).observe(yard);
 window.addEventListener('resize', () => { board = fit(); });
 
 buildPalette();
+buildAims();
 buildLedger();
 wire();
 paint();

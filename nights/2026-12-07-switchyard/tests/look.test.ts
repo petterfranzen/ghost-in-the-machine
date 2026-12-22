@@ -5,38 +5,44 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { cellCentre } from '../src/config.ts';
-import { canPlant, pointAt } from '../src/field.ts';
-import { sentences, waveLeft } from '../src/page.ts';
-import { aimTarget, craneOf, jibTip, placedAim, stackBars } from '../src/render.ts';
-import { build, newGame, sendWave } from '../src/state.ts';
+import { AIMS, MACHINES, MACHINE_ORDER, cellCentre } from '../src/config.ts';
+import { TILE, fieldOf } from '../src/field.ts';
+import { toLogical } from '../src/input.ts';
+import { gains, nextStats, outlook, preview } from '../src/page.ts';
+import { carried, placedAim, stackBars, turnTowards } from '../src/render.ts';
+import { build, newGame, sendWave, statsOf, upgrade } from '../src/state.ts';
 import { PATCH, Patches } from '../src/stamps.ts';
-import { step } from '../src/update.ts';
-import { place, WIDE } from '../src/view.ts';
+import { LIFT_SECONDS, inReach, pickTargets, step } from '../src/update.ts';
+import { BLEED, place, WIDE } from '../src/view.ts';
 import type { GameState } from '../src/state.ts';
 import type { Cell, Wagon } from '../src/types.ts';
 
 const DT = 1 / 30;
+const field = fieldOf('hairpin');
+const pointAt = (dist: number): { x: number; y: number } => field.pointAt({ route: 0, dist });
 /** A cell in the ballast just below the first straight, level with rail x = 90. */
 const SPOT: Cell = { col: 1, row: 1 };
-/** Two trucks on the first lane, either side of this machine's foot on the rail:
+/** Two wagons on the first lane, either side of this machine's foot on the rail:
  *  the one it stands closest to is the *earlier* one, which the rules ignore. */
 const NEAR_EARLY = 1.7;
-const FAR_LATE = 2.5;
+const FAR_LATE = 2.6;
 const TAU = Math.PI * 2;
 const turn = (a: number): number => ((a % TAU) + TAU) % TAU;
 
-function truck(id: number, dist: number): Wagon {
-  return { id, key: 'box', dist, hp: 40, maxHp: 40, slowUntil: 0, slowMul: 1, golden: false };
+function box(id: number, dist: number): Wagon {
+  return {
+    id, key: 'box', route: 0, wave: 1, dist, hp: 40, maxHp: 40, armor: 0, slow: 1, golden: false, oiled: false, heldUntil: 0, heldBy: [],
+    lifts: 0, lift: null, by: 0,
+  };
 }
 
-/** A run with one chock on the ballast and exactly two trucks, placed by hand. */
+/** A run with one drag shoe on the ballast and exactly two wagons, placed by hand. */
 function scene(): GameState {
   const state = newGame('test');
-  assert.equal(build(state, SPOT, 'chock'), true);
+  assert.equal(build(state, SPOT, 'shoe'), true);
   sendWave(state);
-  state.spawnIndex = state.spawns.length; // no extra trucks: only the two below
-  state.wagons = [truck(1, NEAR_EARLY), truck(2, FAR_LATE)];
+  state.trains[0].next = state.trains[0].spawns.length; // no more: only the two below
+  state.wagons = [box(1, NEAR_EARLY), box(2, FAR_LATE)];
   return state;
 }
 
@@ -49,7 +55,7 @@ test('the machine aims at the truck furthest along, not the one nearest the cab'
   // The scene only means anything if picking on distance would choose the other
   // truck: the earlier one really is the closer one to this machine.
   assert.ok(Math.hypot(near.x - p.x, near.y - p.y) < Math.hypot(far.x - p.x, far.y - p.y));
-  assert.equal(aimTarget(state, machine)?.id, 2);
+  assert.equal(pickTargets(state, machine)[0]?.id, 2);
 });
 
 test('the aim is the angle between the two points as drawn', () => {
@@ -68,10 +74,10 @@ test('the aim is the angle between the two points as drawn', () => {
 
 test('the machine turns towards the same truck its shot goes to', () => {
   const state = scene();
-  const aiming = aimTarget(state, state.machines[0]);
+  const [aiming] = pickTargets(state, state.machines[0]);
   step(state, DT);
   assert.equal(state.shots.length, 1);
-  assert.equal(state.shots[0].kind, 'chock');
+  assert.equal(state.shots[0].kind, 'shoe');
   assert.equal(state.shots[0].targetId, aiming?.id);
   assert.equal(state.shots[0].targetId, 2);
 });
@@ -79,7 +85,7 @@ test('the machine turns towards the same truck its shot goes to', () => {
 test('nothing in reach means no aim at all, and the last one is held', () => {
   const state = scene();
   state.wagons = [];
-  assert.equal(aimTarget(state, state.machines[0]), null);
+  assert.deepEqual(pickTargets(state, state.machines[0]), []);
   assert.equal(placedAim(state, state.machines[0], false), null);
   assert.equal(placedAim(state, state.machines[0], true), null);
 });
@@ -100,42 +106,49 @@ test('every board item claims the one narrow column, so a picked machine cannot 
     assert.ok(at >= 0, `${sel} is missing from the narrow layout`);
     return narrow.slice(at, narrow.indexOf('}', at));
   };
-  for (const sel of ['.hud', '.yard', '.hint', '.palette', '.foot', '.inspect']) {
+  for (const sel of ['.hud', '.yard', '.hint', '.palette', '.next', '.foot', '.inspect']) {
     assert.match(block(sel), /grid-column:\s*1\b/, `${sel} must claim column 1`);
   }
   assert.doesNotMatch(narrow, /grid-column:\s*2/, 'nothing may claim a second column on the phone');
   assert.match(block('.yard'), /grid-row:\s*2\b/);
-  assert.ok(canPlant(SPOT.col, SPOT.row));
+  assert.ok(field.canPlant(SPOT.col, SPOT.row));
 });
 
-test('a beam keeps the crane that fired it, however far along it is', () => {
+test('the rails lit up for a machine are the ones the rules let it strike', () => {
   const state = newGame('test');
   state.brass = 1000;
-  assert.equal(build(state, SPOT, 'magnet'), true);
-  assert.equal(build(state, { col: 4, row: 1 }, 'magnet'), true);
-  const [left, right] = state.machines;
-  sendWave(state);
-  state.spawnIndex = state.spawns.length;
-  state.wagons = [truck(1, NEAR_EARLY)];
-  while (state.shots.length === 0) step(state, DT);
-  const shot = state.shots[0];
-  assert.equal(craneOf(state, shot), left);
-  // Fly it right under the other crane: it still belongs to the first one.
-  Object.assign(shot, cellCentre(right.cell.col, right.cell.row));
-  assert.equal(craneOf(state, shot), left);
-  // A crane scrapped with its beam in the air leaves nobody to draw it from.
-  state.machines = [right];
-  assert.equal(craneOf(state, shot), undefined);
+  for (const key of MACHINE_ORDER) {
+    state.machines = [];
+    assert.ok(build(state, { col: 3, row: 3 }, key));
+    const [m] = state.machines;
+    const lit = new Set(field.covered(m.cell, statsOf(m).range).map((q) => Math.round(q.dist * 10)));
+    // Between two lit steps a wagon is in reach; between two dark ones it is not.
+    for (let i = 0; i < field.routes[0].length * 10; i += 1) {
+      if (lit.has(i) !== lit.has(i + 1)) continue;
+      state.wagons = [box(1, i / 10 + 0.05)];
+      assert.equal(inReach(state, m).length === 1, lit.has(i), `${key} at ${i / 10}`);
+    }
+  }
 });
 
-test('a beam leaves from the magnet at the end of the jib, not from the shot', () => {
-  const at = { x: 100, y: 200 };
-  for (const aim of [0, 1, -2.5]) {
-    const tip = jibTip(at, aim);
-    const pivot = { x: 100, y: 198 };
-    assert.ok(Math.abs(Math.hypot(tip.x - pivot.x, tip.y - pivot.y) - 30) < 1e-9);
-    assert.ok(Math.abs(turn(Math.atan2(tip.y - pivot.y, tip.x - pivot.x)) - turn(aim)) < 1e-9);
+test('a lifted wagon leaves from where it stood and lands where the rules put it', () => {
+  const state = newGame('test');
+  const w = { ...box(1, 4), lift: { by: 1, from: 13, to: 4, t: 0 } };
+  const pivot = cellCentre(3, 1);
+  const start = carried(state, w, pivot, false);
+  w.lift.t = LIFT_SECONDS;
+  const end = carried(state, w, pivot, false);
+  for (const [got, dist] of [[start, 13], [end, 4]] as const) {
+    assert.ok(Math.hypot(got.at.x - pointAt(dist).x, got.at.y - pointAt(dist).y) < 1e-6);
+    assert.equal(got.h, 0, 'on the rails at both ends');
   }
+  w.lift.t = LIFT_SECONDS / 2;
+  assert.equal(carried(state, w, pivot, false).h, 1, 'and clear of them between');
+});
+
+test('a machine turns the short way round', () => {
+  assert.ok(turnTowards(3, -3, 1) > 3);
+  assert.ok(Math.abs(turnTowards(0, 1, 0.2) - 0.2) < 1e-9);
 });
 
 test('health bars at one spot stack instead of hiding each other', () => {
@@ -157,23 +170,42 @@ test('repainting clears every patch something touched, once', () => {
   patches.drain(() => assert.fail('nothing is left marked'));
 });
 
-test('the wave button counts every wagon not yet dealt with, down to none', () => {
+test('the panel says what a step brings before it is bought', () => {
   const state = newGame('test');
-  sendWave(state);
-  const all = state.spawns.length;
-  assert.equal(waveLeft(state), all);
-  let last = all;
-  for (let i = 0; i < 60 * 120 && state.phase === 'wave'; i += 1) {
-    step(state, DT);
-    if (state.phase !== 'wave') break;
-    assert.ok(waveLeft(state) <= last);
-    last = waveLeft(state);
-  }
-  assert.ok(last < all);
+  state.brass = 1e6;
+  build(state, SPOT, 'shoe');
+  const [m] = state.machines;
+  assert.match(outlook(m, null), /^Damage 10 \u2192 15/);
+  upgrade(state, m.id);
+  assert.match(outlook(m, null), /Choose/);
+  assert.equal(nextStats(m, null), null);
+  for (const spec of MACHINES.shoe.specs) assert.ok(outlook(m, spec).length > 10 && nextStats(m, spec));
+  assert.equal(gains({ range: 1, rate: 1, dmg: 5 }, { range: 1, rate: 1, dmg: 5 }), '');
 });
 
-test('a brief reads as sentences on its card', () => {
-  assert.equal(sentences('No damage \u2014 everything crawls.'), 'No damage. Everything crawls.');
+test('the preview shows the wave the button would send, before and during another', () => {
+  const state = newGame('test');
+  assert.equal(preview(state).n, 1);
+  sendWave(state);
+  assert.equal(preview(state).n, 2);
+  assert.ok(preview(state).groups.every((g) => g.count > 0));
+});
+
+test('a tap lands on the square it was drawn on, whichever way the board lies', () => {
+  for (const wide of [false, true]) {
+    const at = place(cellCentre(2, 5), wide);
+    const view = { ox: 7, oy: 3, scale: 1.5, wide };
+    const p = toLogical(view, (at.x + BLEED) * 1.5 + 7, (at.y + BLEED) * 1.5 + 3);
+    assert.deepEqual([Math.floor(p.x / TILE), Math.floor(p.y / TILE)], [2, 5]);
+  }
+});
+
+test('the board takes its size from the window, and the controls sit against it', () => {
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  assert.match(css, /place-content: center/);
+  assert.equal([...css.matchAll(/--bw: min\(/g)].length, 3, 'one size for each way the page lies');
+  assert.match(css, /grid-template-columns: var\(--bw\) var\(--side\)/);
+  for (const aim of Object.values(AIMS)) assert.ok(aim.label.length <= 5, 'an aim fits its button on a phone');
 });
 
 test('the page turns wide on the same words as the board', () => {

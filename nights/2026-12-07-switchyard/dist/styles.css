@@ -52,15 +52,19 @@ html {
   background: var(--page);
 }
 
-/* Narrow: stats, the board, the message, the cards, then the two controls.
-   Every item claims the one column, so picking a machine (whose inspect panel is
-   pinned over the board) can never make the grid invent a second one. */
+/* Narrow: numbers, the board, the message, the cards, the next wave, the controls.
+   The board's size is worked out here, so that whatever the window's shape
+   everything else sits right against it and spare room goes round the outside. */
 body {
+  --rest: 276px; /* every row but the board, the gaps and the padding */
+  --bw: min(100vw - 16px, (100dvh - var(--rest)) * 452 / 692);
+
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 40px minmax(0, 1fr) 36px 70px 48px;
+  grid-template-columns: min(100vw - 16px, max(var(--bw), 480px));
+  grid-template-rows: 40px calc(var(--bw) * 692 / 452) 36px 78px 28px 48px;
   gap: 6px;
+  place-content: center;
   padding: 8px;
   color: var(--cream);
   font: 500 17px/1.25 'Barlow Condensed', 'Arial Narrow', sans-serif;
@@ -135,7 +139,13 @@ button:focus-visible {
   color: var(--brass);
 }
 
-.stat__v.is-low {
+.stat__v.is-hit {
+  color: var(--page);
+  background: var(--bad);
+  box-shadow: 0 0 0 4px var(--bad);
+}
+
+.stat__v.is-low:not(.is-hit) {
   color: var(--bad);
 }
 
@@ -167,34 +177,163 @@ button:focus-visible {
   line-height: 18px;
 }
 
-/* Narrow: the picked machine is a bar across the foot of the board. */
+/* ---- the picked machine: it takes the place of the cards ---- */
+
 .inspect {
-  grid-row: 2;
+  grid-row: 3 / 6;
   grid-column: 1;
   z-index: 2;
   align-self: end;
   display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 4px 4px 10px;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 100%;
+  padding-top: 2px;
   background: var(--page);
 }
 
 .inspect__who {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  line-height: 1.05;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  line-height: 20px;
+  white-space: nowrap;
 }
 
 .inspect__who b {
-  display: block;
-  font-size: 18px;
+  font-size: 19px;
 }
 
-.inspect__who span {
-  font-size: 15px;
+.inspect__mark {
+  color: var(--brass);
+}
+
+.inspect__record {
+  overflow: hidden;
+  margin-left: auto;
+  text-overflow: ellipsis;
   color: var(--muted);
+}
+
+.inspect__pic,
+.inspect__h,
+.inspect__back {
+  display: none;
+}
+
+.inspect__text {
+  margin: 0;
+  font-size: 16px;
+  line-height: 18px;
+  color: var(--brief);
+}
+
+.aims {
+  display: flex;
+  gap: 2px;
+}
+
+.aim {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 2px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+  background: var(--panel);
+}
+
+.aim .pic {
+  width: 14px;
+  height: 14px;
+}
+
+.aim[aria-pressed='true'] {
+  background: var(--blue);
+}
+
+.inspect__acts {
+  display: flex;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.inspect__acts > * {
+  flex: 1 1 0;
+}
+
+.inspect__acts #scrap {
+  flex: 0 0 88px;
+  padding: 0;
+}
+
+.act--up:not(:disabled) {
+  color: var(--page);
+  background: var(--brass);
+}
+
+/* The two things it can become. */
+.choice {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  grid-template-areas: 'pic name' 'pic cost';
+  align-content: center;
+  gap: 0 6px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 6px 0 2px;
+  text-align: left;
+  background: var(--panel-up);
+}
+
+.choice__pic {
+  grid-area: pic;
+  align-self: center;
+}
+
+.choice__pic .pic {
+  width: 40px;
+  height: 40px;
+}
+
+.choice__name {
+  grid-area: name;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
+.choice__cost {
+  grid-area: cost;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--brass);
+}
+
+.choice__brief {
+  display: none;
+}
+
+.choice--short .choice__cost {
+  color: #ff8a70;
+}
+
+.choice--picked {
+  box-shadow: inset 0 0 0 2px var(--cream);
+}
+
+.choice--picked:not(.choice--short) .choice__cost {
+  padding: 0 6px;
+  justify-self: start;
+  color: var(--page);
+  background: var(--brass);
 }
 
 /* ---- the margin: cards, the picked machine, the two controls ---- */
@@ -260,6 +399,10 @@ button:focus-visible {
   display: none;
 }
 
+.palette.is-away {
+  visibility: hidden;
+}
+
 .card--arms {
   background: var(--panel-up);
   box-shadow: inset 0 0 0 2px var(--cream);
@@ -273,8 +416,54 @@ button:focus-visible {
   color: #ff8a70;
 }
 
-.foot {
+/* ---- the next wave: what is coming, before it is sent ---- */
+
+.next {
   grid-row: 5;
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.next__name {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.heads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.heads li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.next .heads {
+  flex-wrap: nowrap;
+  gap: 9px;
+}
+
+.heads .pic {
+  width: 28px;
+  height: 28px;
+}
+
+.foot {
+  grid-row: 6;
   grid-column: 1;
   display: flex;
   gap: 6px;
@@ -297,16 +486,33 @@ button:focus-visible {
 }
 
 #ledger-btn {
-  flex: 0 0 72px;
+  flex: 0 0 64px;
   padding: 0;
+}
+
+#speed {
+  flex: 0 0 48px;
+  padding: 0;
+  font-size: 20px;
+}
+
+#speed[aria-checked='true'] {
+  color: var(--page);
+  background: var(--brass);
 }
 
 .send {
   position: relative;
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
   min-width: 0;
+  min-height: 48px;
   overflow: hidden;
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0.04em;
@@ -318,23 +524,26 @@ button:focus-visible {
   background: var(--red-down);
 }
 
-/* While a wave runs the button is its progress: the blue drains as wagons go. */
 .send:disabled {
   color: var(--cream);
   background: var(--panel);
   cursor: default;
 }
 
+/* The brass for sending early runs down along the button's foot. */
 .send__fill {
   position: absolute;
-  inset: 0;
-  background: var(--blue);
+  inset: auto 0 0;
+  height: 4px;
+  background: var(--brass);
   transform: scaleX(0);
   transform-origin: 0 50%;
 }
 
-.send__text {
-  position: relative;
+.send__sub {
+  font-size: 16px;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 @media (hover: hover) {
@@ -343,8 +552,20 @@ button:focus-visible {
     background: var(--panel-up);
   }
 
-  .inspect .act:hover:not(:disabled),
-  .foot .act:hover,
+  .aim[aria-pressed='false']:hover,
+  .choice:hover {
+    background: #315767;
+  }
+
+  .act--up:hover:not(:disabled),
+  #speed[aria-checked='true']:hover {
+    background: #f5bd4c;
+  }
+
+  #scrap:hover,
+  .inspect__back:hover,
+  #speed[aria-checked='false']:hover,
+  #ledger-btn:hover,
   .panel__head .act:hover {
     background: #315767;
   }
@@ -406,6 +627,11 @@ button:focus-visible {
   color: var(--muted);
 }
 
+.panel__p {
+  margin: 0 0 8px;
+  color: var(--brief);
+}
+
 .rows {
   display: grid;
   gap: 6px;
@@ -422,6 +648,10 @@ button:focus-visible {
   gap: 0 12px;
   padding: 8px 12px 10px 8px;
   background: var(--panel);
+}
+
+.row--sub {
+  margin-left: 28px;
 }
 
 .row .pic {
@@ -446,6 +676,83 @@ button:focus-visible {
   color: var(--brief);
 }
 
+/* ---- the end of a run ---- */
+
+.over {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  padding: 16px;
+  overflow-y: auto;
+  background: rgba(10, 19, 24, 0.55);
+}
+
+.over__sheet {
+  width: min(100%, 420px);
+  margin: auto;
+  padding: 22px 24px 24px;
+  background: var(--page);
+  border-top: 6px solid var(--red);
+}
+
+.over__waves {
+  margin: 14px 0 0;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.over__best,
+.over__rest {
+  margin: 4px 0 0;
+  color: var(--brief);
+}
+
+.over .pic {
+  width: 40px;
+  height: 40px;
+}
+
+.over__worker {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 0 12px;
+  align-items: center;
+}
+
+.over__worker h3 {
+  grid-column: 1 / -1;
+}
+
+.over__worker > span:first-of-type {
+  grid-row: 2 / 4;
+}
+
+.over__worker .pic {
+  width: 72px;
+  height: 72px;
+}
+
+.over__worker b {
+  align-self: end;
+  font-size: 21px;
+}
+
+#over-work {
+  align-self: start;
+  color: var(--brief);
+}
+
+.over__rest {
+  margin: 14px 0 18px;
+}
+
+#again {
+  width: 100%;
+  min-height: 56px;
+}
+
 /* ---- the walkthrough: a cream slip laid on the board ---- */
 
 .tour {
@@ -453,7 +760,7 @@ button:focus-visible {
   z-index: 7;
   left: 20px;
   right: 20px;
-  bottom: 188px;
+  bottom: 236px;
   max-width: 360px;
   margin: 0 auto;
   padding: 16px;
@@ -514,22 +821,43 @@ button:focus-visible {
   }
 }
 
-@media (max-height: 760px) {
+/* A short phone: the message goes to one line and the next wave to the button. */
+@media (max-height: 720px) {
+  body {
+    --rest: 218px;
+
+    grid-template-rows: 32px calc(var(--bw) * 692 / 452) 20px 70px 0 48px;
+    gap: 5px;
+  }
+
+  .hint {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .next {
+    display: none;
+  }
+
   .inspect--high {
+    grid-row: 2;
     align-self: start;
+    min-height: 0;
+    padding-bottom: 6px;
   }
 }
 
-/* Wide: the whole desktop. Title and numbers on one line, the board turned on its
-   side in the big left column, cards and controls in a fixed right column. The
-   same words are in src/view.ts, which turns the board. */
-@media (min-width: 900px), (min-aspect-ratio: 3/2) and (max-height: 560px) {
+/* Wide: the board turned on its side, everything you press in a column against it.
+   The same words are in src/view.ts, which turns the board. */
+@media (min-width: 900px) and (min-aspect-ratio: 6/5), (min-aspect-ratio: 3/2) and (max-height: 560px) {
   body {
-    grid-template-columns: minmax(0, 1fr) 280px;
-    grid-template-rows: 48px minmax(0, 1fr) 40px;
+    --side: clamp(280px, 20vw, 380px);
+    --rest: 152px;
+    --bw: min(100vw - 48px - var(--side), (100dvh - var(--rest)) * 692 / 452);
+
+    grid-template-columns: var(--bw) var(--side);
+    grid-template-rows: 48px minmax(calc(var(--bw) * 452 / 692), auto) 40px;
     gap: 16px;
-    max-width: 1440px;
-    margin: 0 auto;
     padding: 16px;
   }
 
@@ -560,10 +888,6 @@ button:focus-visible {
     font-size: 28px;
   }
 
-  .yard {
-    justify-content: flex-start;
-  }
-
   .hint {
     grid-column: 1 / -1;
     font-size: 19px;
@@ -580,25 +904,31 @@ button:focus-visible {
   }
 
   .palette {
-    display: grid;
+    flex: 1 1 auto;
     grid-template-columns: 1fr;
-    grid-auto-rows: 88px;
+    grid-auto-rows: minmax(84px, 1fr);
     gap: 10px;
   }
 
+  .palette.is-away {
+    display: none;
+  }
+
   .card {
-    grid-template-columns: 64px minmax(0, 1fr) auto;
-    grid-template-rows: auto 1fr;
+    grid-template-columns: 72px minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
     grid-template-areas: 'pic name cost' 'pic brief brief';
-    gap: 0 14px;
-    padding: 12px 12px 0 12px;
+    align-content: center;
+    gap: 0 12px;
+    padding: 0 12px 0 10px;
     border-top: 0;
     border-left: 6px solid var(--edge);
   }
 
   .card .pic {
-    width: 64px;
-    height: 64px;
+    align-self: center;
+    width: 72px;
+    height: 72px;
   }
 
   .card__label {
@@ -617,48 +947,161 @@ button:focus-visible {
   .card__brief {
     display: block;
     grid-area: brief;
-    font-size: 15px;
+    font-size: 16px;
     line-height: 18px;
     color: var(--brief);
   }
 
   .inspect {
-    flex-wrap: wrap;
+    flex: 1 1 auto;
     gap: 10px;
-    padding: 10px 12px 12px;
+    min-height: 0;
+    padding: 12px;
     background: var(--panel);
   }
 
   .inspect__who {
-    display: flex;
-    flex: 1 0 100%;
-    align-items: baseline;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    align-content: center;
+    gap: 0 12px;
+  }
+
+  .inspect__pic {
+    display: block;
+    grid-row: 1 / 4;
+    align-self: center;
+  }
+
+  .inspect__pic .pic {
+    width: 72px;
+    height: 72px;
   }
 
   .inspect__who b {
-    font-size: 21px;
+    font-size: 24px;
+    line-height: 26px;
   }
 
-  .inspect .act {
-    flex: 1;
-    padding: 0;
+  .inspect__record {
+    margin: 0;
+    font-size: 16px;
   }
 
-  .foot {
-    flex-direction: column;
-    gap: 10px;
+  .inspect__h {
+    display: block;
+    margin: 0 0 -4px;
+    font-size: 15px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .inspect__h:has(+ .aims[hidden]) {
+    display: none;
+  }
+
+  .aim {
+    min-height: 40px;
+    background: var(--page);
+  }
+
+  .inspect__text {
+    font-size: 17px;
+    line-height: 20px;
+  }
+
+  .inspect__acts {
+    flex-wrap: wrap;
+    margin-top: 0;
+  }
+
+  .inspect__acts #scrap {
+    flex: 0 0 96px;
+  }
+
+  .choice {
+    flex: 1 0 100%;
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+    grid-template-areas: 'pic name cost' 'pic brief brief';
+    gap: 0 10px;
+    min-height: 76px;
+    padding: 6px 10px 6px 6px;
+  }
+
+  .choice__pic .pic {
+    width: 56px;
+    height: 56px;
+  }
+
+  .choice__name {
+    font-size: 20px;
+    line-height: 1.2;
+  }
+
+  .choice__cost {
+    font-size: 19px;
+    line-height: 1.2;
+  }
+
+  .choice__brief {
+    display: block;
+    grid-area: brief;
+    font-size: 16px;
+    line-height: 18px;
+    color: var(--brief);
+  }
+
+  /* The briefs are on the buttons here, so the line above need not say them. */
+  .inspect--choosing .inspect__text {
+    display: none;
+  }
+
+  .inspect--choosing .inspect__acts #scrap {
+    flex: 1 0 100%;
+  }
+
+  .inspect__back {
+    display: block;
     margin-top: auto;
   }
 
-  #ledger-btn {
-    flex: none;
-    height: 44px;
+  .next {
+    flex-wrap: wrap;
+    gap: 4px 12px;
   }
 
-  .send {
-    flex: none;
-    height: 60px;
+  .next__name {
+    font-size: 19px;
+  }
+
+  .heads .pic {
+    width: 32px;
+    height: 32px;
+  }
+
+  .foot {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  #ledger-btn {
+    flex: 1;
+  }
+
+  #speed {
+    flex: 0 0 64px;
+  }
+
+  .foot .send {
+    flex: 1 0 100%;
+    height: 64px;
+    font-size: 25px;
+  }
+
+  .send__sub {
+    font-size: 17px;
   }
 
   .ledger__sheet {
@@ -667,26 +1110,48 @@ button:focus-visible {
   }
 
   .tour {
-    left: max(32px, calc(50vw - 704px));
+    left: calc(50vw - (var(--bw) + var(--side) + 16px) / 2 + 20px);
     right: auto;
-    bottom: 88px;
-    width: 360px;
+    bottom: calc(50vh - var(--bw) * 226 / 692 + 12px);
+    width: 380px;
+    max-width: none;
     padding: 20px;
   }
 }
 
-/* A low window: the briefs go first, then the cards pair up. */
-@media (min-width: 900px) and (max-height: 767px) {
+/* A big screen: the cards have room for bigger pictures and words. */
+@media (min-width: 1500px) and (min-aspect-ratio: 6/5) and (min-height: 940px) {
+  .card {
+    grid-template-columns: 96px minmax(0, 1fr) auto;
+  }
+
+  .card .pic {
+    width: 96px;
+    height: 96px;
+  }
+
+  .card__label,
+  .card__tag {
+    font-size: 25px;
+  }
+
+  .card__brief {
+    font-size: 18px;
+    line-height: 22px;
+  }
+}
+
+/* A low window: the briefs go. */
+@media (min-width: 900px) and (min-aspect-ratio: 6/5) and (max-height: 740px) {
   .palette {
-    grid-auto-rows: 60px;
+    grid-auto-rows: minmax(56px, 1fr);
+    gap: 6px;
   }
 
   .card {
-    padding-top: 2px;
     grid-template-columns: 56px minmax(0, 1fr) auto;
-    grid-template-rows: 56px;
     grid-template-areas: 'pic name cost';
-    align-items: center;
+    grid-template-rows: auto;
   }
 
   .card .pic {
@@ -699,15 +1164,48 @@ button:focus-visible {
     align-self: center;
   }
 
-  .card__brief {
+  .card__brief,
+  .inspect__pic {
     display: none;
+  }
+
+  .inspect {
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .choice {
+    grid-template-areas: 'pic name cost';
+    min-height: 52px;
+    padding: 0 10px 0 2px;
+  }
+
+  .choice__brief {
+    display: none;
+  }
+
+  .choice__name,
+  .choice__cost {
+    align-self: center;
+  }
+
+  .side {
+    gap: 6px;
+  }
+
+  .foot .send {
+    height: 52px;
   }
 }
 
-@media (min-width: 900px) and (max-height: 640px), (min-aspect-ratio: 3/2) and (max-height: 560px) {
+/* A phone on its side. */
+@media (min-width: 900px) and (min-aspect-ratio: 6/5) and (max-height: 560px), (min-aspect-ratio: 3/2) and (max-height: 560px) {
   body {
-    grid-template-columns: minmax(0, 1fr) 216px;
-    grid-template-rows: 32px minmax(0, 1fr) 20px;
+    --side: 232px;
+    --rest: 76px;
+    --bw: min(100vw - 30px - var(--side), (100dvh - var(--rest)) * 692 / 452);
+
+    grid-template-rows: 32px minmax(calc(var(--bw) * 452 / 692), auto) 20px;
     gap: 6px 10px;
     padding: 6px 10px;
   }
@@ -735,15 +1233,15 @@ button:focus-visible {
 
   .palette {
     grid-template-columns: 1fr 1fr;
-    grid-auto-rows: 70px;
+    grid-auto-rows: minmax(66px, 1fr);
   }
 
   .card {
     grid-template-columns: 44px minmax(0, 1fr);
-    grid-template-rows: 46px 1fr;
+    grid-template-rows: 44px 16px;
     grid-template-areas: 'pic cost' 'name name';
     gap: 0;
-    padding: 1px 6px 0 8px;
+    padding: 0 6px 0 8px;
     border-left-width: 4px;
   }
 
@@ -757,38 +1255,136 @@ button:focus-visible {
     line-height: 1;
   }
 
-  .card__brief {
+  .card__brief,
+  .inspect__pic,
+  .inspect__h,
+  .inspect__back,
+  .inspect__record {
     display: none;
   }
 
   .inspect {
-    gap: 4px 6px;
-    padding: 4px 6px 6px;
+    grid-row: auto;
+    gap: 4px;
+    padding: 4px 6px;
+  }
+
+  .inspect--high {
+    align-self: auto;
+  }
+
+  .inspect__who {
+    display: flex;
   }
 
   .inspect__who b {
-    font-size: 16px;
+    font-size: 17px;
+    line-height: 18px;
   }
 
-  .inspect .act {
-    font-size: 16px;
+  .inspect__text {
+    font-size: 15px;
+    line-height: 16px;
+  }
+
+  .aim {
+    min-height: 44px;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 15px;
+  }
+
+  .inspect__acts {
+    gap: 4px;
+  }
+
+  .choice,
+  .inspect--choosing .inspect__acts #scrap {
+    flex: 1 1 0;
+  }
+
+  .choice {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'name' 'cost';
+    min-height: 44px;
+    padding: 0 6px;
+  }
+
+  .choice__pic,
+  .choice__brief {
+    display: none;
+  }
+
+  .choice__name,
+  .choice__cost {
+    font-size: 15px;
+  }
+
+  .inspect--choosing .inspect__text {
+    display: block;
+  }
+
+  .inspect--choosing .inspect__acts #scrap {
+    flex: 0 0 60px;
+    font-size: 15px;
+  }
+
+  .next {
+    display: none;
   }
 
   .foot {
-    flex-direction: row;
+    flex-wrap: nowrap;
   }
 
   #ledger-btn {
-    flex: 0 0 60px;
-    height: 48px;
+    flex: 0 0 56px;
     font-size: 16px;
   }
 
-  .send {
-    flex: 1;
+  #speed {
+    flex: 0 0 44px;
+  }
+
+  .foot .send {
+    flex: 1 1 0;
     height: 48px;
-    font-size: 19px;
+    font-size: 17px;
     letter-spacing: 0;
+  }
+
+  .send__sub {
+    font-size: 14px;
+  }
+
+  /* Side by side: how far it got on the left, who did the work on the right. */
+  .over__sheet {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 28px;
+    width: min(100%, 660px);
+    padding: 16px 24px 20px;
+  }
+
+  .over__sheet > * {
+    grid-column: 1;
+  }
+
+  .over__sheet > .panel__title,
+  .over__sheet > .send {
+    grid-column: 1 / -1;
+  }
+
+  .over__sheet > .over__worker {
+    grid-area: 2 / 2 / 5 / 3;
+  }
+
+  .over__sheet > .over__rest {
+    grid-area: 5 / 2;
+  }
+
+  .over .panel__h {
+    margin-top: 12px;
   }
 
   .tour {

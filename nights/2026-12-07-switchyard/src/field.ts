@@ -1,21 +1,25 @@
-// The yard: turn the rails' corner cells into a runnable route, a set of rail
-// cells and the ballast squares you may build on, plus a lookup from a distance
-// along the route to a point in pixels.
+// A yard made ready to play: the routes measured, the rail cells marked, the
+// squares you may build on, and a lookup from a distance along the rails to a
+// point in pixels. Built once for each yard and kept.
 
-import { GRID, PATH_POINTS, SHEDS, cellCentre } from './config.ts';
-import type { Cell, Vec } from './types.ts';
+import { GRID, cellCentre } from './config.ts';
+import { YARDS } from './yards.ts';
+import type { Cell, Place, Vec, Yard, YardKey } from './types.ts';
 
 export const TILE = GRID.tile;
 export const W = GRID.cols * TILE;
 export const H = GRID.rows * TILE;
+/** The rails are measured in steps this long where reach matters, in tiles. */
+export const RAIL_STEP = 0.1;
+/** The first bit of rail is off the board: nothing can be struck there. */
+const IN_SIGHT = 0.4;
 
-const key = (col: number, row: number): string => `${col},${row}`;
+const name = (col: number, row: number): string => `${col},${row}`;
 
 /** Cells walked between two axis-aligned corner cells, `to` included. */
 function walkCells(from: Cell, to: Cell): Cell[] {
   const out: Cell[] = [];
-  let col = from.col;
-  let row = from.row;
+  let { col, row } = from;
   while (col !== to.col || row !== to.row) {
     col += Math.sign(to.col - col);
     row += Math.sign(to.row - row);
@@ -24,64 +28,140 @@ function walkCells(from: Cell, to: Cell): Cell[] {
   return out;
 }
 
-const pathSet = new Set<string>();
-const route: Vec[] = PATH_POINTS.map((c) => cellCentre(c.col, c.row));
-for (let i = 1; i < PATH_POINTS.length; i += 1) {
-  for (const c of walkCells(PATH_POINTS[i - 1], PATH_POINTS[i])) pathSet.add(key(c.col, c.row));
-}
+/** One way down the yard. All sums are on sharp corners; the drawing rounds them. */
+export class Route {
+  readonly points: Vec[];
+  readonly cells: Cell[];
+  /** In tiles. */
+  readonly length: number;
+  private readonly legs: number[];
 
-export const isPath = (col: number, row: number): boolean => pathSet.has(key(col, row));
-
-export const shedsCentre: Vec = cellCentre(SHEDS.col, SHEDS.row);
-
-/** Every cell that is not rail — the ballast you may build on. */
-export function plots(): Cell[] {
-  const out: Cell[] = [];
-  for (let row = 0; row < GRID.rows; row += 1) {
-    for (let col = 0; col < GRID.cols; col += 1) {
-      if (!isPath(col, row)) out.push({ col, row });
-    }
+  constructor(corners: Cell[]) {
+    this.points = corners.map((c) => cellCentre(c.col, c.row));
+    this.cells = [corners[0], ...corners.slice(1).flatMap((c, i) => walkCells(corners[i], c))];
+    this.legs = this.points.slice(1).map((p, i) => Math.hypot(p.x - this.points[i].x, p.y - this.points[i].y));
+    this.length = this.legs.reduce((a, b) => a + b, 0) / TILE;
   }
-  return out;
-}
 
-export const canPlant = (col: number, row: number): boolean =>
-  col >= 0 && row >= 0 && col < GRID.cols && row < GRID.rows && !isPath(col, row);
-
-const segmentLengths: number[] = route.slice(1).map((p, i) => Math.hypot(p.x - route[i].x, p.y - route[i].y));
-export const PATH_TILES = segmentLengths.reduce((a, b) => a + b, 0) / TILE;
-
-/** The point `dist` tiles along the route, clamped to its ends. */
-export function pointAt(dist: number): Vec {
-  if (dist <= 0) return { ...route[0] };
-  let left = dist * TILE;
-  for (let i = 1; i < route.length; i += 1) {
-    const seg = segmentLengths[i - 1];
-    if (left <= seg) {
-      const t = left / seg;
-      return { x: route[i - 1].x + (route[i].x - route[i - 1].x) * t, y: route[i - 1].y + (route[i].y - route[i - 1].y) * t };
+  /** The point `dist` tiles along. Before the start it runs on straight back, off
+   *  the board, where wagons wait their turn; past the end it stays at the sheds. */
+  pointAt(dist: number): Vec {
+    let left = dist * TILE;
+    for (let i = 0; i < this.legs.length; i += 1) {
+      if (left <= this.legs[i] || i === this.legs.length - 1) {
+        const [a, b] = [this.points[i], this.points[i + 1]];
+        const t = Math.min(1, left / this.legs[i]);
+        return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+      }
+      left -= this.legs[i];
     }
-    left -= seg;
+    return { ...this.points[0] };
   }
-  return { ...route[route.length - 1] };
 }
 
-export const routePoints = (): Vec[] => route;
+export class Field {
+  readonly yard: Yard;
+  readonly routes: Route[];
+  readonly sheds: Vec;
+  private readonly rails = new Set<string>();
+  private readonly roofs = new Set<string>();
+  private readonly shut = new Set<string>();
+  private readonly cover = new Map<string, Place[]>();
+  private readonly common = new Map<string, { head: number; tail: number }>();
 
-/** The path cells in the order an enemy walks them, so a plot can be scored by
- *  how early a defender there would open fire. */
-export const PATH_ORDER: Cell[] = PATH_POINTS.slice(1).flatMap((p, i) => walkCells(PATH_POINTS[i], p));
+  constructor(yard: Yard) {
+    this.yard = yard;
+    this.routes = yard.routes.map((r) => new Route(r));
+    this.sheds = cellCentre(yard.sheds.col, yard.sheds.row);
+    for (const r of this.routes) for (const c of r.cells) this.rails.add(name(c.col, c.row));
+    for (const c of yard.tunnels) this.roofs.add(name(c.col, c.row));
+    for (const c of yard.closed) this.shut.add(name(c.col, c.row));
+  }
 
-/** How far along the route the nearest path cell to a plot sits (0 = earliest). */
-export function pathProgress(col: number, row: number): number {
-  let best = Infinity;
-  let index = 0;
-  PATH_ORDER.forEach((c, i) => {
-    const d = Math.abs(c.col - col) + Math.abs(c.row - row);
-    if (d < best) {
-      best = d;
-      index = i;
+  isPath(col: number, row: number): boolean {
+    return this.rails.has(name(col, row));
+  }
+
+  canPlant(col: number, row: number): boolean {
+    return col >= 0 && row >= 0 && col < GRID.cols && row < GRID.rows && !this.isPath(col, row) && !this.shut.has(name(col, row));
+  }
+
+  /** Every square you may build on. */
+  plots(): Cell[] {
+    const out: Cell[] = [];
+    for (let row = 0; row < GRID.rows; row += 1) {
+      for (let col = 0; col < GRID.cols; col += 1) if (this.canPlant(col, row)) out.push({ col, row });
     }
-  });
-  return index;
+    return out;
+  }
+
+  pointAt(at: Place): Vec {
+    return this.routes[at.route].pointAt(at.dist);
+  }
+
+  /** Can a machine see this place? Not off the board, and not under a roof. */
+  inSight(at: Place): boolean {
+    if (at.dist < IN_SIGHT) return false;
+    if (this.roofs.size === 0) return true;
+    const p = this.pointAt(at);
+    return !this.roofs.has(name(Math.floor(p.x / TILE), Math.floor(p.y / TILE)));
+  }
+
+  /**
+   * The same place measured along another route, or null where the two do not
+   * share rails. Routes may share a way in and a way out, and cross between.
+   */
+  onto(at: Place, route: number): number | null {
+    if (at.route === route) return at.dist;
+    const [a, b] = [this.routes[at.route], this.routes[route]];
+    const { head, tail } = this.shared(at.route, route);
+    if (at.dist <= head) return at.dist;
+    const left = a.length - at.dist;
+    return left <= tail ? b.length - left : null;
+  }
+
+  /** How many tiles two routes have in common from the entry, and into the sheds. */
+  private shared(r: number, q: number): { head: number; tail: number } {
+    const key = `${r}|${q}`;
+    const known = this.common.get(key);
+    if (known) return known;
+    const [a, b] = [this.routes[r].cells, this.routes[q].cells];
+    let head = 0;
+    while (head < a.length && head < b.length && same(a[head], b[head])) head += 1;
+    let tail = 0;
+    while (tail < a.length && tail < b.length && same(a[a.length - 1 - tail], b[b.length - 1 - tail])) tail += 1;
+    const out = { head: head - 1, tail: tail - 1 };
+    this.common.set(key, out);
+    return out;
+  }
+
+  /** The rail a machine on `cell` covers, every tenth of a tile, entry first. This
+   *  is what the rules use and what the drawing lights up. */
+  covered(cell: Cell, range: number): Place[] {
+    const key = `${cell.col},${cell.row}|${range}`;
+    const known = this.cover.get(key);
+    if (known) return known;
+    const p = cellCentre(cell.col, cell.row);
+    const out: Place[] = [];
+    this.routes.forEach((r, route) => {
+      for (let i = 0; i * RAIL_STEP <= r.length; i += 1) {
+        const at = { route, dist: i * RAIL_STEP };
+        const q = r.pointAt(at.dist);
+        if (Math.hypot(q.x - p.x, q.y - p.y) <= range * TILE && this.inSight(at)) out.push(at);
+      }
+    });
+    this.cover.set(key, out);
+    return out;
+  }
+
+}
+
+const same = (a: Cell, b: Cell): boolean => a.col === b.col && a.row === b.row;
+
+const fields = new Map<YardKey, Field>();
+
+export function fieldOf(key: YardKey): Field {
+  let f = fields.get(key);
+  if (!f) fields.set(key, (f = new Field(YARDS[key])));
+  return f;
 }
