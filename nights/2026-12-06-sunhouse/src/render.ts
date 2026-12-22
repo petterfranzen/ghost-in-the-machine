@@ -1,6 +1,6 @@
 // Everything is built as an HTML string and set once; main.ts then handles
 // the taps through one delegated listener. Keeps the DOM in one place.
-import { goodSvg, hedgeSvg, pressedFlowerSvg, toolSvg, weatherSvg } from './art.ts';
+import { basketSvg, goodSvg, hedgeSvg, pageSvg, portraitSvg, pressedFlowerSvg, toolSvg, weatherSvg } from './art.ts';
 import { glasshouse } from './house.ts';
 import { plantSvg } from './plants.ts';
 import { CARDS, CROPS, GOOD_NAME, GOODS, PAGES } from './cards.ts';
@@ -22,7 +22,7 @@ export type Screen = 'start' | 'play' | 'won' | 'lost';
 export interface View {
   screen: Screen;
   run: Run;
-  sheet: (Tip & { action?: string; actionLabel?: string }) | null;
+  sheet: (Tip & { action?: string; actionLabel?: string; art?: string }) | null; // art: the tip key whose print heads the sheet
   toast: string | null;
   coach: number | null; // the walkthrough step on show
   selected: number | null; // the hand card waiting for its planter (or, for Compost, its card)
@@ -35,7 +35,8 @@ export interface View {
 
 // The plate gets what the window has left once the header, the almanac and the
 // hand have theirs, so the planters are never behind the hand. 824x416 at
-// 1280x800, 358x288 at 390x844; bigger windows get a bigger plate.
+// 1280x800, 358x256 at 390x844; bigger windows get a bigger plate. A phone's
+// share also leaves the larder and all three regulars in view.
 export function plateSize(iw: number, ih: number): [number, number] {
   const clamp = (lo: number, n: number, hi: number): number => Math.round(Math.max(lo, Math.min(hi, n)));
   if (iw >= 900) {
@@ -43,7 +44,7 @@ export function plateSize(iw: number, ih: number): [number, number] {
     return [w, clamp(280, ih - 384, w * 0.6)];
   }
   const w = iw - 32;
-  return [w, clamp(264, ih - 368, w < 620 ? 288 + Math.max(0, ih - 844) / 2 : w * 0.5)];
+  return [w, clamp(248, ih - 588, w < 620 ? w * 0.9 : w * 0.5)];
 }
 
 export const esc = (text: string): string => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
@@ -85,10 +86,14 @@ export function cardHtml(card: CardDef, opts: { index?: number; choice?: number;
   if (opts.target) classes.push('is-target');
   const art = card.crop ? plantSvg(card.crop, 99, true) : toolSvg(card.id);
   const label = `${card.name}. ${card.text}`;
+  // In a draft nothing hovers over the packets, so each prints its whole text.
+  const says = opts.choice === undefined
+    ? `<span class="card__short">${esc(cardShort(card))}</span>`
+    : `<span class="card__text">${esc(card.crop ? `${card.text} ${CROPS[card.crop].uses}` : card.text)}</span>`;
   return `<button class="${classes.join(' ')}" type="button"${data} data-tip="card:${esc(card.id)}" aria-label="${esc(label)}"${opts.selected ? ' aria-current="true"' : ''}>
     <span class="card__art">${art}</span>
     <span class="card__name">${cardName(card.name)}</span>
-    <span class="card__short">${esc(cardShort(card))}</span>
+    ${says}
   </button>`;
 }
 
@@ -96,7 +101,7 @@ function ribbon(name: 'bloom' | 'frost' | 'blight', label: string, value: number
   const pct = Math.max(0, Math.min(100, (value / max) * 100));
   return `<button class="ribbon ribbon--${name}${pulse ? ' pulse' : ''}" type="button" data-tip="bar:${name}" data-coach="${name}" aria-label="${label}: ${value} of ${max}. ${esc(note)}">
     <span class="ribbon__head"><span class="ribbon__label">${label}</span> <span class="ribbon__value"><b>${value}</b>/${max}</span></span>
-    <span class="ribbon__track"><span class="ribbon__fill" style="width:${pct.toFixed(1)}%"></span>${extra}</span>
+    <span class="ribbon__track"><span class="ribbon__fill" style="transform:scaleX(${(pct / 100).toFixed(4)})"></span>${extra}</span>
     <span class="ribbon__note">${esc(note)}</span>
   </button>`;
 }
@@ -156,6 +161,7 @@ function planterHtml(r: Run, p: Planter, i: number, targets: number[]): string {
   let art = '';
   let name = 'Empty';
   let state = target ? 'Sow here' : 'Ready to sow';
+  let stateHtml = '';
   let label = `Planter ${i + 1}${p.hedge ? ' (hedge ground)' : ''}: empty.`;
   const boxMarks = `${p.mulch ? '<span class="mark mark--mulch" aria-hidden="true"></span>' : ''}${p.fed ? `<span class="mark mark--feed" aria-hidden="true">+${p.fed}</span>` : ''}`;
   if (p.crop) {
@@ -163,13 +169,13 @@ function planterHtml(r: Run, p: Planter, i: number, targets: number[]): string {
     const flags = [p.mulch && 'mulch', p.cloche && 'cloche', p.fed && `fed +${p.fed}`].filter(Boolean).join(' · ');
     const yields = Object.entries(harvestYield(r, p)).map(([g, n]) => `${n} ${g}`).join(' + ');
     name = crop.name;
-    // Two goods say what they are; the lit box already says "harvest".
-    const pair = Object.keys(crop.yields).length > 1;
-    state = ripe ? (pair ? yields : `Harvest ${yields}`) : `${Math.min(p.growth, crop.days)} of ${crop.days} growth`;
+    // Two goods do not fit in words, so each count takes its good's mark.
+    if (ripe && Object.keys(crop.yields).length > 1) stateHtml = `Harvest ${Object.entries(harvestYield(r, p)).map(([g, n]) => `${n}${goodSvg(g as Good)}`).join(' ')}`;
+    state = ripe ? `Harvest ${yields}` : `${Math.min(p.growth, crop.days)} of ${crop.days} growth`;
     art = `<span class="bed__art">${plantSvg(p.crop, p.growth, ripe)}${p.cloche ? '<span class="mark mark--cloche" aria-hidden="true"></span>' : ''}</span>`;
-    label = `Planter ${i + 1}${p.hedge ? ' (hedge ground)' : ''}: ${crop.name}, ${ripe && pair ? 'Harvest ' : ''}${state}${flags ? `, ${flags}` : ''}.`;
+    label = `Planter ${i + 1}${p.hedge ? ' (hedge ground)' : ''}: ${crop.name}, ${state}${flags ? `, ${flags}` : ''}.`;
   }
-  return `<button class="${classes.join(' ')}" type="button" data-planter="${i}" data-tip="planter:${i}" aria-label="${esc(label)}">${art}<span class="bed__box">${boxMarks}<span class="bed__name">${esc(name)}</span><span class="bed__state">${esc(state)}</span></span></button>`;
+  return `<button class="${classes.join(' ')}" type="button" data-planter="${i}" data-tip="planter:${i}" aria-label="${esc(label)}">${art}<span class="bed__box">${boxMarks}<span class="bed__name">${esc(name)}</span><span class="bed__state">${stateHtml || esc(state)}</span></span></button>`;
 }
 
 // The planters are one picture now: a glasshouse plate with the sky outside and
@@ -201,51 +207,70 @@ function garden(v: View): string {
     sceneKey = key;
     const plate = oneRow ? glasshouse(w, h, weather, r.frost / FROST_MAX) : glasshouse(w, h, weather, r.frost / FROST_MAX, 'sky', 13, h - row - 13);
     sceneHtml = `<section class="garden" data-coach="garden" aria-label="The planters">
-      <div class="scene" style="height:${h}px">${plate}
+      <div class="scene" style="height:${h}px">${plate}<div class="scene__night"></div>
         <div class="beds${oneRow ? '' : ' beds--two'}" style="--cols:${oneRow ? cells : 3};--row:${row}px;--art:${art}px;--box:${box}px;--foot:${foot}px">${beds}${hedge}</div>
       </div></section>`;
   }
   return sceneHtml;
 }
 
+// What an order wants, good by good: what you have of what it needs.
 function orderHtml(r: Run, o: Order): string {
   const ok = canFill(r.larder, o.wants);
-  const want = Object.entries(o.wants).map(([g, n]) => `<span class="want">${goodSvg(g as Good)}<b>${n}${NB}${g}</b></span>`).join('');
+  const want = Object.entries(o.wants).map(([g, n]) => {
+    const have = r.larder[g as Good];
+    return `<span class="want${have >= (n ?? 0) ? ' is-met' : ''}">${goodSvg(g as Good)}<b>${have}${NB}of${NB}${n}</b></span>`;
+  }).join('');
   return `<button class="order${ok ? ' can-fill' : ''}" type="button" data-fill="${o.id}" data-tip="order:${o.id}" aria-label="${esc(`Order: ${goodsText(o.wants)} for ${o.bloom} Bloom. ${ok ? 'Tap to fill.' : 'Not enough in the larder yet.'}`)}">
     <span class="order__wants">${want}</span><span class="order__foot"><span class="order__pay">${o.bloom} Bloom</span>${ok ? '<span class="order__act">Fill</span>' : ''}</span>
   </button>`;
 }
 
+function heldHtml(r: Run, o: Run['held'][number], wide: boolean): string {
+  const bloom = deliveryBloom(r, o);
+  const relief = frostRelief(bloom, r.frost);
+  const trading = canTrade(r);
+  const act = `<span class="held__act">${wide ? '' : basketSvg()}${trading ? 'Deliver' : 'After the Gale'}</span>`;
+  const effects = wide ? `+${bloom}${NB}Bloom, Frost${NB}−${relief}, Blight${NB}+1` : `+${bloom}${NB}Bloom${trading ? `<br>Frost${NB}−${relief}` : ''}`;
+  return `<button class="held${trading ? '' : ' is-shut'}" type="button" data-deliver="${o.id}" data-tip="held:${o.id}" aria-label="${esc(`Held for ${REGULAR_INFO[o.regular].name}: deliver for ${bloom} Bloom, Frost minus ${relief}, Blight plus 1.`)}">
+    ${wide ? `<span class="held__who">${esc(REGULAR_INFO[o.regular].name)}</span>` : act}<span class="held__fx">${effects}</span>${wide ? act : ''}
+  </button>`;
+}
+
+// What the Gale took, for as long as its first day lasts. The message line has
+// room for one line only, and the regulars are shut in, so it goes here.
+function galeReport(r: Run, wide: boolean): string {
+  const info = today(r);
+  if (info.season !== 'gale' || info.dayOfSeason !== 0) return '';
+  // A phone is short of room, and its message line and Frost bar have told the arrival.
+  const lines = r.notes.filter((n) => (wide ? /^(The Gale|Blight withered|\d+ (ripe|fresh))/ : /^(Blight withered|\d+ (ripe|fresh))/).test(n));
+  return lines.length ? `<p class="report">${esc(lines.join(' '))}</p>` : '';
+}
+
+// Desktop: a row for each regular, the larder, and the basket below. Phone: a
+// column for each regular, with a filled order waiting in the place it had, so
+// everything you can fill or deliver is in view at once.
 function village(v: View): string {
   const r = v.run;
-  const trading = canTrade(r);
   const gale = today(r).season === 'gale';
   const regs = REGULARS.map((id) => {
     const info = REGULAR_INFO[id];
-    const orders = r.offers[id];
-    const body = gale
-      ? '<p class="regular__note">Shut in by the Gale.</p>'
-      : orders.length
-        ? orders.map((o) => orderHtml(r, o)).join('')
-        : '<p class="regular__note">Nothing more this season.</p>';
+    const orders = r.offers[id].map((o) => orderHtml(r, o));
+    const waiting = v.wide ? [] : r.held.filter((o) => o.regular === id).map((o) => heldHtml(r, o, false));
+    const note = gale ? (waiting.length ? '' : 'Shut in by the Gale.') : orders.length || waiting.length ? '' : 'Nothing more this season.';
     return `<article class="regular">
-      <button class="regular__who" type="button" data-tip="regular:${id}" aria-label="${esc(`${info.name}, ${info.title}. Likes ${info.likes}`)}"><span class="regular__name">${esc(info.name)}</span><span class="regular__title">${esc(info.title.replace('the ', ''))}</span></button>
-      <div class="regular__orders">${body}</div>
+      <button class="regular__who" type="button" data-tip="regular:${id}" aria-label="${esc(`${info.name}, ${info.title}. Likes ${info.likes}`)}">${portraitSvg(id)}<span class="regular__words"><span class="regular__name">${esc(info.name)}</span><span class="regular__title">${esc(info.title.replace('the ', ''))}</span></span></button>
+      <div class="regular__orders">${note ? `<p class="regular__note">${note}</p>` : ''}${waiting.join('')}${orders.join('')}</div>
     </article>`;
   }).join('');
-  const held = r.held.map((o) => {
-    const bloom = deliveryBloom(r, o);
-    const relief = frostRelief(bloom, r.frost);
-    return `<button class="held${trading ? '' : ' is-shut'}" type="button" data-deliver="${o.id}" data-tip="held:${o.id}" aria-label="${esc(`Held for ${REGULAR_INFO[o.regular].name}: deliver for ${bloom} Bloom, Frost minus ${relief}, Blight plus 1.`)}">
-      <span class="held__who">${esc(REGULAR_INFO[o.regular].name)}</span><span class="held__fx">+${bloom}${NB}Bloom, Frost${NB}−${relief}, Blight${NB}+1</span><span class="held__act">${trading ? 'Deliver' : 'After the Gale'}</span>
-    </button>`;
-  }).join('');
-  const goods = GOODS.map((g) => `<button class="good${r.larder[g] ? '' : ' is-none'}" type="button" data-tip="good:${g}" aria-label="${r.larder[g]} ${GOOD_NAME[g]}">${goodSvg(g)}<b>${r.larder[g]}</b><span>${g}</span></button>`).join('');
+  const goods = GOODS.map((g) => `<button class="good${r.larder[g] ? '' : ' is-none'}" type="button" data-tip="good:${g}" data-good="${g}" aria-label="${r.larder[g]} ${GOOD_NAME[g]}">${goodSvg(g)}<b>${r.larder[g]}</b><span>${g}</span></button>`).join('');
   const regulars = `<div class="regulars">${regs}</div>`;
   const larder = `<div class="larder"><h2 class="heading">Larder</h2><div class="larder__goods">${goods}</div></div>`;
-  // Empty, the basket says what it is for only where there is room to spare.
-  const basket = held || v.wide ? `<div class="basket"><h2 class="heading">Basket</h2><div class="basket__list">${held || '<p class="basket__empty">Filled orders wait here until you deliver them.</p>'}</div></div>` : '';
-  return `<section class="village" data-coach="village" aria-label="The village">${v.wide ? regulars + larder + (tagsInHeader(v) ? '' : pageTags(r)) + basket : larder + basket + regulars}</section>`;
+  const report = galeReport(r, v.wide === true);
+  if (!v.wide) return `<section class="village" data-coach="village" aria-label="The village">${larder}${report}${regulars}</section>`;
+  const held = r.held.map((o) => heldHtml(r, o, true)).join('');
+  const basket = `<div class="basket"><h2 class="heading">Basket</h2><div class="basket__list">${held || '<p class="basket__empty">Filled orders wait here until you deliver them.</p>'}</div></div>`;
+  return `<section class="village" data-coach="village" aria-label="The village">${regulars}${larder}${tagsInHeader(v) ? '' : pageTags(r)}${report}${basket}</section>`;
 }
 
 function handArea(v: View): string {
@@ -259,7 +284,7 @@ function handArea(v: View): string {
   })).join('');
   const tap = v.finePointer ? 'Click' : 'Tap';
   let hint: string;
-  if (sel) hint = compostPick ? `${tap} a card to compost it for good, or Compost again to cancel.` : `${tap} a glowing planter for ${sel.name}, or the card again to cancel.`;
+  if (sel) hint = compostPick ? `${tap} a card to compost it for good${v.wide ? ', or Compost again to cancel' : ''}.` : `${tap} a glowing planter for ${sel.name}${v.wide ? ', or the card again to cancel' : ''}.`;
   else if (left === 0) hint = 'No plays left. End the day when ready.';
   else hint = `${tap} a card to play it, hold it to read it.`;
   // What just happened takes the hint line for a moment, so it never covers the page.
@@ -268,7 +293,7 @@ function handArea(v: View): string {
   const dots = Array.from({ length: playsPerDay(r) }, (_, k) => `<i class="${k < left ? 'on' : ''}"></i>`).join('');
   return `<footer class="hand-area${away ? ' is-away' : ''}" data-coach="hand">
     <p class="hint${news ? ' hint--news' : ''}" aria-live="polite">${esc(news ? v.toast ?? '' : hint)}</p>
-    <div class="hand" data-hand style="--n:${Math.max(5, r.hand.length)}">${cards || '<p class="hand__empty">No cards left in hand.</p>'}</div>
+    <div class="hand" data-hand style="--n:${Math.max(5, r.hand.length)}">${cards || `<p class="hand__empty">${r.pending.length ? '' : 'No cards left in hand.'}</p>`}</div>
     <div class="actions">
       <span class="plays" aria-label="${plural(left, 'play')} left today"><span class="plays__dots" aria-hidden="true">${dots}</span><span class="plays__text">${plural(left, 'play')} left</span></span>
       ${v.wide ? '' : endButton}
@@ -297,17 +322,31 @@ function header(v: View): string {
 // What the night brought (a Gale's damage, a new season), at the top of a choice.
 const notes = (r: Run): string => (r.notes.length ? `<p class="sheet__note">${esc(r.notes.join(' '))}</p>` : '');
 
+// An almanac page's gain, and what it costs if it costs anything. The words are
+// PAGES' own, split in two (a test holds them together).
+export const PAGE_SPLIT: Record<string, [string, string?]> = {
+  longlight: ['Draw 6 cards a day.', 'Each Gale day adds 1 more Frost.'],
+  manyhands: ['Play 3 cards a day.', 'Blight +2 now, and its floor rises 1.'],
+  bees: ['Sunny days grow crops 3.', 'Blight +1 now.'],
+  earlythaw: ['Frost −5 now.', 'Every Gale from now on jumps 2 more.'],
+};
+const but = (cost: string): string => `But ${cost.startsWith('Blight') ? cost : cost[0].toLowerCase() + cost.slice(1)}`;
+
+function leafHtml(id: string, i: number): string {
+  const [gain, cost] = PAGE_SPLIT[id] ?? [PAGES[id].text];
+  return `<button class="leaf" type="button" data-choose="${i}" data-tip="page:${id}">
+    <span class="leaf__art">${pageSvg(id)}</span><span class="leaf__words"><span class="leaf__name">${esc(PAGES[id].name)}</span><span class="leaf__text">${esc(gain.replace(/ (\d+\.)$/, `${NB}$1`))}</span>${cost ? `<span class="leaf__cost">${esc(but(cost))}</span>` : ''}</span></button>`;
+}
+
 function choiceLayer(r: Run): string {
   const choice = r.pending[0];
   if (!choice) return '';
   if (choice.kind === 'almanac') {
     const year = dayInfo(r.day).year;
-    const pages = choice.options.map((id, i) => `<button class="leaf" type="button" data-choose="${i}" data-tip="page:${id}">
-      <span class="leaf__name">${esc(PAGES[id].name)}</span><span class="leaf__text">${esc(PAGES[id].text)}</span></button>`).join('');
     return `<div class="layer"><div class="sheet sheet--choice" role="dialog" aria-modal="true" aria-labelledby="choice-title">
       ${notes(r)}<h1 id="choice-title">Year ${year}: an almanac page</h1>
       <p>Choose one rule for the rest of the run. Some carry a cost.</p>
-      <div class="leaves">${pages}</div></div></div>`;
+      <div class="leaves">${choice.options.map(leafHtml).join('')}</div></div></div>`;
   }
   const info = dayInfo(r.day);
   const packets = choice.options.map((id, i) => cardHtml(CARDS[id], { choice: i })).join('');
@@ -318,24 +357,39 @@ function choiceLayer(r: Run): string {
     <button class="quiet" type="button" data-skip-draft>Leave them</button></div></div>`;
 }
 
+const cardPrint = (id: string): string => `<span class="print print--${CARDS[id].kind}">${CARDS[id].crop ? plantSvg(CARDS[id].crop as string, 99, true) : toolSvg(id)}</span>`;
+
+// The print at the head of an explanation, for the things that have one.
+function sheetArt(key: string, r: Run): string {
+  const [kind, value] = key.split(':');
+  if (kind === 'card') return cardPrint(value);
+  if (kind === 'planter') { const crop = r.planters[Number(value)]?.crop; return crop ? cardPrint(crop) : ''; }
+  if (kind === 'page') return `<span class="print print--seed">${pageSvg(value)}</span>`;
+  if (kind === 'regular') return `<span class="print">${portraitSvg(value as RegularId)}</span>`;
+  if (kind === 'good') return `<span class="print print--paper">${goodSvg(value as Good)}</span>`;
+  if (kind === 'weather') return `<span class="print print--paper">${weatherSvg(r.weather[Number(value)])}</span>`;
+  return '';
+}
+
 function sheetLayer(v: View): string {
   const s = v.sheet;
   if (!s) return '';
   const kws = (s.keywords ?? []).map(([k, d]) => `<li><strong>${esc(k)}</strong>: ${esc(d)}</li>`).join('');
   const action = s.action ? `<button class="primary" type="button" ${s.action}>${esc(s.actionLabel ?? 'OK')}</button>` : '';
   return `<div class="layer" data-close-backdrop><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" data-sheet>
-    <h1 id="sheet-title">${esc(s.title)}</h1><p>${esc(s.body)}</p>${kws ? `<ul class="kw">${kws}</ul>` : ''}
+    <div class="sheet__head">${s.art ? sheetArt(s.art, v.run) : ''}<div><h1 id="sheet-title">${esc(s.title)}</h1><p>${esc(s.body)}</p></div></div>${kws ? `<ul class="kw">${kws}</ul>` : ''}
     <div class="sheet__btns">${action}<button class="${action ? 'quiet' : 'primary'}" type="button" data-close>${action ? 'Not now' : 'Close'}</button></div></div></div>`;
 }
 
 function deckLayer(r: Run): string {
   const counts = new Map<string, number>();
   for (const id of r.deck) counts.set(id, (counts.get(id) ?? 0) + 1);
-  const rows = [...counts.entries()].sort((a, b) => CARDS[a[0]].kind.localeCompare(CARDS[b[0]].kind) || a[0].localeCompare(b[0]))
-    .map(([id, n]) => `<li><strong>${n} × ${esc(CARDS[id].name)}</strong> <span>${esc(CARDS[id].text)}</span></li>`).join('');
-  return `<div class="layer" data-close-backdrop><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="deck-title">
-    <h1 id="deck-title">Your seed tin</h1><p>${plural(r.deck.length, 'card')}: ${r.draw.length} still to draw, ${r.discard.length} used.</p>
-    <ul class="tin">${rows}</ul><div class="sheet__btns"><button class="primary" type="button" data-close>Close</button></div></div></div>`;
+  const order = ['seed', 'practice', 'process'];
+  const prints = [...counts.entries()].sort((a, b) => order.indexOf(CARDS[a[0]].kind) - order.indexOf(CARDS[b[0]].kind) || a[0].localeCompare(b[0]))
+    .map(([id, n]) => `<li><button class="tin__card" type="button" data-tip="card:${id}" aria-label="${esc(`${n} × ${CARDS[id].name}. ${CARDS[id].text}`)}">${cardPrint(id)}${n > 1 ? `<span class="tin__count">×${n}</span>` : ''}<span class="tin__name">${esc(CARDS[id].name)}</span></button></li>`).join('');
+  return `<div class="layer" data-close-backdrop><div class="sheet sheet--tin" role="dialog" aria-modal="true" aria-labelledby="deck-title">
+    <h1 id="deck-title">Your seed tin</h1><p>${plural(r.deck.length, 'card')}: ${r.draw.length} still to draw, ${r.discard.length} used. Pick one to read it.</p>
+    <ul class="tin">${prints}</ul><div class="sheet__btns"><button class="primary" type="button" data-close>Close</button></div></div></div>`;
 }
 
 function coachLayer(v: View): string {
@@ -402,6 +456,13 @@ function endSummary(r: Run): string {
   </section>`;
 }
 
+// The glasshouse as the run left it: its last sky, its frost and what stood in it.
+function lastPlate(r: Run): string {
+  const w = 504, h = 132;
+  const plants = r.planters.map((p) => `<span>${p.crop ? plantSvg(p.crop, p.growth, isRipe(p)) : ''}</span>`).join('');
+  return `<div class="last">${glasshouse(w, h, r.weather[Math.min(r.day, RUN_DAYS - 1)], r.frost / FROST_MAX, 'last', 13)}<div class="last__bench">${plants}</div></div>`;
+}
+
 function endLayer(v: View): string {
   const r = v.run;
   const won = v.screen === 'won';
@@ -411,7 +472,7 @@ function endLayer(v: View): string {
     `${plural(r.stats.withered, 'crop')} withered, ${plural(r.stats.spoiled, 'fresh good')} spoiled`,
   ].map((l) => `<li>${esc(l)}</li>`).join('');
   return `<div class="layer"><div class="sheet sheet--end" role="dialog" aria-modal="true" aria-labelledby="end-title">
-    <h1 id="end-title">${won ? 'The village is in flower' : 'The sunhouse sleeps'}</h1>
+    ${lastPlate(r)}<h1 id="end-title">${won ? 'The village is in flower' : 'The sunhouse sleeps'}</h1>
     <p>${won ? `Bloom reached ${BLOOM_GOAL} in year${NB}${info.year}, ${SEASON_NAME[info.season]}.` : esc(r.notes[r.notes.length - 1] ?? 'Frost reached the glass.')}</p>
     ${won ? '' : `<p class="end__score">Bloom reached <b>${r.bloom}</b> of ${BLOOM_GOAL}: ${BLOOM_GOAL - r.bloom}${NB}short.</p>`}
     ${endSummary(r)}
@@ -419,13 +480,17 @@ function endLayer(v: View): string {
     <div class="sheet__btns"><button class="primary" type="button" data-restart>New season</button></div></div></div>`;
 }
 
-// The first page is the plate itself, on a clear day with every crop ripe.
+// The first page is the plate itself, on a sunny day with all eight crops ripe:
+// one row on a desktop, two shelves of four on a phone.
 function startScreen(v: View): string {
-  const [w, h] = v.plate ?? (v.wide ? [1280, 440] : [390, 460]);
-  const crops = v.wide ? ['wheat', 'chamomile', 'sweetpea', 'poppy', 'lavender', 'marigold', 'sage', 'rye'] : ['wheat', 'marigold', 'poppy', 'lavender'];
-  const plants = crops.map((id) => `<span class="bed is-ripe"><span class="bed__art">${plantSvg(id, 99, true)}</span><span class="bed__box"><span class="bed__name">${CROPS[id].name}</span></span></span>`).join('');
+  const [w, h] = v.plate ?? (v.wide ? [1280, 440] : [390, 464]);
+  const crops = ['wheat', 'chamomile', 'poppy', 'lavender', 'sweetpea', 'marigold', 'sage', 'rye'];
+  const cols = w < 760 ? 4 : 8;
+  const row = cols === 8 ? h - 30 : Math.floor((h - 24) / 2);
+  const art = Math.round(Math.min(row - 66, (w / cols) * 1.6));
+  const beds = crops.map((id) => `<span class="bed is-ripe"><span class="bed__art">${plantSvg(id, 99, true)}</span><span class="bed__box"><span class="bed__name">${CROPS[id].name}</span></span></span>`).join('');
   return `<main class="start">
-    <div class="start__art" style="height:${h}px;--art:${Math.round(Math.min((h - 58) * 0.6, (w / crops.length) * 1.6))}px">${glasshouse(w, h, 'fair', 0)}<div class="start__bench" aria-hidden="true">${plants}</div></div>
+    <div class="start__art" style="height:${h}px;--art:${art}px;--row:${row}px;--cols:${cols}">${glasshouse(w, h, 'sun', 0, 'sky', cols === 8 ? 58 : 13, cols === 8 ? 0 : h - row - 13)}<div class="start__bench" aria-hidden="true">${beds}</div></div>
     <h1 class="start__title">Sunhouse</h1>
     <p class="start__lede">Three years in a small glasshouse. Grow for the village, keep the Frost off the glass, and mind the Blight.</p>
     <button class="primary" type="button" data-start>Open the journal</button>

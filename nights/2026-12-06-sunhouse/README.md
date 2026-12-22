@@ -118,6 +118,20 @@ now drawn that way.
   for processing. The nine tools, the goods and the weather are redrawn as
   solid shapes (`src/art.ts`).
 
+- **The village.** Mrs Pell, Mr Aske and Wren are cut-paper profiles. An order
+  prints what you have of what it needs ("3 of 5"). On a desktop filled orders
+  wait in the basket under the larder; on a phone each regular is a column and a
+  filled order waits in its place there, so nothing is pushed off the screen.
+- **Dialogs that say everything.** Drafts and almanac pages print their whole
+  text (a cost gets its own line, starting "But"), so no tooltip opens over a
+  choice. The tin is a sheet of prints, and the end page opens with the
+  glasshouse as the run left it.
+- **Letting a day pass.** `src/motion.ts` compares the page before and after a
+  move and plays the difference: the next day comes down the glass, crops grow
+  to their new height, a harvest flies to the larder. The new page is live
+  before the first frame, the next move ends whatever still runs, and nothing
+  moves when the system asks for reduced motion.
+
 **Fonts**, both under the SIL Open Font License 1.1 and served from `fonts/`
 with their licences beside them: Fraunces (variable, from
 `@fontsource-variable/fraunces` 5.3.2) and Alegreya Sans 400 and 700 (from
@@ -195,7 +209,7 @@ There is **no sound**. The house decided on quiet nights for now.
 
 ## Tests and checks
 
-- `node --test tests/*.test.ts` runs 38 tests. They cover the calendar and
+- `node --test tests/*.test.ts` runs 43 tests. They cover the calendar and
   seeded weather, sowing, growth, harvest and the Blight penalty, orders filled,
   held and delivered, Frost relief, the Gale, the hedge and its Blight floor,
   drafts and pages, wins and losses, the explanations, the walkthrough's

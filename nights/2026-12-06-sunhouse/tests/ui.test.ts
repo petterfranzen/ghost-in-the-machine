@@ -4,13 +4,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CARDS, PAGES } from '../src/cards.ts';
-import { choose, newRun } from '../src/garden.ts';
+import { choose, fillOrder, newRun } from '../src/garden.ts';
 import { barTip, cardTipById, KEYWORDS, orderTip, pageTip, SEASON_TIP } from '../src/glossary.ts';
 import { getStorage, INTRO_KEY, INTRO_STEPS, introSeen, markIntroSeen } from '../src/intro.ts';
 import type { StorageLike } from '../src/intro.ts';
-import { cardHtml, cardShort, plateSize, renderShell } from '../src/render.ts';
+import { pageSvg } from '../src/art.ts';
+import { harvestIcons } from '../src/motion.ts';
+import { cardHtml, cardShort, PAGE_SPLIT, plateSize, renderShell } from '../src/render.ts';
 import type { View } from '../src/render.ts';
-import { REGULAR_INFO } from '../src/orders.ts';
+import { emptyLarder, REGULAR_INFO } from '../src/orders.ts';
 import { playRun, simulate } from '../tools/simulate.ts';
 
 // ---- explanations
@@ -84,7 +86,7 @@ test('the page shows three ribbons, four days of almanac, the planters and hedge
 
 test('the plate leaves the hand its room, and End the day is on the page once, in either layout', () => {
   assert.deepEqual(plateSize(1280, 800), [824, 416]);
-  assert.deepEqual(plateSize(390, 844), [358, 288]);
+  assert.deepEqual(plateSize(390, 844), [358, 256]);
   // header 60, almanac 64, message and hand 224, foot 12
   for (const [w, h] of [[1280, 800], [1440, 900], [1024, 768], [1920, 1080]]) assert.ok(plateSize(w, h)[1] + 360 <= h, `${w}x${h}`);
   for (const wide of [true, false]) {
@@ -105,6 +107,56 @@ test('a selected seed lights up the empty planters; the choice layers and the en
   assert.equal((almanac.match(/class="leaf"/g) ?? []).length, 3);
   assert.ok(renderShell({ ...v, screen: 'won' }).includes('data-restart'));
   assert.ok(cardHtml(CARDS.wheat, { index: 0 }).includes('data-tip="card:wheat"'));
+});
+
+test('an order says what you have of what it needs, and offers Fill only when it can be filled', () => {
+  const v = viewOf();
+  v.run.offers = { baker: [{ id: 901, regular: 'baker', wants: { flour: 5 }, bloom: 6 }], apothecary: [], florist: [{ id: 902, regular: 'florist', wants: { herbs: 3, blooms: 3 }, bloom: 9 }] };
+  v.run.larder = { ...v.run.larder, flour: 3, herbs: 4, blooms: 3 };
+  for (const wide of [true, false]) {
+    const html = renderShell({ ...v, wide });
+    const ticket = (id: number): string => html.match(new RegExp(`<button class="order[^>]*data-fill="${id}".*?</button>`, 's'))?.[0] ?? '';
+    assert.ok(ticket(901).includes('3\u00a0of\u00a05') && !ticket(901).includes('is-met') && !ticket(901).includes('order__act'));
+    assert.ok(ticket(902).includes('4\u00a0of\u00a03') && ticket(902).includes('can-fill') && ticket(902).includes('order__act'));
+    assert.equal((ticket(902).match(/is-met/g) ?? []).length, 2);
+    assert.equal((html.match(/Nothing more this season/g) ?? []).length, 1);
+  }
+});
+
+test('on a phone a filled order waits in its regular\'s own column', () => {
+  const v = viewOf();
+  const id = v.run.offers.apothecary[0].id;
+  v.run.larder = { grain: 9, flour: 9, herbs: 9, dried: 9, blooms: 9, pressed: 9 };
+  assert.ok(fillOrder(v.run, id));
+  const columns = renderShell({ ...v, wide: false }).split('class="regular"').slice(1);
+  assert.deepEqual(columns.map((c) => c.includes(`data-deliver="${id}"`)), [false, true, false]);
+  const wide = renderShell({ ...v, wide: true });
+  assert.ok(wide.indexOf(`data-deliver="${id}"`) > wide.indexOf('class="basket"'));
+});
+
+test('a ripe crop says Harvest, also when it gives two goods', () => {
+  const v = viewOf();
+  Object.assign(v.run.planters[0], { crop: 'lavender', growth: 7 });
+  Object.assign(v.run.planters[1], { crop: 'wheat', growth: 6 });
+  const states = [...renderShell(v).matchAll(/class="bed__state">(.*?)<\/span>/gs)].map((m) => m[1]);
+  assert.match(states[0], /^Harvest \d+<svg/);
+  assert.match(states[1], /^Harvest \d+/);
+});
+
+test('an almanac page splits into its gain and its cost without changing a word', () => {
+  for (const [id, [gain, cost]] of Object.entries(PAGE_SPLIT)) assert.equal(`${gain}${cost ? ` ${cost}` : ''}`, PAGES[id].text, id);
+  // every page that takes something away says so on its own line
+  for (const [id, page] of Object.entries(PAGES)) if (/Blight \+|more Frost|jumps/.test(page.text)) assert.ok(PAGE_SPLIT[id]?.[1], id);
+  for (const id of Object.keys(PAGES)) assert.ok(pageSvg(id).length > 200, `${id} has no print`);
+});
+
+test('a harvest sends one icon a unit to the larder, six at most, and every good that came in', () => {
+  const none = emptyLarder();
+  assert.deepEqual(harvestIcons(none, { ...none, grain: 4 }), ['grain', 'grain', 'grain', 'grain']);
+  const two = harvestIcons(none, { ...none, herbs: 5, blooms: 5 });
+  assert.equal(two.length, 6);
+  assert.equal(two.filter((g) => g === 'herbs').length, 3);
+  assert.deepEqual(harvestIcons(none, none), []);
 });
 
 test('the end page sums the run up: orders per regular, Bloom by year, one New season', () => {

@@ -17,6 +17,7 @@ import { getStorage, INTRO_STEPS, introSeen, markIntroSeen } from './intro.ts';
 import { missing } from './orders.ts';
 import type { RegularId } from './orders.ts';
 import { hashSeed } from './rng.ts';
+import { FxLayer } from './motion.ts';
 import { esc, plateSize, renderShell } from './render.ts';
 import type { Screen, View } from './render.ts';
 import type { Season } from './calendar.ts';
@@ -72,6 +73,7 @@ function render(): void {
   const scroller = root.querySelector('[data-scroll]') as HTMLElement | null;
   const scrollTop = scroller ? scroller.scrollTop : 0;
   laidOut = `${wideView.matches}|${plate()}`;
+  fx.before();
   root.innerHTML = renderShell(view());
   hideTip();
   const newScroller = root.querySelector('[data-scroll]') as HTMLElement | null;
@@ -96,11 +98,15 @@ function render(): void {
     (root.querySelector(focusSel) as HTMLElement | null)?.focus({ preventScroll: true });
   }
   lastDialog = dialogKey;
+  fx.after();
   if (pulse.length) {
     const mine = pulse;
     window.setTimeout(() => { if (pulse === mine) { pulse = []; root.querySelectorAll('.pulse').forEach((n) => n.classList.remove('pulse')); } }, 900);
   }
 }
+
+// What moves after a render: it compares the page with the one before it.
+const fx = new FxLayer(root, () => (screen === 'start' ? null : run), () => selected);
 
 let toastTimer = 0;
 let backToTop = false;
@@ -148,8 +154,8 @@ function tipFor(key: string): Tip | null {
 function showTip(el: HTMLElement): void {
   // With a card picked, a hand card's tooltip would cover the planters it goes on.
   if (selected !== null && el.dataset.card !== undefined) return;
-  // An almanac page already prints its whole text; a tooltip would only cover the others.
-  if (el.classList.contains('leaf')) return;
+  // A dialog prints its whole text; a tooltip would only cover its choices.
+  if (el.closest('.layer')) return;
   const tip = tipFor(el.dataset.tip as string);
   if (!tip) return;
   tipBox.innerHTML = `<strong>${esc(tip.title)}</strong><span>${esc(tip.body)}</span>`;
@@ -171,9 +177,25 @@ function hideTip(): void {
 
 const tipTarget = (e: Event): HTMLElement | null => (e.target as Element | null)?.closest?.('[data-tip]') as HTMLElement | null;
 
+// A render can put something new under a mouse that has not moved. That is not
+// a hover, and a tooltip then would cover what just happened, so it waits for
+// the mouse to move.
+let mouseX = -1;
+let mouseY = -1;
+let waiting = false;
 root.addEventListener('pointerover', (e) => {
   if (e.pointerType !== 'mouse') return;
   const el = tipTarget(e);
+  if (!el) return;
+  waiting = e.clientX === mouseX && e.clientY === mouseY;
+  if (!waiting) showTip(el);
+});
+document.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse' || (e.clientX === mouseX && e.clientY === mouseY)) return;
+  mouseX = e.clientX;
+  mouseY = e.clientY;
+  const el = waiting ? tipTarget(e) : null;
+  waiting = false;
   if (el) showTip(el);
 });
 root.addEventListener('pointerout', (e) => {
@@ -244,7 +266,7 @@ root.addEventListener('touchend', (e) => {
 function openSheet(key: string): void {
   const tip = tipFor(key);
   if (!tip) return;
-  sheet = tip;
+  sheet = { ...tip, art: key };
   render();
 }
 
@@ -280,7 +302,7 @@ function tapCard(i: number): void {
     const gone = CARDS[run.hand[i]].name;
     const sel = selected;
     selected = null;
-    withPulse(() => { if (playCard(run, sel, i)) setToast(`${gone} composted: it leaves your tin for good. Blight −1.`); });
+    withPulse(() => { if (playCard(run, sel, i)) setToast(`${gone} composted for good. Blight −1.`); });
     return;
   }
   if (selected === i) { selected = null; render(); return; }
@@ -316,7 +338,7 @@ function tapPlanter(i: number): void {
   if (isRipe(p)) {
     const got = goodsText(harvestYield(run, p));
     const name = CROPS[p.crop as string].name;
-    withPulse(() => { if (harvest(run, i)) setToast(`${name} harvested: ${got || 'nothing (Blight took it all)'}.`); });
+    withPulse(() => { if (harvest(run, i)) setToast(got ? `Harvested ${got}.` : `${name} harvested: Blight took it all.`); });
     return;
   }
   openSheet(`planter:${i}`);
@@ -332,7 +354,7 @@ function tapFill(id: number): void {
     render();
     return;
   }
-  setToast(`Order filled: in your basket. Deliver it now or later for ${o.bloom} Bloom.`);
+  setToast(`Filled. Deliver it now or later for ${o.bloom} Bloom.`);
   render();
 }
 
@@ -344,7 +366,7 @@ function tapDeliver(id: number): void {
   const bloom = deliveryBloom(run, o);
   const relief = frostRelief(bloom, run.frost);
   withPulse(() => {
-    if (deliver(run, id)) setToast(`Delivered: Bloom +${bloom}, Frost −${relief}${relief < bloom ? ' (it could not go lower)' : ''}, Blight +1.`);
+    if (deliver(run, id)) setToast(`Delivered: Bloom +${bloom}, Frost −${relief}${relief < bloom ? ' to 0' : ''}, Blight +1.`);
   });
 }
 
@@ -365,13 +387,14 @@ function doEndDay(): void {
   if (run.pending.length || coach !== null) return;
   selected = null;
   const day = run.day;
-  withPulse(() => { endDay(run); });
-  if (run.phase === 'play' && run.day > day) {
+  withPulse(() => {
+    endDay(run);
+    if (run.phase !== 'play' || run.day === day) return;
+    // One line here; the whole of what a Gale took is told beside the regulars.
     const info = dayInfo(run.day);
-    const head = info.dayOfSeason === 0 ? `Year ${info.year}: ${info.season === 'summer' ? 'High summer' : info.season === 'thaw' ? 'Thaw' : 'the Gale'} begins.` : '';
-    setToast([head, ...run.notes].filter(Boolean).join(' ') || null);
-    render();
-  }
+    const head = info.dayOfSeason === 0 && info.season !== 'gale' ? `Year ${info.year}: ${info.season === 'summer' ? 'High summer' : 'Thaw'} begins.` : '';
+    setToast(head || run.notes[0] || null);
+  });
 }
 
 // ---- the walkthrough
@@ -410,7 +433,7 @@ function onClick(e: MouseEvent): void {
   if (has('data-coach-back')) { if (coach) { coach -= 1; render(); } return; }
   if (has('data-coach-skip')) return finishCoach();
   if (coach !== null) return;
-  if (has('data-hedge-confirm')) { sheet = null; withPulse(() => { if (clearHedge(run)) setToast('The hedge is cut back: a new planter on rich ground.'); }); return; }
+  if (has('data-hedge-confirm')) { sheet = null; withPulse(() => { if (clearHedge(run)) setToast('Hedge cut back: a new planter on rich ground.'); }); return; }
   if (sheet) return;
   if (has('data-help')) { coach = 0; selected = null; deckOpen = false; render(); return; }
   if (has('data-deck-list')) { deckOpen = true; render(); return; }
