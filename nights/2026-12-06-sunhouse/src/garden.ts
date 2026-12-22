@@ -2,21 +2,28 @@
 // three bars and how they pull on each other, the planters and the hedge,
 // the hand of cards, the seasons' turns, drafts, the almanac and the orders.
 // No DOM here; main.ts turns taps into these calls and render.ts draws them.
-import { CARDS, CROPS, DRAFT_SEEDS, DRAFT_TOOLS, PAGES, PROCESS_MAX, PROCESSED_FROM, RAW, STARTING_DECK } from './cards.ts';
-import type { CardDef, Good } from './cards.ts';
+import { CARDS, cropAs, CROPS, DRAFT_SEEDS, DRAFT_TOOLS, PROCESS_MAX, PROCESSED_FROM, RAW, STRAIN_AT, STRAINS } from './cards.ts';
+import type { CardDef, Crop, Good, Strains } from './cards.ts';
 import { dayInfo, isSeasonStart, isYearStart, makeWeather, RUN_DAYS, YEARS } from './calendar.ts';
 import type { Weather } from './calendar.ts';
+import { HOUSES } from './houses.ts';
+import type { House, HouseId } from './houses.ts';
 import { canFill, emptyLarder, makeOffers, REGULARS } from './orders.ts';
-import type { Larder, Order, RegularId } from './orders.ts';
+import type { Larder, Order, RegularId, Wants } from './orders.ts';
 import { mulberry32, pickN, shuffle } from './rng.ts';
 import type { Rng } from './rng.ts';
+import { OCCASIONS, offerOccasions } from './year.ts';
+import type { OccasionOffer } from './year.ts';
 
 // ---- the bars
 
-export const BLOOM_GOAL = 96;
+export const BLOOM_GOAL = 120;
+// Where a winning run's Bloom stands as each year's Gale arrives (the median of
+// the simulator's wins): the gauge marks it, so you know if you are behind.
+export const PACE = [20, 60, BLOOM_GOAL];
 export const FROST_MAX = 30;
 export const FROST_PER_DAY = 2;
-export const GALE_JUMP = 3; // the Gale's arrival adds this at once,
+export const GALE_JUMP = [9, 15, 21]; // the Gale's arrival adds this at once, more each year,
 export const GALE_JUMP_PER_BLIGHT = 3; // plus this for every level of Blight
 export const BLIGHT_MAX = 6;
 export const BLIGHT_SAFE = 2; // above this, every harvest yields 1 less per level
@@ -41,7 +48,6 @@ export const hedgeStands = (run: Run): boolean => run.stats.cleared === 0;
 
 export const HAND_SIZE = 5;
 export const PLAYS_PER_DAY = 2;
-export const PLANTERS_START = 4;
 export const PLANTERS_MAX = 6;
 
 export interface Planter {
@@ -51,11 +57,22 @@ export interface Planter {
   cloche: boolean;
   fed: number;
   hedge: boolean; // a bed won from the hedge
+  last: string | null; // what grew here before
+  tired: boolean; // sown where the same crop last grew
+  straw: boolean; // the last crop left its straw: the next one is mulched
 }
 
 export type Choice =
-  | { kind: 'almanac'; options: string[] }
-  | { kind: 'draft'; options: string[] };
+  | { kind: 'occasion'; options: OccasionOffer[] }
+  | { kind: 'draft'; options: string[] }
+  | { kind: 'strain'; crop: string; options: string[] };
+
+// The occasion you took on this year, and what is set aside for it so far.
+export interface YearPlan extends OccasionOffer {
+  year: number;
+  given: Wants;
+  state: 'open' | 'done' | 'missed';
+}
 
 // What one regular took this run: how many orders, and which produce they were for.
 export interface RegularTally {
@@ -73,6 +90,7 @@ export interface Stats {
   deliveredTo: Record<RegularId, RegularTally>; // per regular, for the end-page summary
   bloomByYear: number[]; // the Bloom banked in each year (index 0 is year 1)
   frostByYear: number[]; // the Frost as each year turned
+  occasionBloom: number; // the Bloom that came from occasions
 }
 
 export const emptyTallies = (): Record<RegularId, RegularTally> =>
@@ -80,6 +98,7 @@ export const emptyTallies = (): Record<RegularId, RegularTally> =>
 
 export interface Run {
   seed: number;
+  house: HouseId;
   rng: Rng;
   day: number;
   bloom: number;
@@ -96,6 +115,12 @@ export interface Run {
   larder: Larder;
   offers: Record<RegularId, Order[]>;
   held: (Order & { filledDay: number })[];
+  years: YearPlan[]; // the occasions taken on, one a year
+  strains: Strains;
+  picked: Record<string, number>; // how often each crop has been picked
+  walkedDay: number; // the last day you walked to the village
+  stokedDay: number; // the last day you lit the stove
+  dealt: boolean; // today's hand is drawn
   weather: Weather[];
   pages: string[];
   pending: Choice[];
@@ -105,40 +130,67 @@ export interface Run {
   nextId: number;
 }
 
-const emptyPlanter = (hedge = false): Planter => ({ crop: null, growth: 0, mulch: false, cloche: false, fed: 0, hedge });
+const emptyPlanter = (hedge = false): Planter => ({
+  crop: null, growth: 0, mulch: false, cloche: false, fed: 0, hedge, last: null, tired: false, straw: false,
+});
+// Empty a planter, remembering what grew there.
+const clear = (p: Planter, straw = false): void => { Object.assign(p, emptyPlanter(p.hedge), { last: p.crop ?? p.last, straw }); };
 
-export function newRun(seed: number): Run {
+export function newRun(seed: number, house: HouseId = 'walled'): Run {
   const rng = mulberry32(seed);
+  const at = HOUSES[house];
+  const floor = house === 'ruin' ? RUIN_FLOOR : 0;
   const run: Run = {
-    seed, rng, day: 0, bloom: 0, frost: 0, blight: 0, blightFloor: 0,
-    deck: [...STARTING_DECK], draw: shuffle(STARTING_DECK, rng), hand: [], discard: [], plays: 0,
-    planters: Array.from({ length: PLANTERS_START }, () => emptyPlanter()),
+    seed, house, rng, day: 0, bloom: 0, frost: at.frostStart, blight: floor, blightFloor: floor,
+    deck: [...at.deck], draw: shuffle(at.deck, rng), hand: [], discard: [], plays: 0,
+    planters: Array.from({ length: at.planters }, () => emptyPlanter()),
     clearedYear: 0, larder: emptyLarder(),
     offers: { baker: [], apothecary: [], florist: [] }, held: [],
+    years: [], strains: {}, picked: {}, walkedDay: -1, stokedDay: -1, dealt: false,
     weather: makeWeather(seed), pages: [], pending: [], phase: 'play', notes: [],
     stats: {
       delivered: 0, heldDeliveries: 0, cleared: 0, withered: 0, spoiled: 0, rotted: 0,
-      deliveredTo: emptyTallies(), bloomByYear: Array(YEARS).fill(0), frostByYear: Array(YEARS).fill(0),
+      deliveredTo: emptyTallies(), bloomByYear: Array(YEARS).fill(0), frostByYear: Array(YEARS).fill(0), occasionBloom: 0,
     },
     nextId: 1,
   };
+  // One crop stands ripe on the first morning, so there is something to pick.
+  Object.assign(run.planters[1], { crop: at.first, growth: CROPS[at.first].days });
   beginDay(run);
   return run;
 }
 
+export const houseOf = (run: Run): House => HOUSES[run.house];
+export const cropOf = (run: Run, id: string): Crop => cropAs(id, run.strains);
+// The occasion of the year in hand (null before the first is chosen).
+export const thisYear = (run: Run): YearPlan | null => run.years.find((y) => y.year === dayInfo(run.day).year) ?? null;
+export const yearRule = (run: Run, id: string): boolean => thisYear(run)?.rule === id;
+
 export const has = (run: Run, page: string): boolean => run.pages.includes(page);
-export const handSize = (run: Run): number => HAND_SIZE + (has(run, 'longlight') ? 1 : 0);
+export const handSize = (run: Run): number => HAND_SIZE + (has(run, 'longlight') ? 2 : 0) - (has(run, 'manyhands') ? 1 : 0);
 export const playsPerDay = (run: Run): number => PLAYS_PER_DAY + (has(run, 'manyhands') ? 1 : 0);
 export const playsLeft = (run: Run): number => Math.max(0, playsPerDay(run) - run.plays);
 export const processMax = (run: Run): number => (has(run, 'millwheel') ? 5 : PROCESS_MAX);
 export const today = (run: Run) => dayInfo(run.day);
-export const isRipe = (p: Planter): boolean => p.crop !== null && p.growth >= CROPS[p.crop].days;
-export const isGrowing = (p: Planter): boolean => p.crop !== null && !isRipe(p);
+export const isRipe = (run: Run, p: Planter): boolean => p.crop !== null && p.growth >= cropOf(run, p.crop).days;
+export const isGrowing = (run: Run, p: Planter): boolean => p.crop !== null && !isRipe(run, p);
 export const canTrade = (run: Run): boolean => run.phase === 'play' && today(run).season !== 'gale';
 export const busy = (run: Run): boolean => run.phase !== 'play' || run.pending.length > 0;
 
 function setBlight(run: Run, value: number): void {
   run.blight = Math.min(BLIGHT_MAX, Math.max(run.blightFloor, value));
+}
+
+// Bloom banked, from a delivery, an occasion or a show: it fills the gauge and
+// pushes Frost back as far.
+function bank(run: Run, bloom: number): void {
+  const before = run.bloom;
+  run.bloom = Math.min(BLOOM_GOAL, run.bloom + bloom);
+  run.frost -= frostRelief(bloom, run.frost);
+  const year = today(run).year;
+  run.stats.bloomByYear[year - 1] += run.bloom - before;
+  run.stats.frostByYear[year - 1] = run.frost;
+  checkEnd(run);
 }
 
 function checkEnd(run: Run): void {
@@ -160,14 +212,20 @@ function drawCards(run: Run, n: number): void {
   }
 }
 
+// How many of the day's plays a card takes.
+export function playCost(run: Run, id: string): number {
+  if (id === 'water' && has(run, 'barrel')) return 0;
+  const crop = CARDS[id]?.crop;
+  return crop && cropOf(run, crop).free ? 0 : 1;
+}
+
 // Why a card cannot be played right now, or null when it can.
 export function blockedReason(run: Run, index: number): string | null {
   const card = CARDS[run.hand[index]];
   if (!card || busy(run)) return 'Not now.';
-  const free = card.id === 'water' && has(run, 'barrel');
-  if (!free && playsLeft(run) === 0) return `You have played ${playsPerDay(run)} cards today. End the day.`;
+  if (playsLeft(run) < playCost(run, card.id)) return 'No plays left today. End the day.';
   if (card.target === 'empty' && !run.planters.some((p) => p.crop === null)) return 'Every planter is full. Harvest one first.';
-  if (card.target === 'crop' && !run.planters.some(isGrowing)) return 'Nothing is growing to tend.';
+  if (card.target === 'crop' && !run.planters.some((p) => isGrowing(run, p))) return 'Nothing is growing to tend.';
   if (card.process && run.larder[card.process] === 0) return `You have no ${card.process === 'herbs' ? 'fresh herbs' : card.process === 'blooms' ? 'cut blooms' : 'grain'} to ${card.name.toLowerCase()}.`;
   if (card.id === 'prune' && run.blight <= run.blightFloor) return 'There is no blight to cut out.';
   return null;
@@ -178,7 +236,7 @@ export function targetsFor(run: Run, index: number): number[] {
   const card = CARDS[run.hand[index]];
   if (!card) return [];
   if (card.target === 'empty') return run.planters.flatMap((p, i) => (p.crop === null ? [i] : []));
-  if (card.target === 'crop') return run.planters.flatMap((p, i) => (isGrowing(p) ? [i] : []));
+  if (card.target === 'crop') return run.planters.flatMap((p, i) => (isGrowing(run, p) ? [i] : []));
   if (card.target === 'hand') return run.hand.flatMap((_, i) => (i !== index ? [i] : []));
   return [];
 }
@@ -210,7 +268,9 @@ export function playCard(run: Run, index: number, target = -1): boolean {
       break;
     }
     default:
-      if (card.kind === 'seed') Object.assign(planter, emptyPlanter(planter.hedge), { crop: card.crop, growth: 0 });
+      if (card.kind === 'seed') {
+        Object.assign(planter, emptyPlanter(planter.hedge), { crop: card.crop, last: planter.last, tired: planter.last === card.crop, mulch: planter.straw });
+      }
       if (card.process) {
         const n = Math.min(run.larder[card.process], processMax(run));
         const into = PROCESSED_FROM[card.process];
@@ -219,7 +279,7 @@ export function playCard(run: Run, index: number, target = -1): boolean {
         run.notes.push(`${card.name}: ${n} ${card.process} → ${n} ${into}.`);
       }
   }
-  if (!(card.id === 'water' && has(run, 'barrel'))) run.plays += 1;
+  run.plays += playCost(run, card.id);
   run.hand.splice(index, 1);
   run.discard.push(card.id);
   return true;
@@ -233,20 +293,33 @@ export const blightPenalty = (run: Run): number => Math.max(0, run.blight - BLIG
 
 export function harvestYield(run: Run, p: Planter): Partial<Record<Good, number>> {
   if (!p.crop) return {};
+  const crop = cropOf(run, p.crop);
+  const company = Math.min(crop.company ?? 0, run.planters.filter((o) => o !== p && o.crop).length);
+  const extra = p.fed + company + (p.hedge ? HEDGE_YIELD : 0) + (hedgeStands(run) ? HEDGE_POLLEN : 0) - blightPenalty(run) - (p.tired && yearRule(run, 'tired') ? 1 : 0);
   const out: Partial<Record<Good, number>> = {};
-  for (const [g, n] of Object.entries(CROPS[p.crop].yields)) {
-    out[g as Good] = Math.max(0, (n ?? 0) + p.fed + (p.hedge ? HEDGE_YIELD : 0) + (hedgeStands(run) ? HEDGE_POLLEN : 0) - blightPenalty(run));
-  }
+  for (const [g, n] of Object.entries(crop.yields)) out[g as Good] = Math.max(0, (n ?? 0) + extra);
   return out;
 }
 
+// Bloom for showing a crop off as it is picked: Show poppies on a sunny day.
+export const showBloom = (run: Run, p: Planter): number =>
+  (p.crop && run.weather[run.day] === 'sun' ? cropOf(run, p.crop).show ?? 0 : 0);
+
 export function harvest(run: Run, index: number): boolean {
   const p = run.planters[index];
-  if (!p || !isRipe(p) || busy(run)) return false;
-  const crop = CROPS[p.crop as string];
+  if (!p || !isRipe(run, p) || busy(run)) return false;
+  const id = p.crop as string;
+  const crop = cropOf(run, id);
   for (const [g, n] of Object.entries(harvestYield(run, p))) run.larder[g as Good] += n ?? 0;
-  if (crop.cleansing) setBlight(run, run.blight - 1);
-  Object.assign(p, emptyPlanter(p.hedge));
+  if (crop.cleans) setBlight(run, run.blight - crop.cleans);
+  if (crop.warms) run.frost = Math.max(0, run.frost - crop.warms);
+  const show = showBloom(run, p);
+  if (crop.back !== undefined) Object.assign(p, { growth: crop.back, fed: 0, tired: true, last: id });
+  else clear(p, crop.straw);
+  if (crop.draws) drawCards(run, crop.draws);
+  run.picked[id] = (run.picked[id] ?? 0) + 1;
+  if (run.picked[id] >= STRAIN_AT && !run.strains[id]) run.pending.push({ kind: 'strain', crop: id, options: STRAINS[id].map((s) => s.id) });
+  if (show) bank(run, show);
   return true;
 }
 
@@ -266,14 +339,18 @@ export function clearHedge(run: Run): boolean {
 
 // ---- orders: fill (and hold), then deliver
 
+// The basket holds BASKET_MAX filled orders; after that somebody has to walk.
+export const BASKET_MAX = 3;
+export const basketFull = (run: Run): boolean => run.held.length >= BASKET_MAX;
+
 export function fillOrder(run: Run, id: number): boolean {
-  if (!canTrade(run) || busy(run)) return false;
+  if (!canTrade(run) || busy(run) || basketFull(run)) return false;
   for (const regular of REGULARS) {
     const order = run.offers[regular].find((o) => o.id === id);
     if (!order) continue;
     if (!canFill(run.larder, order.wants)) return false;
     for (const [g, n] of Object.entries(order.wants)) run.larder[g as Good] -= n ?? 0;
-    run.offers[regular] = run.offers[regular].filter((o) => o.id !== id);
+    run.offers[regular] = yearRule(run, 'fussy') ? [] : run.offers[regular].filter((o) => o.id !== id);
     run.held.push({ ...order, filledDay: run.day });
     return true;
   }
@@ -283,49 +360,108 @@ export function fillOrder(run: Run, id: number): boolean {
 export const deliveryBloom = (run: Run, order: Order & { filledDay: number }): number =>
   order.bloom + (has(run, 'patience') && order.filledDay < run.day ? 2 : 0);
 
+// The walk to the village takes one of the day's plays. Once there, the rest
+// of the basket goes for nothing (unless the lanes are muddy).
+export const walkCost = (run: Run): number => (run.walkedDay === run.day && !yearRule(run, 'mud') ? 0 : 1);
+export const canDeliver = (run: Run): boolean => canTrade(run) && !busy(run) && playsLeft(run) >= walkCost(run);
+
 export function deliver(run: Run, id: number): boolean {
   const i = run.held.findIndex((o) => o.id === id);
-  if (i < 0 || !canTrade(run) || busy(run)) return false;
+  if (i < 0 || !canDeliver(run)) return false;
   const order = run.held[i];
-  const bloom = deliveryBloom(run, order);
+  run.plays += walkCost(run);
+  run.walkedDay = run.day;
   run.held.splice(i, 1);
-  const before = run.bloom;
-  run.bloom = Math.min(BLOOM_GOAL, run.bloom + bloom);
-  run.frost -= frostRelief(bloom, run.frost);
   setBlight(run, run.blight + 1);
   run.stats.delivered += 1;
   if (order.filledDay < run.day) run.stats.heldDeliveries += 1;
   const tally = run.stats.deliveredTo[order.regular];
   tally.count += 1;
   for (const [g, n] of Object.entries(order.wants)) tally.goods[g as Good] = (tally.goods[g as Good] ?? 0) + (n ?? 0);
-  const year = today(run).year;
-  run.stats.bloomByYear[year - 1] += run.bloom - before;
-  run.stats.frostByYear[year - 1] = run.frost;
-  checkEnd(run);
+  bank(run, deliveryBloom(run, order));
   return true;
 }
 
-// ---- drafts and the almanac
+// ---- the stove: a play with nothing better to do still warms the glass
+
+export const STOVE_WARMTH = 2;
+export const canStoke = (run: Run): boolean => !busy(run) && playsLeft(run) > 0 && run.stokedDay !== run.day && run.frost > 0;
+
+export function stoke(run: Run): boolean {
+  if (!canStoke(run)) return false;
+  run.plays += 1;
+  run.stokedDay = run.day;
+  run.frost = Math.max(0, run.frost - STOVE_WARMTH);
+  return true;
+}
+
+// ---- the year's occasion
+
+// What the larder could put towards it now.
+export function giveable(run: Run): Wants {
+  const y = thisYear(run);
+  const out: Wants = {};
+  if (y?.state !== 'open' || !canTrade(run)) return out;
+  for (const [g, n] of Object.entries(y.wants)) {
+    const some = Math.min(run.larder[g as Good], (n ?? 0) - (y.given[g as Good] ?? 0));
+    if (some > 0) out[g as Good] = some;
+  }
+  return out;
+}
+
+export const stillWanted = (y: YearPlan): number =>
+  Object.entries(y.wants).reduce((s, [g, n]) => s + (n ?? 0) - (y.given[g as Good] ?? 0), 0);
+
+// Set aside what the larder has of what it wants. It takes no play and brings
+// no Blight; when the last of it is there, the Bloom and the prize are yours.
+export function give(run: Run): boolean {
+  const y = thisYear(run);
+  const goods = giveable(run);
+  if (!y || busy(run) || !Object.keys(goods).length) return false;
+  for (const [g, n] of Object.entries(goods)) {
+    run.larder[g as Good] -= n ?? 0;
+    y.given[g as Good] = (y.given[g as Good] ?? 0) + (n ?? 0);
+  }
+  if (stillWanted(y) === 0) {
+    y.state = 'done';
+    run.stats.occasionBloom += y.bloom;
+    if (y.prize) gainPage(run, y.prize);
+    bank(run, y.bloom);
+  }
+  return true;
+}
+
+function gainPage(run: Run, page: string): void {
+  run.pages.push(page);
+  if (page === 'bees') setBlight(run, run.blight + 1);
+  if (page === 'earlythaw') run.frost = Math.max(0, run.frost - 8);
+}
+
+// ---- the choices: an occasion each year, a draft each season, a strain
 
 export function choose(run: Run, option: number | null): boolean {
   const choice = run.pending[0];
   if (!choice || run.phase !== 'play') return false;
-  if (choice.kind === 'almanac') {
-    const page = choice.options[option ?? -1];
-    if (!page) return false;
-    run.pages.push(page);
-    if (page === 'manyhands') { run.blightFloor += 1; setBlight(run, run.blight + 2); }
-    if (page === 'bees') setBlight(run, run.blight + 1);
-    if (page === 'earlythaw') run.frost = Math.max(0, run.frost - 5);
-  } else if (option !== null) {
-    const card = choice.options[option];
-    if (!card) return false;
-    run.deck.push(card);
-    run.draw.push(card); // on top: you draw it today
+  if (option === null) {
+    if (choice.kind !== 'draft') return false;
+  } else {
+    const picked = choice.options[option];
+    if (!picked) return false;
+    if (choice.kind === 'occasion') run.years.push({ ...(picked as OccasionOffer), year: today(run).year, given: {}, state: 'open' });
+    else if (choice.kind === 'strain') run.strains[choice.crop] = picked as string;
+    else {
+      run.deck.push(picked as string);
+      run.draw.push(picked as string); // on top: you draw it today
+    }
   }
   run.pending.shift();
-  if (run.pending.length === 0 && run.hand.length === 0) drawCards(run, handSize(run));
+  if (run.pending.length === 0 && !run.dealt) deal(run);
   return true;
+}
+
+function deal(run: Run): void {
+  run.dealt = true;
+  drawCards(run, handSize(run));
 }
 
 export function draftOptions(rng: Rng): string[] {
@@ -333,22 +469,23 @@ export function draftOptions(rng: Rng): string[] {
   return shuffle([...seeds, pickN(DRAFT_TOOLS, 1, rng)[0]], rng);
 }
 
-export function almanacOptions(run: Run): string[] {
-  return pickN(Object.keys(PAGES).filter((p) => !run.pages.includes(p)), 3, run.rng);
-}
-
 // ---- the day
 
 // Blight in the glass lets the Gale in: each level adds to its Frost jump.
-export const galeJump = (run: Run): number => GALE_JUMP + run.blight * GALE_JUMP_PER_BLIGHT + (has(run, 'earlythaw') ? 2 : 0);
+export const SHARP_GALE = 4;
+export const HARD_FROST = 2;
+export const RUIN_FLOOR = 1;
+export const galeJump = (run: Run): number => GALE_JUMP[today(run).year - 1] + run.blight * GALE_JUMP_PER_BLIGHT + (has(run, 'earlythaw') ? 2 : 0) + (yearRule(run, 'sharp') ? SHARP_GALE : 0);
 
 // The morning: season turns, then the hand (once any choice is made).
 function beginDay(run: Run): void {
   const info = today(run);
   if (isSeasonStart(run.day)) {
-    if (run.day > 0 && info.season !== 'gale') setBlight(run, run.blight - BLIGHT_SEASON_DROP);
+    if (run.day > 0 && info.season !== 'gale') setBlight(run, run.blight + (info.season === 'summer' && yearRule(run, 'close') ? 1 : -BLIGHT_SEASON_DROP));
+    if (info.season === 'summer' && run.house === 'sea') spoil(run);
     if (isYearStart(run.day)) {
-      run.pending.push({ kind: 'almanac', options: almanacOptions(run) });
+      const options = offerOccasions(info.year, run.years.map((y) => y.id), run.pages, run.years.map((y) => y.rule), run.rng);
+      run.pending.push({ kind: 'occasion', options });
     }
     if (info.season === 'gale') galeArrives(run);
     else {
@@ -357,7 +494,16 @@ function beginDay(run: Run): void {
     }
   }
   checkEnd(run);
-  if (run.pending.length === 0 && run.phase === 'play') drawCards(run, handSize(run));
+  if (run.pending.length === 0 && run.phase === 'play') deal(run);
+}
+
+// Fresh goods do not keep: at a Gale, and in the salt air at the Thaw's end.
+function spoil(run: Run): void {
+  if (has(run, 'cellar')) return;
+  let spoiled = 0;
+  for (const g of RAW) { spoiled += run.larder[g]; run.larder[g] = 0; }
+  run.stats.spoiled += spoiled;
+  if (spoiled) run.notes.push(`${spoiled} fresh good${spoiled > 1 ? 's' : ''} spoiled.`);
 }
 
 // The Gale: Frost jumps, ripe crops left out rot, fresh goods spoil, the
@@ -365,35 +511,37 @@ function beginDay(run: Run): void {
 function galeArrives(run: Run): void {
   run.frost += galeJump(run);
   for (const r of REGULARS) run.offers[r] = [];
-  let rotted = 0;
-  for (const p of run.planters) if (isRipe(p) && !p.cloche) { Object.assign(p, emptyPlanter(p.hedge)); rotted += 1; }
-  let spoiled = 0;
-  if (!has(run, 'cellar')) for (const g of RAW) { spoiled += run.larder[g]; run.larder[g] = 0; }
-  const strike = Math.max(0, run.blight - (has(run, 'hardy') ? 1 : 0));
-  const exposed = shuffle(run.planters.filter((p) => isGrowing(p) && !p.cloche), run.rng).slice(0, strike);
-  for (const p of exposed) Object.assign(p, emptyPlanter(p.hedge));
-  run.stats.rotted += rotted;
-  run.stats.spoiled += spoiled;
+  const open = run.planters.filter((p) => p.crop && !p.cloche && !cropOf(run, p.crop).galeproof);
+  const ripe = open.filter((p) => isRipe(run, p));
+  const strike = has(run, 'hardy') ? 0 : run.blight;
+  const exposed = shuffle(open.filter((p) => isGrowing(run, p)), run.rng).slice(0, strike);
+  for (const p of [...ripe, ...exposed]) clear(p);
+  run.stats.rotted += ripe.length;
   run.stats.withered += exposed.length;
   run.notes.push(`The Gale arrives: Frost +${galeJump(run)}.`);
-  if (rotted) run.notes.push(`${rotted} ripe crop${rotted > 1 ? 's' : ''} left out rotted.`);
-  if (spoiled) run.notes.push(`${spoiled} fresh good${spoiled > 1 ? 's' : ''} spoiled.`);
+  const y = thisYear(run);
+  if (y?.state === 'open') { y.state = 'missed'; run.notes.push(`${OCCASIONS[y.id].name}: not enough set aside.`); }
+  if (ripe.length) run.notes.push(`${ripe.length} ripe crop${ripe.length > 1 ? 's' : ''} left out rotted.`);
+  spoil(run);
   if (exposed.length) run.notes.push(`Blight withered ${exposed.length} growing crop${exposed.length > 1 ? 's' : ''}.`);
 }
 
 // How much a crop grows in a day's weather.
 export function growthToday(run: Run, p: Planter, weather: Weather): number {
-  if (!isGrowing(p)) return 0;
-  const crop = CROPS[p.crop as string];
-  let g = { fair: 1, sun: has(run, 'bees') ? 3 : 2, rain: 1, frost: 0, drought: 0, gale: 0 }[weather];
+  if (!isGrowing(run, p)) return 0;
+  const crop = cropOf(run, p.crop as string);
+  const sun = (has(run, 'bees') ? 3 : 2) - (yearRule(run, 'lowsun') ? 1 : 0);
+  let g = { fair: 1, sun, rain: 1, frost: 0, drought: 0, gale: crop.galeproof ? 1 : 0 }[weather];
   if (weather === 'frost' && (crop.hardy || p.mulch || has(run, 'coldframe'))) g = 1;
-  if (weather === 'drought' && p.mulch) g = 1;
+  if (weather === 'drought' && (p.mulch || has(run, 'coldframe'))) g = 1;
   if (p.hedge && weather !== 'gale') g += HEDGE_GROWTH;
   return Math.max(0, g);
 }
 
 export function frostToday(run: Run, weather: Weather): number {
-  return FROST_PER_DAY + (weather === 'gale' && has(run, 'longlight') ? 1 : 0);
+  return FROST_PER_DAY + (weather === 'gale' && has(run, 'longlight') ? 1 : 0)
+    + ((weather === 'frost' || weather === 'drought') && yearRule(run, 'hard') ? HARD_FROST : 0)
+    + (run.house === 'north' ? 1 : 0);
 }
 
 // The evening: the day's weather grows the crops and Frost creeps up, then
@@ -409,6 +557,7 @@ export function endDay(run: Run): boolean {
   run.discard.push(...run.hand);
   run.hand = [];
   run.plays = 0;
+  run.dealt = false;
   run.day += 1;
   if (run.day >= RUN_DAYS) {
     run.phase = 'lost';

@@ -1,16 +1,17 @@
 // Seeded randomness: a run is reproducible from its seed, so tests and bug
 // reports can replay the exact same sequence of draws and offerings.
-export type Rng = () => number;
+export type Rng = (() => number) & { state(): number }; // state(): where it is, so a saved run can carry on
 
 export function mulberry32(seed: number): Rng {
   let a = seed >>> 0;
-  return () => {
+  const next = (): number => {
     a = (a + 0x6d2b79f5) >>> 0;
     let t = a;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+  return Object.assign(next, { state: () => a });
 }
 
 export function shuffle<T>(items: T[], rng: Rng): T[] {
