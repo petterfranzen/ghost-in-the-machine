@@ -208,6 +208,11 @@ test('the board takes its size from the window, and the controls sit against it'
   for (const aim of Object.values(AIMS)) assert.ok(aim.label.length <= 5, 'an aim fits its button on a phone');
 });
 
+test('no screen size hides the next wave', () => {
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  for (const [, rule] of css.matchAll(/\.next \{([^}]*)\}/g)) assert.doesNotMatch(rule, /display: none/);
+});
+
 test('the page turns wide on the same words as the board', () => {
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
   assert.ok(css.includes(`@media ${WIDE} {`));
