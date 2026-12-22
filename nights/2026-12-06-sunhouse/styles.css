@@ -108,6 +108,10 @@ h1, h2, h3 { font-family: var(--display); font-weight: 600; }
 .ribbon__safe { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--ink); }
 .ribbon__pace { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); }
 .ribbon__pace.is-past { background: var(--panel); top: 0; bottom: 0; }
+/* What the Gale will add, on the Frost gauge: madder when it would be the end. */
+.ribbon__ahead { position: absolute; inset: 0 auto 0 0; background: repeating-linear-gradient(135deg, var(--frost) 0 2px, transparent 2px 5px); }
+.ribbon__ahead.is-fatal { background: repeating-linear-gradient(135deg, var(--main) 0 3px, transparent 3px 5px); }
+.ribbon:has(.is-fatal) .ribbon__note { color: var(--main); font-weight: 700; }
 .ribbon__note { display: none; font-size: 13px; line-height: 1.15; color: var(--soft); white-space: nowrap; }
 .ribbon.pulse .ribbon__label { animation: pulse 0.8s ease; }
 /* While a number counts, the counting one is drawn over the true one. */
@@ -181,7 +185,7 @@ svg.house { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
   background: linear-gradient(180deg, rgba(247, 227, 166, 0), rgba(247, 227, 166, 0.36)); animation: glow 1.6s ease-in-out infinite;
 }
 @keyframes glow { 50% { opacity: 0.5; } }
-.bed__art--hedge { width: 92px; height: 46px; margin-bottom: -2px; }
+.bed__art--hedge { width: 92px; max-width: 100%; height: 46px; margin-bottom: -2px; }
 .bed__art--hedge svg { width: 100%; height: 100%; display: block; }
 .bed__label { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; min-height: var(--box); background: var(--panel); color: var(--ink); }
 .bed__label .bed__state { color: var(--soft); }
@@ -437,6 +441,7 @@ svg.house { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 
 /* ---- small phones: everything a size down, so both rows of planters stay in sight ---- */
 @media (max-width: 379px) {
+  .start__bench .bed__name { font-size: 14px; }
   .top { gap: 6px; padding: 0 12px; }
   .top__btn { padding: 0 6px; }
   .plays__left { display: none; }
@@ -500,6 +505,7 @@ svg.house { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
   .sheet--choice .choices { flex-direction: row; margin: 6px 0 8px; }
   .choices .card { flex: 1 1 0; grid-template-columns: 70px 1fr; }
   .choices .card__name { font-size: 17px; }
+  .sheet--strain .becomes, .sheet--strain .card__art .plant:first-child { display: none; }
   .start { gap: 5px; padding-bottom: 10px; }
   .start__title { font-size: 28px; }
   .start__lede { font-size: 15px; margin-bottom: 0; }

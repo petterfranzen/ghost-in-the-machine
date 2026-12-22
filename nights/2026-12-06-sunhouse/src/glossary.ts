@@ -23,9 +23,9 @@ export interface Tip {
 
 export const KEYWORDS: Record<string, string> = {
   Bloom: `The village’s goodwill. Deliveries and occasions fill it. Fill it to ${BLOOM_GOAL} before the third winter and the run is won. The marks show where a winning run stands as the first two Gales arrive: ${PACE[0]} and ${PACE[1]}.`,
-  Frost: `The clock. It rises ${FROST_PER_DAY} every day and jumps when a Gale arrives. Every Bloom pushes it back 1 (never below 0), and the stove takes off ${STOVE_WARMTH}. At ${FROST_MAX} the run is lost.`,
+  Frost: `The clock. It rises ${FROST_PER_DAY} every day and jumps when a Gale arrives. Every Bloom pushes it back 1 (never below 0), and the stove takes off ${STOVE_WARMTH}. In High summer the striped part shows where the coming Gale would leave it. At ${FROST_MAX} the run is lost.`,
   Blight: `Rises 1 with every delivery and with the hedge. Above ${BLIGHT_SAFE}, every harvest yields 1 less of each good per level. When a Gale comes, each level withers one growing crop and adds ${GALE_JUMP_PER_BLIGHT} Frost.`,
-  Gale: `A short, bad season, and each year’s is colder. On arrival Frost jumps ${GALE_JUMP[0]}, then ${GALE_JUMP[1]}, then ${GALE_JUMP[2]} (plus ${GALE_JUMP_PER_BLIGHT} per Blight), ripe crops left in the ground rot, fresh goods spoil, and Blight withers growing crops. Nothing grows and nobody trades.`,
+  Gale: `A short, bad season, and each year’s is colder. On arrival Frost jumps ${GALE_JUMP[0]}, then ${GALE_JUMP[1]}, then ${GALE_JUMP[2]} (plus ${GALE_JUMP_PER_BLIGHT} per Blight), ripe crops left in the ground rot, fresh goods spoil, and Blight withers growing crops. Only Winter rye grows, and nobody trades.`,
   Hold: `A filled order waits in your basket, which has room for ${BASKET_MAX}, until you carry it to the village.`,
   Walk: 'The first delivery of a day takes one of your plays. The rest of the basket can go with it for nothing.',
   Strain: `Pick the same crop ${STRAIN_AT} times and it throws a new strain. You choose one of two, and every packet and plant of that crop is that strain for the rest of the run.`,
@@ -76,7 +76,7 @@ const WEATHER_BODY: Record<Weather, string> = {
   rain: 'Crops grow 1, and Water gives 2 today.',
   frost: 'Crops do not grow, unless hardy or mulched (then 1).',
   drought: 'Crops do not grow, unless mulched (then 1).',
-  gale: 'Nothing grows, and nobody trades.',
+  gale: 'Crops do not grow, and nobody trades.',
 };
 
 export function weatherTip(weather: Weather, season: Season, dayLabel: string): Tip {
@@ -94,7 +94,7 @@ export function regularTip(id: RegularId): Tip {
 export function orderTip(order: Order, held: boolean): Tip {
   const r = REGULAR_INFO[order.regular];
   const body = held
-    ? `Filled and waiting in your basket. Deliver it for ${order.bloom} Bloom: Frost falls by as much (not below 0), and Blight rises 1. Nobody trades in a Gale.`
+    ? `Filled and waiting in your basket. Deliver it for ${order.bloom} Bloom: Frost falls by as much (not below 0), and Blight rises 1. The first of the day takes a play. Nobody trades in a Gale.`
     : `${r.name} wants ${goodsText(order.wants)}. Fill it to put it in your basket; deliver it now or later for ${order.bloom} Bloom.`;
   return { title: held ? `Held: ${order.bloom} Bloom` : `Order: ${order.bloom} Bloom`, body, keywords: keywordsIn('Bloom Frost Blight Hold Walk') };
 }

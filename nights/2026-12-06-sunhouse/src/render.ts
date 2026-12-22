@@ -7,7 +7,7 @@ import { cardAs, CARDS, cropAs, CROPS, GOOD_NAME, GOODS, PAGES, PROCESSED_FROM, 
 import type { CardDef, Good, Strains } from './cards.ts';
 import { dayInfo, forecast, RUN_DAYS, SEASON_NAME, WEATHER_NAME, YEARS } from './calendar.ts';
 import {
-  BASKET_MAX, basketFull, BLIGHT_MAX, BLIGHT_SAFE, BLOOM_GOAL, canStoke, canTrade, cropOf, deliveryBloom, frostRelief, FROST_MAX, frostToday, GALE_JUMP,
+  BASKET_MAX, basketFull, BLIGHT_MAX, BLIGHT_SAFE, BLOOM_GOAL, canStoke, canTrade, cropOf, deliveryBloom, frostAhead, frostRelief, FROST_MAX, frostToday, GALE_JUMP,
   GALE_JUMP_PER_BLIGHT, galeJump, giveable, harvestYield, hedgeAvailable, HEDGE_POLLEN, hedgeStands, isRipe, PACE, PLANTERS_MAX, playCost, playsLeft, playsPerDay,
   showBloom, STOVE_WARMTH, targetsFor, thisYear, today, walkCost,
 } from './garden.ts';
@@ -85,7 +85,7 @@ export function cardShort(card: CardDef, strains: Strains = {}): string {
 
 // Where a long card name may break if its card is narrow: a soft hyphen at a
 // syllable, never in the middle of one.
-const NAME_BREAKS: Record<string, string> = { Chamomile: 'Chamo\u00admile', Marigold: 'Mari\u00adgold', Lavender: 'Laven\u00adder', Compost: 'Com\u00adpost', Cloche: 'Clo\u00adche' };
+const NAME_BREAKS: Record<string, string> = { Chamomile: 'Chamo\u00admile', Marigold: 'Mari\u00adgold', Lavender: 'Laven\u00adder', Compost: 'Com\u00adpost', Cloche: 'Clo\u00adche', Millwheat: 'Mill\u00adwheat', Longstraw: 'Long\u00adstraw' };
 const cardName = (name: string): string => esc(NAME_BREAKS[name] ?? name);
 
 export function cardHtml(card: CardDef, opts: { index?: number; choice?: number; selected?: boolean; dim?: boolean; target?: boolean; strains?: Strains } = {}): string {
@@ -127,6 +127,11 @@ function ribbons(v: View): string {
   const nextGale = r.weather.findIndex((w, d) => d >= r.day && w === 'gale');
   const frostNote = info.season === 'gale' ? `The Gale blows: +${frostToday(r, 'gale')} a day` : nextGale > 0 ? `Gale in ${plural(nextGale - r.day, 'day')}: +${galeJump(r)} on arrival` : `+${frostToday(r, 'fair')} a day`;
   const blightNote = r.blight > BLIGHT_SAFE ? `Harvests −${r.blight - BLIGHT_SAFE} each` : r.blightFloor ? `Floor ${r.blightFloor}, safe up to ${BLIGHT_SAFE}` : `Safe up to ${BLIGHT_SAFE}`;
+  // In High summer the Frost gauge shows where the coming Gale would leave it.
+  const ahead = frostAhead(r);
+  const fatal = ahead !== null && ahead >= FROST_MAX;
+  const coming = ahead === null ? '' : `<span class="ribbon__ahead${fatal ? ' is-fatal' : ''}" style="left:${((r.frost / FROST_MAX) * 100).toFixed(1)}%;width:${(((Math.min(ahead, FROST_MAX) - r.frost) / FROST_MAX) * 100).toFixed(1)}%"></span>`;
+  const frostSays = ahead === null ? frostNote : fatal ? `The Gale would end it: ${ahead}` : `${ahead} once the Gale lands`;
   // The two marks on Bloom: where a winning run stands as each Gale arrives.
   const due = PACE[info.year - 1];
   const bloomNote = r.bloom >= due && info.year < YEARS ? `${due} by this Gale: there` : `${due} by ${info.year < YEARS ? 'this Gale' : 'the last'}`;
@@ -135,7 +140,7 @@ function ribbons(v: View): string {
   const safe = `<span class="ribbon__safe" style="left:${((BLIGHT_SAFE / BLIGHT_MAX) * 100).toFixed(1)}%"></span>`;
   return `<section class="ribbons${v.wide ? '' : ' tally'}" aria-label="The three bars">
     ${ribbon('bloom', 'Bloom', r.bloom, BLOOM_GOAL, bloomNote, v.pulse.includes('bloom'), pace)}
-    ${ribbon('frost', 'Frost', r.frost, FROST_MAX, frostNote, v.pulse.includes('frost'))}
+    ${ribbon('frost', 'Frost', r.frost, FROST_MAX, frostSays, v.pulse.includes('frost'), coming)}
     ${ribbon('blight', 'Blight', r.blight, BLIGHT_MAX, blightNote, v.pulse.includes('blight'), floor + safe)}
   </section>`;
 }
@@ -386,7 +391,7 @@ function occasionFacts(o: OccasionOffer): string {
   const rule = YEAR_RULES[o.rule];
   return `<span class="fact"><b>Wants</b><span class="fact__wants">${Object.entries(o.wants).map(([g, n]) => `<span class="want">${goodSvg(g as Good)}<b>${n}</b> ${esc(GOOD_NAME[g as Good])}</span>`).join('')}</span></span>
     <span class="fact"><b>The year</b><span><strong>${esc(rule.name)}.</strong> ${esc(rule.text)}</span></span>
-    <span class="fact"><b>Earns</b><span><strong>${o.bloom}${NB}Bloom.</strong>${o.prize ? ` <strong>${esc(PAGES[o.prize].name)}:</strong> ${esc(PAGES[o.prize].text)}` : ''}</span></span>`;
+    <span class="fact"><b>${'state' in o && o.state === 'done' ? 'Earned' : 'Earns'}</b><span><strong>${o.bloom}${NB}Bloom.</strong>${o.prize ? ` <strong>${esc(PAGES[o.prize].name)}:</strong> ${esc(PAGES[o.prize].text)}` : ''}</span></span>`;
 }
 
 function choiceLayer(r: Run): string {
@@ -471,7 +476,7 @@ function planLayer(r: Run): string {
     const been = i + 1 < now.year;
     return `<li class="plan__year${here ? ' is-now' : ''}${been ? ' is-past' : ''}"><h2>Year ${i + 1}: ${head}${state}</h2>
       ${y && here ? `<div class="plan__facts">${y.state === 'open' ? `<span class="plan__given">Set aside: ${chips(y.wants, y.given)}</span>` : ''}${occasionFacts(y)}</div>` : ''}
-      <p>${been ? `${r.stats.bloomByYear[i]} Bloom that year.${y?.state === 'done' && y.prize ? ` Earned ${esc(PAGES[y.prize].name)}.` : ''}` : `${gale} ${aim}`}</p></li>`;
+      <p>${been ? `${r.stats.bloomByYear[i]} Bloom that year.${y?.state === 'done' && y.prize ? ` <strong>${esc(PAGES[y.prize].name)}:</strong> ${esc(PAGES[y.prize].text)}` : ''}` : `${gale} ${aim}`}</p></li>`;
   }).join('');
   const give = y0 && Object.keys(giveable(r)).length ? '<button class="quiet" type="button" data-give>Set aside what you have</button>' : '';
   const house = HOUSES[r.house];
@@ -512,7 +517,7 @@ function regularTally(r: Run, id: RegularId): string {
 
 // Bloom by year: one pressed column a year, the bar as tall as the Bloom
 // banked and a broken Frost line across it. Both axes run full-height = the
-// whole ribbon (Bloom 96, Frost 30), so the marks read against each other.
+// whole ribbon (Bloom 120, Frost 30), so the marks read against each other.
 function yearChart(r: Run): string {
   const years = Array.from({ length: YEARS }, (_, i) => {
     const bloom = r.stats.bloomByYear[i] ?? 0;
@@ -621,6 +626,6 @@ export function renderShell(v: View): string {
   // Phone: the header and the hand hold still, and the page scrolls between them.
   const table = v.wide
     ? `${header(v)}<main class="page" data-scroll><div class="page__col">${almanacStrip(v)}${garden(v)}${handArea(v)}</div>${village(v)}</main>`
-    : `${header(v)}<main class="page" data-scroll>${ribbons(v)}${almanacStrip(v)}${garden(v)}${village(v)}${pageTags(r)}</main>${handArea(v)}`;
+    : `${header(v)}<main class="page" data-scroll>${ribbons(v)}${almanacStrip(v)}${garden(v)}${village(v)}</main>${handArea(v)}`;
   return `<div class="table${v.wide ? ' table--wide' : ''}">${table}</div>${layers}${sheetLayer(v)}`;
 }

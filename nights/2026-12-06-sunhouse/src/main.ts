@@ -135,7 +135,18 @@ function tipFor(key: string): Tip | null {
     case 'occasion': { const y = thisYear(run); return y ? occasionTip(y) : null; }
     case 'bar': return barTip(value as BarName);
     case 'season': return SEASON_TIP[value as Season];
-    case 'weather': return weatherTip(run.weather[n], dayInfo(n).season, n === run.day ? 'Today' : `Day ${n + 1}`);
+    case 'weather': {
+      const w = run.weather[n];
+      const tip = weatherTip(w, dayInfo(n).season, n === run.day ? 'Today' : `Day ${n + 1}`);
+      // What this run changes about it.
+      const more = [
+        w === 'sun' && yearRule(run, 'lowsun') && 'Low sun: 1 less.',
+        w === 'sun' && run.pages.includes('bees') && 'Bee skeps: 1 more.',
+        (w === 'frost' || w === 'drought') && run.pages.includes('coldframe') && 'Cold frames: every crop grows 1.',
+        (w === 'frost' || w === 'drought') && yearRule(run, 'hard') && 'Hard weather: 2 more Frost.',
+      ].filter(Boolean).join(' ');
+      return more ? { ...tip, body: `${tip.body} ${more}` } : tip;
+    }
     case 'regular': return regularTip(value as RegularId);
     case 'good': return GOOD_TIP(value as Good);
     case 'page': return pageTip(value);

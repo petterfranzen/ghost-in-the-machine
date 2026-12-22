@@ -4,7 +4,7 @@
 // No DOM here; main.ts turns taps into these calls and render.ts draws them.
 import { CARDS, cropAs, CROPS, DRAFT_SEEDS, DRAFT_TOOLS, PROCESS_MAX, PROCESSED_FROM, RAW, STRAIN_AT, STRAINS } from './cards.ts';
 import type { CardDef, Crop, Good, Strains } from './cards.ts';
-import { dayInfo, isSeasonStart, isYearStart, makeWeather, RUN_DAYS, YEARS } from './calendar.ts';
+import { dayInfo, daysToGale, FORECAST_DAYS, isSeasonStart, isYearStart, makeWeather, RUN_DAYS, YEARS } from './calendar.ts';
 import type { Weather } from './calendar.ts';
 import { HOUSES } from './houses.ts';
 import type { House, HouseId } from './houses.ts';
@@ -167,7 +167,7 @@ export const thisYear = (run: Run): YearPlan | null => run.years.find((y) => y.y
 export const yearRule = (run: Run, id: string): boolean => thisYear(run)?.rule === id;
 
 export const has = (run: Run, page: string): boolean => run.pages.includes(page);
-export const handSize = (run: Run): number => HAND_SIZE + (has(run, 'longlight') ? 2 : 0) - (has(run, 'manyhands') ? 1 : 0);
+export const handSize = (run: Run): number => HAND_SIZE + (has(run, 'longlight') ? 2 : 0);
 export const playsPerDay = (run: Run): number => PLAYS_PER_DAY + (has(run, 'manyhands') ? 1 : 0);
 export const playsLeft = (run: Run): number => Math.max(0, playsPerDay(run) - run.plays);
 export const processMax = (run: Run): number => (has(run, 'millwheel') ? 5 : PROCESS_MAX);
@@ -433,7 +433,6 @@ export function give(run: Run): boolean {
 
 function gainPage(run: Run, page: string): void {
   run.pages.push(page);
-  if (page === 'bees') setBlight(run, run.blight + 1);
   if (page === 'earlythaw') run.frost = Math.max(0, run.frost - 8);
 }
 
@@ -472,10 +471,10 @@ export function draftOptions(rng: Rng): string[] {
 // ---- the day
 
 // Blight in the glass lets the Gale in: each level adds to its Frost jump.
-export const SHARP_GALE = 4;
+export const SHARP_GALE = 3;
 export const HARD_FROST = 2;
 export const RUIN_FLOOR = 1;
-export const galeJump = (run: Run): number => GALE_JUMP[today(run).year - 1] + run.blight * GALE_JUMP_PER_BLIGHT + (has(run, 'earlythaw') ? 2 : 0) + (yearRule(run, 'sharp') ? SHARP_GALE : 0);
+export const galeJump = (run: Run): number => GALE_JUMP[today(run).year - 1] + run.blight * GALE_JUMP_PER_BLIGHT + (has(run, 'earlythaw') ? 2 : 0) + (has(run, 'manyhands') ? 3 : 0) + (yearRule(run, 'sharp') ? SHARP_GALE : 0);
 
 // The morning: season turns, then the hand (once any choice is made).
 function beginDay(run: Run): void {
@@ -539,9 +538,20 @@ export function growthToday(run: Run, p: Planter, weather: Weather): number {
 }
 
 export function frostToday(run: Run, weather: Weather): number {
-  return FROST_PER_DAY + (weather === 'gale' && has(run, 'longlight') ? 1 : 0)
+  return FROST_PER_DAY
     + ((weather === 'frost' || weather === 'drought') && yearRule(run, 'hard') ? HARD_FROST : 0)
     + (run.house === 'north' ? 1 : 0);
+}
+
+// Where Frost will stand once this High summer's Gale has landed, if nothing
+// more is done about it: the days left, as far as the almanac shows them, and
+// the jump at today's Blight. The Frost gauge draws it. Null in other seasons.
+export function frostAhead(run: Run): number | null {
+  const left = daysToGale(run.day);
+  if (run.phase !== 'play' || today(run).season !== 'summer') return null;
+  let frost = run.frost + galeJump(run);
+  for (let d = 0; d < left; d += 1) frost += frostToday(run, d < FORECAST_DAYS ? run.weather[run.day + d] : 'fair');
+  return frost;
 }
 
 // The evening: the day's weather grows the crops and Frost creeps up, then

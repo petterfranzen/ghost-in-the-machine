@@ -30,7 +30,7 @@ export const YEAR_RULES: Record<string, YearRule> = {
   lowsun: { id: 'lowsun', name: 'Low sun', text: 'Sunny days grow crops 1 less.' },
   fussy: { id: 'fussy', name: 'Short purses', text: 'Each regular takes only one of their two orders a season.' },
   hard: { id: 'hard', name: 'Hard weather', text: 'Each cold night and each day of drought adds 2 more Frost.' },
-  sharp: { id: 'sharp', name: 'A sharp Gale', text: 'The Gale adds 4 more Frost when it arrives.' },
+  sharp: { id: 'sharp', name: 'A sharp Gale', text: 'The Gale adds 3 more Frost when it arrives.' },
   close: { id: 'close', name: 'Close air', text: 'High summer raises Blight by 1 instead of easing it.' },
 };
 

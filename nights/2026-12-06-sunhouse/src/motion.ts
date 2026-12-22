@@ -203,7 +203,9 @@ export class FxLayer {
 
   // Within a day: a card lands on a planter, or a crop goes to the larder.
   private planters(was: Shown, now: Shown): void {
-    const target = now.beds.findIndex((b, i) => was.beds[i] && b.crop && (b.crop !== was.beds[i].crop || b.growth !== was.beds[i].growth || b.mark !== was.beds[i].mark));
+    // Picked: the bed is empty, or a crop that grows back starts again lower.
+    const cut = now.beds.findIndex((b, i) => was.beds[i]?.crop && (!b.crop || b.growth < was.beds[i].growth));
+    const target = cut >= 0 ? -1 : now.beds.findIndex((b, i) => was.beds[i] && b.crop && (b.crop !== was.beds[i].crop || b.growth !== was.beds[i].growth || b.mark !== was.beds[i].mark));
     if (target >= 0) {
       const b = now.beds[target], old = was.beds[target];
       const to = this.root.querySelector(`[data-planter="${target}"] .bed__box`)?.getBoundingClientRect();
@@ -220,7 +222,6 @@ export class FxLayer {
       else this.play(this.root.querySelector(`[data-planter="${target}"] .mark`), [{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 200 });
       return;
     }
-    const cut = now.beds.findIndex((b, i) => was.beds[i]?.crop && !b.crop);
     const from = this.bedBoxes[cut];
     if (cut < 0 || !from) return;
     const arrived = new Set<Good>();

@@ -186,6 +186,11 @@
     for (let d = day; d < Math.min(RUN_DAYS, day + FORECAST_DAYS); d += 1) out.push({ day: d, weather: weather[d], info: dayInfo(d) });
     return out;
   }
+  function daysToGale(day) {
+    let d = day;
+    while (d < RUN_DAYS && dayInfo(d).season !== "gale") d += 1;
+    return d - day;
+  }
 
   // src/houses.ts
   var TOOLS = ["mill", "dry", "press", "water", "compost"];
@@ -216,7 +221,7 @@
       id: "north",
       name: "North slope",
       line: "Long shadows. The sun comes late and goes early.",
-      rule: "Long nights: Frost rises 3 a day in the Thaw, not 2.",
+      rule: "Long nights: Frost rises 3 a day all year, not 2.",
       deck: ["rye", "rye", "sage", "sage", "marigold", "sweetpea", ...TOOLS],
       first: "rye",
       needs: 1,
@@ -306,7 +311,7 @@
   var PACE = [20, 60, BLOOM_GOAL];
   var FROST_MAX = 30;
   var FROST_PER_DAY = 2;
-  var GALE_JUMP = [7, 11, 15];
+  var GALE_JUMP = [9, 15, 21];
   var GALE_JUMP_PER_BLIGHT = 3;
   var BLIGHT_MAX = 6;
   var BLIGHT_SAFE = 2;
@@ -712,7 +717,14 @@
     return Math.max(0, g);
   }
   function frostToday(run2, weather) {
-    return FROST_PER_DAY + (weather === "gale" && has(run2, "longlight") ? 1 : 0) + ((weather === "frost" || weather === "drought") && yearRule(run2, "hard") ? HARD_FROST : 0) + (run2.house === "north" && today(run2).season === "thaw" ? 1 : 0);
+    return FROST_PER_DAY + (weather === "gale" && has(run2, "longlight") ? 1 : 0) + ((weather === "frost" || weather === "drought") && yearRule(run2, "hard") ? HARD_FROST : 0) + (run2.house === "north" ? 1 : 0);
+  }
+  function frostAhead(run2) {
+    const left = daysToGale(run2.day);
+    if (run2.phase !== "play" || today(run2).season !== "summer") return null;
+    let frost = run2.frost + galeJump(run2);
+    for (let d = 0; d < left; d += 1) frost += frostToday(run2, d < FORECAST_DAYS ? run2.weather[run2.day + d] : "fair");
+    return frost;
   }
   function endDay(run2) {
     if (busy(run2)) return false;
@@ -740,9 +752,9 @@
   // src/glossary.ts
   var KEYWORDS = {
     Bloom: `The village\u2019s goodwill. Deliveries and occasions fill it. Fill it to ${BLOOM_GOAL} before the third winter and the run is won. The marks show where a winning run stands as the first two Gales arrive: ${PACE[0]} and ${PACE[1]}.`,
-    Frost: `The clock. It rises ${FROST_PER_DAY} every day and jumps when a Gale arrives. Every Bloom pushes it back 1 (never below 0), and the stove takes off ${STOVE_WARMTH}. At ${FROST_MAX} the run is lost.`,
+    Frost: `The clock. It rises ${FROST_PER_DAY} every day and jumps when a Gale arrives. Every Bloom pushes it back 1 (never below 0), and the stove takes off ${STOVE_WARMTH}. In High summer the striped part shows where the coming Gale would leave it. At ${FROST_MAX} the run is lost.`,
     Blight: `Rises 1 with every delivery and with the hedge. Above ${BLIGHT_SAFE}, every harvest yields 1 less of each good per level. When a Gale comes, each level withers one growing crop and adds ${GALE_JUMP_PER_BLIGHT} Frost.`,
-    Gale: `A short, bad season, and each year\u2019s is colder. On arrival Frost jumps ${GALE_JUMP[0]}, then ${GALE_JUMP[1]}, then ${GALE_JUMP[2]} (plus ${GALE_JUMP_PER_BLIGHT} per Blight), ripe crops left in the ground rot, fresh goods spoil, and Blight withers growing crops. Nothing grows and nobody trades.`,
+    Gale: `A short, bad season, and each year\u2019s is colder. On arrival Frost jumps ${GALE_JUMP[0]}, then ${GALE_JUMP[1]}, then ${GALE_JUMP[2]} (plus ${GALE_JUMP_PER_BLIGHT} per Blight), ripe crops left in the ground rot, fresh goods spoil, and Blight withers growing crops. Only Winter rye grows, and nobody trades.`,
     Hold: `A filled order waits in your basket, which has room for ${BASKET_MAX}, until you carry it to the village.`,
     Walk: "The first delivery of a day takes one of your plays. The rest of the basket can go with it for nothing.",
     Strain: `Pick the same crop ${STRAIN_AT} times and it throws a new strain. You choose one of two, and every packet and plant of that crop is that strain for the rest of the run.`,
@@ -782,7 +794,7 @@
     rain: "Crops grow 1, and Water gives 2 today.",
     frost: "Crops do not grow, unless hardy or mulched (then 1).",
     drought: "Crops do not grow, unless mulched (then 1).",
-    gale: "Nothing grows, and nobody trades."
+    gale: "Crops do not grow, and nobody trades."
   };
   function weatherTip(weather, season, dayLabel) {
     return { title: `${dayLabel}: ${WEATHER_NAME[weather]}`, body: `${SEASON_NAME[season]}. ${WEATHER_BODY[weather]}` };
@@ -794,7 +806,7 @@
   }
   function orderTip(order, held) {
     const r = REGULAR_INFO[order.regular];
-    const body = held ? `Filled and waiting in your basket. Deliver it for ${order.bloom} Bloom: Frost falls by as much (not below 0), and Blight rises 1. Nobody trades in a Gale.` : `${r.name} wants ${goodsText(order.wants)}. Fill it to put it in your basket; deliver it now or later for ${order.bloom} Bloom.`;
+    const body = held ? `Filled and waiting in your basket. Deliver it for ${order.bloom} Bloom: Frost falls by as much (not below 0), and Blight rises 1. The first of the day takes a play. Nobody trades in a Gale.` : `${r.name} wants ${goodsText(order.wants)}. Fill it to put it in your basket; deliver it now or later for ${order.bloom} Bloom.`;
     return { title: held ? `Held: ${order.bloom} Bloom` : `Order: ${order.bloom} Bloom`, body, keywords: keywordsIn("Bloom Frost Blight Hold Walk") };
   }
   function cropTip(cropId, strains = {}) {
@@ -1014,7 +1026,8 @@
     }
     // Within a day: a card lands on a planter, or a crop goes to the larder.
     planters(was, now) {
-      const target = now.beds.findIndex((b, i) => was.beds[i] && b.crop && (b.crop !== was.beds[i].crop || b.growth !== was.beds[i].growth || b.mark !== was.beds[i].mark));
+      const cut = now.beds.findIndex((b, i) => was.beds[i]?.crop && (!b.crop || b.growth < was.beds[i].growth));
+      const target = cut >= 0 ? -1 : now.beds.findIndex((b, i) => was.beds[i] && b.crop && (b.crop !== was.beds[i].crop || b.growth !== was.beds[i].growth || b.mark !== was.beds[i].mark));
       if (target >= 0) {
         const b = now.beds[target], old = was.beds[target];
         const to = this.root.querySelector(`[data-planter="${target}"] .bed__box`)?.getBoundingClientRect();
@@ -1032,7 +1045,6 @@
         else this.play(this.root.querySelector(`[data-planter="${target}"] .mark`), [{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 200 });
         return;
       }
-      const cut = now.beds.findIndex((b, i) => was.beds[i]?.crop && !b.crop);
       const from = this.bedBoxes[cut];
       if (cut < 0 || !from) return;
       const arrived = /* @__PURE__ */ new Set();
@@ -1345,7 +1357,7 @@
       for (let i = 0; i < 9; i += 1) waves += `M${x(0.03 + i * 0.115)} ${y(12 + i * 17 % 34)} q9 -5 18 0 t18 0 `;
       return `${land(`M0 ${y(0)} V${y(58)} H${w} V${y(0)}z`, 0.5)}<path d="${waves}" fill="none" stroke="#CFE3EA" stroke-width="1.6" opacity=".5"/><path d="M${x(0.7)} ${y(60)} v-34 l22 28z M${x(0.7)} ${y(60)} h-3 v-24 l-13 20z M${f1(w * 0.7 - 20)} ${y(58)} h46 l-7 9 h-31z" fill="#F3EDDC" opacity=".8"/>`;
     }
-    if (at === "north") return land(`M0 ${y(0)} V${y(70)} L${x(0.2)} ${y(138)} L${x(0.36)} ${y(64)} L${x(0.5)} ${y(98)} L${x(0.74)} ${y(168)} L${x(0.92)} ${y(80)} L${w} ${y(104)} V${y(0)}z`, 0.5) + `<path d="M${x(0.2)} ${y(138)} l${f1(-w * 0.03)} 16 l${f1(w * 0.012)} 14 l${f1(w * 0.02)} -6 l${f1(w * 0.02)} 9 l${f1(w * 0.012)} -2z M${x(0.74)} ${y(168)} l${f1(-w * 0.04)} 20 l${f1(w * 0.026)} -5 l${f1(w * 0.02)} 10 l${f1(w * 0.03)} -5z" fill="#EAF2F2" opacity=".75"/>`;
+    if (at === "north") return land(`M0 ${y(0)} V${y(70)} L${x(0.2)} ${y(138)} L${x(0.36)} ${y(64)} L${x(0.5)} ${y(98)} L${x(0.74)} ${y(168)} L${x(0.92)} ${y(80)} L${w} ${y(104)} V${y(0)}z`, 0.5) + `<path d="M${x(0.2)} ${y(138)} L${x(0.16)} ${y(124.4)} L${x(0.192)} ${y(118)} L${x(0.21)} ${y(126)} L${x(0.232)} ${y(123.2)}z M${x(0.74)} ${y(168)} L${x(0.692)} ${y(154)} L${x(0.724)} ${y(146)} L${x(0.75)} ${y(156)} L${x(0.776)} ${y(150.4)}z" fill="#EAF2F2" opacity=".75"/>`;
     if (at === "ruin") {
       let trees = `M0 ${y(0)} `, ivy = "";
       for (let i = 0; i <= 12; i += 1) trees += `L${x((i - 0.5) / 12)} ${y(48)} L${x(i / 12)} ${y(96 + i * 37 % 46)} `;
@@ -1462,7 +1474,7 @@
     }
     return SHORT[card.id] ?? "";
   }
-  var NAME_BREAKS = { Chamomile: "Chamo\xADmile", Marigold: "Mari\xADgold", Lavender: "Laven\xADder", Compost: "Com\xADpost", Cloche: "Clo\xADche" };
+  var NAME_BREAKS = { Chamomile: "Chamo\xADmile", Marigold: "Mari\xADgold", Lavender: "Laven\xADder", Compost: "Com\xADpost", Cloche: "Clo\xADche", Millwheat: "Mill\xADwheat", Longstraw: "Long\xADstraw" };
   var cardName = (name) => esc(NAME_BREAKS[name] ?? name);
   function cardHtml(card, opts = {}) {
     const strains = opts.strains ?? {};
@@ -1496,6 +1508,10 @@
     const nextGale = r.weather.findIndex((w, d) => d >= r.day && w === "gale");
     const frostNote = info.season === "gale" ? `The Gale blows: +${frostToday(r, "gale")} a day` : nextGale > 0 ? `Gale in ${plural(nextGale - r.day, "day")}: +${galeJump(r)} on arrival` : `+${frostToday(r, "fair")} a day`;
     const blightNote = r.blight > BLIGHT_SAFE ? `Harvests \u2212${r.blight - BLIGHT_SAFE} each` : r.blightFloor ? `Floor ${r.blightFloor}, safe up to ${BLIGHT_SAFE}` : `Safe up to ${BLIGHT_SAFE}`;
+    const ahead = frostAhead(r);
+    const fatal = ahead !== null && ahead >= FROST_MAX;
+    const coming = ahead === null ? "" : `<span class="ribbon__ahead${fatal ? " is-fatal" : ""}" style="left:${(r.frost / FROST_MAX * 100).toFixed(1)}%;width:${((Math.min(ahead, FROST_MAX) - r.frost) / FROST_MAX * 100).toFixed(1)}%"></span>`;
+    const frostSays = ahead === null ? frostNote : fatal ? `The Gale would end it: ${ahead}` : `${ahead} once the Gale lands`;
     const due = PACE[info.year - 1];
     const bloomNote = r.bloom >= due && info.year < YEARS ? `${due} by this Gale: there` : `${due} by ${info.year < YEARS ? "this Gale" : "the last"}`;
     const pace = PACE.slice(0, -1).map((n) => `<span class="ribbon__pace${r.bloom >= n ? " is-past" : ""}" style="left:${(n / BLOOM_GOAL * 100).toFixed(1)}%"></span>`).join("");
@@ -1503,7 +1519,7 @@
     const safe = `<span class="ribbon__safe" style="left:${(BLIGHT_SAFE / BLIGHT_MAX * 100).toFixed(1)}%"></span>`;
     return `<section class="ribbons${v.wide ? "" : " tally"}" aria-label="The three bars">
     ${ribbon("bloom", "Bloom", r.bloom, BLOOM_GOAL, bloomNote, v.pulse.includes("bloom"), pace)}
-    ${ribbon("frost", "Frost", r.frost, FROST_MAX, frostNote, v.pulse.includes("frost"))}
+    ${ribbon("frost", "Frost", r.frost, FROST_MAX, frostSays, v.pulse.includes("frost"), coming)}
     ${ribbon("blight", "Blight", r.blight, BLIGHT_MAX, blightNote, v.pulse.includes("blight"), floor + safe)}
   </section>`;
   }
@@ -1710,7 +1726,7 @@
     const rule = YEAR_RULES[o.rule];
     return `<span class="fact"><b>Wants</b><span class="fact__wants">${Object.entries(o.wants).map(([g, n]) => `<span class="want">${goodSvg(g)}<b>${n}</b> ${esc(GOOD_NAME[g])}</span>`).join("")}</span></span>
     <span class="fact"><b>The year</b><span><strong>${esc(rule.name)}.</strong> ${esc(rule.text)}</span></span>
-    <span class="fact"><b>Earns</b><span><strong>${o.bloom}${NB}Bloom.</strong>${o.prize ? ` <strong>${esc(PAGES[o.prize].name)}:</strong> ${esc(PAGES[o.prize].text)}` : ""}</span></span>`;
+    <span class="fact"><b>${"state" in o && o.state === "done" ? "Earned" : "Earns"}</b><span><strong>${o.bloom}${NB}Bloom.</strong>${o.prize ? ` <strong>${esc(PAGES[o.prize].name)}:</strong> ${esc(PAGES[o.prize].text)}` : ""}</span></span>`;
   }
   function choiceLayer(r) {
     const choice = r.pending[0];
@@ -1788,7 +1804,7 @@
       const been = i + 1 < now.year;
       return `<li class="plan__year${here ? " is-now" : ""}${been ? " is-past" : ""}"><h2>Year ${i + 1}: ${head}${state}</h2>
       ${y && here ? `<div class="plan__facts">${y.state === "open" ? `<span class="plan__given">Set aside: ${chips(y.wants, y.given)}</span>` : ""}${occasionFacts(y)}</div>` : ""}
-      <p>${been ? `${r.stats.bloomByYear[i]} Bloom that year.${y?.state === "done" && y.prize ? ` Earned ${esc(PAGES[y.prize].name)}.` : ""}` : `${gale} ${aim}`}</p></li>`;
+      <p>${been ? `${r.stats.bloomByYear[i]} Bloom that year.${y?.state === "done" && y.prize ? ` <strong>${esc(PAGES[y.prize].name)}:</strong> ${esc(PAGES[y.prize].text)}` : ""}` : `${gale} ${aim}`}</p></li>`;
     }).join("");
     const give2 = y0 && Object.keys(giveable(r)).length ? '<button class="quiet" type="button" data-give>Set aside what you have</button>' : "";
     const house2 = HOUSES[r.house];
@@ -1909,7 +1925,7 @@
     if (v.screen === "start") return startScreen(v) + sheetLayer(v);
     const r = v.run;
     const layers = v.screen === "won" || v.screen === "lost" ? endLayer(v) : v.coach !== null ? coachLayer(v) : r.pending.length ? choiceLayer(r) : v.deckOpen ? deckLayer(r) : v.planOpen ? planLayer(r) : "";
-    const table = v.wide ? `${header(v)}<main class="page" data-scroll><div class="page__col">${almanacStrip(v)}${garden(v)}${handArea(v)}</div>${village(v)}</main>` : `${header(v)}<main class="page" data-scroll>${ribbons(v)}${almanacStrip(v)}${garden(v)}${village(v)}${pageTags(r)}</main>${handArea(v)}`;
+    const table = v.wide ? `${header(v)}<main class="page" data-scroll><div class="page__col">${almanacStrip(v)}${garden(v)}${handArea(v)}</div>${village(v)}</main>` : `${header(v)}<main class="page" data-scroll>${ribbons(v)}${almanacStrip(v)}${garden(v)}${village(v)}</main>${handArea(v)}`;
     return `<div class="table${v.wide ? " table--wide" : ""}">${table}</div>${layers}${sheetLayer(v)}`;
   }
 
@@ -2019,8 +2035,17 @@
         return barTip(value);
       case "season":
         return SEASON_TIP[value];
-      case "weather":
-        return weatherTip(run.weather[n], dayInfo(n).season, n === run.day ? "Today" : `Day ${n + 1}`);
+      case "weather": {
+        const w = run.weather[n];
+        const tip = weatherTip(w, dayInfo(n).season, n === run.day ? "Today" : `Day ${n + 1}`);
+        const more = [
+          w === "sun" && yearRule(run, "lowsun") && "Low sun: 1 less.",
+          w === "sun" && run.pages.includes("bees") && "Bee skeps: 1 more.",
+          (w === "frost" || w === "drought") && run.pages.includes("coldframe") && "Cold frames: every crop grows 1.",
+          (w === "frost" || w === "drought") && yearRule(run, "hard") && "Hard weather: 2 more Frost."
+        ].filter(Boolean).join(" ");
+        return more ? { ...tip, body: `${tip.body} ${more}` } : tip;
+      }
       case "regular":
         return regularTip(value);
       case "good":

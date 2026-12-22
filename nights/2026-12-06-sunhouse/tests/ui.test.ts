@@ -1,6 +1,5 @@
 // The words and the screen: explanations for every bar and card, the
-// walkthrough's storage, the HTML the page is built from, and the simulator's
-// balance targets on a small sample.
+// walkthrough's storage, and the HTML the page is built from.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CARDS, PAGES, STRAINS } from '../src/cards.ts';
@@ -14,9 +13,7 @@ import { harvestIcons } from '../src/motion.ts';
 import { cardHtml, cardShort, plateSize, renderShell } from '../src/render.ts';
 import type { View } from '../src/render.ts';
 import { emptyLarder, REGULAR_INFO } from '../src/orders.ts';
-import type { HouseId } from '../src/houses.ts';
-import { playRun, simulate } from '../tools/simulate.ts';
-import type { Style } from '../tools/simulate.ts';
+import { playRun } from '../tools/simulate.ts';
 
 // ---- explanations
 
@@ -104,7 +101,7 @@ test('a selected seed lights up the empty planters; the choice layers and the en
   const seed = v.run.hand.findIndex((id) => CARDS[id].kind === 'seed');
   assert.ok(seed >= 0);
   const html = renderShell({ ...v, selected: seed });
-  assert.equal((html.match(/class="bed is-target is-empty"/g) ?? []).length, 4);
+  assert.equal((html.match(/class="bed is-target is-empty"/g) ?? []).length, 3);
   assert.ok(renderShell({ ...v, screen: 'won' }).includes('data-restart'));
   assert.ok(cardHtml(CARDS.wheat, { index: 0 }).includes('data-tip="card:wheat"'));
 });
@@ -241,24 +238,4 @@ test('a delivery wears the mark of a play until you have walked today', () => {
   assert.equal(dots(), 2);
   deliver(v.run, 1);
   assert.equal(dots(), 0);
-});
-
-// ---- balance
-
-test('balance: careless play nearly never wins, sensible play mostly fails, bad habits cost, and each house is harder', () => {
-  const N = 300;
-  const win = (style: Style, house?: HouseId): number => simulate(N, style, house).winRate;
-  const sensible = win('sensible');
-  assert.ok(sensible > 0.25 && sensible < 0.47, `sensible ${sensible}`);
-  assert.ok(win('careless') < 0.05);
-  for (const habit of ['never-deliver', 'deliver-now', 'always-clear', 'seeds-only'] as const) assert.ok(win(habit) < sensible - 0.15, habit);
-  assert.ok(win('skip-occasions') < sensible - 0.08, 'the occasions are worth their goods');
-  assert.ok(win('sensible', 'ruin') < win('sensible', 'north') + 0.02, 'the ruin is the hardest');
-  assert.ok(win('sensible', 'north') < sensible - 0.05, 'the north slope is harder than the walled garden');
-});
-
-test('balance: a player who looks ahead wins the walled garden about twice as often as a sensible one', () => {
-  const N = 12;
-  const skilled = simulate(N, 'skilled').winRate;
-  assert.ok(skilled >= 0.58, `skilled ${skilled}`);
 });

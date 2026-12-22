@@ -1,7 +1,7 @@
 // A smoke check for Sunhouse: serves dist/ and plays it on a 390x844 phone by
 // touch and on a 1280x800 desktop with a mouse and keyboard: the first-run
-// walkthrough (remembered, and fine when storage throws), the almanac page and
-// seed draft, explanations by tap, hold, hover and focus, sowing a seed,
+// walkthrough (remembered, and fine when storage throws), the glasshouses, the
+// year's occasion, the seed draft and a changing crop, the plan, a saved run, explanations by tap, hold, hover and focus, sowing a seed,
 // filling and delivering an order, ending days through a Gale to the end of a
 // run and starting again by touch, and that every text fits its box.
 // Needs Playwright. Run:
@@ -54,7 +54,8 @@ async function open(options, init) {
 async function tap(page, selector) {
   const locator = page.locator(selector).first();
   if ((await locator.count()) === 0) return false;
-  await locator.scrollIntoViewIfNeeded();
+  // The page may be redrawn under it (the message line's own timer): look again.
+  await locator.scrollIntoViewIfNeeded().catch(() => locator.scrollIntoViewIfNeeded());
   const b = await locator.boundingBox();
   if (!b) return false;
   await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
@@ -111,7 +112,7 @@ async function unreachable(page) {
     // Only the part of the page in view: the scrolling journal clips the rest.
     const view = b.closest('[data-scroll]')?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
     const y = r.top + r.height / 2;
-    if (r.width === 0 || y < view.top || y > view.bottom) return false;
+    if (r.width === 0 || y < view.top || y > view.bottom - 8) return false;
     const x = r.left + r.width / 2;
     const hit = document.elementFromPoint(x, y);
     return hit && !b.contains(hit) && !hit.closest('.layer, .coach');
@@ -169,6 +170,11 @@ async function makeChoices(page, tapFn) {
 
 const { context: phone, page } = await open(PHONE);
 check((await count(page, '[data-start]')) === 1, 'no start button');
+check((await count(page, '[data-house]')) === 4 && (await count(page, '[data-house]:disabled')) === 2, 'the first page does not offer two of four glasshouses');
+await tap(page, '[data-house="sea"]');
+check(/Salt air/.test(await text(page, '.start__rule')), 'picking a glasshouse does not tell its rule');
+await tap(page, '[data-house="walled"]');
+check((await spills(page)).length === 0, `text spills on the first page: ${(await spills(page)).join(' | ')}`);
 await tap(page, '[data-start]');
 
 // The walkthrough points at each part in turn.
@@ -185,18 +191,19 @@ for (let i = 0; i < 7; i += 1) {
   check(!covered, `the walkthrough box covers its target on step ${i + 1}`);
   await tap(page, '[data-coach-next]');
 }
-check(targets.join() === 'bloom,frost,blight,almanac,garden,village,hand', `the walkthrough pointed at ${targets.join()}`);
+check(targets.join() === 'bloom,frost,blight,year,garden,village,hand', `the walkthrough pointed at ${targets.join()}`);
 check((await count(page, '.coach')) === 0, 'the walkthrough did not close after its last step');
 check(await page.evaluate(() => {
   const r = document.querySelector('.ribbons').getBoundingClientRect();
   const v = document.querySelector('[data-scroll]').getBoundingClientRect();
   return r.top >= v.top - 1 && r.bottom <= v.bottom + 1;
 }), 'after the walkthrough the three bars are not in view');
-check(/Bloom 0\/96/.test((await text(page, '.tally')).replace(/\s+/g, ' ')) && (await page.locator('.tally').isVisible()), 'no tally of the three bars under the header on a phone');
+check(/Bloom 0\/120/.test((await text(page, '.tally')).replace(/\s+/g, ' ')) && (await page.locator('.tally').isVisible()), 'no tally of the three bars under the header on a phone');
 
-// A new year opens with an almanac page, then a seed draft.
-check((await count(page, '.leaf')) === 3, 'the first almanac page does not offer three rules');
-check(await wholeSheet(page), 'the almanac page needs scrolling at 390x844');
+// A new year opens with two occasions, then a seed draft.
+check((await count(page, '.invite')) === 2, 'the year does not open with two occasions');
+await page.screenshot({ path: join(HERE, 'phone-year.png') });
+check(await wholeSheet(page), 'the choice of occasion needs scrolling at 390x844');
 await tap(page, '[data-choose="1"]');
 check((await count(page, '.sheet--choice .card')) === 3, 'the seed draft does not offer three packets');
 check((await count(page, '[data-skip-draft]')) === 1, 'the seed draft cannot be left');
@@ -232,9 +239,9 @@ check((await count(page, '[data-hand] .card.is-selected')) === 0, 'holding a car
 const seedIndex = await page.$$eval('[data-hand] .card', (cards) => cards.findIndex((c) => c.classList.contains('card--seed')));
 check(seedIndex >= 0, 'no seed packet in the opening hand');
 await tap(page, `[data-card="${seedIndex}"]`);
-check((await count(page, '.bed.is-target')) === 4, 'a picked seed does not light up the four empty planters');
+check((await count(page, '.bed.is-target')) === 3, 'a picked seed does not light up the three empty planters');
 await tap(page, '.bed.is-target');
-check((await count(page, '.bed.is-empty')) === 3, 'tapping a glowing planter did not sow it');
+check((await count(page, '.bed.is-empty')) === 2, 'tapping a glowing planter did not sow it');
 check((await count(page, '.plays__dots i.on')) === playsBefore - 1, 'sowing did not use a play');
 check((await count(page, '.toast')) === 0 && /sown/i.test(await text(page, '.hint')), 'what just happened is not told in the hint line');
 await page.screenshot({ path: join(HERE, 'phone.png') });
@@ -243,17 +250,40 @@ check((await spills(page)).length === 0, `text spills at 390px: ${(await spills(
 check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'sideways scroll');
 check((await unreachable(page)).length === 0, `controls covered at 390px: ${(await unreachable(page)).join(' | ')}`);
 
+// The year's occasion opens the plan of all three years.
+await tap(page, '.when');
+check((await count(page, '.plan__year')) === 3, 'the date does not open the three years');
+await tap(page, '[data-close]');
+
 // Play on by touch: sow, harvest, fill and deliver an order, see a Gale shut
 // the regulars in, and keep ending days until the run ends.
 let filled = false;
 let delivered = false;
 let sawGale = false;
 let ended = false;
+let strain = false;
+let given = false;
 for (let day = 0; day < 60 && !ended; day += 1) {
   await makeChoices(page, tap);
+  if (day === 3) {
+    // Closing the page and coming back loses nothing.
+    const table = async () => [await text(page, '.when'), await text(page, '.tally'), await text(page, '.garden'), await text(page, '.larder'), await text(page, '.hand')].join();
+    const was = await table();
+    await page.reload({ waitUntil: 'load' });
+    await tap(page, '[data-carry-on]');
+    check((await table()) === was, 'the saved run did not carry on where it was');
+  }
   if (await count(page, '[data-restart]')) { ended = true; break; }
   if (day < 14) for (const what of await layout(page, true)) check(false, `390px, turn ${day + 1}: ${what}`);
-  while (await count(page, '.bed.is-ripe')) await tap(page, '.bed.is-ripe');
+  while (await count(page, '.bed.is-ripe')) {
+    await tap(page, '.bed.is-ripe');
+    if (await count(page, '.sheet--strain')) {
+      strain = true;
+      check((await count(page, '[data-choose]')) === 2 && (await wholeSheet(page)), 'a changing crop does not offer two strains on one screen');
+      await tap(page, '[data-choose="0"]');
+    }
+  }
+  if (await count(page, '[data-give]')) { await tap(page, '[data-give]'); given = true; }
   for (let i = 0; i < 2; i += 1) {
     const seed = await page.$$eval('[data-hand] .card', (cards) => cards.findIndex((c) => c.classList.contains('card--seed')));
     if (seed < 0 || !(await count(page, '.bed.is-empty')) || !(await count(page, '.plays__dots i.on'))) break;
@@ -266,10 +296,10 @@ for (let day = 0; day < 60 && !ended; day += 1) {
     for (const what of await layout(page, true)) check(false, `390px, turn ${day + 1}, an order filled: ${what}`);
     check((await spills(page)).length === 0, `text spills at 390px, an order filled: ${(await spills(page)).join(' | ')}`);
   }
-  if (!delivered && (await count(page, '.held:not(.is-shut)'))) {
+  if ((await count(page, '.held:not(.is-shut):not(.is-spent)'))) {
     const bloom = await firstNumber(page, '.ribbon--bloom .ribbon__value');
     await tap(page, '.held:not(.is-shut)');
-    delivered = (await firstNumber(page, '.ribbon--bloom .ribbon__value')) > bloom;
+    delivered ||= (await firstNumber(page, '.ribbon--bloom .ribbon__value')) > bloom;
   }
   if (/Gale/.test(await text(page, '.when__season'))) {
     sawGale = true;
@@ -278,6 +308,8 @@ for (let day = 0; day < 60 && !ended; day += 1) {
   await tap(page, '[data-end]');
   if (await count(page, '[data-restart]')) ended = true;
 }
+check(strain, 'no crop changed its strain');
+check(given, 'never set goods aside for the occasion');
 check(filled, 'never filled an order');
 check(delivered, 'delivering a held order did not add Bloom');
 check(sawGale, 'never reached a Gale');
@@ -285,9 +317,9 @@ check(ended, 'the run never ended');
 if (ended) {
   await page.screenshot({ path: join(HERE, 'phone-end.png') });
   const endText = await text(page, '.sheet--end');
-  check(/in flower/.test(endText) || /Bloom reached \d+ of 96/.test(endText), 'the loss page does not say how much Bloom was reached');
+  check(/in flower/.test(endText) || /Bloom reached \d+ of 120/.test(endText), 'the loss page does not say how much Bloom was reached');
   await tap(page, '[data-restart]');
-  check((await count(page, '[data-restart]')) === 0 && (await count(page, '.ribbons')) === 1, 'tapping "Plant a new sunhouse" did not start a new run');
+  check((await count(page, '[data-restart]')) === 0 && (await count(page, '.ribbons')) === 1, 'tapping "Try again" did not start a new run');
   check((await count(page, '.coach')) === 0, 'the walkthrough showed again after it was finished');
 }
 await phone.close();
@@ -300,7 +332,7 @@ await tap(blocked.page, '[data-start]');
 check(await blocked.page.locator('.coach').isVisible(), 'no walkthrough when storage is blocked');
 await tap(blocked.page, '[data-coach-skip]');
 check((await count(blocked.page, '.coach')) === 0, 'Skip did not close the walkthrough when storage is blocked');
-check((await count(blocked.page, '.leaf')) === 3, 'no almanac page after skipping the walkthrough');
+check((await count(blocked.page, '.invite')) === 2, 'no occasions after skipping the walkthrough');
 await blocked.context.close();
 
 // ---------------------------------------------------------------- the desktop
@@ -330,10 +362,10 @@ check(await desk.locator('#tip').isVisible(), 'focusing a ribbon by keyboard did
 const seedAt = await desk.$$eval('[data-hand] .card', (cards) => cards.findIndex((c) => c.classList.contains('card--seed')));
 await desk.focus(`[data-card="${seedAt}"]`);
 await desk.keyboard.press('Enter');
-check((await count(desk, '.bed.is-target')) === 4, 'Enter on a seed did not pick it');
+check((await count(desk, '.bed.is-target')) === 3, 'Enter on a seed did not pick it');
 await desk.focus('.bed.is-target');
 await desk.keyboard.press('Enter');
-check((await count(desk, '.bed.is-empty')) === 3, 'Enter on a glowing planter did not sow it');
+check((await count(desk, '.bed.is-empty')) === 2, 'Enter on a glowing planter did not sow it');
 await desk.keyboard.press('Escape');
 await desk.click('[data-end]');
 await desk.waitForTimeout(150);
@@ -350,6 +382,7 @@ check((await unreachable(desk)).length === 0, `controls covered at 1280px: ${(aw
 check(await desk.evaluate(() => [...document.fonts].some((f) => f.family.includes('Fraunces') && f.status === 'loaded') && [...document.fonts].some((f) => f.family.includes('Alegreya') && f.status === 'loaded')), 'the two typefaces did not load');
 check((await count(desk, '[data-end]')) === 1, 'there is not exactly one End the day button');
 for (let day = 2; day < 14 && !(await count(desk, '[data-restart]')); day += 1) {
+  while (await count(desk, '.bed.is-ripe')) { await desk.click('.bed.is-ripe'); while (await count(desk, '[data-choose]')) await desk.click('[data-choose="0"]'); }
   for (let i = 0; i < 3 && (await count(desk, '[data-choose]')); i += 1) await desk.click('[data-choose="0"]');
   if (day === 7 && (await count(desk, '[data-hedge]'))) { await desk.click('[data-hedge]'); await desk.click('[data-hedge-confirm]'); check((await count(desk, '[data-planter]')) === 5, 'cutting the hedge did not add a planter'); }
   const seed = await desk.$$eval('[data-hand] .card', (cards) => cards.findIndex((c) => c.classList.contains('card--seed')));
@@ -366,6 +399,32 @@ for (let day = 2; day < 14 && !(await count(desk, '[data-restart]')); day += 1) 
 }
 await wide.close();
 
+// ------------------------------------------- short phones, a phone on its side
+
+for (const [width, height] of [[390, 664], [360, 740], [844, 390], [1280, 720], [1440, 900]]) {
+  const { context, page: p } = await open({ viewport: { width, height }, hasTouch: width < 900, isMobile: width < 900 });
+  const at = `${width}x${height}`;
+  const look = async (what) => {
+    check((await spills(p)).length === 0, `${at}, ${what}: text spills: ${(await spills(p)).join(' | ')}`);
+    check((await unreachable(p)).length === 0, `${at}, ${what}: covered: ${(await unreachable(p)).join(' | ')}`);
+    check(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${at}, ${what}: scrolls sideways`);
+  };
+  await look('first page');
+  await p.click('[data-start]');
+  await p.click('[data-coach-skip]');
+  for (let day = 0; day < 8; day += 1) {
+    while (await count(p, '[data-choose]')) await p.evaluate(() => document.querySelector('[data-choose]').click());
+    await p.waitForTimeout(1000); // the night's own time
+    await look(`day ${day + 1}`);
+    if (width >= 900) for (const what of await layout(p, false)) check(false, `${at}, day ${day + 1}: ${what}`);
+    check(await p.evaluate(() => [...document.querySelectorAll('.bed__box, .bed__label, [data-hand] .card, [data-end]')].every((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 1; })), `${at}, day ${day + 1}: a planter or a card is off the screen`);
+    if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${at}-${day + 1}.png` });
+    await p.evaluate(() => { const press = (x) => { const el = document.querySelector(x); el?.click(); return !!el; }; while (press('.bed.is-ripe')) while (press('[data-choose]')); for (let i = 0; i < 2; i += 1) if (document.querySelector('.bed.is-empty') && press('[data-hand] .card--seed')) press('.bed.is-target'); press('.can-fill'); });
+    await p.click('[data-end]');
+  }
+  await context.close();
+}
+
 // ---------------------------------------------------------------- the motion
 
 // The same three seasons' worth of play with motion, without it, and in a
@@ -378,7 +437,8 @@ async function playThrough(options, { days, wait, each }) {
   const press = async (sel) => { const hit = await p.evaluate((s) => { const el = document.querySelector(s); el?.click(); return !!el; }, sel); if (hit) { if (each) await each(p, sel); if (wait) await p.waitForTimeout(wait); } return hit; };
   for (let day = 0; day < days; day += 1) {
     while (await press('[data-choose="0"]'));
-    while (await press('.bed.is-ripe'));
+    while (await press('.bed.is-ripe')) while (await press('[data-choose="0"]'));
+    await press('[data-give]');
     if ((await count(p, '.bed.is-empty')) && (await count(p, '[data-hand] .card--seed'))) { await press('[data-hand] .card--seed'); await press('.bed.is-target'); }
     if (await press('.order.can-fill')) await press('.held:not(.is-shut)');
     await press('[data-end]');
@@ -405,7 +465,7 @@ check(still === slow, 'playing without motion gives another page');
   await p.click('[data-coach-skip]');
   await makeChoices(p, tap);
   const day = await p.evaluate(() => { for (let i = 0; i < 4; i += 1) document.querySelector('[data-end]').click(); return document.querySelector('.when__season').textContent; });
-  check(/day 5\//.test(day), `four quick presses of End the day led to "${day}"`);
+  check(/5\/5/.test(day), `four quick presses of End the day led to "${day}"`);
   // Mid-flight, every control still answers to a tap.
   check((await moving(p)) > 0 && (await unreachable(p)).length === 0, 'the moving night gets in the way of a control');
   await context.close();
@@ -416,10 +476,12 @@ const esbuild = require('esbuild');
 const bundle = await esbuild.build({
   stdin: { contents: `
     import { cardHtml, plateSize, renderShell } from './src/render.ts';
-    import { CARDS, PAGES } from './src/cards.ts';
+    import { cardAs, CARDS, PAGES, STRAINS } from './src/cards.ts';
     import { newRun } from './src/garden.ts';
-    window.__allCards = (draft) => Object.values(CARDS).map((c, i) => cardHtml(c, draft ? { choice: i } : { index: i })).join('');
-    // Every three almanac pages a third year can hold, in each season: which names are cut short?
+    const plain = Object.values(CARDS).map((c) => [c, {}]);
+    const grown = Object.entries(STRAINS).flatMap(([crop, two]) => two.map((x) => [cardAs(crop, { [crop]: x.id }), { [crop]: x.id }]));
+    window.__allCards = (draft) => [...plain, ...grown].map(([c, strains], i) => cardHtml(c, draft ? { choice: i, strains } : { index: i, strains })).join('');
+    // Every two almanac pages a third year can hold (one a year, earned), in each season: which names are cut short?
     window.__cutPages = () => {
       const cut = new Set();
       const ids = Object.keys(PAGES).sort();
@@ -427,9 +489,9 @@ const bundle = await esbuild.build({
       run.pending = [];
       const wide = innerWidth >= 900;
       const view = { screen: 'play', run, sheet: null, toast: null, coach: null, selected: null, deckOpen: false, pulse: [], finePointer: wide, wide, plate: plateSize(innerWidth, innerHeight) };
-      for (run.day = 30; run.day < 42; run.day += 5) for (const a of ids) for (const b of ids) for (const c of ids) {
-        if (!(a < b && b < c)) continue;
-        run.pages = [a, b, c];
+      for (run.day = 30; run.day < 42; run.day += 5) for (const a of ids) for (const b of ids) {
+        if (!(a < b)) continue;
+        run.pages = [a, b];
         document.getElementById('app').innerHTML = renderShell(view);
         for (const el of document.querySelectorAll('.page-chip')) if (el.scrollWidth > el.clientWidth) cut.add(el.textContent);
       }
@@ -480,4 +542,4 @@ server.close();
 
 if (errors.length) { console.log('console errors:\n  ' + errors.join('\n  ')); process.exit(1); }
 if (fail.length) { console.log('FAILED:\n  ' + fail.join('\n  ')); process.exit(1); }
-console.log('smoke check passed: walkthrough (never covering its target, remembered, and fine without storage), the phone tally, news in the hint line, no name broken inside a word, almanac and draft, explanations by tap, hold, hover and focus, sowing by touch and keyboard, an order filled and delivered, a Gale, a run to its end and a new one by touch, every text fits, at both sizes every planter, card, good and order in plain sight without scrolling, and motion that changes nothing, leaves nothing behind, never blocks and stays off when asked');
+console.log('smoke check passed: walkthrough (never covering its target, remembered, and fine without storage), the phone tally, news in the hint line, no name broken inside a word, glasshouses, occasions, strains, the plan and the draft, a saved run carried on, explanations by tap, hold, hover and focus, sowing by touch and keyboard, an order filled and delivered, a Gale, a run to its end and a new one by touch, every text fits, at both sizes every planter, card, good and order in plain sight without scrolling, and motion that changes nothing, leaves nothing behind, never blocks and stays off when asked');

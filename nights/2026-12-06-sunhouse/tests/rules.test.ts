@@ -9,7 +9,7 @@ import { CARDS, cropAs, CROPS, PAGES, PROCESS_MAX, STRAIN_AT, STRAINS } from '..
 import { dayInfo, daysToGale, forecast, makeWeather, RUN_DAYS, SEASON_DAYS, YEAR_DAYS } from '../src/calendar.ts';
 import {
   BASKET_MAX, BLIGHT_MAX, BLIGHT_SAFE, BLOOM_GOAL, canStoke, choose, clearHedge, deliver, endDay, fillOrder, give, giveable, stoke, STOVE_WARMTH, thisYear, walkCost, PACE, SHARP_GALE, FROST_MAX, FROST_PER_DAY,
-  frostRelief, GALE_JUMP, GALE_JUMP_PER_BLIGHT, galeJump, growthToday, harvest, harvestYield, HEDGE_FLOOR, HEDGE_GROWTH,
+  frostAhead, frostRelief, GALE_JUMP, GALE_JUMP_PER_BLIGHT, galeJump, growthToday, harvest, harvestYield, HEDGE_FLOOR, HEDGE_GROWTH,
   HEDGE_YIELD, HEDGE_POLLEN, hedgeStands, hedgeAvailable, isRipe, newRun, PLANTERS_MAX, playCard, playsLeft, blockedReason, targetsFor,
 } from '../src/garden.ts';
 import type { Planter, Run } from '../src/garden.ts';
@@ -337,6 +337,19 @@ test('the Gale: Frost jumps by Blight, ripe crops rot, fresh goods spoil, Blight
   assert.deepEqual([run.stats.rotted, run.stats.withered, run.stats.spoiled], [1, 2, 8]);
 });
 
+test('in High summer the Frost gauge knows where the Gale will leave it', () => {
+  for (const seed of [4, 5, 6]) {
+    const run = fresh(seed);
+    run.frost = 0;
+    assert.equal(frostAhead(run), null, 'the Thaw is too early to say');
+    run.day = SEASON_DAYS.thaw + SEASON_DAYS.summer - 3;
+    const said = frostAhead(run) as number;
+    for (let i = 0; i < 3; i += 1) endDay(run);
+    assert.equal(run.frost, said);
+    assert.equal(frostAhead(run), null);
+  }
+});
+
 test('Root cellar keeps fresh goods and Hardy stock spares one crop', () => {
   const run = fresh(4);
   run.frost = -1000;
@@ -416,13 +429,13 @@ test('an occasion still open when the Gale arrives is missed, and its goods with
   assert.deepEqual(run.pages, []);
 });
 
-test('the prizes with a cost: Many hands draws one fewer, Early thaw makes every Gale harder, Long light its days colder', () => {
+test('the prizes with a cost: Many hands and Early thaw make every Gale harder; Long light draws 7', () => {
   const run = fresh();
   const gale = galeJump(run);
   run.pages = ['manyhands', 'earlythaw', 'longlight'];
-  assert.equal(galeJump(run), gale + 2);
+  assert.equal(galeJump(run), gale + 2 + 3);
   endDay(run);
-  assert.equal(run.hand.length, 5 + 2 - 1);
+  assert.equal(run.hand.length, 5 + 2);
   assert.equal(playsLeft(run), 3);
 });
 

@@ -157,13 +157,13 @@ export interface Page {
 }
 
 export const PAGES: Record<string, Page> = {
-  longlight: { id: 'longlight', name: 'Long light', text: 'Draw 7 cards a day. Each Gale day adds 1 more Frost.' },
-  manyhands: { id: 'manyhands', name: 'Many hands', text: 'Play 3 cards a day. Draw 4, not 5.' },
+  longlight: { id: 'longlight', name: 'Long light', text: 'Draw 7 cards a day, not 5.' },
+  manyhands: { id: 'manyhands', name: 'Many hands', text: 'Play 3 cards a day, not 2. Every Gale from now on adds 3 more.' },
   millwheel: { id: 'millwheel', name: 'Mill wheel', text: 'Mill, Dry and Press turn up to 5 goods.' },
   patience: { id: 'patience', name: 'Patient village', text: 'A held order pays 2 more Bloom when you deliver it.' },
   coldframe: { id: 'coldframe', name: 'Cold frames', text: 'Every crop grows 1 on cold nights and in drought.' },
   hardy: { id: 'hardy', name: 'Hardy stock', text: 'Blight no longer withers crops when a Gale comes.' },
-  bees: { id: 'bees', name: 'Bee skeps', text: 'Sunny days grow crops 3. Blight +1 now.' },
+  bees: { id: 'bees', name: 'Bee skeps', text: 'Sunny days grow crops 3, not 2.' },
   cellar: { id: 'cellar', name: 'Root cellar', text: 'Fresh goods no longer spoil when the Gale comes.' },
   barrel: { id: 'barrel', name: 'Rain barrel', text: 'Water is free: it does not count as one of your plays.' },
   earlythaw: { id: 'earlythaw', name: 'Early thaw', text: 'Frost −8 now. Every Gale from now on adds 2 more.' },
