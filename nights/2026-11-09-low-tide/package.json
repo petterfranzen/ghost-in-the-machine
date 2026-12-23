@@ -10,5 +10,10 @@
   "devDependencies": {
     "esbuild": "0.25.10",
     "spago": "1.0.5"
+  },
+  "overrides": {
+    "glob": "15.0.9",
+    "minimatch": "11.0.21",
+    "tar": "8.1.12"
   }
 }
