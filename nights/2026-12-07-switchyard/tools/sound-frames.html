@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8">
+  <title>Switchyard: a late wave, timed</title>
+  <body style="margin:0;background:#12222b;color:#e8ddc6;font:16px/1.5 system-ui">
+    <p style="padding:12px">Build <code>tools/sound-frames.ts</code> to <code>tools/sound-frames.js</code> beside this page
+      (<code>npx esbuild tools/sound-frames.ts --bundle --format=iife --target=es2020 --define:SOUND=true --outfile=tools/sound-frames.js</code>),
+      then press the button and read the console.</p>
+    <p style="padding:0 12px"><button id="go" style="min-height:44px;font-size:18px">Time a late wave</button></p>
+    <canvas id="stage" style="display:none"></canvas>
+    <script src="./sound-frames.js"></script>
+    <script>
+      // 960x553 is the board the page itself draws at 1280x800 on a one-to-one screen.
+      document.getElementById('go').addEventListener('click', () => {
+        const out = window.soundFrames(900, 960, 553);
+        console.log(JSON.stringify(out, null, 2));
+        document.title = 'done';
+      });
+    </script>
+  </body>
+</html>

@@ -19,6 +19,11 @@ import type { GameState } from './state.ts';
 import { step } from './update.ts';
 import { YARDS, YARD_ORDER } from './yards.ts';
 import type { Aim, Cell, MachineKey, SpecKey, WagonKey, YardKey } from './types.ts';
+import { Watch } from './sound/cues.ts';
+import { Engine } from './sound/engine.ts';
+import { RECIPES } from './sound/kit.ts';
+import { Mixer } from './sound/mixer.ts';
+import { SOUND_KEY, soundPref, soundValue } from './sound/preference.ts';
 
 const el = <T extends HTMLElement>(sel: string): T => document.querySelector(sel) as T;
 
@@ -41,6 +46,7 @@ const next = el('#next');
 const nextName = el('#next-name');
 const nextList = el('#next-list');
 const speedBtn = el<HTMLButtonElement>('#speed');
+const soundBtn = el<HTMLButtonElement>('#sound');
 const sendBtn = el<HTMLButtonElement>('#send');
 const sendText = el('#send-text');
 const sendSub = el('#send-sub');
@@ -94,6 +100,10 @@ function savedHabits(): GameState['habits'] {
 
 const state: GameState = newGame(seed, 0, { yard: lastYard, best, habits: savedHabits() });
 let fast = readStore('switchyard.fast', '') === '1';
+let wantsSound = soundPref(readStore(SOUND_KEY, ''));
+let engine: Engine | null = null;
+let watch: Watch | null = null;
+const mixer = new Mixer();
 let held = false;
 /** Is there room on the send button for the bonus and the count? */
 let roomy = true;
@@ -214,7 +224,7 @@ function paintSend(): void {
   if (sendBtn.disabled !== !ready) sendBtn.disabled = !ready;
   say(sendText, ready ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
   const early = bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ''}` : `${left} left`;
-  say(sendSub, state.phase === 'rest' ? 'When you are ready' : ready ? early : `${left} left`);
+  say(sendSub, state.phase === 'rest' ? 'When ready' : ready ? early : `${left} left`);
   flag(sendBtn, 'send--early', state.phase === 'wave' && ready);
   const share = state.phase === 'rest' || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / EARLY_SECONDS);
   const fill = `scaleX(${share.toFixed(3)})`;
@@ -522,6 +532,52 @@ function closeLedger(): void {
   el('#ledger-btn').focus();
 }
 
+/** Sound is made here and nowhere else, and only ever from a tap or a key:
+ *  the browser would not let a page start one on its own anyway. */
+function startSound(): void {
+  if (!engine) engine = new Engine(new AudioContext({ latencyHint: 'interactive' }));
+  watch = new Watch();
+  mixer.clear();
+  engine.open();
+}
+
+/** The sound button: silent until it is asked for, remembered after that. */
+function setSound(wanted: boolean): void {
+  wantsSound = wanted;
+  writeStore(SOUND_KEY, soundValue(wanted));
+  paintSound();
+  if (wanted) startSound();
+  else {
+    mixer.clear();
+    watch = null;
+    engine?.hush();
+  }
+}
+
+function paintSound(): void {
+  soundBtn.setAttribute('aria-pressed', String(wantsSound));
+}
+
+/** A remembered setting waits for the player's first touch: no AudioContext
+ *  is made until a gesture asks for one. */
+function armSound(): void {
+  const go = (): void => { if (wantsSound) startSound(); };
+  window.addEventListener('pointerdown', go, { once: true, capture: true });
+  window.addEventListener('keydown', go, { once: true, capture: true });
+}
+
+/** Everything the yard did this frame worth hearing, through the mixer, so
+ *  twenty machines at double speed stay a yard and not a din. */
+function hear(step: number): void {
+  if (!engine || !watch) return;
+  for (const cue of watch.hear(state, step)) {
+    const recipe = RECIPES[cue.key];
+    if (!recipe) continue;
+    const play = mixer.ask(engine.now(), cue.key, recipe.span, recipe.weight);
+    if (play) engine.play(cue.key, play, cue.pitch);
+  }
+}
+
 function wire(): void {
   tourNext.addEventListener('click', () => tourStep(tourAt + 1));
   el('#tour-skip').addEventListener('click', closeTour);
@@ -553,6 +609,9 @@ function wire(): void {
     speedBtn.setAttribute('aria-checked', String(fast));
   });
   speedBtn.setAttribute('aria-checked', String(fast));
+  soundBtn.addEventListener('click', () => setSound(!wantsSound));
+  paintSound();
+  if (wantsSound) armSound();
   sendBtn.addEventListener('click', () => {
     sendWave(state);
     paint();
@@ -647,7 +706,9 @@ function frame(now: number, last = { t: now }): void {
   last.t = now;
   // Nothing rolls while nobody can see it.
   if (document.hidden) return void requestAnimationFrame((t) => frame(t, last));
-  for (let i = 0; i < (fast ? 2 : 1); i += 1) step(state, dt);
+  const speed = fast ? 2 : 1;
+  for (let i = 0; i < speed; i += 1) step(state, dt);
+  if (wantsSound) hear(dt * speed);
   render(ctx, state, reduced, { ...board, hover, nextRange: nextRange() });
   sway();
   paint();
@@ -657,6 +718,15 @@ function frame(now: number, last = { t: now }): void {
 let board = fit();
 new ResizeObserver(() => { board = fit(); }).observe(yard);
 window.addEventListener('resize', () => { board = fit(); });
+// The yard is quiet while the tab is away, and picks up where it left off.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    mixer.clear();
+    watch = null;
+    engine?.hush();
+  } else if (wantsSound && !engine) startSound();
+  else if (wantsSound) { watch = new Watch(); engine?.open(); }
+});
 
 buildPalette();
 buildAims();
