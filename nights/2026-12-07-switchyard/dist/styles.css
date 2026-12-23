@@ -1018,10 +1018,6 @@ button:focus-visible,
   .send__sub {
     white-space: nowrap;
   }
-
-  .send__sub {
-    font-size: 14px;
-  }
 }
 
 /* After the rules above, which it narrows. */
