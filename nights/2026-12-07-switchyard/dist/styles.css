@@ -1708,6 +1708,11 @@ button:focus-visible,
   background: var(--page);
 }
 
+/* The yard is not drawn on for nothing while a page covers it. */
+.is-paged > :is(.hud, .yard, .hint, .side, .tour, .over) {
+  visibility: hidden;
+}
+
 .page__in {
   display: flex;
   flex-direction: column;

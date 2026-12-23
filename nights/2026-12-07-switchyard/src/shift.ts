@@ -4,7 +4,7 @@
 // be written down between two yards and picked up again, and everything random in it
 // comes from its seed.
 
-import { MACHINE_ORDER, START_BRASS } from './config.ts';
+import { MACHINE_ORDER } from './config.ts';
 import { CREW_HABITS, FOREMAN, habitsFor, rankOf } from './crews.ts';
 import { makeRng } from './rng.ts';
 import { plainRules } from './rules.ts';
@@ -19,12 +19,12 @@ import type { MachineKey, YardKey } from './types.ts';
 /** What each yard of a shift asks: where on the long count its first wave stands, how
  *  strong its wagons are, how many engines its last wave brings, and the brass there is. */
 export const LEGS: (Leg & { brass: number })[] = [
-  { waves: 5, grade: 0, hp: 1, engines: 0, brass: START_BRASS + 40 },
-  { waves: 5, grade: 2, hp: 1.15, engines: 1, brass: START_BRASS + 90 },
-  { waves: 5, grade: 4, hp: 1.05, engines: 1, brass: START_BRASS + 150 },
-  { waves: 5, grade: 5, hp: 1.4, engines: 1, brass: START_BRASS + 210 },
-  { waves: 5, grade: 6, hp: 1.7, engines: 1, brass: START_BRASS + 270 },
-  { waves: 5, grade: 7, hp: 2.05, engines: 2, brass: START_BRASS + 330 },
+  { waves: 5, grade: 0, hp: 1, engines: 0, brass: 160 },
+  { waves: 5, grade: 2, hp: 1.05, engines: 1, brass: 210 },
+  { waves: 5, grade: 4, hp: 0.97, engines: 1, brass: 270 },
+  { waves: 5, grade: 5, hp: 1.25, engines: 1, brass: 330 },
+  { waves: 5, grade: 6, hp: 1.6, engines: 1, brass: 390 },
+  { waves: 5, grade: 7, hp: 2, engines: 2, brass: 450 },
 ];
 
 /** Sheds left at or over this make a clean yard. */

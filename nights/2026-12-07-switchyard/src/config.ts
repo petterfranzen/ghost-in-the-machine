@@ -5,7 +5,7 @@ import type { Aim, Evolution, MachineKey, MachineSpec, SpecKey, Vec, WagonKey, W
 
 export const GRID = { cols: 7, rows: 11, tile: 60 } as const;
 
-export const START_BRASS = 120;
+export const START_BRASS = 130;
 export const SHED_CONDITION = 100;
 export const MAX_LEVEL = 4;
 /** A machine picks what to become when it reaches this mark. */

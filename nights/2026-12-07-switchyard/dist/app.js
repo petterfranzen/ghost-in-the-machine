@@ -2,7 +2,7 @@
 (() => {
   // src/config.ts
   var GRID = { cols: 7, rows: 11, tile: 60 };
-  var START_BRASS = 120;
+  var START_BRASS = 140;
   var SHED_CONDITION = 100;
   var MAX_LEVEL = 4;
   var EVOLVE_AT = 3;
@@ -342,7 +342,7 @@
       routes: [[at(0, -1), at(0, 9), at(2, 9), at(2, 1), at(4, 1), at(4, 9), at(6, 9), at(6, 0)]],
       sheds: at(6, 0),
       hills: [],
-      hp: 1
+      hp: 0.96
     }
   };
   var YARD_ORDER = ["hairpin", "flyover", "tunnel", "points", "corners", "roads"];
@@ -3923,12 +3923,12 @@
 
   // src/shift.ts
   var LEGS = [
-    { waves: 5, grade: 0, hp: 1, engines: 0, brass: START_BRASS + 40 },
-    { waves: 5, grade: 2, hp: 1.15, engines: 1, brass: START_BRASS + 90 },
-    { waves: 5, grade: 4, hp: 1.05, engines: 1, brass: START_BRASS + 150 },
-    { waves: 5, grade: 5, hp: 1.4, engines: 1, brass: START_BRASS + 210 },
-    { waves: 5, grade: 6, hp: 1.7, engines: 1, brass: START_BRASS + 270 },
-    { waves: 5, grade: 7, hp: 2.05, engines: 2, brass: START_BRASS + 330 }
+    { waves: 5, grade: 0, hp: 1, engines: 0, brass: 160 },
+    { waves: 5, grade: 2, hp: 1.05, engines: 1, brass: 210 },
+    { waves: 5, grade: 4, hp: 0.97, engines: 1, brass: 270 },
+    { waves: 5, grade: 5, hp: 1.25, engines: 1, brass: 330 },
+    { waves: 5, grade: 6, hp: 1.6, engines: 1, brass: 390 },
+    { waves: 5, grade: 7, hp: 2, engines: 2, brass: 450 }
   ];
   var CLEAN = 90;
   var OFFERED = 3;
@@ -4076,7 +4076,7 @@
   function readCareer(text) {
     const got = parse(text) ?? {};
     const shifts = count(got.shifts);
-    return { shifts, wins: Math.min(shifts, count(got.wins)), furthest: count(got.furthest, LEGS.length * 10) };
+    return { shifts, wins: Math.min(shifts, count(got.wins)), furthest: count(got.furthest, LEGS.length * 5) };
   }
   var writeCareer = (career2) => JSON.stringify({ v: VERSION, ...career2 });
   function readShift(text) {
@@ -5150,6 +5150,7 @@
     document.querySelectorAll(".hud, .yard, .hint, .side, .tour, .over").forEach((n) => {
       n.inert = page !== null;
     });
+    document.body.classList.toggle("is-paged", page !== null);
     if (page) page.scrollTop = 0;
     else if (!pausedBefore) setPaused(false);
   }
@@ -5163,6 +5164,12 @@
     shift = newShift(given ? `${given}|${career.shifts}` : Date.now().toString(36), career.shifts === 0);
     enterYard();
   }
+  function listen() {
+    mixer.clear();
+    if (!wantsSound || !engine) return;
+    watch = new Watch();
+    engine.open();
+  }
   function enterYard() {
     if (!shift) return;
     shiftLeg = shift.leg;
@@ -5170,6 +5177,7 @@
     Object.assign(state, openLeg(shift, { seen: state.seen, habits: state.habits, run: state.run + 1 }));
     state.hint = `${YARDS[state.yard].name}. ${YARDS[state.yard].idea}`;
     pausedBefore = false;
+    listen();
     keepShift();
     turnTo(null);
     paint();
@@ -5293,6 +5301,7 @@
       writeStore("switchyard.yard", key);
       state.hint = YARDS[key].idea;
       pausedBefore = false;
+      listen();
     } else if (state.phase === "over") nextRun(state);
     turnTo(null);
     paint();

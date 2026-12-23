@@ -2,8 +2,13 @@
 
 A daylight shunting yard. Runaway wagons roll down the rails toward the sheds at
 the foot of the yard, and you stop them with what a real yard has: drag shoes,
-cranes, rail brakes and detonating caps. A run starts when you send a wave and ends
-when the sheds are full. **Best** is the most waves you have cleared in that yard.
+cranes, rail brakes and detonating caps.
+
+There are two ways to play. **A shift** is six yards in a row, five waves in each: after
+every yard you take one of three tickets, which changes how something works for the rest
+of the shift, and the crews of the machines you use learn as they go. **One yard by
+itself** goes on until the sheds are full, with nothing carried over; its **Best** is the
+most waves you have cleared there.
 
 It is about choices. Every machine turns into one of two things, you tell it which
 wagon to go for, and you may send the next wave before the last one is done, for
@@ -37,6 +42,8 @@ npm run typecheck  # tsc --noEmit
 npm test           # node --test: rules, drawing sums, balance, no browser needed
 npm run sim        # headless balance runs, 40 seeds for each way of playing
 node tools/simulate.ts 40 points   # the same in another yard
+npm run shifts     # whole shifts on every core: how often three players win
+node tools/shifts.ts 16 upgrades   # what each ticket is worth, held from the first yard
 ```
 
 The sound was measured the same way the yard is drawn: twenty machines on the
@@ -76,8 +83,9 @@ yard, a different roll of it. The simulator uses the same seeds.
 | **2x** | Runs the same rules twice as fast. |
 | **Sound** | The yard's sounds, made in the browser: each machine, each thing that happens. Off until you turn it on, and then remembered. |
 | **Arrow keys on the yard** | Move from square to square; Enter builds the machine in hand, Shift+Enter keeps it. |
-| **Yards** | Five yards to choose from, with a map and your best in each. All are open from the start. |
-| **Ledger** | Every machine, what it becomes, and every wagon. |
+| **Depot** | Start a shift or carry on with one, or pick any of the six yards by itself, with a map and your best in each. |
+| **A ticket** | One tap picks it, the red button (or Enter, or a second tap) takes it. Arrow keys go from one to the next. **Deal again** gives three others, once for each yard. |
+| **Ledger** | What this shift has changed, every machine, what it becomes, and every wagon. |
 
 The first visit also opens a short walkthrough pointing at each counter; it is
 skippable, and it will not come back once skipped.
@@ -93,6 +101,30 @@ skippable, and it will not come back once skipped.
   a wagon down a long way back.
 - **A brass skate every fifth wave** is worth six times the brass.
 
+## A shift
+
+Six yards, each once, Hairpin first and the rest in an order dealt from the seed. In a
+yard you start from bare ballast with more brass than the time before, and the fifth
+wave brings an engine (from the second yard; two in the last). Between two yards the
+sheds are made whole again and you choose:
+
+- **Tickets.** One of three, from a pool of 43 in three classes. Third class is common,
+  first class is rare and turns up more as the shift goes on. At most one of the three is for a machine you have not
+  been building, and a ticket that goes with one you hold turns up more often and says
+  so. Most change how a machine works: shoes that skip to a second wagon or leave the
+  axles burning, cranes that strike two at once, brakes that add up, wagons that go off
+  when a bang wrecks them. Many have a price, printed in red.
+- **Crews.** Every wagon wrecked teaches the crews of the machines that did the work, by
+  their share of it; brakes learn from what they held back. Hands become fitters (you
+  choose one of two habits), then foremen (the first machine of their kind in each yard is
+  built at mark 2), then masters (one of two again, and these change a rule). The stripes on a
+  machine's card are its crew's rank.
+
+The shift is written down in the browser at every yard, so it can be left and picked up
+again; a yard left half played starts from its first wave. A shift that ends stays in
+the count of shifts, wins and furthest. A save that is damaged or from another version is
+dropped, never repaired by guessing, and your bests in the single yards are kept apart from it.
+
 ## The yards
 
 | Yard | What to plan around |
@@ -102,6 +134,7 @@ skippable, and it will not come back once skipped.
 | **The hill** | Nothing can touch a wagon inside the hill. Be ready on both sides. |
 | **The points** | Two ways round, and the points change after every bunch. |
 | **Two inclines** | Wagons come from opposite corners to sheds in the middle. |
+| **Four roads** | Four long roads side by side, so a wagon stays in reach for a long while. |
 
 Every yard is drawn by hand on the same squares and keeps the first one's symmetry:
 a mirror, a half turn, or a repeat. Each has one number that sets how strong its
@@ -172,6 +205,13 @@ percent in pitch, length and gain, so twenty drop shoes sound like twenty and
 not like one. Underneath is a limiter and a short tail on the master bus, so a
 wave of them cannot clip. It costs 0.2 ms of a frame at that size — measured
 below, over a late wave, with the sound off and on.
+
+What a shift changes is one plain object, `Rules` in `src/rules.ts`: a ticket or a crew
+habit is a name, a line of words and a small edit to it, and the yard reads that object
+without knowing who edited it. More damage is added up, never multiplied, and a wagon can be
+shoved or stopped only so often, so no pile of tickets runs away. `src/shift.ts` is the shift itself, plain data that everything random
+in comes from its seed, `src/save.ts` reads and checks what the browser kept, and `src/screens.ts` only shows
+them. The small scenes on the tickets are played by the same drawings as the board.
 
 ## Iterations
 
@@ -295,6 +335,13 @@ caps the voices, thins repeats and lets the shed hit through. The rules, the
 balance and the saves are untouched and the tests are green; in a late wave with
 twenty machines a frame costs 0.2 ms more with the sound on than with it off.
 The night's previous verdict was still "pending review".
+
+**23 Dec 2026 — the shift.** Playtesting said: very fun now, a bit too hard, and towers
+should grow between levels. So yards can be played in a row, with tickets between them and
+crews that learn. Two well-loved kinds of game showed what makes that work: gem-guarding tower
+defences where levels feed a tree you can always take back, and horde games where you pick one of three. From them
+come the principles only: a choice should change how you play, a favourite should
+grow, and nothing should be a trap. There is a sixth yard, and every yard by itself starts with 130 brass instead of 120.
 
 ## What I would do next
 

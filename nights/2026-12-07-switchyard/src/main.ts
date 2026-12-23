@@ -486,6 +486,7 @@ function turnTo(page: HTMLElement | null): void {
   }
   for (const p of [depot, between, end]) p.hidden = p !== page;
   document.querySelectorAll<HTMLElement>('.hud, .yard, .hint, .side, .tour, .over').forEach((n) => { n.inert = page !== null; });
+  document.body.classList.toggle('is-paged', page !== null);
   if (page) page.scrollTop = 0;
   else if (!pausedBefore) setPaused(false);
 }

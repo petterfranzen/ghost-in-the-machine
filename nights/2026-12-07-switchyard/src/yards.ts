@@ -42,7 +42,7 @@ export const YARDS: Record<YardKey, Yard> = {
   roads: {
     key: 'roads', name: 'Four roads', idea: 'Four long roads side by side. A machine between two of them has a wagon in reach for a long while.',
     routes: [[at(0, -1), at(0, 9), at(2, 9), at(2, 1), at(4, 1), at(4, 9), at(6, 9), at(6, 0)]],
-    sheds: at(6, 0), hills: [], hp: 1,
+    sheds: at(6, 0), hills: [], hp: 0.96,
   },
 };
 
