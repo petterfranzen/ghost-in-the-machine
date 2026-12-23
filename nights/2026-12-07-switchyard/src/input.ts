@@ -57,7 +57,7 @@ export function nextCell(state: GameState, from: Cell | null, dx: number, dy: nu
 }
 
 /** A tap on the yard: look at a machine, or pick a square to build on. */
-export function tapCell(state: GameState, cell: Cell, wide: boolean): void {
+export function tapCell(state: GameState, cell: Cell, wide: boolean, keep = false): void {
   if (state.phase === 'over') return;
   const machine = machineAt(state, cell);
   if (machine) {
@@ -69,16 +69,18 @@ export function tapCell(state: GameState, cell: Cell, wide: boolean): void {
     return;
   }
   state.inspecting = null;
-  if (fieldOf(state.yard).canPlant(cell.col, cell.row)) return pickCell(state, cell, wide);
+  if (fieldOf(state.yard).canPlant(cell.col, cell.row)) return pickCell(state, cell, wide, keep);
   state.selected = null;
   state.hint = 'You can build on the ballast squares beside the rails.';
 }
 
-function pickCell(state: GameState, cell: Cell, wide: boolean): void {
+/** A card in hand builds once, unless `keep` (Shift) asks to hold on to it. */
+function pickCell(state: GameState, cell: Cell, wide: boolean, keep: boolean): void {
   if (state.placing) {
     if (!build(state, cell, state.placing)) {
       state.hint = `${MACHINES[state.placing].name} costs ${costOf(state, state.placing)} brass now. You have ${state.brass}.`;
-    }
+    } else if (keep) state.hint = `${MACHINES[state.placing].name} in place, and still in hand. Esc or right-click to stop.`;
+    else state.placing = null;
     return;
   }
   state.selected = cell;
@@ -86,17 +88,24 @@ function pickCell(state: GameState, cell: Cell, wide: boolean): void {
 }
 
 /** A tap on a machine card: build on the picked square, or arm the card. */
-export function choose(state: GameState, key: MachineKey): void {
+export function choose(state: GameState, key: MachineKey, touch = false): void {
   if (state.phase === 'over') return;
   const spec = MACHINES[key];
   const spot = state.selected;
   const cost = costOf(state, key);
   if (spot && build(state, spot, key)) {
     state.selected = null;
+    state.placing = null;
     return;
   }
   state.placing = state.placing === key ? null : key;
   state.inspecting = null;
-  const purse = state.brass < cost ? ` It costs ${cost} and you have ${state.brass}.` : '';
-  state.hint = `${spec.name}. ${spec.brief}${purse}`;
+  if (!state.placing) {
+    state.hint = `${spec.name} put down.`;
+    return;
+  }
+  // How to use it comes first: a short phone shows only the start of the line.
+  const how = touch ? 'Tap a square to place one; tap the card to cancel.' : 'Click a square to place one. Shift keeps it, Esc cancels.';
+  const purse = state.brass < cost ? `${spec.name} costs ${cost}, you have ${state.brass}. ` : '';
+  state.hint = `${purse}${how} ${spec.brief}`;
 }

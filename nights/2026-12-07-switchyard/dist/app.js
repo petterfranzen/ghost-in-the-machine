@@ -596,6 +596,7 @@
       condition: SHED_CONDITION,
       elapsed: 0,
       phase: "rest",
+      paused: false,
       trains: [],
       sinceOut: null,
       wagons: [],
@@ -721,7 +722,7 @@
     return Math.max(0, Math.ceil(most * (1 - state2.sinceOut / EARLY_SECONDS)));
   }
   function sendWave(state2) {
-    if (!canSend(state2)) return false;
+    if (state2.paused || !canSend(state2)) return false;
     const bonus = earlyBonus(state2);
     state2.wave = nextWave(state2);
     state2.brass += bonus;
@@ -807,7 +808,7 @@
     }
     return from;
   }
-  function tapCell(state2, cell, wide) {
+  function tapCell(state2, cell, wide, keep = false) {
     if (state2.phase === "over") return;
     const machine = machineAt(state2, cell);
     if (machine) {
@@ -819,33 +820,40 @@
       return;
     }
     state2.inspecting = null;
-    if (fieldOf(state2.yard).canPlant(cell.col, cell.row)) return pickCell(state2, cell, wide);
+    if (fieldOf(state2.yard).canPlant(cell.col, cell.row)) return pickCell(state2, cell, wide, keep);
     state2.selected = null;
     state2.hint = "You can build on the ballast squares beside the rails.";
   }
-  function pickCell(state2, cell, wide) {
+  function pickCell(state2, cell, wide, keep) {
     if (state2.placing) {
       if (!build(state2, cell, state2.placing)) {
         state2.hint = `${MACHINES[state2.placing].name} costs ${costOf(state2, state2.placing)} brass now. You have ${state2.brass}.`;
-      }
+      } else if (keep) state2.hint = `${MACHINES[state2.placing].name} in place, and still in hand. Esc or right-click to stop.`;
+      else state2.placing = null;
       return;
     }
     state2.selected = cell;
     state2.hint = wide ? "Now choose a machine on the right." : "Now choose a machine below.";
   }
-  function choose(state2, key) {
+  function choose(state2, key, touch = false) {
     if (state2.phase === "over") return;
     const spec = MACHINES[key];
     const spot2 = state2.selected;
     const cost = costOf(state2, key);
     if (spot2 && build(state2, spot2, key)) {
       state2.selected = null;
+      state2.placing = null;
       return;
     }
     state2.placing = state2.placing === key ? null : key;
     state2.inspecting = null;
-    const purse = state2.brass < cost ? ` It costs ${cost} and you have ${state2.brass}.` : "";
-    state2.hint = `${spec.name}. ${spec.brief}${purse}`;
+    if (!state2.placing) {
+      state2.hint = `${spec.name} put down.`;
+      return;
+    }
+    const how = touch ? "Tap a square to place one; tap the card to cancel." : "Click a square to place one. Shift keeps it, Esc cancels.";
+    const purse = state2.brass < cost ? `${spec.name} costs ${cost}, you have ${state2.brass}. ` : "";
+    state2.hint = `${purse}${how} ${spec.brief}`;
   }
 
   // src/paint.ts
@@ -2213,6 +2221,7 @@
     return true;
   }
   function step(state2, dt) {
+    if (state2.paused) return;
     if (state2.phase === "over") return tickTrace(state2, dt);
     state2.elapsed += dt;
     if (state2.sinceOut !== null) state2.sinceOut += dt;
@@ -3200,6 +3209,8 @@
   var next = el("#next");
   var nextName = el("#next-name");
   var nextList = el("#next-list");
+  var pauseBtn = el("#pause");
+  var pausedNote = el("#paused");
   var speedBtn = el("#speed");
   var soundBtn = el("#sound");
   var sendBtn = el("#send");
@@ -3288,6 +3299,7 @@
       const short = state.brass < cost;
       say(tag, String(cost));
       flag(button, "card--arms", state.placing === key);
+      if (button.getAttribute("aria-pressed") !== String(state.placing === key)) button.setAttribute("aria-pressed", String(state.placing === key));
       flag(button, "card--short", short);
       able(button, !short);
       const label = `${MACHINES[key].name}, ${cost} brass. ${MACHINES[key].role}`;
@@ -3344,17 +3356,41 @@
     say(scrapBtn, `Scrap +${scrapValue(m)}`);
   }
   function paintSend() {
-    const ready = canSend(state);
+    const ready = canSend(state) && !state.paused;
     const left = wagonsLeft(state);
     const bonus = earlyBonus(state);
     if (sendBtn.disabled !== !ready) sendBtn.disabled = !ready;
-    say(sendText, ready ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
+    say(sendText, state.paused ? "Paused" : ready ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
     const early = bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ""}` : `${left} left`;
-    say(sendSub, state.phase === "rest" ? "When ready" : ready ? early : `${left} left`);
+    say(sendSub, state.paused ? "Resume to send" : state.phase === "rest" ? "When ready" : ready ? early : `${left} left`);
     flag(sendBtn, "send--early", state.phase === "wave" && ready);
     const share = state.phase === "rest" || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / EARLY_SECONDS);
     const fill = `scaleX(${share.toFixed(3)})`;
     if (sendFill.style.transform !== fill) sendFill.style.transform = fill;
+  }
+  function paintPause() {
+    const label = state.paused ? "Resume" : "Pause";
+    if (pauseBtn.getAttribute("aria-label") !== label) {
+      pauseBtn.setAttribute("aria-label", label);
+      pauseBtn.title = `${label} (P)`;
+      pauseBtn.dataset.paused = String(state.paused);
+    }
+    const off = state.phase === "over";
+    if (pauseBtn.disabled !== off) pauseBtn.disabled = off;
+    say(pausedNote, state.paused ? "Paused" : "");
+  }
+  function setPaused(on) {
+    if (state.phase === "over" || state.paused === on) return;
+    state.paused = on;
+    if (on) {
+      mixer.clear();
+      watch = null;
+      engine?.hush();
+    } else if (wantsSound && engine) {
+      watch = new Watch();
+      engine.open();
+    }
+    paint();
   }
   function paintNext() {
     const key = `${state.yard}|${state.run}|${nextWave(state)}`;
@@ -3408,6 +3444,7 @@
     paintPalette();
     paintPanel();
     paintSend();
+    paintPause();
     paintNext();
     paintOver();
     if (state.best > best) {
@@ -3443,7 +3480,7 @@
       button.innerHTML = `<span class="card__label">${spec.name}</span><span class="card__tag"></span><span class="card__brief">${spec.brief}</span>`;
       button.prepend(machinePicture(key, 80));
       button.addEventListener("click", () => {
-        choose(state, key);
+        choose(state, key, window.matchMedia("(pointer: coarse)").matches);
         paint();
       });
       cards.set(key, { button, tag: button.querySelector(".card__tag") });
@@ -3672,6 +3709,19 @@
     ledger.addEventListener("click", (event) => {
       if (event.target === ledger) closeLedger();
     });
+    pauseBtn.addEventListener("click", () => setPaused(!state.paused));
+    document.addEventListener("keydown", (event) => {
+      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || !ledger.hidden || !yards.hidden) return;
+      const space = event.key === " " && (event.target === canvas || event.target === document.body);
+      if (!space && event.key.toLowerCase() !== "p") return;
+      event.preventDefault();
+      setPaused(!state.paused);
+    });
+    document.addEventListener("pointerdown", (event) => {
+      if (event.pointerType !== "mouse" || event.button !== 2) return;
+      letGo(state);
+      paint();
+    });
     document.addEventListener("keydown", (event) => {
       if (event.key !== "Escape") return;
       if (ledger.hidden && yards.hidden) letGo(state);
@@ -3719,7 +3769,8 @@
       if (state.inspecting !== null) scrap(state, state.inspecting);
       paint();
     });
-    canvas.addEventListener("pointerdown", () => {
+    canvas.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
       held = false;
       holdTimer = window.setTimeout(() => {
         held = true;
@@ -3729,10 +3780,10 @@
     canvas.addEventListener("pointerup", (event) => {
       window.clearTimeout(holdTimer);
       setRanges(state, false);
-      if (held) return;
+      if (held || event.button !== 0) return;
       const box = canvas.getBoundingClientRect();
       const at2 = view();
-      tapCell(state, cellAt(at2, event.clientX - box.left, event.clientY - box.top), at2.wide);
+      tapCell(state, cellAt(at2, event.clientX - box.left, event.clientY - box.top), at2.wide, event.shiftKey);
       paint();
     });
     canvas.addEventListener("pointermove", (event) => {
@@ -3754,7 +3805,7 @@
         const to = nextCell(state, picked?.cell ?? state.selected ?? hover, ...way, wide);
         if (state.placing) hover = to;
         else if (to && to !== picked?.cell && to !== state.selected) tapCell(state, to, wide);
-      } else if (event.key === "Enter" && state.placing && hover) tapCell(state, hover, wide);
+      } else if (event.key === "Enter" && state.placing && hover) tapCell(state, hover, wide, event.shiftKey);
       paint();
     });
     canvas.addEventListener("contextmenu", (event) => event.preventDefault());
@@ -3791,7 +3842,7 @@
     if (document.hidden) return void requestAnimationFrame((t) => frame(t, last));
     const speed = fast ? 2 : 1;
     for (let i = 0; i < speed; i += 1) step(state, dt);
-    if (wantsSound) hear(dt * speed);
+    if (wantsSound && !state.paused) hear(dt * speed);
     render(ctx, state, reduced, { ...board, hover, nextRange: nextRange() });
     sway();
     paint();
@@ -3809,7 +3860,9 @@
       mixer.clear();
       watch = null;
       engine?.hush();
-    } else if (wantsSound && !engine) startSound();
+      if (state.phase === "wave") setPaused(true);
+    } else if (state.paused) return;
+    else if (wantsSound && !engine) startSound();
     else if (wantsSound) {
       watch = new Watch();
       engine?.open();

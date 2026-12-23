@@ -45,6 +45,8 @@ const scrapBtn = el<HTMLButtonElement>('#scrap');
 const next = el('#next');
 const nextName = el('#next-name');
 const nextList = el('#next-list');
+const pauseBtn = el<HTMLButtonElement>('#pause');
+const pausedNote = el('#paused');
 const speedBtn = el<HTMLButtonElement>('#speed');
 const soundBtn = el<HTMLButtonElement>('#sound');
 const sendBtn = el<HTMLButtonElement>('#send');
@@ -154,6 +156,7 @@ function paintPalette(): void {
     const short = state.brass < cost;
     say(tag, String(cost));
     flag(button, 'card--arms', state.placing === key);
+    if (button.getAttribute('aria-pressed') !== String(state.placing === key)) button.setAttribute('aria-pressed', String(state.placing === key));
     flag(button, 'card--short', short);
     able(button, !short);
     const label = `${MACHINES[key].name}, ${cost} brass. ${MACHINES[key].role}`;
@@ -218,17 +221,45 @@ function paintPanel(): void {
 /** The button sends a wave when it may, says what sending early pays, and while the
  *  last wave is still rolling on it counts the wagons down. */
 function paintSend(): void {
-  const ready = canSend(state);
+  const ready = canSend(state) && !state.paused;
   const left = wagonsLeft(state);
   const bonus = earlyBonus(state);
   if (sendBtn.disabled !== !ready) sendBtn.disabled = !ready;
-  say(sendText, ready ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
+  say(sendText, state.paused ? 'Paused' : ready ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
   const early = bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ''}` : `${left} left`;
-  say(sendSub, state.phase === 'rest' ? 'When ready' : ready ? early : `${left} left`);
+  say(sendSub, state.paused ? 'Resume to send' : state.phase === 'rest' ? 'When ready' : ready ? early : `${left} left`);
   flag(sendBtn, 'send--early', state.phase === 'wave' && ready);
   const share = state.phase === 'rest' || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / EARLY_SECONDS);
   const fill = `scaleX(${share.toFixed(3)})`;
   if (sendFill.style.transform !== fill) sendFill.style.transform = fill;
+}
+
+function paintPause(): void {
+  const label = state.paused ? 'Resume' : 'Pause';
+  if (pauseBtn.getAttribute('aria-label') !== label) {
+    pauseBtn.setAttribute('aria-label', label);
+    pauseBtn.title = `${label} (P)`;
+    pauseBtn.dataset.paused = String(state.paused);
+  }
+  const off = state.phase === 'over';
+  if (pauseBtn.disabled !== off) pauseBtn.disabled = off;
+  say(pausedNote, state.paused ? 'Paused' : '');
+}
+
+/** Hold the yard still, or let it roll again. The sounds stop with it. */
+function setPaused(on: boolean): void {
+  if (state.phase === 'over' || state.paused === on) return;
+  state.paused = on;
+  if (on) {
+    mixer.clear();
+    watch = null;
+    engine?.hush();
+  } else if (wantsSound && engine) {
+    // A fresh watch, so what was built meanwhile is not all heard at once.
+    watch = new Watch();
+    engine.open();
+  }
+  paint();
 }
 
 function paintNext(): void {
@@ -288,6 +319,7 @@ function paint(): void {
   paintPalette();
   paintPanel();
   paintSend();
+  paintPause();
   paintNext();
   paintOver();
   if (state.best > best) {
@@ -338,7 +370,7 @@ function buildPalette(): void {
     button.innerHTML = `<span class="card__label">${spec.name}</span><span class="card__tag"></span><span class="card__brief">${spec.brief}</span>`;
     button.prepend(machinePicture(key, 80));
     button.addEventListener('click', () => {
-      choose(state, key);
+      choose(state, key, window.matchMedia('(pointer: coarse)').matches);
       paint();
     });
     cards.set(key, { button, tag: button.querySelector('.card__tag') as HTMLElement });
@@ -584,6 +616,21 @@ function wire(): void {
   el('#ledger-btn').addEventListener('click', openLedger);
   el('#ledger-close').addEventListener('click', closeLedger);
   ledger.addEventListener('click', (event) => { if (event.target === ledger) closeLedger(); });
+  pauseBtn.addEventListener('click', () => setPaused(!state.paused));
+  document.addEventListener('keydown', (event) => {
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || !ledger.hidden || !yards.hidden) return;
+    // Space presses a focused button, so it only pauses from the board or nowhere.
+    const space = event.key === ' ' && (event.target === canvas || event.target === document.body);
+    if (!space && event.key.toLowerCase() !== 'p') return;
+    event.preventDefault();
+    setPaused(!state.paused);
+  });
+  // A right click puts down whatever is in hand. (Not `contextmenu`: a long press raises that too.)
+  document.addEventListener('pointerdown', (event) => {
+    if (event.pointerType !== 'mouse' || event.button !== 2) return;
+    letGo(state);
+    paint();
+  });
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
     if (ledger.hidden && yards.hidden) letGo(state);
@@ -627,7 +674,8 @@ function wire(): void {
     if (state.inspecting !== null) scrap(state, state.inspecting);
     paint();
   });
-  canvas.addEventListener('pointerdown', () => {
+  canvas.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
     held = false;
     holdTimer = window.setTimeout(() => {
       held = true;
@@ -637,10 +685,10 @@ function wire(): void {
   canvas.addEventListener('pointerup', (event) => {
     window.clearTimeout(holdTimer);
     setRanges(state, false);
-    if (held) return;
+    if (held || event.button !== 0) return;
     const box = canvas.getBoundingClientRect();
     const at = view();
-    tapCell(state, cellAt(at, event.clientX - box.left, event.clientY - box.top), at.wide);
+    tapCell(state, cellAt(at, event.clientX - box.left, event.clientY - box.top), at.wide, event.shiftKey);
     paint();
   });
   canvas.addEventListener('pointermove', (event) => {
@@ -663,7 +711,7 @@ function wire(): void {
       // With a machine in hand the square only shows what it would reach there.
       if (state.placing) hover = to;
       else if (to && to !== picked?.cell && to !== state.selected) tapCell(state, to, wide);
-    } else if (event.key === 'Enter' && state.placing && hover) tapCell(state, hover, wide);
+    } else if (event.key === 'Enter' && state.placing && hover) tapCell(state, hover, wide, event.shiftKey);
     paint();
   });
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
@@ -708,7 +756,7 @@ function frame(now: number, last = { t: now }): void {
   if (document.hidden) return void requestAnimationFrame((t) => frame(t, last));
   const speed = fast ? 2 : 1;
   for (let i = 0; i < speed; i += 1) step(state, dt);
-  if (wantsSound) hear(dt * speed);
+  if (wantsSound && !state.paused) hear(dt * speed);
   render(ctx, state, reduced, { ...board, hover, nextRange: nextRange() });
   sway();
   paint();
@@ -724,7 +772,10 @@ document.addEventListener('visibilitychange', () => {
     mixer.clear();
     watch = null;
     engine?.hush();
-  } else if (wantsSound && !engine) startSound();
+    // A wave under way waits, and still waits when the player comes back.
+    if (state.phase === 'wave') setPaused(true);
+  } else if (state.paused) return;
+  else if (wantsSound && !engine) startSound();
   else if (wantsSound) { watch = new Watch(); engine?.open(); }
 });
 

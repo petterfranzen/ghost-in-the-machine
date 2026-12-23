@@ -63,16 +63,18 @@ yard, a different roll of it. The simulator uses the same seeds.
 | What | What happens |
 | --- | --- |
 | **Tap a ballast square** | Picks it out. Then tap a machine card to build there. |
-| **Tap a machine card** | Arms it: every free square lights up, and the one under the mouse shows the machine and its reach. |
+| **Tap a machine card** | Arms it for one placing: every free square lights up, and the one under the mouse shows the machine and its reach. Tap the card again to put it down. |
+| **Shift while placing** | Keeps the machine in hand to place another. **Escape** or a right click cancels. |
 | **Tap a machine in the yard** | Shows its reach and the rails it covers, and opens its panel in place of the cards. |
 | **Goes for** | What it strikes first: first, last, heavy, weak, fast, crowd or vans. The next one you build remembers it. |
 | **Mark 2, 3, 4** | Improves it. At mark 3 you pick one of two: the first tap explains, the second buys. |
 | **Scrap** | Refunds 60% of everything you put in. |
 | **Long press the yard** | Shows every machine's reach at once, until you let go. |
 | **Send wave** | Sends the wave shown above it. Once the last wagon is on the rails you can send the next, for a bonus that runs out in 30 seconds. |
+| **Pause** or **P** (Space too, when no button has focus) | Holds everything still and quiet. You can still look, build, upgrade and aim; no wave can be sent until you resume. Leaving the tab during a wave pauses it. |
 | **2x** | Runs the same rules twice as fast. |
 | **Sound** | The yard's sounds, made in the browser: each machine, each thing that happens. Off until you turn it on, and then remembered. |
-| **Arrow keys on the yard** | Move from square to square; Enter builds the machine in hand. |
+| **Arrow keys on the yard** | Move from square to square; Enter builds the machine in hand, Shift+Enter keeps it. |
 | **Yards** | Five yards to choose from, with a map and your best in each. All are open from the start. |
 | **Ledger** | Every machine, what it becomes, and every wagon. |
 

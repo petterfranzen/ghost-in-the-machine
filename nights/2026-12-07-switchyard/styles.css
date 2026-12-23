@@ -153,6 +153,7 @@ button:focus-visible,
 /* ---- the board ---- */
 
 .yard {
+  position: relative;
   grid-row: 2;
   grid-column: 1;
   display: flex;
@@ -167,6 +168,29 @@ button:focus-visible,
   flex: none;
   touch-action: none;
   background: #d9bc8c;
+}
+
+/* A quiet slip at the head of the board; taps go through it. */
+.paused {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  margin: 0;
+  padding: 6px 18px;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background: var(--page);
+  border-bottom: 3px solid var(--cream);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.paused:empty {
+  padding: 0;
+  border: 0;
 }
 
 .hint {
@@ -481,7 +505,7 @@ button:focus-visible,
   grid-row: 6;
   grid-column: 1;
   display: flex;
-  gap: 6px;
+  gap: 4px;
 }
 
 .act {
@@ -502,8 +526,9 @@ button:focus-visible,
 
 #yards-btn,
 #ledger-btn {
-  flex: 0 0 56px;
+  flex: 0 0 44px;
   padding: 0;
+  font-size: 16px;
 }
 
 #speed {
@@ -512,11 +537,27 @@ button:focus-visible,
   font-size: 20px;
 }
 
+#pause,
 #sound {
   display: grid;
   flex: 0 0 44px;
   place-items: center;
   padding: 0;
+}
+
+.pause__bars,
+.pause__play {
+  fill: currentColor;
+}
+
+#pause:not([data-paused='true']) .pause__play,
+#pause[data-paused='true'] .pause__bars {
+  display: none;
+}
+
+#pause[data-paused='true'] {
+  color: var(--page);
+  background: var(--brass);
 }
 
 .sound__horn {
@@ -616,6 +657,7 @@ button:focus-visible,
   #yards-btn:hover,
   #ledger-btn:hover,
   #sound[aria-pressed='false']:hover,
+  #pause:hover:not([data-paused='true']):not(:disabled),
   .panel__head .act:hover {
     background: #315767;
   }
@@ -919,13 +961,11 @@ button:focus-visible,
 
   #yards-btn,
   #ledger-btn {
-    flex-basis: 48px;
-    font-size: 16px;
+    font-size: 15px;
   }
 
-  .send {
-    font-size: 17px;
-    letter-spacing: 0;
+  .foot {
+    gap: 2px;
   }
 }
 
@@ -963,6 +1003,19 @@ button:focus-visible,
     font-size: 15px;
   }
 
+}
+
+/* After the rule above, which it narrows: five buttons leave Send very little. */
+@media (max-width: 340px) {
+  .foot .send {
+    padding: 0;
+    font-size: 15px;
+    text-transform: none;
+  }
+
+  .send__sub {
+    font-size: 12px;
+  }
 }
 
 /* When the name and the kinds do not fit side by side, the kinds matter more:
@@ -1250,11 +1303,13 @@ button:focus-visible,
   #yards-btn,
   #ledger-btn {
     flex: 1;
+    font-size: 18px;
   }
 
+  #pause,
   #speed,
   #sound {
-    flex: 0 0 64px;
+    flex: 0 0 48px;
   }
 
   .foot .send {
@@ -1417,9 +1472,12 @@ button:focus-visible,
   }
 
   .side,
-  .palette,
-  .foot {
+  .palette {
     gap: 6px;
+  }
+
+  .foot {
+    gap: 6px 3px;
   }
 
   .palette {
@@ -1561,8 +1619,10 @@ button:focus-visible,
     font-size: 17px;
   }
 
-  #speed {
-    flex: 0 0 56px;
+  #pause,
+  #speed,
+  #sound {
+    flex: 0 0 44px;
   }
 
   .foot .send {
