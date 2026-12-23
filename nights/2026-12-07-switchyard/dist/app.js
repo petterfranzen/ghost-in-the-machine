@@ -2,7 +2,7 @@
 (() => {
   // src/config.ts
   var GRID = { cols: 7, rows: 11, tile: 60 };
-  var START_BRASS = 140;
+  var START_BRASS = 130;
   var SHED_CONDITION = 100;
   var MAX_LEVEL = 4;
   var EVOLVE_AT = 3;
