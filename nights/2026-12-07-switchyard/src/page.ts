@@ -1,7 +1,9 @@
 // Small things the page says, worked out from the state without touching the page.
 
-import { EVOLUTIONS, EVOLVE_AT, GOLDEN_EVERY, MACHINES, WAGONS } from './config.ts';
-import { canEvolve, dealSeed, nextWave, statsOf } from './state.ts';
+import { EVOLUTIONS, WAGONS } from './config.ts';
+import { PLAIN } from './rules.ts';
+import { canEvolve, dealFor, nextWave, statsOf } from './state.ts';
+import type { Rules } from './rules.ts';
 import { sideFor, themeFor, waveCounts } from './waves.ts';
 import type { GameState } from './state.ts';
 import type { Machine, SpecKey, Stats, WagonKey } from './types.ts';
@@ -9,11 +11,12 @@ import type { Machine, SpecKey, Stats, WagonKey } from './types.ts';
 /** What the next wave holds, slowest first, as it will roll on. */
 export function preview(state: GameState): { n: number; name: string; groups: { key: WagonKey; count: number; golden: boolean }[] } {
   const n = nextWave(state);
-  const seed = dealSeed(state);
-  const groups = waveCounts(seed, n).map((g) => ({ ...g, golden: false })).sort((a, b) => WAGONS[a.key].speed - WAGONS[b.key].speed);
-  if (n % GOLDEN_EVERY === 0) groups.push({ key: 'skate', count: 1, golden: true });
-  const side = sideFor(seed, n);
-  return { n, name: `${themeFor(seed, n).name}${side ? ` + ${side.name.toLowerCase()}` : ''}`, groups };
+  const deal = dealFor(state, n);
+  const { seed, grade } = deal;
+  const groups = waveCounts(deal).map((g) => ({ ...g, golden: false })).sort((a, b) => WAGONS[a.key].speed - WAGONS[b.key].speed);
+  if (deal.golden) groups.push({ key: 'skate', count: 1, golden: true });
+  const side = sideFor(seed, grade);
+  return { n, name: `${themeFor(seed, grade).name}${side ? ` + ${side.name.toLowerCase()}` : ''}`, groups };
 }
 
 /** The numbers worth telling apart, in words, in the order they are told. */
@@ -40,17 +43,16 @@ export function gains(from: Stats, to: Stats): string {
 }
 
 /** The stats a machine would have after its next step, `spec` being its choice. */
-export function nextStats(m: Machine, spec: SpecKey | null): Stats | null {
-  if (canEvolve(m)) return spec ? EVOLUTIONS[spec].marks[0] : null;
-  if (m.spec) return m.level === EVOLVE_AT ? EVOLUTIONS[m.spec].marks[1] : null;
-  return MACHINES[m.key].marks[m.level] ?? null;
+export function nextStats(m: Machine, spec: SpecKey | null, rules: Rules = PLAIN): Stats | null {
+  if (canEvolve(m)) return spec ? statsOf({ key: m.key, spec, level: m.level + 1 }, rules) : null;
+  return m.level < rules.topMark ? statsOf({ ...m, level: m.level + 1 }, rules) : null;
 }
 
 /** One line about the machine you picked: what its next step brings. */
-export function outlook(m: Machine, spec: SpecKey | null): string {
+export function outlook(m: Machine, spec: SpecKey | null, rules: Rules = PLAIN): string {
   if (canEvolve(m)) return spec ? EVOLUTIONS[spec].brief : 'Choose what it becomes. It stays that for good.';
-  const next = nextStats(m, spec);
-  return next ? gains(statsOf(m), next) : 'As good as it gets.';
+  const next = nextStats(m, spec, rules);
+  return next ? gains(statsOf(m, rules), next) : 'As good as it gets.';
 }
 
 /** What a machine has done so far, for the panel and the end of a run. */

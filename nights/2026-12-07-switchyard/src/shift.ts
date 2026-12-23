@@ -1,0 +1,204 @@
+// A shift: six yards one after the other, five waves in each. This is the part of the
+// game that lasts longer than a yard: which yard comes next, what the crews have
+// learned, what you have picked, and what is on offer now. It is plain data, so it can
+// be written down between two yards and picked up again, and everything random in it
+// comes from its seed.
+
+import { MACHINE_ORDER, START_BRASS } from './config.ts';
+import { CREW_HABITS, FOREMAN, habitsFor, rankOf } from './crews.ts';
+import { makeRng } from './rng.ts';
+import { plainRules } from './rules.ts';
+import { newGame } from './state.ts';
+import { UPGRADES, UPGRADE_ORDER } from './upgrades.ts';
+import { YARD_ORDER } from './yards.ts';
+import type { Habit } from './crews.ts';
+import type { Rules } from './rules.ts';
+import type { GameState, Leg } from './state.ts';
+import type { MachineKey, YardKey } from './types.ts';
+
+/** What each yard of a shift asks: where on the long count its first wave stands, how
+ *  strong its wagons are, how many engines its last wave brings, and the brass there is. */
+export const LEGS: (Leg & { brass: number })[] = [
+  { waves: 5, grade: 0, hp: 1, engines: 0, brass: START_BRASS + 40 },
+  { waves: 5, grade: 2, hp: 1.15, engines: 1, brass: START_BRASS + 90 },
+  { waves: 5, grade: 4, hp: 1.05, engines: 1, brass: START_BRASS + 150 },
+  { waves: 5, grade: 5, hp: 1.4, engines: 1, brass: START_BRASS + 210 },
+  { waves: 5, grade: 6, hp: 1.7, engines: 1, brass: START_BRASS + 270 },
+  { waves: 5, grade: 7, hp: 2.05, engines: 2, brass: START_BRASS + 330 },
+];
+
+/** Sheds left at or over this make a clean yard. */
+export const CLEAN = 90;
+export const OFFERED = 3;
+export const REROLLS = 1;
+
+/** Where the shift stands: in a yard, choosing before the next, or done. */
+export type Stage = 'yard' | 'choose' | 'won' | 'lost';
+
+export interface Shift {
+  seed: string;
+  order: YardKey[];
+  /** Which yard, counted from 0; while choosing, the one that comes next. */
+  leg: number;
+  stage: Stage;
+  /** Upgrades, in the order they were picked. */
+  picks: string[];
+  learned: Record<MachineKey, number>;
+  habits: string[];
+  /** What kinds of machine stood in the last yard, for a useful offer. */
+  used: MachineKey[];
+  offer: string[];
+  rerolls: number;
+  /** Waves cleared over the whole shift, and the yards that were held clean. */
+  waves: number;
+  clean: number;
+}
+
+export function newShift(seed: string, first = false): Shift {
+  const rng = makeRng(`${seed}|order`);
+  // Hairpin first: the plainest yard to find your feet in. The very first shift takes
+  // them in the order they are listed in.
+  const rest = YARD_ORDER.slice(1);
+  if (!first) {
+    for (let i = rest.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(rng() * (i + 1));
+      [rest[i], rest[j]] = [rest[j], rest[i]];
+    }
+  }
+  return {
+    seed, order: [YARD_ORDER[0], ...rest], leg: 0, stage: 'yard', picks: [], learned: { shoe: 0, crane: 0, brake: 0, caps: 0 }, habits: [],
+    used: [], offer: [], rerolls: 0, waves: 0, clean: 0,
+  };
+}
+
+/** Every change the shift has made so far, as the rules a yard plays by. */
+export function rulesFor(shift: Shift): Rules {
+  const r = plainRules();
+  for (const key of shift.picks) UPGRADES[key]?.apply(r);
+  for (const key of shift.habits) CREW_HABITS[key]?.apply(r);
+  for (const kind of MACHINE_ORDER) if (rankOf(shift.learned[kind]) >= FOREMAN) r.kind[kind].headStart = true;
+  return r;
+}
+
+/** The yard the shift is at, ready to play. */
+export function openLeg(shift: Shift, carried: Partial<Pick<GameState, 'seen' | 'habits' | 'run'>> = {}): GameState {
+  const { brass, ...leg } = LEGS[shift.leg];
+  const rules = rulesFor(shift);
+  return newGame(`${shift.seed}|${shift.leg}`, carried.run ?? 0, {
+    seen: carried.seen ?? [], habits: carried.habits ?? {}, yard: shift.order[shift.leg], leg, rules, brass: brass + rules.brass,
+  });
+}
+
+export const isClean = (state: GameState): boolean => state.condition >= CLEAN;
+
+/** Take what happened in a yard into the shift. */
+export function closeLeg(shift: Shift, state: GameState): void {
+  if (shift.stage !== 'yard') return;
+  const { learn } = state.rules;
+  for (const kind of MACHINE_ORDER) shift.learned[kind] += state.tally.learned[kind] * learn;
+  shift.waves += state.tally.cleared;
+  if (!state.tally.held) {
+    shift.stage = 'lost';
+    return;
+  }
+  if (isClean(state)) shift.clean += 1;
+  if (shift.leg === LEGS.length - 1) {
+    shift.stage = 'won';
+    return;
+  }
+  shift.used = [...state.built];
+  shift.leg += 1;
+  shift.stage = 'choose';
+  shift.rerolls = REROLLS;
+  shift.offer = deal(shift, []);
+}
+
+// ---- promotions
+
+export interface Promotion {
+  kind: MachineKey;
+  rank: 1 | 3;
+  options: Habit[];
+}
+
+/** Choices a crew has earned and not made yet, one at a time for each rank. */
+export function promotions(shift: Shift): Promotion[] {
+  return MACHINE_ORDER.flatMap((kind) => ([1, 3] as const).flatMap((rank) => {
+    if (rankOf(shift.learned[kind]) < rank) return [];
+    const options = habitsFor(kind, rank);
+    return options.some((h) => shift.habits.includes(h.key)) ? [] : [{ kind, rank, options }];
+  }));
+}
+
+export function promote(shift: Shift, key: string): boolean {
+  if (shift.stage !== 'choose' || !promotions(shift).some((p) => p.options.some((h) => h.key === key))) return false;
+  shift.habits.push(key);
+  return true;
+}
+
+// ---- the offer
+
+/** How often each class comes up in the first offer, and how much more so each yard. */
+const CHANCE = { 3: { at: 60, per: -5 }, 2: { at: 32, per: 2 }, 1: { at: 8, per: 3 } } as const;
+
+/** May this be offered at all to someone with these picks? */
+export function mayOffer(shift: Shift, key: string): boolean {
+  const u = UPGRADES[key];
+  if (!u || shift.picks.includes(key)) return false;
+  if (u.not?.some((k) => shift.picks.includes(k))) return false;
+  return !u.needs || u.needs.some((k) => shift.picks.includes(k));
+}
+
+/** Is it of use with what you build? */
+export const suits = (shift: Shift, key: string): boolean => {
+  const { kind } = UPGRADES[key];
+  return kind === null || shift.used.includes(kind);
+};
+
+/** Deal three different tickets. At most one is for a machine you have not been
+ *  building, so there is always something to use and now and then a new idea. */
+function deal(shift: Shift, seen: string[]): string[] {
+  const rng = makeRng(`${shift.seed}|offer|${shift.leg}|${seen.length}`);
+  const out: string[] = [];
+  while (out.length < OFFERED) {
+    const strange = out.some((k) => !suits(shift, k));
+    const open = UPGRADE_ORDER.filter((k) => mayOffer(shift, k) && !out.includes(k) && !seen.includes(k) && (!strange || suits(shift, k)));
+    if (open.length === 0) break;
+    const weights = open.map((k) => {
+      const c = CHANCE[UPGRADES[k].class];
+      // A ticket that goes with one you hold turns up more often, so a plan can come together.
+      const goes = shift.picks.some((p) => UPGRADES[p].pairs.includes(k) || UPGRADES[k].pairs.includes(p));
+      const alike = open.filter((o) => UPGRADES[o].class === UPGRADES[k].class).length;
+      return ((c.at + c.per * shift.leg) / alike) * (goes ? 1.8 : 1);
+    });
+    let at = rng() * weights.reduce((a, b) => a + b, 0);
+    let i = 0;
+    while (i < open.length - 1 && at >= weights[i]) {
+      at -= weights[i];
+      i += 1;
+    }
+    out.push(open[i]);
+  }
+  return out;
+}
+
+/** Three others instead. */
+export function reroll(shift: Shift): boolean {
+  if (shift.stage !== 'choose' || shift.rerolls <= 0) return false;
+  shift.rerolls -= 1;
+  shift.offer = deal(shift, shift.offer);
+  return true;
+}
+
+/** Take one, and go on to the next yard. Promotions come first. */
+export function take(shift: Shift, key: string): boolean {
+  if (shift.stage !== 'choose' || !shift.offer.includes(key) || promotions(shift).length > 0) return false;
+  shift.picks.push(key);
+  shift.offer = [];
+  shift.stage = 'yard';
+  return true;
+}
+
+/** Which of your picks this one goes well with. */
+export const goesWith = (shift: Shift, key: string): string[] =>
+  shift.picks.filter((p) => UPGRADES[p].pairs.includes(key) || UPGRADES[key].pairs.includes(p));

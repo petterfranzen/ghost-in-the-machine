@@ -39,6 +39,11 @@ export const YARDS: Record<YardKey, Yard> = {
     routes: [CORNER, turned(CORNER)],
     sheds: at(3, 5), hills: [], hp: 0.5,
   },
+  roads: {
+    key: 'roads', name: 'Four roads', idea: 'Four long roads side by side. A machine between two of them has a wagon in reach for a long while.',
+    routes: [[at(0, -1), at(0, 9), at(2, 9), at(2, 1), at(4, 1), at(4, 9), at(6, 9), at(6, 0)]],
+    sheds: at(6, 0), hills: [], hp: 1,
+  },
 };
 
-export const YARD_ORDER: YardKey[] = ['hairpin', 'flyover', 'tunnel', 'points', 'corners'];
+export const YARD_ORDER: YardKey[] = ['hairpin', 'flyover', 'tunnel', 'points', 'corners', 'roads'];

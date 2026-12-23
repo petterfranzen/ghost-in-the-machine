@@ -2,13 +2,15 @@
 // scrap, send a wave, and roll a fresh run once the last one has been read.
 
 import {
-  AIMS, CROWD, EARLY_BASE, EARLY_PER, EARLY_SECONDS, EVOLUTIONS, EVOLVE_AT, MACHINES, MAX_LEVEL, SELL_REFUND, SHED_CONDITION,
-  START_BRASS, WAGONS, cellCentre,
+  AIMS, CROWD, EARLY_BASE, EARLY_PER, EVOLUTIONS, EVOLVE_AT, MACHINES, START_BRASS, WAGONS, cellCentre,
 } from './config.ts';
 import { fieldOf } from './field.ts';
-import { planWave } from './waves.ts';
+import { PLAIN } from './rules.ts';
+import { ordinary, planWave } from './waves.ts';
+import type { Rules } from './rules.ts';
+import type { Deal } from './waves.ts';
 import type {
-  Aim, Cap, Cell, Machine, MachineKey, Mark, Phase, Pop, Shot, SpecKey, Stats, Train, Wagon, WagonKey, Words, YardKey,
+  Aim, Cap, Cell, Echo, Machine, MachineKey, Mark, Phase, Pop, Shot, SpecKey, Train, Wagon, WagonKey, Words, YardKey,
 } from './types.ts';
 
 /** What the end of a run has to say. */
@@ -22,12 +24,31 @@ export interface Tally {
   /** The machine that did the most damage, scrapped ones too. */
   top: Machine | null;
   record: boolean;
+  /** The yard was held for as many waves as it had. */
+  held: boolean;
+  /** What each kind of machine has learned here. */
+  learned: Record<MachineKey, number>;
+}
+
+/** A yard played as part of a shift: how many waves it has and how hard they are.
+ *  A single yard has none of this and goes on until the sheds are full. */
+export interface Leg {
+  waves: number;
+  /** Which wave of the long count the first one here is, less one. */
+  grade: number;
+  /** Wagon strength on top of that. */
+  hp: number;
+  /** Engines that come with the last wave. */
+  engines: number;
 }
 
 export interface GameState {
   yard: YardKey;
   seed: string;
   run: number;
+  /** What the shift has changed. A single yard plays by the plain rules. */
+  rules: Rules;
+  leg: Leg | null;
   /** The newest wave on the rails, or at rest the next one to send. */
   wave: number;
   best: number;
@@ -44,6 +65,15 @@ export interface GameState {
   machines: Machine[];
   shots: Shot[];
   caps: Cap[];
+  echoes: Echo[];
+  /** Kinds of machine built here so far, for what the first one gets. */
+  built: MachineKey[];
+  /** Wagons the buffers will still stop this wave, and whether the signal is still to come. */
+  buffers: number;
+  signal: boolean;
+  /** Every wagon stands still until then; every machine is quicker until then. */
+  haltUntil: number;
+  rushUntil: number;
   marks: Mark[];
   pops: Pop[];
   tally: Tally;
@@ -58,18 +88,23 @@ export interface GameState {
   seen: WagonKey[];
 }
 
+/** How long an express timetable keeps every machine quick after a wave sent early. */
+const RUSH_SECONDS = 12;
+
 const OPENING = 'Build on the ballast beside the rails, then send the first wave.';
 
 /** What carries over from one run to the next: the high-water mark, the wagons
  *  already met, and what you like your machines to aim at. */
-type Carried = Pick<GameState, 'best' | 'seen' | 'habits' | 'yard'>;
+type Carried = Pick<GameState, 'best' | 'seen' | 'habits' | 'yard' | 'rules' | 'leg' | 'brass'>;
 
 export function newGame(seed: string, run = 0, carried: Partial<Carried> = {}): GameState {
+  const rules = carried.rules ?? PLAIN;
   return {
-    yard: 'hairpin', seed, run, best: 0, seen: [], habits: {},
-    wave: 1, brass: START_BRASS, condition: SHED_CONDITION, elapsed: 0, phase: 'rest', paused: false,
+    yard: 'hairpin', seed, run, rules, leg: null, best: 0, seen: [], habits: {},
+    wave: 1, brass: START_BRASS, condition: rules.sheds, elapsed: 0, phase: 'rest', paused: false,
     trains: [], sinceOut: null, wagons: [], machines: [], shots: [], caps: [], marks: [], pops: [],
-    tally: { cleared: 0, through: {}, wrecked: 0, early: 0, top: null, record: false },
+    echoes: [], built: [], buffers: rules.buffers, signal: rules.signal > 0, haltUntil: 0, rushUntil: 0,
+    tally: { cleared: 0, through: {}, wrecked: 0, early: 0, top: null, record: false, held: false, learned: { shoe: 0, crane: 0, brake: 0, caps: 0 } },
     nextId: 1, selected: null, placing: null, inspecting: null, hint: OPENING, showRanges: false,
     ...carried,
   };
@@ -97,27 +132,45 @@ export const machineAt = (state: GameState, cell: Cell): Machine | undefined =>
 export const machineById = (state: GameState, id: number): Machine | undefined =>
   state.machines.find((m) => m.id === id);
 
-/** What a machine does now, and what it is called now. */
-export const statsOf = (m: Pick<Machine, 'key' | 'spec' | 'level'>): Stats =>
-  m.spec ? EVOLUTIONS[m.spec].marks[m.level - EVOLVE_AT] : MACHINES[m.key].marks[m.level - 1];
+/** What wave `n` here is made of. In a shift the count starts further on and the
+ *  engine always comes last. */
+export function dealFor(state: GameState, n: number): Deal {
+  const { leg, rules } = state;
+  const plain = ordinary(dealSeed(state), n);
+  if (!leg) return plain;
+  return { ...plain, grade: n + leg.grade, engines: n === leg.waves ? leg.engines : 0, golden: n % rules.goldenEvery === 0 };
+}
+
+export { statsOf } from './rules.ts';
 export const wordsOf = (m: Pick<Machine, 'key' | 'spec'>): Words => (m.spec ? EVOLUTIONS[m.spec] : MACHINES[m.key]);
 
 /** The price of the next machine of a kind: dearer for each one already standing. */
 export function costOf(state: GameState, key: MachineKey): number {
   const standing = state.machines.filter((m) => m.key === key).length;
-  return Math.round(MACHINES[key].cost * (1 + CROWD[key] * standing));
+  const { kind, crowding, apprentice } = state.rules;
+  const base = MACHINES[key].cost + (apprentice ? MACHINES[key].up * 0.6 : 0);
+  const first = state.built.includes(key) ? 1 : 1 - kind[key].first;
+  return Math.round(base * (1 + CROWD[key] * crowding * standing) * (1 + kind[key].cost) * first);
 }
+
+/** What stops a build besides brass, in words, or null. */
+export const noRoom = (state: GameState): string | null =>
+  state.machines.length >= state.rules.most ? `A skeleton crew runs ${state.rules.most} machines at most. Scrap one first.` : null;
 
 /** Is the machine at the point where it has to choose what to become? */
 export const canEvolve = (m: Machine): boolean => m.level === EVOLVE_AT - 1;
 
 /** The price of a machine's next mark, or null at the top or where it must choose. */
-export function upgradeCostFor(m: Machine): number | null {
-  if (m.level >= MAX_LEVEL || canEvolve(m)) return null;
-  return m.spec ? EVOLUTIONS[m.spec].costs[1] : MACHINES[m.key].up;
+export function upgradeCostFor(m: Machine, rules: Rules = PLAIN): number | null {
+  if (m.level >= rules.topMark || canEvolve(m)) return null;
+  return m.spec ? Math.round(EVOLUTIONS[m.spec].costs[1] * (1 + rules.markCost + rules.mark4Cost))
+    : Math.round(MACHINES[m.key].up * (1 + rules.markCost + rules.mark2Cost));
 }
 
-export const scrapValue = (machine: Machine): number => Math.round(machine.spent * SELL_REFUND);
+/** The price of becoming one of the two. */
+export const evolveCost = (spec: SpecKey, rules: Rules = PLAIN): number => Math.round(EVOLUTIONS[spec].costs[0] * (1 + rules.markCost));
+
+export const scrapValue = (machine: Machine, rules: Rules = PLAIN): number => Math.round(machine.spent * rules.refund);
 
 /** The aim a machine starts with: what you last chose for its kind, or its own habit. */
 function habitOf(state: GameState, m: Pick<Machine, 'key' | 'spec' | 'aim'>): Aim | null {
@@ -154,9 +207,12 @@ function pay(state: GameState, machine: Machine, cost: number): void {
 export function build(state: GameState, cell: Cell, key: MachineKey): boolean {
   const spec = MACHINES[key];
   const cost = costOf(state, key);
-  if (state.phase === 'over' || state.brass < cost || machineAt(state, cell)) return false;
+  if (state.phase === 'over' || state.brass < cost || machineAt(state, cell) || noRoom(state)) return false;
   state.brass -= cost;
-  const m: Machine = { id: state.nextId, key, spec: null, aim: null, cell, level: 1, cooldown: 0, spent: cost, work: 0, wrecks: 0 };
+  const { apprentice, kind } = state.rules;
+  const level = apprentice || (kind[key].headStart && !state.built.includes(key)) ? 2 : 1;
+  const m: Machine = { id: state.nextId, key, spec: null, aim: null, cell, level, cooldown: 0, spent: cost, work: 0, wrecks: 0, turns: 0, bell: 0 };
+  if (!state.built.includes(key)) state.built.push(key);
   m.aim = habitOf(state, m);
   state.machines.push(m);
   state.nextId += 1;
@@ -168,7 +224,7 @@ export function build(state: GameState, cell: Cell, key: MachineKey): boolean {
 
 export function upgrade(state: GameState, id: number): boolean {
   const machine = machineById(state, id);
-  const cost = machine ? upgradeCostFor(machine) : null;
+  const cost = machine ? upgradeCostFor(machine, state.rules) : null;
   if (!machine || cost === null || state.phase === 'over' || state.brass < cost) return false;
   pay(state, machine, cost);
   const { name } = wordsOf(machine);
@@ -180,7 +236,7 @@ export function upgrade(state: GameState, id: number): boolean {
 export function evolve(state: GameState, id: number, spec: SpecKey): boolean {
   const machine = machineById(state, id);
   if (!machine || !canEvolve(machine) || EVOLUTIONS[spec].from !== machine.key) return false;
-  const [cost] = EVOLUTIONS[spec].costs;
+  const cost = evolveCost(spec, state.rules);
   if (state.phase === 'over' || state.brass < cost) return false;
   machine.spec = spec;
   machine.aim = habitOf(state, machine);
@@ -193,7 +249,7 @@ export function evolve(state: GameState, id: number, spec: SpecKey): boolean {
 export function scrap(state: GameState, id: number): boolean {
   const machine = machineById(state, id);
   if (!machine || state.phase === 'over') return false;
-  const value = scrapValue(machine);
+  const value = scrapValue(machine, state.rules);
   state.brass += value;
   noteTop(state, machine);
   state.machines = state.machines.filter((m) => m.id !== id);
@@ -209,9 +265,12 @@ export function noteTop(state: GameState, m: Machine): void {
   if (m.work > (state.tally.top?.work ?? 0)) state.tally.top = { ...m };
 }
 
+/** Has every wave this yard has been sent? */
+const allSent = (state: GameState): boolean => state.leg !== null && nextWave(state) > state.leg.waves;
+
 /** May the next wave be sent now? Not before the last one is all on the rails. */
 export const canSend = (state: GameState): boolean =>
-  state.phase === 'rest' || (state.phase === 'wave' && state.sinceOut !== null);
+  !allSent(state) && (state.phase === 'rest' || (state.phase === 'wave' && (state.sinceOut !== null || state.rules.express > 0)));
 
 /** The number of the wave the button would send. */
 export const nextWave = (state: GameState): number => (state.phase === 'wave' ? state.wave + 1 : state.wave);
@@ -220,19 +279,25 @@ export const nextWave = (state: GameState): number => (state.phase === 'wave' ? 
  *  of the wave before is on the rails, and runs down to nothing; the clock does not
  *  care how the wave is going, so there is nothing to gain by dragging one out. */
 export function earlyBonus(state: GameState): number {
-  if (!canSend(state) || state.sinceOut === null) return 0;
-  const most = EARLY_BASE + EARLY_PER * nextWave(state);
-  return Math.max(0, Math.ceil(most * (1 - state.sinceOut / EARLY_SECONDS)));
+  // Nothing rolled on yet, or everything still rolling on: at rest there is nothing
+  // to be early for, and under an express timetable it is as early as it gets.
+  if (!canSend(state) || (state.phase === 'rest' && state.sinceOut === null)) return 0;
+  const most = (EARLY_BASE + EARLY_PER * (nextWave(state) + (state.leg?.grade ?? 0))) * (1 + state.rules.early);
+  return Math.max(0, Math.ceil(most * (1 - (state.sinceOut ?? 0) / state.rules.earlySeconds)));
 }
 
 export function sendWave(state: GameState): boolean {
   // Not while paused: a bonus is for calling a wave into a moving yard.
   if (state.paused || !canSend(state)) return false;
   const bonus = earlyBonus(state);
+  const { rules } = state;
+  if (rules.express > 0 && state.phase === 'wave') state.rushUntil = state.elapsed + RUSH_SECONDS;
   state.wave = nextWave(state);
+  state.buffers = rules.buffers;
+  state.signal = rules.signal > 0;
   state.brass += bonus;
   state.tally.early += bonus;
-  const spawns = planWave(dealSeed(state), state.wave, fieldOf(state.yard).routes.length);
+  const spawns = planWave(dealFor(state, state.wave), fieldOf(state.yard).routes.length);
   state.trains.push({ n: state.wave, spawns, next: 0, time: 0 });
   state.sinceOut = null;
   state.phase = 'wave';

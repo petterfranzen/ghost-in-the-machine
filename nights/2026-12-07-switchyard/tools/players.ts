@@ -3,10 +3,10 @@
 // and when to call the next wave. They drive the same moves and the same step()
 // as the page, so they cannot drift from the game.
 
-import { EVOLUTIONS, MACHINES } from '../src/config.ts';
+import { MACHINES } from '../src/config.ts';
 import { fieldOf } from '../src/field.ts';
 import { makeRng } from '../src/rng.ts';
-import { build, canEvolve, canSend, costOf, evolve, newGame, sendWave, setAim, statsOf, upgrade, upgradeCostFor, wordsOf } from '../src/state.ts';
+import { build, canEvolve, canSend, costOf, evolve, evolveCost, newGame, noRoom, sendWave, setAim, statsOf, upgrade, upgradeCostFor, wordsOf } from '../src/state.ts';
 import type { GameState } from '../src/state.ts';
 import type { Aim, Cell, Machine, MachineKey, SpecKey, YardKey } from '../src/types.ts';
 import { step } from '../src/update.ts';
@@ -52,7 +52,7 @@ function pickPlot(state: GameState, h: Habit, key: MachineKey): Cell | undefined
   return found[Math.floor(makeRng(`${state.seed}|${state.machines.length}`)() * among)]?.cell;
 }
 
-const nextPrice = (m: Machine, into: SpecKey): number | null => (canEvolve(m) ? EVOLUTIONS[into].costs[0] : upgradeCostFor(m));
+const nextPrice = (state: GameState, m: Machine, into: SpecKey): number | null => (canEvolve(m) ? evolveCost(into, state.rules) : upgradeCostFor(m, state.rules));
 
 function intoFor(state: GameState, h: Habit, m: Machine): SpecKey {
   const list = h.into[m.key];
@@ -69,10 +69,15 @@ function aimAll(state: GameState, h: Habit): void {
 
 /** Spend: build up to the crew, then improve the best placed machine it can. */
 export function spend(state: GameState, h: Habit): void {
+  const { rules } = state;
+  // A shift that makes few machines strong, or many cheap, is played that way.
+  const crew = rules.small > 0 ? Math.min(h.crew, rules.smallMax) : h.crew + (rules.crowding < 1 ? 1 : 0);
   for (let guard = 0; guard < 60; guard += 1) {
     const n = state.machines.length;
     // The crew grows slowly as the waves do.
-    if (n < Math.min(h.crew + Math.floor(state.wave / 3), h.plan?.length ?? Infinity)) {
+    const waves = state.wave + (state.leg?.grade ?? 0);
+    const most = rules.small > 0 ? rules.smallMax : crew + Math.floor(waves / 3);
+    if (!noRoom(state) && n < Math.min(most, h.plan?.length ?? Infinity)) {
       const key = h.plan ? h.plan[n].key : h.order[n % h.order.length];
       const cell = h.plan ? h.plan[n].cell : pickPlot(state, h, key);
       if (cell) {
@@ -83,9 +88,9 @@ export function spend(state: GameState, h: Habit): void {
     }
     const field = fieldOf(state.yard);
     const open = state.machines
-      .map((m) => ({ m, into: intoFor(state, h, m), price: nextPrice(m, intoFor(state, h, m)) }))
+      .map((m) => ({ m, into: intoFor(state, h, m), price: nextPrice(state, m, intoFor(state, h, m)) }))
       .filter((o) => o.price !== null)
-      .sort((a, b) => a.m.level - b.m.level || field.covered(b.m.cell, statsOf(b.m).range).length - field.covered(a.m.cell, statsOf(a.m).range).length);
+      .sort((a, b) => a.m.level - b.m.level || field.covered(b.m.cell, statsOf(b.m, rules).range).length - field.covered(a.m.cell, statsOf(a.m, rules).range).length);
     const [pick] = open;
     if (!pick || state.brass < (pick.price as number)) return;
     if (canEvolve(pick.m)) evolve(state, pick.m.id, pick.into);
@@ -106,6 +111,20 @@ const wantsToCall = (state: GameState, h: Habit): boolean => {
   return h.call === 'when clear' || state.sinceOut === null || state.sinceOut >= 30;
 };
 
+/** Play a yard that is already open until it is over, or to `limit` waves. */
+export function playOut(state: GameState, h: Habit, limit = Infinity, watch: (clock: number) => void = () => {}): number {
+  spend(state, h);
+  let clock = 0;
+  for (let i = 0; i < 30 * 60 * 90 && state.phase !== 'over' && state.tally.cleared < limit; i += 1) {
+    if (h.casual ? state.phase === 'rest' : i % 15 === 0) spend(state, h);
+    if (wantsToCall(state, h)) sendWave(state);
+    step(state, DT);
+    clock += DT;
+    watch(clock);
+  }
+  return clock;
+}
+
 export interface Outcome {
   waves: number;
   minutes: number;
@@ -118,14 +137,8 @@ export interface Outcome {
 export function play(seed: string, h: Habit, limit = 60, yard: YardKey = 'hairpin'): Outcome {
   const state = newGame(seed, 0, { yard });
   const sheds: number[] = [];
-  spend(state, h);
-  let clock = 0;
-  for (let i = 0; i < 30 * 60 * 90 && state.phase !== 'over' && state.tally.cleared < limit; i += 1) {
-    if (h.casual ? state.phase === 'rest' : i % 15 === 0) spend(state, h);
-    if (wantsToCall(state, h)) sendWave(state);
-    step(state, DT);
-    clock += DT;
+  const clock = playOut(state, h, limit, () => {
     while (sheds.length < state.tally.cleared) sheds.push(state.condition);
-  }
+  });
   return { waves: state.tally.cleared, minutes: clock / 60, sheds, state };
 }

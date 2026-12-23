@@ -3,7 +3,7 @@
 // one still picture. A frame puts that picture back over the patches the last
 // frame drew on, then draws what moves.
 
-import { MACHINES, SHED_CONDITION, cellCentre } from './config.ts';
+import { SHED_CONDITION, cellCentre } from './config.ts';
 import { H, TILE, W, fieldOf } from './field.ts';
 import { drawMark, spread } from './fx.ts';
 import { C, lampFor, paintGround, paintHill, paintPlot, paintShedLamp, paintSheds, paintSignal, paintTrack } from './paint.ts';
@@ -11,8 +11,8 @@ import {
   drawBadge, drawBeams, drawCap, drawCrane, drawHealth, drawLoad, drawMachineBase, drawMachineTop, drawPop, drawSand, drawShot, drawWagon, halfLength, JIB, PIVOT,
 } from './sprites.ts';
 import { Patches, onStamp } from './stamps.ts';
-import { costOf, dealSeed, machineAt, machineById, nextWave, statsOf } from './state.ts';
-import { FALL_SECONDS, LIFT_SECONDS, inReach, pickTargets } from './update.ts';
+import { costOf, dealFor, dealSeed, machineAt, machineById, nextWave, statsOf } from './state.ts';
+import { FALL_SECONDS, LIFT_SECONDS, inReach, pace, pickTargets } from './update.ts';
 import { BLEED, place, railPoint } from './view.ts';
 import { planWave } from './waves.ts';
 import type { Field } from './field.ts';
@@ -186,7 +186,7 @@ function nextRoute(state: GameState): number {
   const train = state.trains[state.trains.length - 1];
   if (train && train.next < train.spawns.length) return train.spawns[train.next].route;
   const key = `${dealSeed(state)}|${state.yard}|${nextWave(state)}`;
-  if (sent.key !== key) sent = { key, routes: planWave(dealSeed(state), nextWave(state), fieldOf(state.yard).routes.length).map((s) => s.route) };
+  if (sent.key !== key) sent = { key, routes: planWave(dealFor(state, nextWave(state)), fieldOf(state.yard).routes.length).map((s) => s.route) };
   return sent.routes[0];
 }
 
@@ -217,10 +217,10 @@ function readyStill(state: GameState, frame: Frame, w: number, h: number): boole
     if ((lit === 'all' || picked) && !machineAt(state, cell)) paintPlot(c, centre(cell, wide), true);
   }
   for (const m of state.machines) {
-    if (m.spec === 'sand') for (const s of stretches(state, m.cell, statsOf(m).range, wide)) beneath(c, coverAt(field, s.at[0]), wide, () => drawSand(c, s.line));
+    if (m.spec === 'sand') for (const s of stretches(state, m.cell, statsOf(m, state.rules).range, wide)) beneath(c, coverAt(field, s.at[0]), wide, () => drawSand(c, s.line));
   }
   for (const m of state.machines) {
-    if (m.key === 'brake' && m.spec !== 'sand') for (const s of stretches(state, m.cell, statsOf(m).range, wide)) {
+    if (m.key === 'brake' && m.spec !== 'sand') for (const s of stretches(state, m.cell, statsOf(m, state.rules).range, wide)) {
       beneath(c, coverAt(field, s.at[0]), wide, () => drawBeams(c, s.line, 15.5, m.spec === 'clasp', otherRails(field, s.at[0].route, wide)));
     }
   }
@@ -383,7 +383,7 @@ function paintGhost(c: CanvasRenderingContext2D, state: GameState, frame: Frame,
   const { placing } = state;
   if (!placing || !cell || !fieldOf(state.yard).canPlant(cell.col, cell.row) || machineAt(state, cell)) return;
   const ghost = { key: placing as MachineKey, spec: null as SpecKey | null, level: 1 };
-  paintReach(c, state, cell, MACHINES[placing].marks[0].range, frame.wide, at);
+  paintReach(c, state, cell, statsOf(ghost, state.rules).range, frame.wide, at);
   const p = at(centre(cell, frame.wide), 56);
   c.globalAlpha = 0.6;
   drawMachineBase(c, ghost, p);
@@ -422,7 +422,7 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
     if (m.key !== 'brake' || m.spec === 'sand') continue;
     const inside = inReach(state, m).filter((w) => !w.oiled);
     if (inside.length === 0) continue;
-    for (const s of stretches(state, m.cell, statsOf(m).range, wide)) {
+    for (const s of stretches(state, m.cell, statsOf(m, state.rules).range, wide)) {
       const [a, b] = [s.at[0], s.at[s.at.length - 1]];
       if (!inside.some((w) => w.route === a.route && w.dist >= a.dist - 0.2 && w.dist <= b.dist + 0.2)) continue;
       along(s.line.filter((_, i) => i % 2 === 0 || i === s.line.length - 1), 19);
@@ -472,8 +472,8 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
       cranes.push({ m, pose });
       continue;
     }
-    const stats = statsOf(m);
-    const kick = reduced || stats.rate === 0 || m.cooldown === 0 ? 0 : Math.max(0, 1 - (1 / stats.rate - m.cooldown) / 0.16);
+    const stats = statsOf(m, state.rules);
+    const kick = reduced || stats.rate === 0 || m.cooldown === 0 ? 0 : Math.max(0, 1 - (1 / (stats.rate * pace(state, m)) - m.cooldown) / 0.16);
     drawMachineTop(ctx, m, centre(m.cell, wide), pose.aim, scale, kick);
   }
 
@@ -516,7 +516,7 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
     drawCrane(ctx, m.spec, p, pose.aim, pose.reach, pose.h, scale);
   }
 
-  if (state.showRanges) for (const m of state.machines) paintReach(ctx, state, m.cell, statsOf(m).range, wide, at);
+  if (state.showRanges) for (const m of state.machines) paintReach(ctx, state, m.cell, statsOf(m, state.rules).range, wide, at);
   const picked = state.inspecting === null ? undefined : machineById(state, state.inspecting);
   if (picked) {
     const p = at(centre(picked.cell, wide), 30);
@@ -525,7 +525,7 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
     ctx.beginPath();
     ctx.roundRect(p.x - 26, p.y - 26, 52, 52, 9);
     ctx.stroke();
-    paintReach(ctx, state, picked.cell, statsOf(picked).range, wide, at);
+    paintReach(ctx, state, picked.cell, statsOf(picked, state.rules).range, wide, at);
     if (frame.nextRange) paintReach(ctx, state, picked.cell, frame.nextRange, wide, at, true);
   }
   paintGhost(ctx, state, frame, at);
