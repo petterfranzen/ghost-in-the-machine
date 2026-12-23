@@ -2729,6 +2729,454 @@
   }
   var record = (m) => m.work > 0 ? `${Math.round(m.work).toLocaleString("en-GB")} damage, ${m.wrecks} wrecked` : "Nothing done yet";
 
+  // src/sound/kit.ts
+  var RECIPES = {
+    // ---- the machines letting go
+    shoe: {
+      parts: [{ wave: "triangle", hz: 320, to: 210, gain: 0.16, fall: 0.1 }],
+      grain: { gain: 0.13, fall: 0.09, band: [1800, 900] },
+      span: 0.12,
+      weight: "plain"
+    },
+    crane: {
+      parts: [{ wave: "sawtooth", hz: 96, to: 140, gain: 0.1, fall: 0.18 }],
+      grain: { gain: 0.09, fall: 0.16, band: [420, 260] },
+      span: 0.2,
+      weight: "plain"
+    },
+    caps: {
+      parts: [{ wave: "triangle", hz: 240, to: 170, gain: 0.16, fall: 0.08 }],
+      span: 0.09,
+      weight: "plain"
+    },
+    // ---- what a machine's work sounds like when it lands
+    spark: {
+      parts: [
+        { wave: "triangle", hz: 760, to: 620, gain: 0.13, fall: 0.16 },
+        { wave: "sine", hz: 1520, gain: 0.05, fall: 0.1 }
+      ],
+      grain: { gain: 0.1, fall: 0.06, band: [3200, 1600] },
+      span: 0.18,
+      weight: "plain"
+    },
+    thud: {
+      parts: [{ wave: "sine", hz: 86, to: 52, gain: 0.3, fall: 0.26 }],
+      grain: { gain: 0.14, fall: 0.14, band: [300, 120] },
+      span: 0.3,
+      weight: "plain"
+    },
+    bang: {
+      parts: [{ wave: "sine", hz: 150, to: 62, gain: 0.26, fall: 0.28 }],
+      grain: { gain: 0.26, fall: 0.22, band: [1400, 180] },
+      span: 0.3,
+      weight: "plain"
+    },
+    derail: {
+      parts: [
+        { wave: "sawtooth", hz: 220, to: 150, gain: 0.1, fall: 0.3 },
+        { wave: "triangle", hz: 96, gain: 0.14, fall: 0.22, at: 0.06 }
+      ],
+      grain: { gain: 0.12, fall: 0.34, band: [2400, 700] },
+      span: 0.4,
+      weight: "plain"
+    },
+    set: {
+      parts: [
+        { wave: "sine", hz: 78, to: 56, gain: 0.22, fall: 0.16 },
+        { wave: "sine", hz: 64, to: 48, gain: 0.18, fall: 0.18, at: 0.1 }
+      ],
+      span: 0.3,
+      weight: "plain"
+    },
+    // ---- wagons: buffered, braked, wrecked, and into the sheds
+    clank: {
+      parts: [
+        { wave: "triangle", hz: 430, to: 330, gain: 0.12, fall: 0.09 },
+        { wave: "sine", hz: 860, gain: 0.04, fall: 0.06 }
+      ],
+      grain: { gain: 0.08, fall: 0.05, band: [2600, 1200] },
+      span: 0.11,
+      weight: "minor"
+    },
+    brake: {
+      parts: [
+        { wave: "triangle", hz: 1180, to: 1320, gain: 0.055, fall: 0.3 },
+        { wave: "sine", hz: 1770, to: 1980, gain: 0.035, fall: 0.26 }
+      ],
+      grain: { gain: 0.05, fall: 0.28, band: [2600, 1500] },
+      span: 0.32,
+      weight: "plain"
+    },
+    wreck: {
+      parts: [
+        { wave: "sawtooth", hz: 160, to: 110, gain: 0.12, fall: 0.16 },
+        { wave: "sine", hz: 74, to: 50, gain: 0.2, fall: 0.2 },
+        { wave: "triangle", hz: 520, to: 700, gain: 0.06, fall: 0.22, at: 0.12 }
+      ],
+      grain: { gain: 0.16, fall: 0.14, band: [2e3, 600] },
+      span: 0.38,
+      weight: "plain"
+    },
+    shed: {
+      parts: [
+        { wave: "sine", hz: 150, to: 118, gain: 0.22, fall: 0.7 },
+        { wave: "sine", hz: 226, gain: 0.1, fall: 0.6 },
+        { wave: "sine", hz: 338, gain: 0.05, fall: 0.44 }
+      ],
+      grain: { gain: 0.14, fall: 0.18, band: [600, 150] },
+      span: 0.8,
+      weight: "key"
+    },
+    // ---- building, and changing a machine
+    build: {
+      parts: [{ wave: "triangle", hz: 200, to: 150, gain: 0.14, fall: 0.12 }],
+      span: 0.14,
+      weight: "minor"
+    },
+    upgrade: {
+      parts: [
+        { wave: "sine", hz: 660, gain: 0.07, fall: 0.34 },
+        { wave: "sine", hz: 990, gain: 0.05, fall: 0.26 }
+      ],
+      span: 0.36,
+      weight: "minor"
+    },
+    evolve: {
+      parts: [
+        { wave: "triangle", hz: 196, to: 150, gain: 0.12, fall: 0.1 },
+        { wave: "sine", hz: 392, gain: 0.1, fall: 0.34, at: 0.04 },
+        { wave: "sine", hz: 588, gain: 0.09, fall: 0.32, at: 0.13 }
+      ],
+      span: 0.48,
+      weight: "plain"
+    },
+    // ---- waves, and the run
+    wave: {
+      parts: [
+        { wave: "triangle", hz: 262, gain: 0.11, fall: 0.26 },
+        { wave: "triangle", hz: 392, gain: 0.09, fall: 0.3, at: 0.12 }
+      ],
+      span: 0.46,
+      weight: "plain"
+    },
+    early: {
+      parts: [
+        { wave: "sine", hz: 523, gain: 0.1, fall: 0.24 },
+        { wave: "sine", hz: 784, gain: 0.09, fall: 0.28, at: 0.08 },
+        { wave: "sine", hz: 1046, gain: 0.05, fall: 0.22, at: 0.16 }
+      ],
+      span: 0.44,
+      weight: "plain"
+    },
+    win: {
+      parts: [
+        { wave: "sine", hz: 523, gain: 0.09, fall: 0.3 },
+        { wave: "sine", hz: 659, gain: 0.08, fall: 0.3, at: 0.1 },
+        { wave: "sine", hz: 784, gain: 0.08, fall: 0.36, at: 0.2 }
+      ],
+      span: 0.6,
+      weight: "key"
+    },
+    record: {
+      parts: [
+        { wave: "sine", hz: 523, gain: 0.09, fall: 0.3 },
+        { wave: "sine", hz: 659, gain: 0.08, fall: 0.32, at: 0.1 },
+        { wave: "sine", hz: 784, gain: 0.08, fall: 0.36, at: 0.2 },
+        { wave: "sine", hz: 1046, gain: 0.06, fall: 0.44, at: 0.3 }
+      ],
+      span: 0.78,
+      weight: "key"
+    },
+    loss: {
+      parts: [
+        { wave: "triangle", hz: 124, to: 96, gain: 0.1, fall: 0.9 },
+        { wave: "sine", hz: 330, to: 300, gain: 0.12, fall: 0.9, at: 0.06 },
+        { wave: "sine", hz: 247, to: 216, gain: 0.11, fall: 1.1, at: 0.24 }
+      ],
+      span: 1.3,
+      weight: "key"
+    }
+  };
+  var SPEC_PITCH = {
+    twin: 1.07,
+    derail: 0.8,
+    ball: 0.7,
+    grab: 0.92,
+    sand: 0.95,
+    clasp: 1.14,
+    charge: 0.88,
+    row: 1.18
+  };
+  var WAGON_PITCH = {
+    skate: 1.18,
+    box: 1,
+    plate: 0.82,
+    well: 1.06,
+    oil: 0.95,
+    shop: 0.88,
+    loco: 0.62
+  };
+
+  // src/sound/cues.ts
+  var LANDING = {
+    spark: "spark",
+    thud: "thud",
+    bang: "bang",
+    derail: "derail",
+    wreck: "wreck",
+    leak: "shed",
+    // A 'build' mark is only the puff of dust: the machine's own cue says what
+    // went in, and whether it was a build, a mark better or a change of kind.
+    build: null,
+    set: "set"
+  };
+  var TOUCHED = 0.85;
+  var BRAKED = 0.9;
+  var STILL = 4e-3;
+  var Watch = class {
+    constructor() {
+      this.shots = /* @__PURE__ */ new Set();
+      this.marks = /* @__PURE__ */ new Set();
+      this.machines = /* @__PURE__ */ new Map();
+      this.wagons = /* @__PURE__ */ new Map();
+      this.braking = /* @__PURE__ */ new Set();
+      this.touching = /* @__PURE__ */ new Set();
+      this.trains = 0;
+      this.cleared = 0;
+      this.record = false;
+      this.phase = "";
+    }
+    hear(state2, dt) {
+      const cues = [];
+      this.landings(state2, cues);
+      this.firing(state2, cues);
+      this.building(state2, cues);
+      this.rolling(state2, dt, cues);
+      this.waves(state2, cues);
+      return cues;
+    }
+    /** Marks are what a shot, a crane's load or a wagon did on arriving. */
+    landings(state2, cues) {
+      const seen = /* @__PURE__ */ new Set();
+      for (const m of state2.marks) {
+        seen.add(m);
+        if (this.marks.has(m)) continue;
+        const key = LANDING[m.kind];
+        if (key) cues.push({ key, pitch: m.wagon ? WAGON_PITCH[m.wagon] : 1 });
+      }
+      this.marks = seen;
+    }
+    /** A fresh shot is a machine letting go of whatever it throws. */
+    firing(state2, cues) {
+      const seen = /* @__PURE__ */ new Set();
+      for (const s of state2.shots) {
+        seen.add(s);
+        if (!this.shots.has(s)) cues.push({ key: s.kind, pitch: s.spec ? SPEC_PITCH[s.spec] : 1 });
+      }
+      this.shots = seen;
+    }
+    /** A machine going in, a mark better, or a machine made into its own kind. */
+    building(state2, cues) {
+      for (const m of state2.machines) {
+        const before = this.machines.get(m.id);
+        if (!before) cues.push({ key: "build", pitch: 1 });
+        else if (m.spec !== before.spec) cues.push({ key: "evolve", pitch: 1 });
+        else if (m.level > before.level) cues.push({ key: "upgrade", pitch: 1 });
+      }
+      this.machines = new Map(state2.machines.map((m) => [m.id, { spec: m.spec, level: m.level }]));
+    }
+    /** The wagons: braked, and buffers meeting, at the moment it happens. */
+    rolling(state2, dt, cues) {
+      const moved = /* @__PURE__ */ new Map();
+      const braking = /* @__PURE__ */ new Set();
+      const touching = /* @__PURE__ */ new Set();
+      for (const w of state2.wagons) {
+        moved.set(w.id, w.dist);
+        const before = this.wagons.get(w.id);
+        const rolling = w.hp > 0 && !w.lift && state2.elapsed >= w.heldUntil;
+        if (rolling && w.slow < BRAKED) {
+          braking.add(w.id);
+          if (!this.braking.has(w.id)) cues.push({ key: "brake", pitch: WAGON_PITCH[w.key] });
+        }
+        const want = WAGONS[w.key].speed * w.slow * dt;
+        const held2 = before !== void 0 && rolling && want > STILL && w.dist - before < want * TOUCHED;
+        if (!held2) continue;
+        touching.add(w.id);
+        if (!this.touching.has(w.id)) cues.push({ key: "clank", pitch: WAGON_PITCH[w.key] });
+      }
+      this.wagons = moved;
+      this.braking = braking;
+      this.touching = touching;
+    }
+    /** Waves going out, waves cleared, records, and the sheds filling up. */
+    waves(state2, cues) {
+      if (state2.trains.length > this.trains) {
+        cues.push({ key: this.trains === 0 ? "wave" : "early", pitch: 1 });
+      }
+      this.trains = state2.trains.length;
+      const record2 = state2.tally.record;
+      if (state2.tally.cleared > this.cleared) {
+        cues.push({ key: record2 && !this.record ? "record" : "win", pitch: 1 });
+      }
+      this.cleared = state2.tally.cleared;
+      this.record = record2;
+      if (state2.phase === "over" && this.phase !== "over") cues.push({ key: "loss", pitch: 1 });
+      this.phase = state2.phase;
+    }
+  };
+
+  // src/sound/engine.ts
+  var MASTER = 0.5;
+  var GONE = 0.03;
+  var Engine = class {
+    constructor(ctx2) {
+      this.noise = null;
+      this.ctx = ctx2;
+      const squash = ctx2.createDynamicsCompressor();
+      squash.threshold.value = -18;
+      squash.knee.value = 12;
+      squash.ratio.value = 10;
+      squash.attack.value = 4e-3;
+      squash.release.value = 0.25;
+      this.out = ctx2.createGain();
+      this.out.gain.value = MASTER;
+      this.out.connect(squash);
+      squash.connect(ctx2.destination);
+    }
+    now() {
+      return this.ctx.currentTime;
+    }
+    /** What the browser says the audio is doing: 'running' once it may be heard. */
+    state() {
+      return this.ctx.state;
+    }
+    /** Start the clock. Only ever reached from a tap or a key. */
+    open() {
+      if (this.ctx.state === "suspended") void this.ctx.resume();
+      this.out.gain.value = MASTER;
+    }
+    /** Nothing is heard while the tab is away or sound is off. */
+    hush() {
+      const at2 = this.ctx.currentTime;
+      this.out.gain.cancelScheduledValues(at2);
+      this.out.gain.setValueAtTime(0, at2);
+    }
+    play(key, play, pitch = 1) {
+      const recipe = RECIPES[key];
+      if (!recipe) return;
+      const at2 = this.ctx.currentTime + 2e-3;
+      for (const part of recipe.parts) this.part(at2, part, play, pitch);
+      if (recipe.grain) this.grain(at2, recipe.grain, play, pitch);
+    }
+    /** One oscillator with a short fall: the tone of a sound. */
+    part(at2, part, play, pitch) {
+      const mul = pitch * play.pitch;
+      const start = at2 + (part.at ?? 0);
+      const fall = part.fall / Math.max(0.7, mul);
+      const osc = this.ctx.createOscillator();
+      osc.type = part.wave;
+      osc.frequency.setValueAtTime(Math.max(30, part.hz * mul), start);
+      if (part.to) osc.frequency.exponentialRampToValueAtTime(Math.max(30, part.to * mul), start + fall);
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(1e-4, start);
+      gain.gain.exponentialRampToValueAtTime(Math.max(2e-4, part.gain * play.gain), start + 6e-3);
+      gain.gain.exponentialRampToValueAtTime(1e-4, start + fall);
+      osc.connect(gain);
+      gain.connect(this.out);
+      osc.start(start);
+      osc.stop(start + fall + GONE);
+      osc.addEventListener("ended", () => {
+        osc.disconnect();
+        gain.disconnect();
+      });
+    }
+    /** A grain of filtered noise: the iron-on-iron in a sound. Starting somewhere
+     *  else in the same noise each time is what keeps repeats from being exact. */
+    grain(at2, grain, play, pitch) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noise ?? (this.noise = this.buffer());
+      src.loop = true;
+      const start = at2 + (grain.at ?? 0);
+      const fall = grain.fall / Math.max(0.7, pitch);
+      const band = this.ctx.createBiquadFilter();
+      band.type = "bandpass";
+      band.Q.value = 0.8;
+      band.frequency.setValueAtTime(Math.max(60, grain.band[0] * pitch), start);
+      band.frequency.exponentialRampToValueAtTime(Math.max(60, grain.band[1] * pitch), start + fall);
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(1e-4, start);
+      gain.gain.exponentialRampToValueAtTime(Math.max(2e-4, grain.gain * play.gain), start + 8e-3);
+      gain.gain.exponentialRampToValueAtTime(1e-4, start + fall);
+      src.connect(band);
+      band.connect(gain);
+      gain.connect(this.out);
+      src.start(start, Math.random() * 0.6);
+      src.stop(start + fall + GONE);
+      src.addEventListener("ended", () => {
+        src.disconnect();
+        band.disconnect();
+        gain.disconnect();
+      });
+    }
+    buffer() {
+      const len = Math.floor(this.ctx.sampleRate * 0.75);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const wave = buf.getChannelData(0);
+      for (let i = 0; i < len; i += 1) wave[i] = Math.random() * 2 - 1;
+      return buf;
+    }
+  };
+
+  // src/sound/mixer.ts
+  var VOICES = 6;
+  var GAP = 0.045;
+  var BUSY = 3;
+  var CROWDED = VOICES + 2;
+  var Mixer = class {
+    constructor(rnd = Math.random) {
+      this.live = [];
+      this.rnd = rnd;
+    }
+    /** Silence: forget every voice, for a hidden tab or sound turned off. */
+    clear() {
+      this.live = [];
+    }
+    /** How many sounds are ringing: for the tests, and for a look at the yard. */
+    liveCount(now) {
+      return this.live.filter((v) => v.until > now).length;
+    }
+    /** May this sound play now? Null when it should be skipped instead. */
+    ask(now, key, span, weight = "plain") {
+      this.live = this.live.filter((v) => v.until > now);
+      if (weight === "minor" && this.live.length >= BUSY) return null;
+      if (weight === "key") {
+        if (this.live.length >= CROWDED && !this.yield()) return null;
+      } else {
+        if (this.live.length >= VOICES) return null;
+        const gap = weight === "minor" ? GAP * 3 : GAP;
+        if (this.live.some((v) => v.key === key && now - v.at < gap)) return null;
+      }
+      const pitch = 0.94 + this.rnd() * 0.12;
+      const gain = 0.62 + this.rnd() * 0.38;
+      const held2 = span * (0.86 + this.rnd() * 0.28);
+      this.live.push({ key, at: now, until: now + held2, weight });
+      return { gain, pitch, span: held2 };
+    }
+    /** An important sound makes room by dropping the least of what is ringing. */
+    yield() {
+      const at2 = this.live.findIndex((v) => v.weight === "minor");
+      const spot2 = at2 >= 0 ? at2 : this.live.findIndex((v) => v.weight === "plain");
+      if (spot2 < 0) return false;
+      this.live.splice(spot2, 1);
+      return true;
+    }
+  };
+
+  // src/sound/preference.ts
+  var SOUND_KEY = "switchyard.sound";
+  var soundPref = (stored) => stored === "1";
+  var soundValue = (wants) => wants ? "1" : "0";
+
   // src/main.ts
   var el = (sel) => document.querySelector(sel);
   var canvas = el("#stage");
@@ -2750,6 +3198,7 @@
   var nextName = el("#next-name");
   var nextList = el("#next-list");
   var speedBtn = el("#speed");
+  var soundBtn = el("#sound");
   var sendBtn = el("#send");
   var sendText = el("#send-text");
   var sendSub = el("#send-sub");
@@ -2794,6 +3243,10 @@
   }
   var state = newGame(seed, 0, { yard: lastYard, best, habits: savedHabits() });
   var fast = readStore("switchyard.fast", "") === "1";
+  var wantsSound = soundPref(readStore(SOUND_KEY, ""));
+  var engine = null;
+  var watch = null;
+  var mixer = new Mixer();
   var held = false;
   var roomy = true;
   var hover = null;
@@ -3172,6 +3625,43 @@
     ledger.hidden = true;
     el("#ledger-btn").focus();
   }
+  function startSound() {
+    if (!engine) engine = new Engine(new AudioContext({ latencyHint: "interactive" }));
+    watch = new Watch();
+    mixer.clear();
+    engine.open();
+  }
+  function setSound(wanted) {
+    wantsSound = wanted;
+    writeStore(SOUND_KEY, soundValue(wanted));
+    paintSound();
+    if (wanted) startSound();
+    else {
+      mixer.clear();
+      watch = null;
+      engine?.hush();
+    }
+  }
+  function paintSound() {
+    soundBtn.setAttribute("aria-pressed", String(wantsSound));
+    soundBtn.setAttribute("aria-label", wantsSound ? "Sound on" : "Sound off");
+  }
+  function armSound() {
+    const go = () => {
+      if (wantsSound) startSound();
+    };
+    window.addEventListener("pointerdown", go, { once: true, capture: true });
+    window.addEventListener("keydown", go, { once: true, capture: true });
+  }
+  function hear(step2) {
+    if (!engine || !watch) return;
+    for (const cue of watch.hear(state, step2)) {
+      const recipe = RECIPES[cue.key];
+      if (!recipe) continue;
+      const play = mixer.ask(engine.now(), cue.key, recipe.span, recipe.weight);
+      if (play) engine.play(cue.key, play, cue.pitch);
+    }
+  }
   function wire() {
     tourNext.addEventListener("click", () => tourStep(tourAt + 1));
     el("#tour-skip").addEventListener("click", closeTour);
@@ -3207,6 +3697,9 @@
       speedBtn.setAttribute("aria-checked", String(fast));
     });
     speedBtn.setAttribute("aria-checked", String(fast));
+    soundBtn.addEventListener("click", () => setSound(!wantsSound));
+    paintSound();
+    if (wantsSound) armSound();
     sendBtn.addEventListener("click", () => {
       sendWave(state);
       paint();
@@ -3294,7 +3787,9 @@
     const dt = Math.min(0.05, (now - last.t) / 1e3);
     last.t = now;
     if (document.hidden) return void requestAnimationFrame((t) => frame(t, last));
-    for (let i = 0; i < (fast ? 2 : 1); i += 1) step(state, dt);
+    const speed = fast ? 2 : 1;
+    for (let i = 0; i < speed; i += 1) step(state, dt);
+    if (wantsSound) hear(dt * speed);
     render(ctx, state, reduced, { ...board, hover, nextRange: nextRange() });
     sway();
     paint();
@@ -3306,6 +3801,17 @@
   }).observe(yard);
   window.addEventListener("resize", () => {
     board = fit();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      mixer.clear();
+      watch = null;
+      engine?.hush();
+    } else if (wantsSound && !engine) startSound();
+    else if (wantsSound) {
+      watch = new Watch();
+      engine?.open();
+    }
   });
   buildPalette();
   buildAims();

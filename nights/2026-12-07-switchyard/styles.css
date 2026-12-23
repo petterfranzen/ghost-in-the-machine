@@ -512,6 +512,16 @@ button:focus-visible,
   font-size: 20px;
 }
 
+#sound {
+  flex: 0 0 56px;
+  padding: 0;
+}
+
+#sound[aria-pressed='true'] {
+  color: var(--page);
+  background: var(--brass);
+}
+
 #speed[aria-checked='true'] {
   color: var(--page);
   background: var(--brass);
@@ -586,6 +596,7 @@ button:focus-visible,
   #speed[aria-checked='false']:hover,
   #yards-btn:hover,
   #ledger-btn:hover,
+  #sound[aria-pressed='false']:hover,
   .panel__head .act:hover {
     background: #315767;
   }
@@ -1204,7 +1215,8 @@ button:focus-visible,
     flex: 1;
   }
 
-  #speed {
+  #speed,
+  #sound {
     flex: 0 0 64px;
   }
 
