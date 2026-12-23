@@ -1005,11 +1005,25 @@ button:focus-visible,
 
 }
 
-/* After the rule above, which it narrows: five buttons leave Send very little. */
-@media (max-width: 340px) {
+/* A phone held upright: five buttons leave Send little room, and a late wave's
+   number and early bonus must each still fit on one line. */
+@media (max-width: 480px) and (orientation: portrait) {
   .foot .send {
     padding: 0;
-    font-size: 15px;
+    font-size: 17px;
+    letter-spacing: 0;
+  }
+
+  .send__text,
+  .send__sub {
+    white-space: nowrap;
+  }
+}
+
+/* After the rules above, which it narrows. */
+@media (max-width: 340px) {
+  .foot .send {
+    font-size: 13px;
     text-transform: none;
   }
 

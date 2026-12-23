@@ -53,6 +53,7 @@ gesture turns it on, nothing in a hidden tab, and the choice is remembered.
 
 ```bash
 node tools/sound-check.mjs   # needs Playwright and a Chromium
+node tools/send-check.mjs    # the Send button on phones, same needs
 ```
 
 `?seed=<anything>` in the URL changes the order the wagons come in — the same
