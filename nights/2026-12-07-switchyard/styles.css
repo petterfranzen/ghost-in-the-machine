@@ -917,10 +917,14 @@ button:focus-visible,
 
 }
 
-/* Seven kinds and a name do not fit side by side here; the kinds matter more. */
-@media (max-width: 389px) {
-  .next--many .next__name {
-    display: none;
+/* When the name and the kinds do not fit side by side, the kinds matter more:
+   they wrap to a second line, and only the last line shows. */
+@media (max-width: 480px) and (orientation: portrait) {
+  .next {
+    flex-wrap: wrap;
+    align-content: flex-end;
+    height: 100%;
+    overflow: hidden;
   }
 }
 
