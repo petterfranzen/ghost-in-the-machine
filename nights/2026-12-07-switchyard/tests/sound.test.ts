@@ -166,9 +166,20 @@ test('the first look at a yard hears nothing', () => {
   assert.deepEqual(watch.hear(state, DT), []);
 });
 
+test('listening from the middle of a run starts silent, then hears what is new', () => {
+  const state = rich();
+  place(state, 'shoe');
+  state.tally.cleared = 5;
+  const watch = new Watch();
+  assert.deepEqual(watch.hear(state, DT), []);
+  state.tally.cleared = 6;
+  assert.deepEqual(watch.hear(state, DT).map((c) => c.key), ['win']);
+});
+
 test('calling a wave while one is out is heard as the early one', () => {
   const state = rich();
   const watch = new Watch();
+  watch.hear(state, DT);
   assert.ok(sendWave(state));
   assert.deepEqual(watch.hear(state, DT).map((c) => c.key), ['wave']);
   state.sinceOut = 0; // the first wave is all on the rails

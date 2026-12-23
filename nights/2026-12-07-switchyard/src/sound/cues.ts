@@ -45,6 +45,7 @@ export class Watch {
   private cleared = 0;
   private record = false;
   private phase = '';
+  private heard = false;
 
   hear(state: GameState, dt: number): Cue[] {
     const cues: Cue[] = [];
@@ -53,7 +54,11 @@ export class Watch {
     this.building(state, cues);
     this.rolling(state, dt, cues);
     this.waves(state, cues);
-    return cues;
+    // The first look only learns what is there: sound turned on in the middle
+    // of a run must not play every machine being built.
+    const first = !this.heard;
+    this.heard = true;
+    return first ? [] : cues;
   }
 
   /** Marks are what a shot, a crane's load or a wagon did on arriving. */

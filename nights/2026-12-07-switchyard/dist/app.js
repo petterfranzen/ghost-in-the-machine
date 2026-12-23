@@ -2945,6 +2945,7 @@
       this.cleared = 0;
       this.record = false;
       this.phase = "";
+      this.heard = false;
     }
     hear(state2, dt) {
       const cues = [];
@@ -2953,7 +2954,9 @@
       this.building(state2, cues);
       this.rolling(state2, dt, cues);
       this.waves(state2, cues);
-      return cues;
+      const first = !this.heard;
+      this.heard = true;
+      return first ? [] : cues;
     }
     /** Marks are what a shot, a crane's load or a wagon did on arriving. */
     landings(state2, cues) {
