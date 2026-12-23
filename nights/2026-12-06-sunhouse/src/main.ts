@@ -23,7 +23,8 @@ import type { Screen, View } from './render.ts';
 import type { Season } from './calendar.ts';
 import { HOUSES } from './houses.ts';
 import type { HouseId } from './houses.ts';
-import { addWin, isOpen, loadRun, loadWins, RUN_KEY, savedText, saveRun } from './save.ts';
+import { addBest, addWin, isOpen, loadBest, loadRun, loadWins, RUN_KEY, savedText, saveRun } from './save.ts';
+import { levelToTry } from './levels.ts';
 import { OCCASIONS } from './year.ts';
 
 const root = document.getElementById('app') as HTMLElement;
@@ -45,9 +46,13 @@ let pulse: string[] = [];
 const storage = getStorage(() => window.localStorage);
 let seen = loadSeen(storage);
 let wins = loadWins(storage);
+let best = loadBest(storage); // the best hard setting won in each glasshouse
 let saved = loadRun(storage);
 let slot = savedText(storage); // the saved run as this tab last saw it
 let house: HouseId = saved?.house ?? 'walled';
+// The setting a glasshouse is played at when it is picked: the one after the
+// best won so far, so a win opens exactly one harder step.
+const levelFor = (id: HouseId): number => levelToTry(best[id] ?? 0);
 
 const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
 // The glasshouse plate is drawn to fit the window; a resize re-lays it.
@@ -62,7 +67,7 @@ const seedFromUrl = (): number | null => {
   return raw ? hashSeed(raw) : null;
 };
 
-const view = (): View => ({ screen, run, sheet, toast, coach, selected, deckOpen, planOpen, rulesOpen, hidden: hiddenParts(run, seen), house, wins, saved, pulse, finePointer: finePointer.matches, wide: wideView.matches, plate: plate() });
+const view = (): View => ({ screen, run, sheet, toast, coach, selected, deckOpen, planOpen, rulesOpen, hidden: hiddenParts(run, seen), house, wins, saved, pulse, best, finePointer: finePointer.matches, wide: wideView.matches, plate: plate() });
 
 // ---- rendering, keeping focus and scroll where they were
 
@@ -84,12 +89,14 @@ function render(): void {
   const focusSel = focusSelector(document.activeElement);
   const scroller = root.querySelector('[data-scroll]') as HTMLElement | null;
   const scrollTop = scroller ? scroller.scrollTop : 0;
+  const strips = [...root.querySelectorAll('.regular__orders')].map((el) => el.scrollLeft);
   laidOut = `${wideView.matches}|${plate()}`;
   fx.before();
   root.innerHTML = renderShell(view());
   hideTip();
   const newScroller = root.querySelector('[data-scroll]') as HTMLElement | null;
   if (newScroller) newScroller.scrollTop = backToTop ? 0 : scrollTop;
+  root.querySelectorAll('.regular__orders').forEach((el, i) => { el.scrollLeft = strips[i] ?? 0; });
   backToTop = false;
   if (coach !== null && screen === 'play') {
     const target = root.querySelector(`[data-coach="${coach.step.target}"]`) as HTMLElement | null;
@@ -304,7 +311,7 @@ function openSheet(key: string): void {
 
 function begin(): void {
   const seed = seedFromUrl() ?? (Date.now() & 0xffffffff);
-  enter(newRun(seed >>> 0, house));
+  enter(newRun(seed >>> 0, house, levelFor(house)));
   keep();
 }
 
@@ -338,6 +345,7 @@ function caughtUp(): boolean {
   if (now === slot || now === null) return false; // null: storage was cleared or refused, so this run is the only copy
   slot = now;
   wins = loadWins(storage);
+  best = loadBest(storage);
   saved = loadRun(storage);
   if (screen === 'play' && saved) { enter(saved); setToast('Carried on from your other tab.'); } else screen = 'start';
   sheet = null;
@@ -353,7 +361,7 @@ function withPulse(action: () => void): void {
   action();
   pulse = (['bloom', 'frost', 'blight'] as const).filter((k) => run[k] !== before[k]);
   if (run.phase !== 'play') screen = run.phase;
-  if (run.phase === 'won') wins = addWin(storage, wins, run.house);
+  if (run.phase === 'won') { wins = addWin(storage, wins, run.house); best = addBest(storage, run.house, run.level); }
   render();
   keep(); // after the page is drawn, so a fault in drawing it never costs the run
 }

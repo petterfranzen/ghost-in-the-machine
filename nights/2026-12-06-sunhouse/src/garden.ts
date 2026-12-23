@@ -7,6 +7,7 @@ import type { CardDef, Crop, Good, Strains } from './cards.ts';
 import { dayInfo, FORECAST_DAYS, isSeasonStart, isYearStart, LAST_DAY, makeWeather, YEAR_DAYS, YEARS } from './calendar.ts';
 import type { Weather } from './calendar.ts';
 import { HOUSES } from './houses.ts';
+import { settingOn } from './levels.ts';
 import type { House, HouseId } from './houses.ts';
 import { canFill, emptyLarder, makeOffers, REGULARS } from './orders.ts';
 import type { Larder, Order, RegularId, Wants } from './orders.ts';
@@ -99,6 +100,7 @@ export const emptyTallies = (): Record<RegularId, RegularTally> =>
 export interface Run {
   seed: number;
   house: HouseId;
+  level: number; // the setting in force: 1 is the glasshouse as it came
   rng: Rng;
   day: number;
   bloom: number;
@@ -136,12 +138,12 @@ const emptyPlanter = (hedge = false): Planter => ({
 // Empty a planter, remembering what grew there.
 const clear = (p: Planter, straw = false): void => { Object.assign(p, emptyPlanter(p.hedge), { last: p.crop ?? p.last, straw }); };
 
-export function newRun(seed: number, house: HouseId = 'walled'): Run {
+export function newRun(seed: number, house: HouseId = 'walled', level = 1): Run {
   const rng = mulberry32(seed);
   const at = HOUSES[house];
   const floor = house === 'ruin' ? RUIN_FLOOR : 0;
   const run: Run = {
-    seed, house, rng, day: 0, bloom: 0, frost: at.frostStart, blight: floor, blightFloor: floor,
+    seed, house, level, rng, day: 0, bloom: 0, frost: at.frostStart, blight: floor, blightFloor: floor,
     deck: [...at.deck], draw: shuffle(at.deck, rng), hand: [], discard: [], plays: 0,
     planters: Array.from({ length: at.planters }, () => emptyPlanter()),
     clearedYear: 0, larder: emptyLarder(),
@@ -364,7 +366,7 @@ export const deliveryBloom = (run: Run, order: Order & { filledDay: number }): n
 
 // The walk to the village takes one of the day's plays. Once there, the rest
 // of the basket goes for nothing (unless the lanes are muddy).
-export const walkCost = (run: Run): number => (run.walkedDay === run.day && !yearRule(run, 'mud') ? 0 : 1);
+export const walkCost = (run: Run): number => (run.walkedDay === run.day && !yearRule(run, 'mud') && !settingOn(run.level, 'longwalk') ? 0 : 1);
 export const canDeliver = (run: Run): boolean => canTrade(run) && !busy(run) && playsLeft(run) >= walkCost(run);
 
 export function deliver(run: Run, id: number): boolean {
@@ -387,7 +389,7 @@ export function deliver(run: Run, id: number): boolean {
 // ---- the stove: a play with nothing better to do still warms the glass
 
 export const STOVE_WARMTH = 2;
-export const canStoke = (run: Run): boolean => !busy(run) && playsLeft(run) > 0 && run.stokedDay !== run.day && run.frost > 0;
+export const canStoke = (run: Run): boolean => !settingOn(run.level, 'nofuel') && !busy(run) && playsLeft(run) > 0 && run.stokedDay !== run.day && run.frost > 0;
 
 export function stoke(run: Run): boolean {
   if (!canStoke(run)) return false;
@@ -495,7 +497,7 @@ function beginDay(run: Run): void {
   const info = today(run);
   if (isSeasonStart(run.day)) {
     if (run.day > 0 && info.season !== 'gale') setBlight(run, run.blight + (info.season === 'summer' && yearRule(run, 'close') ? 1 : -BLIGHT_SEASON_DROP));
-    if (info.season === 'summer' && run.house === 'sea') spoil(run);
+    if (info.season === 'summer' && (run.house === 'sea' || settingOn(run.level, 'salt'))) spoil(run);
     if (info.season === 'gale') galeArrives(run);
     else for (const r of REGULARS) { run.offers[r] = makeOffers(r, info.year, run.rng, run.nextId); run.nextId += 2; }
   }
@@ -575,7 +577,7 @@ export function tonight(run: Run): { rots: number[]; spoils: number } {
   const none = { rots: [], spoils: 0 };
   if (run.phase !== 'play' || run.day >= LAST_DAY || next.dayOfSeason !== 0) return none;
   const spoils = has(run, 'cellar') ? 0 : RAW.reduce((s, g) => s + run.larder[g], 0);
-  if (next.season === 'summer') return run.house === 'sea' ? { rots: [], spoils } : none;
+  if (next.season === 'summer') return run.house === 'sea' || settingOn(run.level, 'salt') ? { rots: [], spoils } : none;
   if (next.season !== 'gale') return none;
   return {
     rots: run.planters.flatMap((p, i) => (p.crop && !p.cloche && !cropOf(run, p.crop).galeproof
