@@ -17,6 +17,9 @@ body {
   height: 100%;
   overflow: hidden;
   background: #131a2c;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 body {
@@ -73,6 +76,7 @@ body {
   border: 1px solid var(--edge);
   border-radius: 22px;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 #sound[aria-pressed='true'] {
