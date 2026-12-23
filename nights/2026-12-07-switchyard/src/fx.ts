@@ -1,0 +1,125 @@
+// What a blow looks like. The rules leave a mark wherever something happened, with
+// its age; every piece here is worked out from that age alone, so nothing is kept
+// between frames and the same mark always looks the same.
+
+import { C, LIGHT, hash } from './paint.ts';
+import { coloursOf } from './sprites.ts';
+import type { Mark, Vec } from './types.ts';
+
+type Ctx = CanvasRenderingContext2D;
+
+/** How far from its middle a mark may draw, in rule units. */
+export const spread = (m: Mark): number => (m.kind === 'bang' ? m.r + 8 : m.kind === 'wreck' ? 78 : 46);
+
+/** 0 to 1 over `len` seconds, fast at first. */
+const out = (age: number, len: number): number => 1 - (1 - Math.min(1, age / len)) ** 2.4;
+
+function sparks(c: Ctx, at: Vec, age: number, n: number, far: number, len: number, colour: string, seed: number): void {
+  if (age > len) return;
+  const t = out(age, len);
+  c.strokeStyle = colour;
+  c.lineCap = 'round';
+  c.lineWidth = 2.4 * (1 - t) + 0.6;
+  c.beginPath();
+  for (let i = 0; i < n; i += 1) {
+    const a = hash(seed + i, 3) * Math.PI * 2;
+    const r = far * (0.5 + 0.5 * hash(seed + i, 4));
+    c.moveTo(at.x + Math.cos(a) * r * t * 0.6, at.y + Math.sin(a) * r * t * 0.6);
+    c.lineTo(at.x + Math.cos(a) * r * t, at.y + Math.sin(a) * r * t);
+  }
+  c.stroke();
+}
+
+function ring(c: Ctx, at: Vec, r: number, width: number, colour: string): void {
+  c.strokeStyle = colour;
+  c.lineWidth = width;
+  c.beginPath();
+  c.arc(at.x, at.y, Math.max(0.1, r), 0, Math.PI * 2);
+  c.stroke();
+}
+
+function puffs(c: Ctx, at: Vec, age: number, len: number, n: number, far: number, size: number, colour: string, seed: number): void {
+  if (age > len) return;
+  const t = out(age, len);
+  c.fillStyle = colour;
+  c.globalAlpha = 0.75 * (1 - age / len);
+  for (let i = 0; i < n; i += 1) {
+    const a = (i / n) * Math.PI * 2 + hash(seed, i) * 1.2;
+    c.beginPath();
+    c.arc(at.x + Math.cos(a) * far * t, at.y + Math.sin(a) * far * t, size * (0.4 + 0.6 * t), 0, Math.PI * 2);
+    c.fill();
+  }
+  c.globalAlpha = 1;
+}
+
+function pieces(c: Ctx, at: Vec, age: number, m: Mark, seed: number): void {
+  const len = 0.55;
+  if (!m.wagon || age > len) return;
+  const t = out(age, len);
+  const n = m.wagon === 'loco' ? 18 : m.golden ? 14 : 8;
+  const [a, b] = coloursOf(m.wagon, m.golden);
+  c.globalAlpha = Math.min(1, (len - age) * 6);
+  for (let pass = 0; pass < 2; pass += 1) {
+    for (let i = 0; i < n; i += 1) {
+      const way = (i / n) * Math.PI * 2 + hash(seed, i);
+      const far = (26 + 40 * hash(seed + 1, i)) * t;
+      const w = 5 + 6 * hash(seed + 2, i);
+      const lift = 7 * Math.sin(Math.PI * t);
+      c.save();
+      c.translate(at.x + Math.cos(way) * far + (pass ? 0 : LIGHT.x * (3 + lift)), at.y + Math.sin(way) * far + (pass ? 0 : LIGHT.y * (3 + lift)));
+      c.rotate(way + t * 5 * (hash(seed + 3, i) - 0.5));
+      c.fillStyle = pass ? (i % 2 ? a : b) : C.shadow;
+      c.fillRect(-w / 2, -w / 3, w, w * 0.66);
+      c.restore();
+    }
+  }
+  c.globalAlpha = 1;
+}
+
+/** With reduced motion a mark is one still tint, gone after a moment. */
+function stillMark(c: Ctx, at: Vec, m: Mark): void {
+  if (m.age > 0.16) return;
+  c.fillStyle = m.kind === 'bang' ? 'rgba(245,233,207,0.45)' : 'rgba(245,233,207,0.7)';
+  c.beginPath();
+  c.arc(at.x, at.y, m.kind === 'bang' ? m.r : 12, 0, Math.PI * 2);
+  c.fill();
+}
+
+export function drawMark(c: Ctx, at: Vec, m: Mark, reduced: boolean): void {
+  if (reduced) return stillMark(c, at, m);
+  const { age } = m;
+  const seed = Math.round(m.x * 3 + m.y * 7);
+  if (m.kind === 'spark') sparks(c, at, age, 7, 24, 0.22, '#FFE7A3', seed);
+  if (m.kind === 'derail') {
+    sparks(c, at, age, 12, 34, 0.3, '#FFE7A3', seed);
+    if (age < 0.2) ring(c, at, 8 + 90 * age, 3, C.brass);
+  }
+  if (m.kind === 'thud' || m.kind === 'set') {
+    if (age < 0.3) {
+      c.globalAlpha = 1 - age / 0.3;
+      ring(c, at, 10 + 26 * out(age, 0.3), 4 * (1 - age / 0.3) + 1, '#FFF3D6');
+      c.globalAlpha = 1;
+    }
+    puffs(c, at, age, 0.42, 7, 26, 7, '#EBD9B4', seed);
+  }
+  if (m.kind === 'build') puffs(c, at, age, 0.4, 9, 32, 6, '#EBD9B4', seed);
+  if (m.kind === 'bang') {
+    const grow = out(age, 0.16);
+    const fade = age < 0.16 ? 1 : Math.max(0, 1 - (age - 0.16) / 0.28);
+    if (fade > 0) {
+      c.globalAlpha = fade * 0.42;
+      c.fillStyle = age < 0.07 ? '#FFFFFF' : '#FFE1A0';
+      c.beginPath();
+      c.arc(at.x, at.y, m.r * grow, 0, Math.PI * 2);
+      c.fill();
+      c.globalAlpha = fade;
+      ring(c, at, m.r * grow, 3, C.red);
+      c.globalAlpha = 1;
+    }
+    puffs(c, at, Math.max(0, age - 0.08), 0.5, 8, m.r * 0.62, m.r * 0.2, C.cream, seed);
+  }
+  if (m.kind === 'wreck') {
+    puffs(c, at, age, 0.4, 5, 24, 13, C.cream, seed);
+    pieces(c, at, age, m, seed);
+  }
+}

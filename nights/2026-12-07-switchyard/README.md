@@ -1,16 +1,13 @@
 # Switchyard
 
-A daylight shunting yard. Wagons are pushed over the incline at the top and roll
-down the rails, gathering speed, toward the sheds at the foot of the yard. You
-build track brakes on the ballast beside the line — wheel chocks, a magnet crane,
-sand drags, fog signals — and you stop them, wagon by wagon, wave by wave. There
-is no clock and nothing to click in a hurry: the run starts when you send a wave,
-and it ends the moment the sheds take more than they can hold.
+A daylight shunting yard. Runaway wagons roll down the rails toward the sheds at
+the foot of the yard, and you stop them with what a real yard has: drag shoes,
+cranes, rail brakes and detonating caps. A run starts when you send a wave and ends
+when the sheds are full. **Best** is the most waves you have cleared in that yard.
 
-Every wagon is a small puzzle of weight and armour, and the rails double back on
-themselves, so where you build matters more than how much you build. Nothing is
-scored except the one thing you want to know: **Best**, the most waves you have
-ever cleared.
+It is about choices. Every machine turns into one of two things, you tell it which
+wagon to go for, and you may send the next wave before the last one is done, for
+extra brass, if you can hold both.
 
 ## The language, and why
 
@@ -20,7 +17,7 @@ earns its keep here because the whole yard is one typed state object. `GameState
 is checked at every seam — the headless simulator, the unit tests and the page all
 drive the *same* `step()`, so a rule cannot quietly mean two different things in
 two places. The bits that would be fiddly in a dynamic language are the bits this
-game is made of: the four machine kinds, the four wagon kinds and their specs are
+game is made of: the machine kinds, the wagon kinds and their specs are
 all keyed maps, so adding a wagon is a line of data, not a new branch.
 
 ## Build and run
@@ -37,8 +34,9 @@ It loads a plain `<script>`, not a module, so the whole game runs straight from
 
 ```bash
 npm run typecheck  # tsc --noEmit
-npm test           # node --test: the rules and the drawing sums, no browser needed
-npm run sim 300    # headless balance runs
+npm test           # node --test: rules, drawing sums, balance, no browser needed
+npm run sim        # headless balance runs, 40 seeds for each way of playing
+node tools/simulate.ts 40 points   # the same in another yard
 ```
 
 `?seed=<anything>` in the URL changes the order the wagons come in — the same
@@ -48,77 +46,91 @@ yard, a different roll of it. The simulator uses the same seeds.
 
 | What | What happens |
 | --- | --- |
-| **Tap a ballast square** | Picks it out; the square rings in brass. |
-| **Tap a machine card** | Builds on the picked square (or arms the card, so the next squares you tap get that machine). |
-| **Tap a machine in the yard** | Inspects it: its reach appears, its upgrade price, and what it is for. |
-| **Upgrade** | Spends brass for more damage and reach — four marks. |
-| **Scrap** | Refunds a little over half of everything you put in. |
+| **Tap a ballast square** | Picks it out. Then tap a machine card to build there. |
+| **Tap a machine card** | Arms it: every free square lights up, and the one under the mouse shows the machine and its reach. |
+| **Tap a machine in the yard** | Shows its reach and the rails it covers, and opens its panel in place of the cards. |
+| **Goes for** | What it strikes first: first, last, heavy, weak, fast, crowd or vans. The next one you build remembers it. |
+| **Mark 2, 3, 4** | Improves it. At mark 3 you pick one of two: the first tap explains, the second buys. |
+| **Scrap** | Refunds 60% of everything you put in. |
 | **Long press the yard** | Shows every machine's reach at once, until you let go. |
-| **Send wave** | Pushes the next wave over the incline. The gap between waves is yours. While a wave runs, the same button counts down the wagons left. |
-| **Ledger** | The card for every machine and every wagon, on screen, always. |
+| **Send wave** | Sends the wave shown above it. Once the last wagon is on the rails you can send the next, for a bonus that runs out in 30 seconds. |
+| **2x** | Runs the same rules twice as fast. |
+| **Arrow keys on the yard** | Move from square to square; Enter builds the machine in hand. |
+| **Yards** | Five yards to choose from, with a map and your best in each. All are open from the start. |
+| **Ledger** | Every machine, what it becomes, and every wagon. |
 
 The first visit also opens a short walkthrough pointing at each counter; it is
 skippable, and it will not come back once skipped.
 
 ## Something to discover
 
-- **Armour.** A plate wagon eats 3 points of every hit and a bogie van 6, so
-  chocks and fog signals barely scratch them — a magnet crane's heavy arcs are
-  what gets through. The Ledger says so, and the game introduces each wagon the
-  first time it rolls on.
-- **Reach.** The rails run out and back down the yard, so a machine built on the
-  ballast between two runs covers both. The best yards are built in the middle.
-- **Sand drags do no damage at all.** They halve the speed of everything crossing
-  them, which doubles the reach of every other machine. They are the multiplier,
-  not the damage.
-- **A brass special every fifth wave**: a gold-coloured wagon worth six times the
-  brass, and faster than anything else on the rails.
-- **The sheds' lamp** goes amber-to-red as the sheds fill up, so you can read the
-  danger without reading the number. It sits on the shed's navy post and is the one
-  piece of the board repainted every frame, so it turns the instant a wagon lands a
-  bite — the ground, the plots, the track and the shed itself are painted once.
+- **Wagons cannot pass each other.** Quick ones bunch up behind slow ones, which is
+  good for a bang and bad for anything that strikes one wagon at a time.
+- **Plate** takes 8 off every blow. Drop something on it, derail it, or crack it.
+- **Oil** makes brakes slip on the tank and on the wagons around it. Sand still grips.
+- **A workshop van** mends its neighbours. Tell a crane to go for vans.
+- **A machine between two runs** of rail covers both, and a grab crane there can set
+  a wagon down a long way back.
+- **A brass skate every fifth wave** is worth six times the brass.
+
+## The yards
+
+| Yard | What to plan around |
+| --- | --- |
+| **Hairpin** | One line folded back on itself. A machine between two runs covers both. |
+| **Flyover** | The line crosses over itself, so the squares at the bridge see every wagon twice. |
+| **The hill** | Nothing can touch a wagon inside the hill. Be ready on both sides. |
+| **The points** | Two ways round, and the points change after every bunch. |
+| **Two inclines** | Wagons come from opposite corners to sheds in the middle. |
+
+Every yard is drawn by hand on the same squares and keeps the first one's symmetry:
+a mirror, a half turn, or a repeat. Each has one number that sets how strong its
+wagons are, found with the simulator, so a first run ends at about the same wave in
+all of them.
 
 ## Machines and wagons
 
-| Machine | Cost | Does |
-| --- | --- | --- |
-| Wheel chock | 25 | Quick throws at the nearest wheel; cheap, and it pays for itself early. |
-| Magnet crane | 50 | Long reach, heavy arcs; the answer to armour. |
-| Sand drag | 40 | No damage: sands the rails so everything crossing crawls at half speed. |
-| Fog signal | 65 | Detonating cap that bursts across a cluster, but only fires slowly. |
+| Machine | Cost | What it does | At mark 3 |
+| --- | --- | --- | --- |
+| Drag shoe | 25 | Slings an iron shoe under a wheel. Quick, weak against plate. | **Shoe rack**: two, then three wagons a throw. **Derail**: takes a share of a wagon's full strength. |
+| Yard crane | 60 | Drops an iron weight on the roof. Slow, goes through plate. | **Drop ball**: one huge blow that cracks plate. **Grab crane**: lifts a wagon and sets it down further back. |
+| Rail brake | 45 | Squeezes the wheels on the rails beside it. No damage. | **Sand drag**: a long run, works on oil. **Clasp brake**: clamps one wagon to a stand. |
+| Rail caps | 55 | A cap on the rail that bangs under a crowd. | **Blasting box**: wide and slow. **Cap layer**: caps wait on the rail, between waves too. |
 
-| Wagon | Comes from | Does |
-| --- | --- | --- |
-| Skate | wave 1 | Fast, flimsy, and there are a lot of them. |
-| Box wagon | wave 3 | Solid and unhurried; nothing special but the weight. |
-| Plate wagon | wave 5 | Armour 3; light hits are eaten by the plate. |
-| Bogie van | wave 8 | A slow wall of rivets, armour 6. |
-| Brass special | every 5th | Six times the brass, and quick. |
+Each machine of a kind makes the next one of that kind 20% dearer, a crane 35%. The two
+shoes suit different work: the rack for light crowds and for early waves, the derail for
+plate, vans, engines and late waves.
+
+| Wagon | What it does |
+| --- | --- |
+| Skate | Fast and light. Hides behind whatever is slower. |
+| Box wagon | Solid and unhurried. |
+| Plate wagon | Takes 8 off every blow. |
+| Well wagon | Carries two skates, which roll off when it is wrecked. |
+| Oil tank | Brakes slip on it and its neighbours. |
+| Workshop van | Mends its neighbours as they roll. |
+| Runaway engine | Wave 7 and every fifth after. Cannot be lifted or held, and takes 18 of the 100 sheds. |
+
+The first three waves are always the same kind. After that the seed gives each wave
+a theme, and the page shows it before you send it. From wave 8 a wave brings a second
+kind of trouble as well, and from wave 12 its bunches come in pairs (from wave 5 where
+there are two ways down), so one good answer stops being enough.
 
 ## How it was built
 
-The yard is a pure function. `src/state.ts` holds the whole game in one plain
-object and the moves that change it; `src/update.ts` is a single `step(state, dt)`
-that releases wagons from the wave's timetable, moves them, applies the sand
-drags, fires the machines, flies the shots, takes the leaks and pays out a cleared
-wave. Nothing in there touches the DOM or a canvas. `src/render.ts` and
-`src/sprites.ts` are a read-only pass over that same state, and
-`tools/simulate.ts` drives the identical `step()` headlessly — which is how the
-curve got tuned, and how I knew a first layout left almost nowhere to build.
-On the ladder it clears 38 waves with a balanced mix of machines, 30 building
-magnets first, and 8 with chocks alone — so the way you spend matters far more
-than the seed does.
+The yard is a pure function. `src/state.ts` holds the whole game in one plain object
+and the moves that change it; `src/update.ts` is a single `step(state, dt)`. Nothing
+in there touches the page. Whatever happens leaves a *mark* in the state (a bang, a
+wreck, a derail) and `src/fx.ts` draws it from its age alone. A yard is only data:
+corner cells for each way down, and hills, in `src/yards.ts`.
 
-Two smaller choices worth naming. The rails are a list of corner cells in
-`src/config.ts`; `src/field.ts` walks that list into a route, mills the route into
-a distance-in-pixels lookup (`pointAt(dist)`), floods the grid for rail cells and
-hands back the ballast squares. So a wagon's whole existence is one number — how
-far along the rails it has come — and the renderer, the shots, the sand drags and
-the simulator all agree about where that is. And when the sheds fill up, the run
-resets *in place* (`Object.assign` onto the same object, `src/state.ts`), so every
-holder of the state — the frame loop, the HUD, the pointer handlers — keeps
-working without a single re-registration: no game-over screen and no button: the sheds
-refill, Best keeps the high-water mark, and the next run waits for you to send it.
+`tools/simulate.ts` plays the same `step()` with some twenty ways of playing:
+careless, sensible, skilled, one kind of machine only, each specialisation alone, good and
+bad aims, always and never calling early. `tools/search.ts` looks for the strongest
+one. `tests/balance.test.ts` keeps the promises: a first run ends around waves 10 to
+15 in every yard, carelessness costs sheds from about wave 5, no single machine will
+do, what machines aim at matters in every yard, and a skilled player still runs out of
+yard.
 
 ## Iterations
 
@@ -202,6 +214,32 @@ crane follows that wagon while the beam is live; it used to start from the shot'
 own place in the air. Where wagons bunch up in the sand they still overlap, because
 the rules let them, but the short ones now lie on top of the long ones, each has a
 dark edge, and their health bars stack instead of hiding one another.
+
+**22 Dec 2026 — the rework.** Playtesting said three things: a crane is not a laser,
+upgrades should matter, and there was no real challenge. The machines are now real
+yard equipment that visibly throws, drops, squeezes or lifts, and each becomes one of
+two things. Wagons queue and arrive in mixed bunches, some of them awkward company.
+Machines can be told what to go for, the next wave can be sent early, the board shows
+what a machine will cover before you pay, and a run ends with a page that says how it
+went. The rules are new, so **Best** starts again; the old one is kept in the Ledger.
+The page now works out the board's size from the window, so the controls stay against
+it at any shape. The shake, the flash on Sheds and the 2x switch come from
+Tachikoma's S5 and S6 pass.
+
+**22 Dec 2026 — more yards.** The one yard became five, each with its own best; the
+best from the first yard carries on as Hairpin's. Rails can now pass under a bridge or
+through a hill, and two ways down can share a stretch, where wagons take turns. Waves
+4 to 8 are stronger, so a careless yard loses a wagon or two early instead of
+collapsing at once, and a runaway engine takes 18 of the 100 sheds, not a third.
+
+**22 Dec 2026 — harder for people who know what they are doing.** A sensible player
+used to reach wave 19 nearly unhurt. Wagons now pay the same all night, late waves mix
+two kinds of trouble and send bunches in pairs, and cranes cost more each. The drag
+shoe's two futures are closer in strength. A grab crane sets a wagon down only where
+there is room, and the others keep that place free. The next wave is shown on every
+screen size. Everything that turns is now painted once for each of 64 angles and
+copied, and the parts of a wagon under a bridge or a hill are covered afterwards instead
+of clipped, which makes the yard about half as fast again on a slow machine.
 
 ## What I would do next
 

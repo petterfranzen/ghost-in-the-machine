@@ -1,8 +1,8 @@
 // Taps on the yard and on the palette: what a tap means in the world.
 
 import { MACHINES } from './config.ts';
-import { canPlant, TILE } from './field.ts';
-import { build, machineAt } from './state.ts';
+import { TILE, fieldOf } from './field.ts';
+import { build, costOf, machineAt, wordsOf } from './state.ts';
 import type { GameState } from './state.ts';
 import { BLEED } from './view.ts';
 import type { Cell, MachineKey, Vec } from './types.ts';
@@ -27,57 +27,76 @@ export function toLogical(view: View, x: number, y: number): Vec {
   return view.wide ? { x: ly, y: lx } : { x: lx, y: ly };
 }
 
-export function cellAt(view: View, x: number, y: number): Cell | null {
+/** The square under a point on the page, rails and all. */
+export function cellAt(view: View, x: number, y: number): Cell {
   const p = toLogical(view, x, y);
-  const col = Math.floor(p.x / TILE);
-  const row = Math.floor(p.y / TILE);
-  if (!canPlant(col, row)) return null;
-  return { col, row };
+  return { col: Math.floor(p.x / TILE), row: Math.floor(p.y / TILE) };
 }
 
 export function setRanges(state: GameState, on: boolean): void {
   state.showRanges = on;
 }
 
-/** A tap on the yard: inspect a machine, or pick a square to build on. */
-export function tapField(state: GameState, view: View, x: number, y: number): void {
-  const p = toLogical(view, x, y);
-  const col = Math.floor(p.x / TILE);
-  const row = Math.floor(p.y / TILE);
-  const machine = machineAt(state, { col, row });
+/** Put down whatever is picked. */
+export function letGo(state: GameState): void {
+  state.inspecting = null;
+  state.selected = null;
+  state.placing = null;
+}
+
+/** The next square to build on from `from`, going one way across the screen. */
+export function nextCell(state: GameState, from: Cell | null, dx: number, dy: number, wide: boolean): Cell | null {
+  const field = fieldOf(state.yard);
+  if (!from) return field.plots()[0];
+  const [col, row] = wide ? [dy, dx] : [dx, dy];
+  for (let i = 1; i < 11; i += 1) {
+    const to = { col: from.col + col * i, row: from.row + row * i };
+    if (field.canPlant(to.col, to.row)) return to;
+  }
+  return from;
+}
+
+/** A tap on the yard: look at a machine, or pick a square to build on. */
+export function tapCell(state: GameState, cell: Cell, wide: boolean): void {
+  if (state.phase === 'over') return;
+  const machine = machineAt(state, cell);
   if (machine) {
+    const again = state.inspecting === machine.id;
+    letGo(state);
+    if (again) return;
     state.inspecting = machine.id;
-    state.selected = null;
-    state.placing = null;
-    state.hint = `${MACHINES[machine.key].name}, mk ${machine.level}. ${MACHINES[machine.key].brief}`;
+    state.hint = `${wordsOf(machine).name}, mark ${machine.level}. ${wordsOf(machine).brief}`;
     return;
   }
-  if (canPlant(col, row)) return pickCell(state, { col, row }, view.wide);
-  state.hint = 'That is the running line — build on the ballast beside it.';
+  state.inspecting = null;
+  if (fieldOf(state.yard).canPlant(cell.col, cell.row)) return pickCell(state, cell, wide);
+  state.selected = null;
+  state.hint = 'You can build on the ballast squares beside the rails.';
 }
 
 function pickCell(state: GameState, cell: Cell, wide: boolean): void {
   if (state.placing) {
-    build(state, cell, state.placing);
+    if (!build(state, cell, state.placing)) {
+      state.hint = `${MACHINES[state.placing].name} costs ${costOf(state, state.placing)} brass now. You have ${state.brass}.`;
+    }
     return;
   }
   state.selected = cell;
-  state.inspecting = null;
-  state.hint = wide
-    ? 'Ballast picked. Choose a machine on the right, or tap another square.'
-    : 'Ballast picked. Choose a machine below, or tap another square.';
+  state.hint = wide ? 'Now choose a machine on the right.' : 'Now choose a machine below.';
 }
 
 /** A tap on a machine card: build on the picked square, or arm the card. */
 export function choose(state: GameState, key: MachineKey): void {
+  if (state.phase === 'over') return;
   const spec = MACHINES[key];
   const spot = state.selected;
-  if (spot && state.brass >= spec.cost && build(state, spot, key)) {
-    state.placing = key;
+  const cost = costOf(state, key);
+  if (spot && build(state, spot, key)) {
+    state.selected = null;
     return;
   }
   state.placing = state.placing === key ? null : key;
   state.inspecting = null;
-  const purse = state.brass < spec.cost ? ` You have ${state.brass} brass, so it will have to wait.` : '';
-  state.hint = `${spec.name} \u2014 ${spec.brief}${purse}`;
+  const purse = state.brass < cost ? ` It costs ${cost} and you have ${state.brass}.` : '';
+  state.hint = `${spec.name}. ${spec.brief}${purse}`;
 }

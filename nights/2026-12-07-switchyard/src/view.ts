@@ -14,10 +14,10 @@ export const BLEED = 16;
 export const place = (v: Vec, wide: boolean): Vec => (wide ? { x: v.y, y: v.x } : v);
 
 /**
- * When the board lies on its side: on a wide window, and on a phone held
- * sideways. styles.css turns the page on the same words.
+ * When the board lies on its side: on a wide window that is not taller than it
+ * is wide, and on a phone held sideways. styles.css turns the page on the same words.
  */
-export const WIDE = '(min-width: 900px), (min-aspect-ratio: 3/2) and (max-height: 560px)';
+export const WIDE = '(min-width: 900px) and (min-aspect-ratio: 6/5), (min-aspect-ratio: 3/2) and (max-height: 560px)';
 
 export const isWide = (): boolean => window.matchMedia(WIDE).matches;
 
