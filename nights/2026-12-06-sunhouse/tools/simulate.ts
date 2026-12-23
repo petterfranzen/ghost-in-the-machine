@@ -1,226 +1,349 @@
 // The balance simulator. It plays whole runs over the real rules
-// (src/garden.ts), one seed per run, with one thoughtful strategy and five
-// one-note ones that each lean on a single habit:
+// (src/garden.ts), one seed a run, as three kinds of player:
 //
-//   thoughtful      reads the forecast, holds filled orders through the Gale
-//                   and delivers when Blight is low or Frost presses, clears
-//                   the hedge in the first two years, processes before Gales.
-//   never-deliver   fills orders but never hands them over.
-//   deliver-now     hands every order over the moment it is filled.
-//   never-clear     thoughtful, but leaves the hedge alone.
-//   always-clear    thoughtful, but clears the hedge every year at once.
-//   seeds-only      drafts and plays only seeds.
+//   careless   takes the first thing offered, plays whatever is playable, fills
+//              any order, walks to the village the moment there is one to carry.
+//   sensible   a rule of thumb for everything: sows what the orders lack, waters
+//              what is nearly ripe, holds deliveries until Frost makes them
+//              worth it, sets goods aside once the orders are served.
+//   skilled    looks ahead: tries each move open to it, plays the run on from
+//              there a few times as the sensible player would with cards and
+//              skies it cannot know redrawn, and makes the best one. It sees
+//              only what a player sees.
 //
-// Run:  node tools/simulate.ts [runs-per-strategy]
-import { CARDS, CROPS, PROCESSED_FROM } from '../src/cards.ts';
+// and as the sensible player with one bad habit each (see HABITS).
+//
+// Run:  node tools/simulate.ts [runs] [skilled runs] [house]
+import { CARDS, cropAs, CROPS, PROCESSED_FROM, STRAINS } from '../src/cards.ts';
 import type { Good } from '../src/cards.ts';
-import { daysToGale, RUN_DAYS, SEASON_DAYS } from '../src/calendar.ts';
+import { dayInfo, daysToGale, FORECAST_DAYS, LAST_DAY, makeWeather, YEARS } from '../src/calendar.ts';
 import {
-  BLIGHT_SAFE, BLOOM_GOAL, canTrade, FROST_PER_DAY, galeJump, blockedReason, choose, clearHedge, deliver, deliveryBloom, endDay, fillOrder, FROST_MAX,
-  growthToday, harvest, hedgeAvailable, isRipe, newRun, playCard, playsLeft, targetsFor, today,
+  basketFull, blockedReason, BLIGHT_SAFE, BLOOM_GOAL, canDeliver, canStoke, choose, clearHedge, cropOf, deliver, deliveryBloom, endDay, fillOrder, FROST_MAX,
+  FROST_PER_DAY, galeJump, give, giveable, growthToday, harvest, hedgeAvailable, isRipe, newRun, playCard, playCost, playsLeft, stoke, STOVE_WARMTH, targetsFor, thisYear, today, walkCost,
 } from '../src/garden.ts';
 import type { Run } from '../src/garden.ts';
+import { HOUSE_IDS } from '../src/houses.ts';
+import type { HouseId } from '../src/houses.ts';
 import { canFill, REGULARS } from '../src/orders.ts';
+import type { Order, Wants } from '../src/orders.ts';
+import { mulberry32, shuffle } from '../src/rng.ts';
 
-export type Style = 'thoughtful' | 'never-deliver' | 'deliver-now' | 'never-clear' | 'always-clear' | 'seeds-only';
-export const STYLES: Style[] = ['thoughtful', 'never-deliver', 'deliver-now', 'never-clear', 'always-clear', 'seeds-only'];
+export const HABITS = ['never-deliver', 'deliver-now', 'skip-occasions', 'never-clear', 'always-clear', 'seeds-only'] as const;
+export type Style = 'careless' | 'sensible' | 'skilled' | typeof HABITS[number];
+export const STYLES: Style[] = ['careless', 'sensible', 'skilled', ...HABITS];
 
 export interface Result {
   won: boolean;
   days: number;
-  actions: number; // quick taps: harvests, orders, the hedge
+  actions: number; // quick taps: harvests, orders, setting aside, the hedge
   plays: number; // cards played (pick the card, then its planter)
-  choices: number; // drafts and almanac pages
+  choices: number; // occasions, drafts and strains
+  run: Run;
 }
 
-const PAGE_ORDER = ['patience', 'millwheel', 'coldframe', 'hardy', 'barrel', 'cellar', 'longlight', 'bees', 'earlythaw', 'manyhands'];
+// ---- the sensible player's rules of thumb
+
+const PRIZE = ['manyhands', 'patience', 'hardy', 'cellar', 'millwheel', 'barrel', 'coldframe', 'bees', 'longlight', 'earlythaw'];
+const RULE = ['tired', 'lowsun', 'fussy', 'mud', 'close', 'hard', 'sharp']; // mildest first
+export const LIKED: Record<string, number> = { wheat: 0, rye: 1, chamomile: 0, sage: 0, sweetpea: 0, poppy: 0, marigold: 0, lavender: 0 };
+const FAMILY: Record<Good, Good> = { grain: 'grain', flour: 'grain', herbs: 'herbs', dried: 'herbs', blooms: 'blooms', pressed: 'blooms' };
+const total = (w: Wants): number => Object.values(w).reduce((s, n) => s + (n ?? 0), 0);
 
 export function pickChoice(run: Run, style: Style): number | null {
   const choice = run.pending[0];
-  if (choice.kind === 'almanac') {
-    return choice.options.indexOf([...choice.options].sort((a, b) => PAGE_ORDER.indexOf(a) - PAGE_ORDER.indexOf(b))[0]);
+  if (style === 'careless') return run.seed % choice.options.length;
+  if (choice.kind === 'occasion') {
+    const score = (o: typeof choice.options[number]): number => -total(o.wants) * 0.6 - RULE.indexOf(o.rule) * 0.5 - (o.prize ? PRIZE.indexOf(o.prize) * 0.4 : 0);
+    return score(choice.options[0]) >= score(choice.options[1]) ? 0 : 1;
   }
+  if (choice.kind === 'strain') return LIKED[choice.crop];
   const count = (id: string): number => run.deck.filter((c) => c === id).length;
   const score = (id: string): number => {
     const card = CARDS[id];
     if (style === 'seeds-only') return card.kind === 'seed' ? 1 + CROPS[id].days / 10 : -1;
-    if (card.kind === 'process') return count(id) === 0 ? 5 : 0.5;
     if (id === 'prune') return count(id) === 0 ? 4.5 : 1;
-    if (id === 'cloche' || id === 'mulch' || id === 'feed') return count(id) === 0 ? 3 : 0.8;
-    if (card.kind === 'seed') {
-      const good = Object.keys(CROPS[id].yields)[0];
-      const same = run.deck.filter((c) => CARDS[c].crop && Object.keys(CROPS[c].yields).includes(good)).length;
-      return 3.5 - same * 0.4 + (CROPS[id].days <= 3 ? 0.5 : 0);
-    }
-    return 1;
+    if (card.kind !== 'seed') return count(id) === 0 ? 3 : 0.8;
+    const good = Object.keys(CROPS[id].yields)[0];
+    const same = run.deck.filter((c) => CARDS[c].crop && Object.keys(CROPS[c].yields).includes(good)).length;
+    return 3.5 - same * 0.4 + (CROPS[id].days <= 3 ? 0.5 : 0);
   };
   let best = 0;
   choice.options.forEach((id, i) => { if (score(id) > score(choice.options[best])) best = i; });
   return score(choice.options[best]) < 0 ? null : best;
 }
 
-// What each good family (grain, herbs, blooms) is still short of, counting
-// the open orders against the larder and what is already growing.
-const FAMILY: Record<Good, Good> = { grain: 'grain', flour: 'grain', herbs: 'herbs', dried: 'herbs', blooms: 'blooms', pressed: 'blooms' };
-
-function shortfall(run: Run): Record<string, number> {
+// What each family (grain, herbs, blooms) is short of: the open orders and the
+// occasion, less the larder and what is growing.
+function shortfall(run: Run, style: Style): Record<string, number> {
   const d: Record<string, number> = { grain: 0, herbs: 0, blooms: 0 };
   for (const r of REGULARS) for (const o of run.offers[r]) for (const [g, n] of Object.entries(o.wants)) d[FAMILY[g as Good]] += n ?? 0;
+  const y = thisYear(run);
+  if (y?.state === 'open' && style !== 'skip-occasions') for (const [g, n] of Object.entries(y.wants)) d[FAMILY[g as Good]] += (n ?? 0) - (y.given[g as Good] ?? 0);
   for (const [g, n] of Object.entries(run.larder)) d[FAMILY[g as Good]] -= n;
-  for (const p of run.planters) if (p.crop) for (const [g, n] of Object.entries(CROPS[p.crop].yields)) d[g] -= (n ?? 0) * 0.8;
+  for (const p of run.planters) if (p.crop) for (const [g, n] of Object.entries(cropOf(run, p.crop).yields)) d[FAMILY[g as Good]] -= (n ?? 0) * 0.8;
   return d;
 }
 
-function processedWanted(run: Run, into: Good): number {
+function processedWanted(run: Run, into: Good, style: Style): number {
   let n = 0;
   for (const r of REGULARS) for (const o of run.offers[r]) n += o.wants[into] ?? 0;
+  const y = thisYear(run);
+  if (y?.state === 'open' && style !== 'skip-occasions') n += (y.wants[into] ?? 0) - (y.given[into] ?? 0);
   return n;
 }
 
-function cardScore(run: Run, index: number, target: number, style: Style): number {
+function cardScore(run: Run, index: number, target: number, style: Style, short: Record<string, number>): number {
   const card = CARDS[run.hand[index]];
   const info = today(run);
   const toGale = daysToGale(run.day);
   if (style === 'seeds-only' && card.kind !== 'seed') return -1;
   const p = run.planters[target];
-  const forecast = run.weather.slice(run.day, run.day + 3);
-  if (card.kind === 'seed') {
-    const crop = CROPS[card.crop as string];
-    const short = shortfall(run);
-    const need = Object.keys(crop.yields).reduce((s, g) => s + Math.max(0, short[g]), 0);
-    let s = 3 + Math.min(need, 6) * 0.3 + Object.values(crop.yields).reduce((a, b) => a + (b ?? 0), 0) * 0.2;
+  if (card.crop) {
+    const crop = cropOf(run, card.crop);
+    const need = Object.keys(crop.yields).reduce((s, g) => s + Math.max(0, short[FAMILY[g as Good]]), 0);
+    let s = 3 + Math.min(need, 6) * 0.3 + total(crop.yields) * 0.2;
     if (info.season === 'gale') s -= 0.5;
-    else if (toGale < crop.days) s -= 1.2;
+    else if (toGale < crop.days && !crop.galeproof) s -= 1.2;
+    if (p.last === card.crop && thisYear(run)?.rule === 'tired') s -= 0.4;
     return s;
   }
   if (card.process) {
     const n = run.larder[card.process];
     const into = PROCESSED_FROM[card.process];
-    const wanted = processedWanted(run, into) - run.larder[into];
+    const wanted = processedWanted(run, into, style) - run.larder[into];
     return Math.min(n, 3) * 0.6 + (toGale <= 2 && info.season !== 'gale' ? n : 0) + (wanted > 0 ? 1.2 + Math.min(wanted, n) * 0.5 : 0);
   }
   switch (card.id) {
-    case 'water': {
-      const crop = CROPS[p.crop as string];
-      return p.growth + 1 + growthToday(run, p, run.weather[run.day]) >= crop.days ? 2.6 : 1.4;
-    }
-    case 'mulch': return forecast.some((w) => w === 'frost' || w === 'drought') ? 1.8 : 0.4;
-    case 'cloche': return (toGale <= 3 && run.blight >= 1) || run.blight > BLIGHT_SAFE ? 2.8 : 0.5;
+    case 'water': return p.growth + 1 + growthToday(run, p, run.weather[run.day]) >= cropOf(run, p.crop as string).days ? 2.6 : 1.4;
+    case 'mulch': return !p.mulch && run.weather.slice(run.day, run.day + 3).some((w) => w === 'frost' || w === 'drought') ? 1.8 : 0.4;
+    case 'cloche': return p.cloche ? 0 : toGale <= 3 && run.blight >= 1 ? 2.8 : 0.5;
     case 'feed': return p.growth >= 1 ? 2 : 1.2;
     case 'prune': return run.blight > BLIGHT_SAFE ? 3.8 : run.blight >= BLIGHT_SAFE ? 2 : 0.6;
     case 'compost': {
       const gone = target >= 0 ? CARDS[run.hand[target]] : null;
-      const weak = gone && (gone.id === 'water' || gone.id === 'compost') ? 1 : gone && gone.kind === 'seed' && run.deck.filter((c) => c === gone.id).length > 2 ? 0.6 : -2;
+      const weak = gone && (gone.id === 'water' || gone.id === 'compost') ? 1 : gone?.crop && run.deck.filter((c) => c === gone.id).length > 2 ? 0.6 : -2;
       return (run.blight >= 2 ? 1.6 : 0.6) + (gone ? weak : 0);
     }
   }
   return 0;
 }
 
-// The card to play next and its target, or null to stop for the day.
-export function bestPlay(run: Run, style: Style): [number, number] | null {
+// The card to play next and its target, or null when nothing is worth it.
+export function bestPlay(run: Run, style: Style): [number, number, number] | null {
   let best: [number, number, number] | null = null;
-  run.hand.forEach((id, i) => {
-    if (blockedReason(run, i)) return;
-    const targets = CARDS[id].target === 'none' ? [-1] : targetsFor(run, i);
+  const short = shortfall(run, style);
+  for (let i = 0; i < run.hand.length; i += 1) {
+    if (blockedReason(run, i)) continue;
+    const targets = CARDS[run.hand[i]].target === 'none' ? [-1] : targetsFor(run, i);
     for (const t of targets.length ? targets : [-1]) {
-      const s = cardScore(run, i, t, style);
+      if (style === 'careless') return [i, t, 9];
+      const s = cardScore(run, i, t, style, short) + (playCost(run, run.hand[i]) ? 0 : 1);
       if (!best || s > best[2]) best = [i, t, s];
     }
-  });
-  if (!best || (best as [number, number, number])[2] < 0.9) return null;
-  const [i, t] = best as [number, number, number];
-  return [i, t];
+  }
+  return best && best[2] >= 0.9 ? best : null;
 }
 
-// The next order to fill: the richest one the larder can fill, regular by regular.
 export function nextFill(run: Run): number | null {
+  if (basketFull(run)) return null;
   for (const r of REGULARS) {
     for (const o of [...run.offers[r]].sort((a, b) => b.bloom - a.bloom)) if (canFill(run.larder, o.wants)) return o.id;
   }
   return null;
 }
 
-// The thoughtful player's habits, tuned by search over these knobs.
-const K = { danger: 10, hold: 1, waste: 3, clears: 1, blight: 0 };
-
-function shouldDeliver(run: Run, style: Style, bloom: number): boolean {
-  if (style === 'never-deliver') return false;
-  if (style === 'deliver-now') return true;
-  if (run.bloom + bloom >= BLOOM_GOAL) return true;
-  if (run.frost >= FROST_MAX - K.danger) return true;
+// Is a walk to the village worth it today, and how much against a card?
+function walkWorth(run: Run, style: Style): number {
+  if (style === 'never-deliver' || !run.held.length || !canDeliver(run)) return 0;
+  if (style === 'deliver-now' || style === 'careless') return 9;
+  const bloom = run.held.reduce((s, o) => s + deliveryBloom(run, o), 0);
+  if (run.bloom + bloom >= BLOOM_GOAL || run.frost >= FROST_MAX - 10) return 9;
   const toGale = daysToGale(run.day);
-  if (toGale <= K.hold) {
-    // Hold through the Gale (Blight lets it in), unless the Gale would fill Frost.
-    const ahead = run.frost + (toGale + SEASON_DAYS.gale) * FROST_PER_DAY + galeJump(run);
-    return ahead >= FROST_MAX - K.danger / 2;
-  }
-  if (run.blight + 1 > BLIGHT_SAFE + K.blight) return false; // it would blight the next harvests
-  return run.frost >= bloom - K.waste; // otherwise the relief is wasted
+  // Into the Gale only if waiting it out would fill the Frost gauge.
+  if (toGale <= 1) return today(run).year === YEARS || run.frost + (toGale + 3) * FROST_PER_DAY + galeJump(run) >= FROST_MAX - 5 ? 9 : 0;
+  if (run.blight >= BLIGHT_SAFE) return 0;
+  return run.frost >= Math.min(bloom, 14) - 3 ? 3.4 : 0;
 }
 
-// The next held order to deliver, richest first, or null to keep holding.
-export function nextDelivery(run: Run, style: Style): number | null {
-  if (!canTrade(run)) return null;
-  for (const o of [...run.held].sort((a, b) => b.bloom - a.bloom)) if (shouldDeliver(run, style, deliveryBloom(run, o))) return o.id;
-  return null;
+function nextDelivery(run: Run, style: Style): Order | null {
+  const held = [...run.held].sort((a, b) => b.bloom - a.bloom);
+  if (style === 'careless' || style === 'deliver-now' || run.frost >= FROST_MAX - 10 || run.bloom + held.reduce((s, o) => s + o.bloom, 0) >= BLOOM_GOAL) return held[0] ?? null;
+  return held.find((o) => run.frost >= deliveryBloom(run, o) - 3 && run.blight <= BLIGHT_SAFE) ?? null;
 }
 
 export function wantsHedge(run: Run, style: Style): boolean {
-  if (!hedgeAvailable(run) || style === 'never-clear') return false;
-  if (style === 'always-clear') return true;
-  return run.stats.cleared < K.clears && today(run).season !== 'gale';
+  if (!hedgeAvailable(run) || style === 'never-clear' || style === 'careless') return false;
+  return style === 'always-clear' || (run.stats.cleared < 1 && today(run).season !== 'gale');
 }
 
-export function playRun(seed: number, style: Style, trace?: (run: Run) => void): Result & { run: Run } {
-  const run = newRun(seed);
-  let actions = 0;
-  let plays = 0;
-  let choices = 0;
-  while (run.phase === 'play' && run.day < RUN_DAYS) {
-    while (run.pending.length) { choose(run, pickChoice(run, style)); choices += 1; }
-    if (wantsHedge(run, style) && clearHedge(run)) actions += 1;
-    for (let pass = 0; pass < 2 && run.phase === 'play'; pass += 1) {
-      run.planters.forEach((p, i) => { if (isRipe(p) && harvest(run, i)) actions += 1; });
-      for (let id = nextFill(run); id !== null && fillOrder(run, id); id = nextFill(run)) actions += 1;
-      for (let id = nextDelivery(run, style); id !== null && deliver(run, id); id = nextDelivery(run, style)) actions += 1;
-      for (let p = bestPlay(run, style); p && playsLeft(run) > 0 && playCard(run, p[0], p[1]); p = bestPlay(run, style)) plays += 1;
+// Would giving now strip an order that is nearly filled? The sensible player
+// serves the orders first and the occasion with what is left, until the Gale
+// is a week off.
+function wantsGive(run: Run, style: Style): boolean {
+  if (style === 'skip-occasions' || !Object.keys(giveable(run)).length) return false;
+  return true;
+}
+
+interface Tally { actions: number; plays: number; choices: number }
+
+// One player's day, from where it stands to just before the evening.
+export function playDay(run: Run, style: Style, n: Tally = { actions: 0, plays: 0, choices: 0 }): void {
+  const settle = (): void => { while (run.pending.length) { choose(run, pickChoice(run, style)); n.choices += 1; } };
+  settle();
+  if (wantsHedge(run, style) && clearHedge(run)) n.actions += 1;
+  for (let guard = 0; guard < 20 && run.phase === 'play'; guard += 1) {
+    for (let i = 0; i < run.planters.length; i += 1) if (isRipe(run, run.planters[i]) && harvest(run, i)) { n.actions += 1; settle(); }
+    if (wantsGive(run, style) && give(run)) n.actions += 1;
+    for (let id = nextFill(run); id !== null && fillOrder(run, id); id = nextFill(run)) n.actions += 1;
+    if (run.phase !== 'play') return;
+    const card = bestPlay(run, style);
+    const walk = walkWorth(run, style);
+    if (walk > 0 && walk >= (card?.[2] ?? 0)) {
+      let went = false;
+      for (let o = nextDelivery(run, style); o && canDeliver(run) && deliver(run, o.id); o = nextDelivery(run, style)) { n.actions += 1; went = true; }
+      if (went) continue;
     }
+    if (canStoke(run) && style !== 'careless' && run.frost >= STOVE_WARMTH && (card?.[2] ?? 0) < (run.frost >= FROST_MAX - 8 ? 3 : 1.5)) { stoke(run); n.actions += 1; continue; }
+    if (!card || !playCard(run, card[0], card[1])) return;
+    n.plays += 1;
+  }
+}
+
+// ---- the skilled player
+
+// A copy of the run with everything a player cannot see redrawn: the order of
+// the draw pile, the sky beyond the almanac, and every later roll.
+function imagine(run: Run, salt: number): Run {
+  const rng = mulberry32((run.seed ^ Math.imul(salt + 1, 0x9e3779b1)) >>> 0);
+  const sky = makeWeather(Math.floor(rng() * 2 ** 31));
+  return {
+    ...run, rng,
+    deck: [...run.deck], draw: shuffle(run.draw, rng), hand: [...run.hand], discard: [...run.discard],
+    planters: run.planters.map((p) => ({ ...p })), larder: { ...run.larder },
+    offers: { baker: [...run.offers.baker], apothecary: [...run.offers.apothecary], florist: [...run.offers.florist] },
+    held: [...run.held], years: run.years.map((y) => ({ ...y, given: { ...y.given } })), strains: { ...run.strains }, picked: { ...run.picked },
+    weather: run.weather.map((w, d) => (d < run.day + FORECAST_DAYS ? w : sky[d])),
+    pages: [...run.pages], pending: [...run.pending], notes: [],
+    stats: {
+      ...run.stats, bloomByYear: [...run.stats.bloomByYear], frostByYear: [...run.stats.frostByYear],
+      deliveredTo: { baker: { count: 0, goods: {} }, apothecary: { count: 0, goods: {} }, florist: { count: 0, goods: {} } },
+    },
+  };
+}
+
+function finish(run: Run): number {
+  while (run.phase === 'play' && run.day <= LAST_DAY) {
+    playDay(run, 'sensible');
+    if (run.phase !== 'play') break;
+    endDay(run);
+  }
+  // A win is worth most; short of one, a run that got further is worth more.
+  return run.phase === 'won' ? 1.5 - run.day / 200 : (run.bloom / BLOOM_GOAL) * 0.4 + run.day / 200;
+}
+
+type Move = (run: Run) => void;
+let salt = 0;
+// Every move is tried on the same few imagined futures; the most promising
+// three are then tried on more. The first move is the one to beat: another has
+// to look clearly better, or a lucky guess would do as well as a good plan.
+const CLEARLY = 0.03;
+function bestOf(run: Run, moves: Move[], looks: number): number {
+  const base = (salt += looks * 4);
+  const worth = moves.map(() => 0);
+  const look = (m: number, from: number, to: number): void => {
+    for (let k = from; k < to; k += 1) { const r = imagine(run, base + k); moves[m](r); worth[m] += finish(r); }
+  };
+  let field = moves.map((_, m) => m);
+  field.forEach((m) => look(m, 0, looks));
+  field = [0, ...field.slice(1).sort((a, b) => worth[b] - worth[a]).slice(0, 3)];
+  if (field.length > 1) field.forEach((m) => look(m, looks, looks * 4));
+  worth[0] += CLEARLY * looks * 4;
+  return field.reduce((a, b) => (worth[b] > worth[a] ? b : a));
+}
+
+function skilledDay(run: Run, looks: number, n: Tally): void {
+  const settle = (): void => {
+    while (run.pending.length) {
+      const c = run.pending[0];
+      const usual = pickChoice(run, 'sensible');
+      const options: (number | null)[] = [usual, ...c.options.map((_, i) => i).filter((i) => i !== usual)];
+      if (c.kind === 'draft' && usual !== null) options.push(null);
+      choose(run, options[bestOf(run, options.map((o) => (r) => { choose(r, o); }), looks * 2)]);
+      n.choices += 1;
+    }
+  };
+  settle();
+  if (hedgeAvailable(run) && today(run).dayOfSeason === 0 && bestOf(run, [() => {}, (r) => { clearHedge(r); }], looks * 2) === 1) { clearHedge(run); n.actions += 1; }
+  for (let guard = 0; guard < 24 && run.phase === 'play'; guard += 1) {
+    const moves: [Move, keyof Tally | null][] = [];
+    const seen = new Set<string>();
+    run.planters.forEach((p, i) => { if (isRipe(run, p)) moves.push([(r) => { harvest(r, i); }, 'actions']); });
+    // Picking is nearly always right; it is only weighed against a sunny day to come.
+    if (moves.length && !run.planters.some((p) => p.crop && isRipe(run, p) && cropOf(run, p.crop).show)) { moves[0][0](run); n.actions += 1; settle(); continue; }
+    if (Object.keys(giveable(run)).length) moves.push([(r) => { give(r); }, 'actions']);
+    if (!basketFull(run)) for (const r of REGULARS) for (const o of run.offers[r]) if (canFill(run.larder, o.wants)) moves.push([(x) => { fillOrder(x, o.id); }, 'actions']);
+    if (canStoke(run)) moves.push([(r) => { stoke(r); }, 'actions']);
+    if (canDeliver(run)) for (const o of run.held) moves.push([(r) => { deliver(r, o.id); }, 'actions']);
+    run.hand.forEach((id, i) => {
+      if (blockedReason(run, i)) return;
+      let targets = CARDS[id].target === 'none' ? [-1] : targetsFor(run, i);
+      if (CARDS[id].target === 'empty') targets = [targets.find((t) => run.planters[t].hedge), targets.find((t) => !run.planters[t].hedge)].filter((t) => t !== undefined);
+      for (const t of targets) {
+        const key = `${id}>${CARDS[id].target === 'hand' ? run.hand[t] : t}`;
+        if (!seen.has(key)) moves.push([(r) => { playCard(r, i, t); }, 'plays']);
+        seen.add(key);
+      }
+    });
+    if (!moves.length) return;
+    // The first is the day as the sensible player would see it out; the last
+    // is to leave it there.
+    const b = bestOf(run, [() => {}, ...moves.map(([m]) => m), (r) => { endDay(r); }], looks) - 1;
+    if (b === -1) return playDay(run, 'sensible', n);
+    if (b === moves.length) return;
+    moves[b][0](run);
+    n[moves[b][1] as keyof Tally] += 1;
+    settle();
+  }
+}
+
+export const LOOKS = 4; // futures the skilled player imagines for each move, at first
+
+export function playRun(seed: number, style: Style, house: HouseId = 'walled', trace?: (run: Run) => void): Result {
+  const run = newRun(seed, house);
+  const n: Tally = { actions: 0, plays: 0, choices: 0 };
+  salt = seed * 1000;
+  while (run.phase === 'play' && run.day <= LAST_DAY) {
+    if (style === 'skilled') skilledDay(run, LOOKS, n); else playDay(run, style, n);
     trace?.(run);
     if (run.phase !== 'play') break;
     endDay(run);
   }
-  return { won: run.phase === 'won', days: Math.min(run.day + 1, RUN_DAYS), actions, plays, choices, run };
+  return { won: run.phase === 'won', days: run.day + 1, ...n, run };
 }
 
-// Real minutes, estimated: reading the morning (bars, forecast, orders, hand)
+// Real minutes, estimated: reading the morning (gauges, forecast, orders, hand)
 // about 10 s, each card played about 6 s (weigh it, pick it, pick its
-// planter), each quick tap about 3 s, each draft or almanac page about 20 s.
+// planter), each quick tap about 3 s, each choice about 20 s.
 export const estimateMinutes = (r: Result): number => (r.days * 10 + r.plays * 6 + r.actions * 3 + r.choices * 20) / 60;
 
-const median = (xs: number[]): number => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+export const median = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
-export function simulate(runs: number, styles: Style[] = STYLES): Record<Style, { winRate: number; medianDays: number; medianMinutes: number }> {
-  const out = {} as Record<Style, { winRate: number; medianDays: number; medianMinutes: number }>;
-  for (const style of styles) {
-    const results = Array.from({ length: runs }, (_, i) => playRun(1000 + i, style));
-    out[style] = {
-      winRate: results.filter((r) => r.won).length / runs,
-      medianDays: median(results.map((r) => r.days)),
-      medianMinutes: median(results.map(estimateMinutes)),
-    };
-  }
-  return out;
+export interface Row { winRate: number; medianDays: number; medianMinutes: number }
+export function simulate(runs: number, style: Style, house: HouseId = 'walled', from = 1000): Row {
+  const results = Array.from({ length: runs }, (_, i) => playRun(from + i, style, house));
+  return { winRate: results.filter((r) => r.won).length / runs, medianDays: median(results.map((r) => r.days)), medianMinutes: median(results.map(estimateMinutes)) };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const runs = Number(process.argv[2] ?? 2000);
-  const table = simulate(runs);
-  console.log(`${runs} runs per strategy (seeds 1000..${1000 + runs - 1}), goal ${BLOOM_GOAL} Bloom, Frost ${FROST_MAX}`);
-  console.log('| Strategy | Win rate | Median days | Est. minutes |');
-  console.log('|---|---|---|---|');
-  for (const style of STYLES) {
-    const r = table[style];
-    console.log(`| ${style} | ${(r.winRate * 100).toFixed(1)}% | ${r.medianDays} | ${r.medianMinutes.toFixed(1)} |`);
+  const deep = Number(process.argv[3] ?? 100);
+  const only = process.argv[4] as HouseId | undefined;
+  console.log(`${runs} runs a style (skilled ${deep}), seeds from 1000, goal ${BLOOM_GOAL} Bloom, Frost ${FROST_MAX}`);
+  console.log('| House | Style | Win rate | Median days | Est. minutes |');
+  console.log('|---|---|---|---|---|');
+  for (const house of only ? [only] : HOUSE_IDS) for (const style of STYLES) {
+    if (house !== 'walled' && (HABITS as readonly string[]).includes(style)) continue;
+    const r = simulate(style === 'skilled' ? deep : runs, style, house);
+    console.log(`| ${house} | ${style} | ${(r.winRate * 100).toFixed(1)}% | ${r.medianDays} | ${r.medianMinutes.toFixed(1)} |`);
   }
 }

@@ -1,19 +1,19 @@
 // The words and the screen: explanations for every bar and card, the
-// walkthrough's storage, the HTML the page is built from, and the simulator's
-// balance targets on a small sample.
+// walkthrough's storage, and the HTML the page is built from.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CARDS, PAGES } from '../src/cards.ts';
-import { choose, fillOrder, newRun } from '../src/garden.ts';
-import { barTip, cardTipById, KEYWORDS, orderTip, pageTip, SEASON_TIP } from '../src/glossary.ts';
-import { getStorage, INTRO_KEY, INTRO_STEPS, introSeen, markIntroSeen } from '../src/intro.ts';
+import { CARDS, PAGES, STRAINS } from '../src/cards.ts';
+import { choose, deliver, endDay, fillOrder, newRun, PACE, thisYear } from '../src/garden.ts';
+import { HOUSE_IDS, HOUSES } from '../src/houses.ts';
+import { OCCASIONS, YEAR_RULES } from '../src/year.ts';
+import { barTip, cardTipById, KEYWORDS, occasionTip, orderTip, pageTip, SEASON_TIP } from '../src/glossary.ts';
+import { getStorage, hiddenParts, INTRO_KEY, INTRO_STEPS, loadSeen, newParts, PARTS, saveSeen } from '../src/intro.ts';
 import type { StorageLike } from '../src/intro.ts';
-import { pageSvg } from '../src/art.ts';
 import { harvestIcons } from '../src/motion.ts';
-import { cardHtml, cardShort, PAGE_SPLIT, plateSize, renderShell } from '../src/render.ts';
+import { cardHtml, cardShort, plateSize, renderShell } from '../src/render.ts';
 import type { View } from '../src/render.ts';
 import { emptyLarder, REGULAR_INFO } from '../src/orders.ts';
-import { playRun, simulate } from '../tools/simulate.ts';
+import { playRun } from '../tools/simulate.ts';
 
 // ---- explanations
 
@@ -43,32 +43,49 @@ const throwing: StorageLike = {
   setItem: () => { throw new Error('QuotaExceededError'); },
 };
 
-test('the walkthrough points at the three bars, the almanac, the planters, the regulars and the hand', () => {
-  assert.deepEqual(INTRO_STEPS.map((s) => s.target), ['bloom', 'frost', 'blight', 'almanac', 'garden', 'village', 'hand']);
+test('the first morning explains four things; every other part waits until it matters, then shows with one short note', () => {
+  assert.deepEqual(INTRO_STEPS.map((s) => s.target), ['bloom', 'frost', 'garden', 'hand']);
+  for (const s of [...INTRO_STEPS, ...PARTS.flatMap((p) => p.step ?? [])]) assert.ok(s.body.split(' ').length <= 40, `${s.title} is short`);
+  const run = newRun(5);
+  assert.deepEqual(hiddenParts(run, []), ['second', 'year', 'blight', 'stove', 'hedge']);
+  assert.deepEqual(hiddenParts(run, PARTS.map((p) => p.id)), [], 'a player who has met them sees everything at once');
+  assert.deepEqual(newParts(run, []), []);
+  const first = renderShell({ ...viewOf(), run, hidden: hiddenParts(run, []) });
+  for (const gone of ['data-coach="blight"', 'data-hedge', 'data-stoke', 'class="occasion']) assert.ok(!first.includes(gone), gone);
+  assert.equal((first.match(/data-fill="/g) ?? []).length, 3);
+  // A whole sensible run meets every one of them, and never more than two in a day.
+  const seen: string[] = [];
+  playRun(1007, 'sensible', 'walled', (r) => {
+    const now = newParts(r, seen).filter((p) => p.step);
+    assert.ok(now.length <= 2, now.map((p) => p.id).join());
+    seen.push(...newParts(r, seen).map((p) => p.id));
+  });
+  assert.equal(seen.length, PARTS.length, seen.join());
 });
 
 test('the walkthrough is remembered once seen', () => {
   const store = memory();
-  assert.equal(introSeen(store), false);
-  assert.equal(markIntroSeen(store), true);
-  assert.equal(store.data.get(INTRO_KEY), '1');
-  assert.equal(introSeen(store), true);
+  assert.deepEqual(loadSeen(store), []);
+  assert.equal(saveSeen(store, ['start', 'year']), true);
+  assert.deepEqual(loadSeen(store), ['start', 'year']);
+  for (const odd of ['1', '{', 'null', '{"start":1}']) { store.data.set(INTRO_KEY, odd); assert.deepEqual(loadSeen(store), []); }
 });
 
 test('without storage the walkthrough falls back to showing, and nothing throws', () => {
   assert.equal(getStorage(() => { throw new Error('blocked'); }), null);
   assert.equal(getStorage(() => undefined), null);
-  assert.equal(introSeen(null), false);
-  assert.equal(markIntroSeen(null), false);
-  assert.equal(introSeen(throwing), false);
-  assert.equal(markIntroSeen(throwing), false);
+  assert.deepEqual(loadSeen(null), []);
+  assert.equal(saveSeen(null, ['start']), false);
+  assert.deepEqual(loadSeen(throwing), []);
+  assert.equal(saveSeen(throwing, ['start']), false);
 });
 
 // ---- the screen
 
+// The third morning of a run, its first draft and occasion chosen.
 const viewOf = (over: Partial<View> = {}): View => {
   const run = newRun(5);
-  while (run.pending.length) choose(run, 0);
+  for (let d = 0; d < 2; d += 1) { endDay(run); while (run.pending.length) choose(run, 0); }
   return { screen: 'play', run, sheet: null, toast: null, coach: null, selected: null, deckOpen: false, pulse: [], finePointer: false, ...over };
 };
 
@@ -101,10 +118,7 @@ test('a selected seed lights up the empty planters; the choice layers and the en
   const seed = v.run.hand.findIndex((id) => CARDS[id].kind === 'seed');
   assert.ok(seed >= 0);
   const html = renderShell({ ...v, selected: seed });
-  assert.equal((html.match(/class="bed is-target is-empty"/g) ?? []).length, 4);
-  const start = newRun(5);
-  const almanac = renderShell({ ...viewOf(), run: start });
-  assert.equal((almanac.match(/class="leaf"/g) ?? []).length, 3);
+  assert.equal((html.match(/class="bed is-target is-empty"/g) ?? []).length, 3);
   assert.ok(renderShell({ ...v, screen: 'won' }).includes('data-restart'));
   assert.ok(cardHtml(CARDS.wheat, { index: 0 }).includes('data-tip="card:wheat"'));
 });
@@ -143,13 +157,6 @@ test('a ripe crop says Harvest, also when it gives two goods', () => {
   assert.match(states[1], /^Harvest \d+/);
 });
 
-test('an almanac page splits into its gain and its cost without changing a word', () => {
-  for (const [id, [gain, cost]] of Object.entries(PAGE_SPLIT)) assert.equal(`${gain}${cost ? ` ${cost}` : ''}`, PAGES[id].text, id);
-  // every page that takes something away says so on its own line
-  for (const [id, page] of Object.entries(PAGES)) if (/Blight \+|more Frost|jumps/.test(page.text)) assert.ok(PAGE_SPLIT[id]?.[1], id);
-  for (const id of Object.keys(PAGES)) assert.ok(pageSvg(id).length > 200, `${id} has no print`);
-});
-
 test('a harvest sends one icon a unit to the larder, six at most, and every good that came in', () => {
   const none = emptyLarder();
   assert.deepEqual(harvestIcons(none, { ...none, grain: 4 }), ['grain', 'grain', 'grain', 'grain']);
@@ -159,8 +166,8 @@ test('a harvest sends one icon a unit to the larder, six at most, and every good
   assert.deepEqual(harvestIcons(none, none), []);
 });
 
-test('the end page sums the run up: orders per regular, Bloom by year, one New season', () => {
-  const played = playRun(1042, 'thoughtful');
+test('the end page sums the run up: orders per regular, Bloom by year, one way to play on', () => {
+  const played = playRun(1042, 'sensible');
   const end = renderShell({ ...viewOf(), run: played.run, screen: played.run.phase === 'won' ? 'won' : 'lost' });
   assert.ok(end.includes('Orders delivered') && end.includes('Bloom by year'));
   assert.equal((end.match(/class="year" role="img"/g) ?? []).length, 3);
@@ -185,16 +192,69 @@ test('a card subtitle keeps each number with the noun after it', () => {
   }
 });
 
-// ---- balance
+// ---- where the run is going
 
-test('the simulator keeps the balance targets (a small sample)', () => {
-  const r = simulate(300);
-  assert.ok(r.thoughtful.winRate > 0.55 && r.thoughtful.winRate < 0.82, `thoughtful ${r.thoughtful.winRate}`);
-  for (const k of ['never-deliver', 'deliver-now', 'always-clear', 'seeds-only'] as const) {
-    assert.ok(r[k].winRate < 0.3, `${k} ${r[k].winRate}`);
-    assert.ok(r[k].winRate < r.thoughtful.winRate - 0.3, `${k} is not clearly worse`);
+test('the year opens on two occasions that say what they want, what the year is like and what they earn', () => {
+  const run = newRun(5);
+  for (let d = 0; d < 2; d += 1) { while (run.pending.length) choose(run, 0); endDay(run); }
+  const html = renderShell({ ...viewOf(), run });
+  assert.equal((html.match(/class="invite"/g) ?? []).length, 2);
+  const choice = run.pending[0];
+  assert.ok(choice.kind === 'occasion');
+  if (choice.kind === 'occasion') for (const o of choice.options) {
+    for (const text of [OCCASIONS[o.id].name, YEAR_RULES[o.rule].text, PAGES[o.prize as string].text]) assert.ok(html.includes(text), text);
+    assert.match(occasionTip(o).body, /Wants/);
   }
-  // Leaving the hedge is a real choice: viable, but clearing once still pays more often.
-  assert.ok(r['never-clear'].winRate > 0.3 && r['never-clear'].winRate < 0.55, `never-clear ${r['never-clear'].winRate}`);
-  assert.ok(r['never-clear'].winRate < r.thoughtful.winRate - 0.1, 'never-clear is not worse than clearing once');
+});
+
+test('the year\'s occasion stays in view with what is set aside, and offers to give only when there is something', () => {
+  const v = viewOf();
+  const y = thisYear(v.run)!;
+  Object.assign(y, { id: 'oven', wants: { flour: 5 }, given: { flour: 2 }, state: 'open' });
+  const at = (wide: boolean): string => renderShell({ ...v, wide }).match(/<button class="occasion.*?<\/button>/s)?.[0] ?? '';
+  for (const wide of [true, false]) {
+    assert.ok(at(wide).includes('The new oven') && at(wide).includes('2/5') && at(wide).includes('data-plan') && !at(wide).includes('data-give'));
+    v.run.larder.flour = 1;
+    assert.ok(at(wide).includes('data-give'));
+    v.run.larder.flour = 0;
+  }
+});
+
+test('the plan lays the three years out: the occasion, the mark to aim for and the Gale of each', () => {
+  const html = renderShell({ ...viewOf(), planOpen: true });
+  assert.equal((html.match(/class="plan__year/g) ?? []).length, 3);
+  assert.ok(html.includes('before the third Gale arrives') && html.includes(`Aim for ${PACE[0]} Bloom`) && html.includes(`Aim for ${PACE[1]} Bloom`));
+  assert.equal((html.match(/class="ribbon__pace/g) ?? []).length, 2);
+});
+
+test('a changing crop shows both strains, and the hand shows the one you chose', () => {
+  const v = viewOf();
+  v.run.pending = [{ kind: 'strain', crop: 'wheat', options: STRAINS.wheat.map((x) => x.id) }];
+  const html = renderShell(v);
+  for (const x of STRAINS.wheat) assert.ok(html.includes(x.name) && html.includes(x.text), x.id);
+  choose(v.run, 1);
+  v.run.hand = ['wheat'];
+  assert.ok(renderShell(v).replace(/\u00ad/g, '').includes(`<span class="card__name">${STRAINS.wheat[1].name}</span>`));
+  assert.equal(cardTipById('wheat', v.run.strains).title, STRAINS.wheat[1].name);
+});
+
+test('the first page offers four glasshouses, locks the later ones until enough are won, and carries a saved run on', () => {
+  const start = (over: Partial<View>): string => renderShell({ ...viewOf(), screen: 'start', ...over });
+  const fresh = start({});
+  assert.equal((fresh.match(/data-house="/g) ?? []).length, 4);
+  assert.equal((fresh.match(/ disabled/g) ?? []).length, 2);
+  assert.ok(!fresh.includes('data-carry-on'));
+  assert.equal((start({ wins: ['walled', 'sea'] }).match(/ disabled/g) ?? []).length, 0);
+  for (const id of HOUSE_IDS) assert.ok(start({ house: id, wins: [...HOUSE_IDS] }).includes(HOUSES[id].rule), id);
+  assert.match(start({ saved: newRun(3, 'sea') }), /data-carry-on>Carry on: Sea wall, year 1</);
+});
+
+test('a delivery wears the mark of a play until you have walked today', () => {
+  const v = viewOf();
+  thisYear(v.run)!.rule = 'tired'; // not a year of muddy lanes
+  for (const id of [1, 2]) v.run.held.push({ id, regular: 'baker', wants: { grain: 1 }, bloom: 5, filledDay: 0 });
+  const dots = (): number => (renderShell(v).match(/play-dot/g) ?? []).length;
+  assert.equal(dots(), 2);
+  deliver(v.run, 1);
+  assert.equal(dots(), 0);
 });

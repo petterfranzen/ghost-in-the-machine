@@ -54,6 +54,11 @@ export function basketSvg(): string {
   return svg('0 0 24 20', '<path fill="none" stroke="currentColor" stroke-width="2.4" d="M5.4 9 Q12 -5 18.6 9"/><path fill="currentColor" d="M1 8 H23 V11 H1z M2.6 12.2 H21.4 L19.4 20 H4.6z"/>', 'basket-art');
 }
 
+// The stove's flame.
+export function flameSvg(): string {
+  return svg('0 0 20 24', '<path fill="#D2603F" d="M10 0 Q12 6 16 9.6 Q20 14 17.6 19 Q15 24 10 24 Q5 24 2.4 19 Q0 13.6 4.6 9 Q5.6 11.4 7.2 12 Q6.6 5 10 0z"/><path fill="#F2BE45" d="M10.4 11 Q14.4 15.4 13.6 18.6 Q12.6 22 10 22 Q7 22 6.6 18.8 Q6.6 15.4 10.4 11z"/>', 'flame');
+}
+
 // ---- the almanac pages, each a one-colour print
 
 export function pageSvg(id: string): string {

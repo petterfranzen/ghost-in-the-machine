@@ -1,21 +1,28 @@
 // Everything is built as an HTML string and set once; main.ts then handles
 // the taps through one delegated listener. Keeps the DOM in one place.
-import { basketSvg, goodSvg, hedgeSvg, pageSvg, portraitSvg, pressedFlowerSvg, toolSvg, weatherSvg } from './art.ts';
+import { basketSvg, flameSvg, goodSvg, hedgeSvg, pageSvg, portraitSvg, pressedFlowerSvg, toolSvg, weatherSvg } from './art.ts';
 import { glasshouse } from './house.ts';
 import { plantSvg } from './plants.ts';
-import { CARDS, CROPS, GOOD_NAME, GOODS, PAGES } from './cards.ts';
-import type { CardDef, Good } from './cards.ts';
-import { dayInfo, forecast, RUN_DAYS, SEASON_NAME, WEATHER_NAME, YEARS } from './calendar.ts';
+import { cardAs, CARDS, counted, cropAs, CROPS, GOOD_NAME, GOODS, PAGES, PROCESSED_FROM, STRAIN_AT, STRAINS } from './cards.ts';
+import type { CardDef, Good, Strains } from './cards.ts';
+import { dayInfo, daysToGale, forecast, LAST_DAY, SEASON_NAME, WEATHER_NAME, YEARS } from './calendar.ts';
 import {
-  BLIGHT_MAX, BLIGHT_SAFE, BLOOM_GOAL, canTrade, deliveryBloom, frostRelief, FROST_MAX, frostToday, galeJump, harvestYield,
-  hedgeAvailable, HEDGE_POLLEN, hedgeStands, isRipe, PLANTERS_MAX, playsLeft, playsPerDay, targetsFor, today,
+  BASKET_MAX, basketFull, BLIGHT_MAX, BLIGHT_SAFE, BLOOM_GOAL, canStoke, canTrade, cropOf, deliveryBloom, frostAhead, frostRelief, FROST_MAX, frostToday, galeBase,
+  GALE_JUMP_PER_BLIGHT, galeJump, giveable, harvestYield, hedgeLeft, HEDGE_POLLEN, hedgeStands, isRipe, PACE, playCost, playsLeft, playsPerDay,
+  showBloom, STOVE_WARMTH, targetsFor, thisYear, today, tonight, walkCost,
 } from './garden.ts';
-import type { Planter, Run } from './garden.ts';
-import { goodsText } from './glossary.ts';
+import type { Planter, Run, YearPlan } from './garden.ts';
+import { HOUSE_IDS, HOUSES } from './houses.ts';
+import type { HouseId } from './houses.ts';
+import { goodsText, RULES } from './glossary.ts';
 import type { Tip } from './glossary.ts';
 import { INTRO_STEPS } from './intro.ts';
+import type { IntroStep } from './intro.ts';
 import { canFill, REGULAR_INFO, REGULARS } from './orders.ts';
-import type { Order, RegularId } from './orders.ts';
+import type { Order, RegularId, Wants } from './orders.ts';
+import { isOpen } from './save.ts';
+import { OCCASIONS, YEAR_RULES } from './year.ts';
+import type { OccasionOffer } from './year.ts';
 
 export type Screen = 'start' | 'play' | 'won' | 'lost';
 
@@ -24,9 +31,15 @@ export interface View {
   run: Run;
   sheet: (Tip & { action?: string; actionLabel?: string; art?: string }) | null; // art: the tip key whose print heads the sheet
   toast: string | null;
-  coach: number | null; // the walkthrough step on show
+  coach: { step: IntroStep; at: number | null } | null; // a walkthrough step (its place in the first four) or a later note
+  hidden?: string[]; // the parts a new player does not see yet (intro.ts)
+  rulesOpen?: boolean; // the rules on one page
   selected: number | null; // the hand card waiting for its planter (or, for Compost, its card)
   deckOpen: boolean;
+  planOpen?: boolean; // the three years, laid out
+  house?: HouseId; // the glasshouse picked on the first page
+  wins?: HouseId[]; // the glasshouses won so far
+  saved?: Run | null; // a run to carry on with
   pulse: string[]; // bars that just moved
   finePointer: boolean; // a mouse: say "click", not "tap"
   wide?: boolean; // a desktop-width viewport: village beside the garden, one row of planters
@@ -43,6 +56,8 @@ export function plateSize(iw: number, ih: number): [number, number] {
     const w = Math.min(iw, 1320) - 48 - 24 - (iw < 1200 ? 340 : 384);
     return [w, clamp(280, ih - 384, w * 0.6)];
   }
+  // A phone on its side: the plate on the left, one low row of planters.
+  if (ih < 480) return [Math.round((iw - 32) * 0.56), clamp(140, ih - 234, 240)];
   const w = iw - 32;
   return [w, clamp(248, ih - 588, w < 620 ? w * 0.9 : w * 0.5)];
 }
@@ -60,12 +75,12 @@ const SHORT: Record<string, string> = {
   prune: 'Blight\u00A0−2', compost: 'Blight\u00A0−1, lose a card', mill: 'grain → flour', dry: 'herbs → dried', press: 'blooms → pressed',
 };
 
-export function cardShort(card: CardDef): string {
+export function cardShort(card: CardDef, strains: Strains = {}): string {
   if (card.crop) {
     // A number and the word it counts stay on one line: a non-breaking space
     // (\u00A0) keeps them together when a narrow card wraps its subtitle.
-    const c = CROPS[card.crop];
-    const yields = Object.entries(c.yields).map(([g, n]) => `${n}\u00A0${g}`).join(' + ');
+    const c = cropAs(card.crop, strains);
+    const yields = Object.entries(c.yields).map(([g, n]) => counted(n ?? 0, g, NB)).join(' + ');
     return `${c.days}\u00A0growth · ${yields}`;
   }
   return SHORT[card.id] ?? '';
@@ -73,10 +88,11 @@ export function cardShort(card: CardDef): string {
 
 // Where a long card name may break if its card is narrow: a soft hyphen at a
 // syllable, never in the middle of one.
-const NAME_BREAKS: Record<string, string> = { Chamomile: 'Chamo\u00admile', Marigold: 'Mari\u00adgold', Lavender: 'Laven\u00adder', Compost: 'Com\u00adpost', Cloche: 'Clo\u00adche' };
+const NAME_BREAKS: Record<string, string> = { Chamomile: 'Chamo\u00admile', Marigold: 'Mari\u00adgold', Lavender: 'Laven\u00adder', Compost: 'Com\u00adpost', Cloche: 'Clo\u00adche', Millwheat: 'Mill\u00adwheat', Longstraw: 'Long\u00adstraw', 'Scented pea': 'Scen\u00adted pea', 'Low lavender': 'Low laven\u00adder', 'Tall lavender': 'Tall laven\u00adder' };
 const cardName = (name: string): string => esc(NAME_BREAKS[name] ?? name);
 
-export function cardHtml(card: CardDef, opts: { index?: number; choice?: number; selected?: boolean; dim?: boolean; target?: boolean } = {}): string {
+export function cardHtml(card: CardDef, opts: { index?: number; choice?: number; selected?: boolean; dim?: boolean; target?: boolean; strains?: Strains } = {}): string {
+  const strains = opts.strains ?? {};
   let data = '';
   if (opts.index !== undefined) data = ` data-card="${opts.index}"`;
   if (opts.choice !== undefined) data = ` data-choose="${opts.choice}"`;
@@ -84,18 +100,20 @@ export function cardHtml(card: CardDef, opts: { index?: number; choice?: number;
   if (opts.selected) classes.push('is-selected');
   if (opts.dim) classes.push('is-dim');
   if (opts.target) classes.push('is-target');
-  const art = card.crop ? plantSvg(card.crop, 99, true) : toolSvg(card.id);
+  const art = card.crop ? plantSvg(card.crop, 99, true, strains) : toolSvg(card.id);
   const label = `${card.name}. ${card.text}`;
   // In a draft nothing hovers over the packets, so each prints its whole text.
   const says = opts.choice === undefined
-    ? `<span class="card__short">${esc(cardShort(card))}</span>`
-    : `<span class="card__text">${esc(card.crop ? `${card.text} ${CROPS[card.crop].uses}` : card.text)}</span>`;
+    ? `<span class="card__short">${esc(cardShort(card, strains))}</span>`
+    : `<span class="card__text">${esc(card.crop ? `${card.text} ${cropAs(card.crop, strains).uses}` : card.text)}</span>`;
   return `<button class="${classes.join(' ')}" type="button"${data} data-tip="card:${esc(card.id)}" aria-label="${esc(label)}"${opts.selected ? ' aria-current="true"' : ''}>
     <span class="card__art">${art}</span>
     <span class="card__name">${cardName(card.name)}</span>
     ${says}
   </button>`;
 }
+
+const hides = (v: View, part: string): boolean => v.hidden?.includes(part) ?? false;
 
 function ribbon(name: 'bloom' | 'frost' | 'blight', label: string, value: number, max: number, note: string, pulse: boolean, extra = ''): string {
   const pct = Math.max(0, Math.min(100, (value / max) * 100));
@@ -111,15 +129,26 @@ function ribbon(name: 'bloom' | 'frost' | 'blight', label: string, value: number
 function ribbons(v: View): string {
   const r = v.run;
   const info = today(r);
-  const nextGale = r.weather.findIndex((w, d) => d >= r.day && w === 'gale');
-  const frostNote = info.season === 'gale' ? `The Gale blows: +${frostToday(r, 'gale')} a day` : nextGale > 0 ? `Gale in ${plural(nextGale - r.day, 'day')}: +${galeJump(r)} on arrival` : `+${frostToday(r, 'fair')} a day`;
-  const blightNote = r.blight > BLIGHT_SAFE ? `Harvests −${r.blight - BLIGHT_SAFE} each` : r.blightFloor ? `Floor ${r.blightFloor}, safe up to ${BLIGHT_SAFE}` : `Safe up to ${BLIGHT_SAFE}`;
+  const last = info.year === YEARS;
+  const frostNote = `+${frostToday(r, r.weather[r.day])} tonight, +${galeJump(r)} as the Gale lands`;
+  // Blight does two things: above the line it cuts harvests, and all of it feeds the Gale.
+  const feeds = r.blight && !last ? `Gale +${r.blight * GALE_JUMP_PER_BLIGHT}` : '';
+  const blightNote = r.blight > BLIGHT_SAFE ? [`Harvests −${r.blight - BLIGHT_SAFE}`, feeds].filter(Boolean).join(', ') : feeds || `Harvests safe to ${BLIGHT_SAFE}`;
+  // From High summer on, the Frost gauge shows where the year's Gale will leave it.
+  const ahead = frostAhead(r);
+  const fatal = ahead !== null && ahead >= FROST_MAX;
+  const coming = ahead === null ? '' : `<span class="ribbon__ahead${fatal ? ' is-fatal' : ''}" style="left:${((r.frost / FROST_MAX) * 100).toFixed(1)}%;width:${(((Math.min(ahead, FROST_MAX) - r.frost) / FROST_MAX) * 100).toFixed(1)}%"></span>`;
+  const frostSays = ahead === null ? (last ? `+${frostToday(r, r.weather[r.day])} tonight` : frostNote) : fatal ? `Would end the run: ${ahead}` : last ? `${ahead} on the last evening` : `${ahead} after the Gale`;
+  // The two marks on Bloom: where a winning run stands as each Gale arrives.
+  const due = PACE[info.year - 1];
+  const bloomNote = last ? `${due} before the Gale` : r.bloom >= due ? `${due} by this Gale: there` : `${due} by this Gale`;
+  const pace = PACE.slice(0, -1).map((n) => `<span class="ribbon__pace${r.bloom >= n ? ' is-past' : ''}" style="left:${((n / BLOOM_GOAL) * 100).toFixed(1)}%"></span>`).join('');
   const floor = r.blightFloor ? `<span class="ribbon__floor" style="width:${((r.blightFloor / BLIGHT_MAX) * 100).toFixed(1)}%"></span>` : '';
   const safe = `<span class="ribbon__safe" style="left:${((BLIGHT_SAFE / BLIGHT_MAX) * 100).toFixed(1)}%"></span>`;
-  return `<section class="ribbons${v.wide ? '' : ' tally'}" aria-label="The three bars">
-    ${ribbon('bloom', 'Bloom', r.bloom, BLOOM_GOAL, `${BLOOM_GOAL - r.bloom} to go`, v.pulse.includes('bloom'))}
-    ${ribbon('frost', 'Frost', r.frost, FROST_MAX, frostNote, v.pulse.includes('frost'))}
-    ${ribbon('blight', 'Blight', r.blight, BLIGHT_MAX, blightNote, v.pulse.includes('blight'), floor + safe)}
+  return `<section class="ribbons${v.wide ? '' : ' tally'}" aria-label="The gauges">
+    ${ribbon('bloom', 'Bloom', r.bloom, BLOOM_GOAL, bloomNote, v.pulse.includes('bloom'), pace)}
+    ${ribbon('frost', 'Frost', r.frost, FROST_MAX, frostSays, v.pulse.includes('frost'), coming)}
+    ${hides(v, 'blight') ? '' : ribbon('blight', 'Blight', r.blight, BLIGHT_MAX, blightNote, v.pulse.includes('blight'), floor + safe)}
   </section>`;
 }
 
@@ -147,14 +176,15 @@ function pageTags(r: Run): string {
   return `<div class="pages" role="group" aria-label="Your almanac pages">${r.pages.map((p) => `<button class="page-chip" type="button" data-tip="page:${p}">${esc(PAGES[p].name)}</button>`).join('')}</div>`;
 }
 
-function planterHtml(r: Run, p: Planter, i: number, targets: number[]): string {
+function planterHtml(r: Run, p: Planter, i: number, targets: number[], rots: boolean): string {
   const target = targets.includes(i);
-  const ripe = isRipe(p);
+  const ripe = isRipe(r, p);
   const classes = ['bed'];
   if (p.hedge) classes.push('bed--hedge');
   if (ripe) classes.push('is-ripe');
   if (target) classes.push('is-target');
   if (!p.crop) classes.push('is-empty');
+  if (rots) classes.push('is-doomed');
   // An empty planter shows no plant. A growing crop is a pale print; a ripe one
   // carries its colour. Mulch lays straw along the box top, a cloche a dome over
   // the plant, feed a "+1" tag.
@@ -163,16 +193,21 @@ function planterHtml(r: Run, p: Planter, i: number, targets: number[]): string {
   let state = target ? 'Sow here' : 'Ready to sow';
   let stateHtml = '';
   let label = `Planter ${i + 1}${p.hedge ? ' (hedge ground)' : ''}: empty.`;
-  const boxMarks = `${p.mulch ? '<span class="mark mark--mulch" aria-hidden="true"></span>' : ''}${p.fed ? `<span class="mark mark--feed" aria-hidden="true">+${p.fed}</span>` : ''}`;
+  const boxMarks = `${p.mulch || p.straw ? '<span class="mark mark--mulch" aria-hidden="true"></span>' : ''}${p.fed ? `<span class="mark mark--feed" aria-hidden="true">+${p.fed}</span>` : ''}`;
   if (p.crop) {
-    const crop = CROPS[p.crop];
+    const crop = cropOf(r, p.crop);
+    const show = showBloom(r, p);
     const flags = [p.mulch && 'mulch', p.cloche && 'cloche', p.fed && `fed +${p.fed}`].filter(Boolean).join(' · ');
-    const yields = Object.entries(harvestYield(r, p)).map(([g, n]) => `${n} ${g}`).join(' + ');
+    const yields = Object.entries(harvestYield(r, p)).map(([g, n]) => counted(n ?? 0, g)).join(' + ');
     name = crop.name;
     // Two goods do not fit in words, so each count takes its good's mark.
     if (ripe && Object.keys(crop.yields).length > 1) stateHtml = `Harvest ${Object.entries(harvestYield(r, p)).map(([g, n]) => `${n}${goodSvg(g as Good)}`).join(' ')}`;
-    state = ripe ? `Harvest ${yields}` : `${Math.min(p.growth, crop.days)} of ${crop.days} growth`;
-    art = `<span class="bed__art">${plantSvg(p.crop, p.growth, ripe)}${p.cloche ? '<span class="mark mark--cloche" aria-hidden="true"></span>' : ''}</span>`;
+    if (ripe && show) stateHtml = `${yields.replace(' ', NB)}, +${show}${NB}Bloom`;
+    state = ripe ? `Harvest ${yields}${show ? ` and ${show} Bloom` : ''}` : `${Math.min(p.growth, crop.days)} of ${crop.days} growth`;
+    // Blight can take the whole of a Balm daisy; picking it still cleans.
+    if (ripe && crop.cleans && !Object.values(harvestYield(r, p)).some(Boolean)) stateHtml = `Pick it: Blight${NB}−${crop.cleans}`;
+    if (rots) { stateHtml = 'Rots tonight'; state += ', rots tonight when the Gale lands'; }
+    art = `<span class="bed__art">${plantSvg(p.crop, p.growth, ripe, r.strains)}${p.cloche ? '<span class="mark mark--cloche" aria-hidden="true"></span>' : ''}</span>`;
     label = `Planter ${i + 1}${p.hedge ? ' (hedge ground)' : ''}: ${crop.name}, ${state}${flags ? `, ${flags}` : ''}.`;
   }
   return `<button class="${classes.join(' ')}" type="button" data-planter="${i}" data-tip="planter:${i}" aria-label="${esc(label)}">${art}<span class="bed__box">${boxMarks}<span class="bed__name">${esc(name)}</span><span class="bed__state">${stateHtml || esc(state)}</span></span></button>`;
@@ -181,34 +216,39 @@ function planterHtml(r: Run, p: Planter, i: number, targets: number[]): string {
 // The planters are one picture now: a glasshouse plate with the sky outside and
 // the frost on the panes, and the beds laid over it. Built as a string, cached
 // by its arguments, so a re-render that changes nothing leaves it alone.
+// Six planters in a row on a phone on its side: the words that the yellow rim
+// and the hedge already say are left out.
+const short = (html: string): string => html.replace(/bed__state">Harvest /g, 'bed__state">').replace('Clear for a planter', 'Clear it').replace('Cut back this year', 'Cut back');
 let sceneKey = '';
 let sceneHtml = '';
 function garden(v: View): string {
   const r = v.run;
   const [w, h] = v.plate ?? (v.wide ? [824, 416] : [358, 288]);
   const targets = v.selected !== null && CARDS[r.hand[v.selected]]?.target !== 'hand' ? targetsFor(r, v.selected) : [];
-  const beds = r.planters.map((p, i) => planterHtml(r, p, i, targets)).join('');
+  const { rots } = tonight(r);
+  const beds = r.planters.map((p, i) => planterHtml(r, p, i, targets, rots.includes(i))).join('');
   let hedge = '';
-  if (r.planters.length < PLANTERS_MAX) {
-    const open = hedgeAvailable(r);
-    hedge = `<button class="bed bed--wild${open ? '' : ' is-done'}" type="button" data-hedge data-tip="hedge" aria-label="The hedge. ${open ? `${r.stats.cleared === 0 ? `Its wildlife adds ${HEDGE_POLLEN} to every harvest. ` : ''}Clear it for one more planter, raising Blight.` : 'Already cleared this year.'}">
+  if (hedgeLeft(r) && !hides(v, 'hedge')) {
+    const open = r.clearedYear < today(r).year;
+    hedge = `<button class="bed bed--wild${open ? '' : ' is-done'}" type="button" data-hedge data-coach="hedge" data-tip="hedge" aria-label="The hedge. ${open ? `${r.stats.cleared === 0 ? `Its wildlife adds ${HEDGE_POLLEN} to every harvest. ` : ''}Clear it for one more planter, raising Blight.` : 'Already cleared this year.'}">
       <span class="bed__art bed__art--hedge">${hedgeSvg(r.clearedYear === today(r).year)}</span><span class="bed__label"><span class="bed__name">The hedge</span><span class="bed__state">${hedgeStands(r) ? `Harvests +${HEDGE_POLLEN}` : open ? 'Clear for a planter' : 'Cut back this year'}</span></span></button>`;
   }
   // One row of planters where they have room for their names, else three
   // columns in two rows, each row on its own shelf.
   const cells = r.planters.length + (hedge ? 1 : 0);
-  const oneRow = (w - 32) / cells >= 104;
+  const low = h < 245; // a phone on its side
+  const oneRow = low || (w - 32) / cells >= 104;
   const row = oneRow ? h - 24 : Math.floor((h - 16) / 2);
-  const box = oneRow ? 54 : 42, foot = oneRow ? 8 : 13;
+  const box = oneRow && !low ? 54 : 42, foot = oneRow ? 8 : 13;
   const art = Math.min(row - box - foot - 4, Math.round((h - 58) * 0.486));
   const weather = r.weather[r.day];
-  const key = `${w}|${h}|${weather}|${r.frost}|${beds}${hedge}`;
+  const key = `${r.house}|${w}|${h}|${weather}|${r.frost}|${beds}${hedge}`;
   if (key !== sceneKey) {
     sceneKey = key;
-    const plate = oneRow ? glasshouse(w, h, weather, r.frost / FROST_MAX) : glasshouse(w, h, weather, r.frost / FROST_MAX, 'sky', 13, h - row - 13);
+    const plate = oneRow ? glasshouse(w, h, weather, r.frost / FROST_MAX, 'sky', low ? 46 : 58, 0, r.house) : glasshouse(w, h, weather, r.frost / FROST_MAX, 'sky', 13, h - row - 13, r.house);
     sceneHtml = `<section class="garden" data-coach="garden" aria-label="The planters">
       <div class="scene" style="height:${h}px">${plate}<div class="scene__night"></div>
-        <div class="beds${oneRow ? '' : ' beds--two'}" style="--cols:${oneRow ? cells : 3};--row:${row}px;--art:${art}px;--box:${box}px;--foot:${foot}px">${beds}${hedge}</div>
+        <div class="beds${oneRow ? '' : ' beds--two'}" style="--cols:${oneRow ? cells : 3};--row:${row}px;--art:${art}px;--box:${box}px;--foot:${foot}px">${low && cells > 5 ? short(beds + hedge) : beds + hedge}</div>
       </div></section>`;
   }
   return sceneHtml;
@@ -221,8 +261,8 @@ function orderHtml(r: Run, o: Order): string {
     const have = r.larder[g as Good];
     return `<span class="want${have >= (n ?? 0) ? ' is-met' : ''}">${goodSvg(g as Good)}<b>${have}${NB}of${NB}${n}</b></span>`;
   }).join('');
-  return `<button class="order${ok ? ' can-fill' : ''}" type="button" data-fill="${o.id}" data-tip="order:${o.id}" aria-label="${esc(`Order: ${goodsText(o.wants)} for ${o.bloom} Bloom. ${ok ? 'Tap to fill.' : 'Not enough in the larder yet.'}`)}">
-    <span class="order__wants">${want}</span><span class="order__foot"><span class="order__pay">${o.bloom} Bloom</span>${ok ? '<span class="order__act">Fill</span>' : ''}</span>
+  return `<button class="order${ok && !basketFull(r) ? ' can-fill' : ''}" type="button" data-fill="${o.id}" data-tip="order:${o.id}" aria-label="${esc(`Order: ${goodsText(o.wants)} for ${o.bloom} Bloom. ${ok ? (basketFull(r) ? 'The basket is full.' : 'Tap to fill.') : 'Not enough in the larder yet.'}`)}">
+    <span class="order__wants">${want}</span><span class="order__foot"><span class="order__pay">${o.bloom} Bloom</span>${ok && !basketFull(r) ? '<span class="order__act">Fill</span>' : ''}</span>
   </button>`;
 }
 
@@ -230,11 +270,37 @@ function heldHtml(r: Run, o: Run['held'][number], wide: boolean): string {
   const bloom = deliveryBloom(r, o);
   const relief = frostRelief(bloom, r.frost);
   const trading = canTrade(r);
-  const act = `<span class="held__act">${wide ? '' : basketSvg()}${trading ? 'Deliver' : 'After the Gale'}</span>`;
-  const effects = wide ? `+${bloom}${NB}Bloom, Frost${NB}−${relief}, Blight${NB}+1` : `+${bloom}${NB}Bloom${trading ? `<br>Frost${NB}−${relief}` : ''}`;
-  return `<button class="held${trading ? '' : ' is-shut'}" type="button" data-deliver="${o.id}" data-tip="held:${o.id}" aria-label="${esc(`Held for ${REGULAR_INFO[o.regular].name}: deliver for ${bloom} Bloom, Frost minus ${relief}, Blight plus 1.`)}">
+  // The first delivery of a day is the walk, and a walk is one play: it wears the same dot.
+  const walk = trading && walkCost(r) > 0;
+  const act = `<span class="held__act">${wide ? '' : basketSvg()}${trading ? 'Deliver' : 'After the Gale'}${walk ? '<i class="play-dot" aria-hidden="true"></i>' : ''}</span>`;
+  const effects = wide ? `+${bloom}${NB}Bloom, Frost${NB}−${relief}, Blight${NB}+1` : `+${bloom}${NB}Bloom${trading ? `<br><small>Frost${NB}−${relief} Blight${NB}+1</small>` : ''}`;
+  return `<button class="held${trading ? '' : ' is-shut'}${walk && playsLeft(r) === 0 ? ' is-spent' : ''}" type="button" data-deliver="${o.id}" data-tip="held:${o.id}" aria-label="${esc(`Held for ${REGULAR_INFO[o.regular].name}: deliver for ${bloom} Bloom, Frost minus ${relief}, Blight plus 1.${walk ? ' Takes one play.' : ''}`)}">
     ${wide ? `<span class="held__who">${esc(REGULAR_INFO[o.regular].name)}</span>` : act}<span class="held__fx">${effects}</span>${wide ? act : ''}
   </button>`;
+}
+
+// ---- the year's occasion: a line of what it wants, always in view. On a
+// desktop it heads the village, on a phone it sits in the header.
+
+const chips = (wants: Wants, given: Wants | null): string => Object.entries(wants).map(([g, n]) => {
+  const have = given?.[g as Good] ?? 0;
+  return `<span class="want${given && have >= (n ?? 0) ? ' is-met' : ''}">${goodSvg(g as Good)}<b>${given ? `${have}/${n}` : n}</b></span>`;
+}).join('');
+
+const YEAR_STATE: Record<YearPlan['state'], string> = { open: '', done: 'Done', missed: 'Missed' };
+
+export function occasionHtml(r: Run, wide: boolean): string {
+  const y = thisYear(r);
+  if (!y) return `<button class="occasion" type="button" data-plan data-coach="year"><span class="occasion__name">The year’s occasion</span><span class="occasion__wants">You choose one on day 3</span></button>`;
+  const can = Object.keys(giveable(r)).length > 0;
+  const name = OCCASIONS[y.id].name;
+  const prize = y.prize ? PAGES[y.prize].name : '';
+  const pays = `${y.bloom}${NB}Bloom${prize ? ` + ${prize}` : ''}`;
+  const state = YEAR_STATE[y.state];
+  const label = `This year’s occasion: ${name}. ${y.state === 'open' ? `Wants ${goodsText(y.wants)}; ${goodsText(y.given) || 'nothing'} set aside. ${can ? 'Tap to set aside what you have.' : 'Tap to read it.'}` : state}`;
+  return `<button class="occasion is-${y.state}${can ? ' can-give' : ''}" type="button" ${can ? 'data-give' : 'data-plan'} data-tip="occasion" data-coach="year" aria-label="${esc(label)}">
+    <span class="occasion__name">${esc(name)}</span>${wide ? `<span class="occasion__pays">${esc(pays)}</span>` : ''}
+    <span class="occasion__wants">${y.state === 'open' ? chips(y.wants, y.given) : `<b>${state}</b>`}</span>${wide && can ? '<span class="order__act">Set aside</span>' : ''}</button>`;
 }
 
 // What the Gale took, for as long as its first day lasts. The message line has
@@ -243,7 +309,7 @@ function galeReport(r: Run, wide: boolean): string {
   const info = today(r);
   if (info.season !== 'gale' || info.dayOfSeason !== 0) return '';
   // A phone is short of room, and its message line and Frost bar have told the arrival.
-  const lines = r.notes.filter((n) => (wide ? /^(The Gale|Blight withered|\d+ (ripe|fresh))/ : /^(Blight withered|\d+ (ripe|fresh))/).test(n));
+  const lines = r.notes.filter((n) => (wide ? /^(The Gale|Blight withered|\d+ (ripe|fresh))|not enough set aside/ : /^(Blight withered|\d+ (ripe|fresh))/).test(n));
   return lines.length ? `<p class="report">${esc(lines.join(' '))}</p>` : '';
 }
 
@@ -255,7 +321,7 @@ function village(v: View): string {
   const gale = today(r).season === 'gale';
   const regs = REGULARS.map((id) => {
     const info = REGULAR_INFO[id];
-    const orders = r.offers[id].map((o) => orderHtml(r, o));
+    const orders = r.offers[id].slice(0, hides(v, 'second') ? 1 : 2).map((o) => orderHtml(r, o));
     const waiting = v.wide ? [] : r.held.filter((o) => o.regular === id).map((o) => heldHtml(r, o, false));
     const note = gale ? (waiting.length ? '' : 'Shut in by the Gale.') : orders.length || waiting.length ? '' : 'Nothing more this season.';
     return `<article class="regular">
@@ -269,8 +335,16 @@ function village(v: View): string {
   const report = galeReport(r, v.wide === true);
   if (!v.wide) return `<section class="village" data-coach="village" aria-label="The village">${larder}${report}${regulars}</section>`;
   const held = r.held.map((o) => heldHtml(r, o, true)).join('');
-  const basket = `<div class="basket"><h2 class="heading">Basket</h2><div class="basket__list">${held || '<p class="basket__empty">Filled orders wait here until you deliver them.</p>'}</div></div>`;
-  return `<section class="village" data-coach="village" aria-label="The village">${regulars}${larder}${tagsInHeader(v) ? '' : pageTags(r)}${report}${basket}</section>`;
+  const basket = `<div class="basket"><h2 class="heading">Basket <span class="heading__count">${r.held.length} of ${BASKET_MAX}</span></h2><div class="basket__list">${held || '<p class="basket__empty">Filled orders wait here. The walk to deliver them takes a play.</p>'}</div></div>`;
+  return `<section class="village" data-coach="village" aria-label="The village">${hides(v, 'year') ? '' : occasionHtml(r, true)}${regulars}${larder}${tagsInHeader(v) ? '' : pageTags(r)}${report}${basket}</section>`;
+}
+
+// What this evening will cost, said in time to do something about it.
+function warning(r: Run): string {
+  if (r.day >= LAST_DAY && today(r).season !== 'gale') return `The last day: ${BLOOM_GOAL} Bloom before you end it.`;
+  const { rots, spoils } = tonight(r);
+  const lost = [rots.length && `${plural(rots.length, 'crop')} ${rots.length === 1 ? 'rots' : 'rot'}`, spoils && `${plural(spoils, 'fresh good')} ${spoils === 1 ? 'spoils' : 'spoil'}`].filter(Boolean).join(', ');
+  return lost && `${daysToGale(r.day) === 1 ? 'Gale' : 'Salt air'} tonight: ${lost}.`;
 }
 
 function handArea(v: View): string {
@@ -278,24 +352,26 @@ function handArea(v: View): string {
   const left = playsLeft(r);
   const sel = v.selected !== null ? CARDS[r.hand[v.selected]] : null;
   const compostPick = sel?.target === 'hand';
-  const cards = r.hand.map((id, i) => cardHtml(CARDS[id], {
-    index: i, selected: v.selected === i, target: compostPick && i !== v.selected,
-    dim: v.selected === null && left === 0 && !(id === 'water' && r.pages.includes('barrel')),
+  const cards = r.hand.map((id, i) => cardHtml(cardAs(id, r.strains, r.pages), {
+    strains: r.strains, index: i, selected: v.selected === i, target: compostPick && i !== v.selected,
+    dim: v.selected === null && left < playCost(r, id),
   })).join('');
   const tap = v.finePointer ? 'Click' : 'Tap';
   let hint: string;
-  if (sel) hint = compostPick ? `${tap} a card to compost it for good${v.wide ? ', or Compost again to cancel' : ''}.` : `${tap} a glowing planter for ${sel.name}${v.wide ? ', or the card again to cancel' : ''}.`;
+  if (sel) hint = compostPick ? `${tap} a card to compost it for good${v.wide ? ', or Compost again to cancel' : ''}.` : `${tap} a glowing planter for ${cardAs(sel.id, r.strains).name}${v.wide ? ', or the card again to cancel' : ''}.`;
+  else if (warning(r)) hint = warning(r);
   else if (left === 0) hint = 'No plays left. End the day when ready.';
   else hint = `${tap} a card to play it, hold it to read it.`;
   // What just happened takes the hint line for a moment, so it never covers the page.
   const news = Boolean(v.toast) && !r.pending.length && v.coach === null && v.screen === 'play';
-  const away = v.coach !== null && INTRO_STEPS[v.coach].target !== 'hand';
+  const away = v.coach !== null && v.coach.step.target !== 'hand';
   const dots = Array.from({ length: playsPerDay(r) }, (_, k) => `<i class="${k < left ? 'on' : ''}"></i>`).join('');
   return `<footer class="hand-area${away ? ' is-away' : ''}" data-coach="hand">
-    <p class="hint${news ? ' hint--news' : ''}" aria-live="polite">${esc(news ? v.toast ?? '' : hint)}</p>
-    <div class="hand" data-hand style="--n:${Math.max(5, r.hand.length)}">${cards || `<p class="hand__empty">${r.pending.length ? '' : 'No cards left in hand.'}</p>`}</div>
+    <p class="hint${news ? ' hint--news' : !sel && warning(r) ? ' hint--warn' : ''}" aria-live="polite">${esc(news ? v.toast ?? '' : hint)}</p>
+    <div class="hand${r.hand.length > 6 ? ' hand--full' : ''}" data-hand style="--n:${Math.max(5, r.hand.length)}">${cards || `<p class="hand__empty">${r.pending.length ? '' : 'No cards left in hand.'}</p>`}</div>
     <div class="actions">
-      <span class="plays" aria-label="${plural(left, 'play')} left today"><span class="plays__dots" aria-hidden="true">${dots}</span><span class="plays__text">${plural(left, 'play')} left</span></span>
+      <span class="plays" aria-label="${plural(left, 'play')} left today"><span class="plays__dots" aria-hidden="true">${dots}</span><span class="plays__text">${plural(left, 'play')}<span class="plays__left"> left</span></span></span>
+      ${hides(v, 'stove') ? '' : `<button class="stove${canStoke(r) ? '' : ' is-out'}" type="button" data-stoke data-tip="stove" aria-label="Light the stove: takes one play, Frost minus ${STOVE_WARMTH}. Once a day.">${flameSvg()}<span class="stove__words"><b>Stove</b><span>Frost${NB}−${STOVE_WARMTH}</span></span></button>`}
       ${v.wide ? '' : endButton}
     </div>
   </footer>`;
@@ -304,11 +380,14 @@ function handArea(v: View): string {
 function header(v: View): string {
   const r = v.run;
   const info = dayInfo(r.day);
+  const season = `${SEASON_NAME[info.season]}, day ${info.dayOfSeason + 1}/${info.seasonLength}`;
+  const short = `${info.season === 'summer' ? 'Summer' : SEASON_NAME[info.season]} ${info.dayOfSeason + 1}/${info.seasonLength}`;
   return `<header class="top">
-    <span class="title">Sunhouse</span>
-    <button class="when" type="button" data-tip="season:${info.season}" aria-label="Year ${info.year}, ${SEASON_NAME[info.season]}, day ${info.dayOfSeason + 1} of ${info.seasonLength}">
-      <span class="when__year">Year ${info.year} of 3</span><span class="when__season">${SEASON_NAME[info.season]}, day ${info.dayOfSeason + 1}/${info.seasonLength}</span>
+    ${v.wide ? '<span class="title">Sunhouse</span>' : ''}
+    <button class="when" type="button" data-plan data-tip="season:${info.season}" aria-label="Year ${info.year}, ${SEASON_NAME[info.season]}, day ${info.dayOfSeason + 1} of ${info.seasonLength}. See all three years.">
+      <span class="when__year">Year ${info.year} of 3${v.wide ? `, ${HOUSES[r.house].name}` : ''}</span><span class="when__season">${v.wide ? season : short}</span>
     </button>
+    ${v.wide || hides(v, 'year') ? '' : occasionHtml(r, false)}
     ${tagsInHeader(v) ? pageTags(r) : ''}${v.wide ? ribbons(v) : ''}
     <span class="top__btns">
       <button class="top__btn" type="button" data-deck-list aria-label="Your seed tin: ${r.deck.length} cards">Tin <b>${r.deck.length}</b></button>
@@ -322,48 +401,62 @@ function header(v: View): string {
 // What the night brought (a Gale's damage, a new season), at the top of a choice.
 const notes = (r: Run): string => (r.notes.length ? `<p class="sheet__note">${esc(r.notes.join(' '))}</p>` : '');
 
-// An almanac page's gain, and what it costs if it costs anything. The words are
-// PAGES' own, split in two (a test holds them together).
-export const PAGE_SPLIT: Record<string, [string, string?]> = {
-  longlight: ['Draw 6 cards a day.', 'Each Gale day adds 1 more Frost.'],
-  manyhands: ['Play 3 cards a day.', 'Blight +2 now, and its floor rises 1.'],
-  bees: ['Sunny days grow crops 3.', 'Blight +1 now.'],
-  earlythaw: ['Frost −5 now.', 'Every Gale from now on jumps 2 more.'],
-};
-const but = (cost: string): string => `But ${cost.startsWith('Blight') ? cost : cost[0].toLowerCase() + cost.slice(1)}`;
+// The crops an occasion's goods come from, standing ripe as its print.
+const CROPS_FOR: Record<string, string[]> = { grain: ['wheat', 'rye'], herbs: ['chamomile', 'sage'], blooms: ['sweetpea', 'poppy'] };
+function occasionArt(o: OccasionOffer): string {
+  const raw = (g: string): string => Object.keys(PROCESSED_FROM).find((x) => PROCESSED_FROM[x] === g) ?? g;
+  const families = [...new Set(Object.keys(o.wants).map(raw))];
+  const crops = families.length === 1 ? [...CROPS_FOR[families[0]], CROPS_FOR[families[0]][0]] : families.length === 2 ? families.flatMap((f) => CROPS_FOR[f]).slice(0, 3) : families.map((f) => CROPS_FOR[f][0]);
+  return crops.map((c) => plantSvg(c, 99, true)).join('');
+}
 
-function leafHtml(id: string, i: number): string {
-  const [gain, cost] = PAGE_SPLIT[id] ?? [PAGES[id].text];
-  return `<button class="leaf" type="button" data-choose="${i}" data-tip="page:${id}">
-    <span class="leaf__art">${pageSvg(id)}</span><span class="leaf__words"><span class="leaf__name">${esc(PAGES[id].name)}</span><span class="leaf__text">${esc(gain.replace(/ (\d+\.)$/, `${NB}$1`))}</span>${cost ? `<span class="leaf__cost">${esc(but(cost))}</span>` : ''}</span></button>`;
+// What an occasion says of itself: what it wants, what the year is like, what it earns.
+function occasionFacts(o: OccasionOffer): string {
+  const rule = YEAR_RULES[o.rule];
+  return `<span class="fact"><b>Wants</b><span class="fact__wants">${Object.entries(o.wants).map(([g, n]) => `<span class="want">${goodSvg(g as Good)}<b>${n}</b> ${esc(GOOD_NAME[g as Good])}</span>`).join('')}</span></span>
+    <span class="fact"><b>The year</b><span><strong>${esc(rule.name)}.</strong> ${esc(rule.text)}</span></span>
+    <span class="fact"><b>${'state' in o && o.state === 'done' ? 'Earned' : 'Earns'}</b><span><strong>${o.bloom}${NB}Bloom.</strong>${o.prize ? ` <strong>${esc(PAGES[o.prize].name)}:</strong> ${esc(PAGES[o.prize].text)}` : ''}</span></span>`;
 }
 
 function choiceLayer(r: Run): string {
   const choice = r.pending[0];
   if (!choice) return '';
-  if (choice.kind === 'almanac') {
-    const year = dayInfo(r.day).year;
-    return `<div class="layer"><div class="sheet sheet--choice" role="dialog" aria-modal="true" aria-labelledby="choice-title">
-      ${notes(r)}<h1 id="choice-title">Year ${year}: an almanac page</h1>
-      <p>Choose one rule for the rest of the run. Some carry a cost.</p>
-      <div class="leaves">${choice.options.map(leafHtml).join('')}</div></div></div>`;
+  const year = dayInfo(r.day).year;
+  if (choice.kind === 'occasion') {
+    return `<div class="layer"><div class="sheet sheet--choice sheet--occasion" role="dialog" aria-modal="true" aria-labelledby="choice-title">
+      ${notes(r)}<h1 id="choice-title">Year ${year}: which occasion?</h1>
+      <p>Take one on. Set its goods aside before the Gale to earn it.</p>
+      <div class="invites">${choice.options.map((o, i) => `<button class="invite" type="button" data-choose="${i}">
+        <span class="invite__art">${occasionArt(o)}</span><span class="invite__name">${esc(OCCASIONS[o.id].name)}</span><span class="invite__facts">${occasionFacts(o)}</span></button>`).join('')}</div></div></div>`;
+  }
+  if (choice.kind === 'strain') {
+    const base = CROPS[choice.crop];
+    return `<div class="layer"><div class="sheet sheet--choice sheet--strain" role="dialog" aria-modal="true" aria-labelledby="choice-title">
+      <h1 id="choice-title">Your ${esc(base.name.toLowerCase())} is changing</h1>
+      <p>You have picked it ${STRAIN_AT} times. Choose what all of it becomes, sown or still to sow.</p>
+      <div class="choices choices--two">${choice.options.map((id, i) => {
+    const as = { [choice.crop]: id };
+    const strain = STRAINS[choice.crop].find((x) => x.id === id)!;
+    return `<button class="card card--seed" type="button" data-choose="${i}"><span class="card__art">${plantSvg(choice.crop, 99, true)}<span class="becomes" aria-hidden="true">→</span>${plantSvg(choice.crop, 99, true, as)}</span>
+        <span class="card__name">${esc(strain.name)}</span><span class="card__text">${esc(strain.text)}<small>${cardShort(CARDS[choice.crop], as)}</small></span></button>`;
+  }).join('')}</div></div></div>`;
   }
   const info = dayInfo(r.day);
-  const packets = choice.options.map((id, i) => cardHtml(CARDS[id], { choice: i })).join('');
+  const packets = choice.options.map((id, i) => cardHtml(cardAs(id, r.strains, r.pages), { choice: i, strains: r.strains })).join('');
   return `<div class="layer"><div class="sheet sheet--choice" role="dialog" aria-modal="true" aria-labelledby="choice-title">
     ${notes(r)}<h1 id="choice-title">${SEASON_NAME[info.season]} seed draft</h1>
-    <p>Pick one packet for your tin. It goes on top, so you draw it today.</p>
+    <p>Pick one packet for your tin. It goes straight into your hand.</p>
     <div class="choices">${packets}</div>
     <button class="quiet" type="button" data-skip-draft>Leave them</button></div></div>`;
 }
 
-const cardPrint = (id: string): string => `<span class="print print--${CARDS[id].kind}">${CARDS[id].crop ? plantSvg(CARDS[id].crop as string, 99, true) : toolSvg(id)}</span>`;
+const cardPrint = (id: string, strains: Strains = {}): string => `<span class="print print--${CARDS[id].kind}">${CARDS[id].crop ? plantSvg(CARDS[id].crop as string, 99, true, strains) : toolSvg(id)}</span>`;
 
 // The print at the head of an explanation, for the things that have one.
 function sheetArt(key: string, r: Run): string {
   const [kind, value] = key.split(':');
-  if (kind === 'card') return cardPrint(value);
-  if (kind === 'planter') { const crop = r.planters[Number(value)]?.crop; return crop ? cardPrint(crop) : ''; }
+  if (kind === 'card') return cardPrint(value, r.strains);
+  if (kind === 'planter') { const crop = r.planters[Number(value)]?.crop; return crop ? cardPrint(crop, r.strains) : ''; }
   if (kind === 'page') return `<span class="print print--seed">${pageSvg(value)}</span>`;
   if (kind === 'regular') return `<span class="print">${portraitSvg(value as RegularId)}</span>`;
   if (kind === 'good') return `<span class="print print--paper">${goodSvg(value as Good)}</span>`;
@@ -381,33 +474,67 @@ function sheetLayer(v: View): string {
     <div class="sheet__btns">${action}<button class="${action ? 'quiet' : 'primary'}" type="button" data-close>${action ? 'Not now' : 'Close'}</button></div></div></div>`;
 }
 
+// The rules on one page, for whoever wants them all at once.
+function rulesLayer(v: View): string {
+  return `<div class="layer" data-close-backdrop><div class="sheet sheet--rules" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+    <h1 id="rules-title">How to play</h1>
+    <dl class="rules">${RULES.map(([k, d]) => `<div><dt>${esc(k)}</dt><dd>${esc(d)}</dd></div>`).join('')}</dl>
+    <p>${v.finePointer ? 'Hover anything to read it, or click a gauge, a day or a planter.' : 'Hold anything to read it.'}</p>
+    <div class="sheet__btns"><button class="quiet" type="button" data-coach-start>Show me round</button><button class="primary" type="button" data-close>Close</button></div></div></div>`;
+}
+
 function deckLayer(r: Run): string {
   const counts = new Map<string, number>();
   for (const id of r.deck) counts.set(id, (counts.get(id) ?? 0) + 1);
   const order = ['seed', 'practice', 'process'];
   const prints = [...counts.entries()].sort((a, b) => order.indexOf(CARDS[a[0]].kind) - order.indexOf(CARDS[b[0]].kind) || a[0].localeCompare(b[0]))
-    .map(([id, n]) => `<li><button class="tin__card" type="button" data-tip="card:${id}" aria-label="${esc(`${n} × ${CARDS[id].name}. ${CARDS[id].text}`)}">${cardPrint(id)}${n > 1 ? `<span class="tin__count">×${n}</span>` : ''}<span class="tin__name">${esc(CARDS[id].name)}</span></button></li>`).join('');
+    .map(([id, n]) => `<li><button class="tin__card" type="button" data-tip="card:${id}" aria-label="${esc(`${n} × ${cardAs(id, r.strains).name}. ${cardAs(id, r.strains, r.pages).text}`)}">${cardPrint(id, r.strains)}${n > 1 ? `<span class="tin__count">×${n}</span>` : ''}<span class="tin__name">${esc(cardAs(id, r.strains).name)}</span></button></li>`).join('');
   return `<div class="layer" data-close-backdrop><div class="sheet sheet--tin" role="dialog" aria-modal="true" aria-labelledby="deck-title">
     <h1 id="deck-title">Your seed tin</h1><p>${plural(r.deck.length, 'card')}: ${r.draw.length} still to draw, ${r.discard.length} used. Pick one to read it.</p>
     <ul class="tin">${prints}</ul><div class="sheet__btns"><button class="primary" type="button" data-close>Close</button></div></div></div>`;
 }
 
+// Where the run is going: three years side by side, each with its occasion, its
+// rule, how far Bloom should be and how hard its Gale lands.
+function planLayer(r: Run): string {
+  const now = dayInfo(r.day);
+  const y0 = thisYear(r);
+  const rows = Array.from({ length: YEARS }, (_, i) => {
+    const y = r.years.find((x) => x.year === i + 1);
+    const here = now.year === i + 1;
+    const head = y ? esc(OCCASIONS[y.id].name) : here ? 'You choose an occasion on day 3' : 'Two occasions to choose from';
+    const state = y && !here ? `<span class="plan__state is-${y.state}">${YEAR_STATE[y.state]}</span>` : here ? `<span class="plan__state">Now: ${SEASON_NAME[now.season]}</span>` : '';
+    const gale = i < YEARS - 1 ? `Gale: Frost +${galeBase(r, i + 1)}, and ${GALE_JUMP_PER_BLIGHT} per Blight.` : 'The third Gale ends the run.';
+    const aim = i < YEARS - 1 ? `Aim for ${PACE[i]} Bloom by then.` : `${BLOOM_GOAL} Bloom before it arrives.`;
+    const been = i + 1 < now.year;
+    return `<li class="plan__year${here ? ' is-now' : ''}${been ? ' is-past' : ''}"><h2>Year ${i + 1}: ${head}${state}</h2>
+      ${y && here ? `<div class="plan__facts">${y.state === 'open' ? `<span class="plan__given">Set aside: ${chips(y.wants, y.given)}</span>` : ''}${occasionFacts(y)}</div>` : ''}
+      <p>${been ? `${r.stats.bloomByYear[i]} Bloom that year.${y?.state === 'done' && y.prize ? ` <strong>${esc(PAGES[y.prize].name)}:</strong> ${esc(PAGES[y.prize].text)}` : ''}` : `${gale} ${aim}`}</p></li>`;
+  }).join('');
+  const give = y0 && Object.keys(giveable(r)).length ? '<button class="quiet" type="button" data-give>Set aside what you have</button>' : '';
+  const house = HOUSES[r.house];
+  return `<div class="layer" data-close-backdrop><div class="sheet sheet--plan" role="dialog" aria-modal="true" aria-labelledby="plan-title">
+    <h1 id="plan-title">Three years at the ${esc(house.name.toLowerCase())}</h1>
+    <p>Bring Bloom to ${BLOOM_GOAL} before the third Gale arrives, and keep Frost under ${FROST_MAX}.${r.house === 'walled' ? '' : ` ${esc(house.rule)}`}</p>
+    <ol class="plan">${rows}</ol><div class="sheet__btns">${give}<button class="primary" type="button" data-close>Close</button></div></div></div>`;
+}
+
 function coachLayer(v: View): string {
   if (v.coach === null) return '';
-  const step = INTRO_STEPS[v.coach];
-  const last = v.coach === INTRO_STEPS.length - 1;
+  const { step, at } = v.coach;
+  const last = at === null || at === INTRO_STEPS.length - 1;
   // Top targets put the box low. The planters are scrolled to the top with the
   // box at the foot; the regulars are scrolled to the foot with the box on top
   // (the hand steps aside until its own step), so the box never hides its target.
-  const place = ['bloom', 'frost', 'blight', 'almanac'].includes(step.target) ? ' coach--low'
-    : step.target === 'garden' ? ' coach--foot' : step.target === 'village' ? ' coach--village' : '';
+  const place = ['bloom', 'frost', 'blight', 'year'].includes(step.target) ? ' coach--low'
+    : ['garden', 'hedge'].includes(step.target) ? ' coach--foot' : step.target === 'village' ? ' coach--village' : '';
   return `<div class="coach${place}" role="dialog" aria-modal="true" aria-labelledby="coach-title">
-    <p class="coach__count caption">${v.coach + 1} of ${INTRO_STEPS.length}</p>
+    ${at === null ? '' : `<p class="coach__count caption">${at + 1} of ${INTRO_STEPS.length}</p>`}
     <h1 id="coach-title">${esc(step.title)}</h1><p>${esc(step.body)}</p>
     <div class="coach__btns">
-      <button class="quiet" type="button" data-coach-skip>Skip</button>
-      ${v.coach > 0 ? '<button class="quiet" type="button" data-coach-back>Back</button>' : ''}
-      <button class="primary" type="button" data-coach-next>${last ? 'Start gardening' : 'Next'}</button>
+      ${at === null ? '' : '<button class="quiet" type="button" data-coach-skip>Skip</button>'}
+      ${at ? '<button class="quiet" type="button" data-coach-back>Back</button>' : ''}
+      <button class="primary" type="button" data-coach-next>${at === null ? 'Got it' : last ? 'Start gardening' : 'Next'}</button>
     </div></div>`;
 }
 
@@ -417,13 +544,13 @@ function regularTally(r: Run, id: RegularId): string {
   const who = `<span class="tally-row__who">${esc(info.name)}, ${esc(info.title)}</span>`;
   const t = r.stats.deliveredTo[id];
   if (!t.count) return `<li class="tally-row is-none">${who}<span class="tally-row__count">no orders</span></li>`;
-  const goods = GOODS.filter((g) => (t.goods[g] ?? 0) > 0).map((g) => `${t.goods[g]}${NB}${esc(GOOD_NAME[g])}`).join(' · ');
+  const goods = GOODS.filter((g) => (t.goods[g] ?? 0) > 0).map((g) => esc(counted(t.goods[g] ?? 0, GOOD_NAME[g], NB))).join(' · ');
   return `<li class="tally-row">${who}<span class="tally-row__count">${plural(t.count, 'order')}</span><span class="tally-row__goods">${goods}</span></li>`;
 }
 
 // Bloom by year: one pressed column a year, the bar as tall as the Bloom
 // banked and a broken Frost line across it. Both axes run full-height = the
-// whole ribbon (Bloom 96, Frost 30), so the marks read against each other.
+// whole ribbon (Bloom 120, Frost 30), so the marks read against each other.
 function yearChart(r: Run): string {
   const years = Array.from({ length: YEARS }, (_, i) => {
     const bloom = r.stats.bloomByYear[i] ?? 0;
@@ -459,17 +586,28 @@ function endSummary(r: Run): string {
 // The glasshouse as the run left it: its last sky, its frost and what stood in it.
 function lastPlate(r: Run): string {
   const w = 504, h = 132;
-  const plants = r.planters.map((p) => `<span>${p.crop ? plantSvg(p.crop, p.growth, isRipe(p)) : ''}</span>`).join('');
-  return `<div class="last">${glasshouse(w, h, r.weather[Math.min(r.day, RUN_DAYS - 1)], r.frost / FROST_MAX, 'last', 13)}<div class="last__bench">${plants}</div></div>`;
+  const plants = r.planters.map((p) => `<span>${p.crop ? plantSvg(p.crop, p.growth, isRipe(r, p), r.strains) : ''}</span>`).join('');
+  return `<div class="last">${glasshouse(w, h, r.weather[r.day], r.frost / FROST_MAX, 'last', 13, 0, r.house)}<div class="last__bench">${plants}</div></div>`;
+}
+
+// What a win opened, or what is still to win.
+function nextHouse(r: Run, wins: HouseId[]): string {
+  const left = HOUSE_IDS.filter((id) => !wins.includes(id));
+  if (!left.length) return 'Every glasshouse is in flower. There is nothing harder to show you.';
+  const open = left.filter((id) => isOpen(id, wins));
+  return `${HOUSES[r.house].name} is won. ${open.length ? `Next: ${open.map((id) => HOUSES[id].name).join(' or ')}.` : ''}`.trim();
 }
 
 function endLayer(v: View): string {
   const r = v.run;
   const won = v.screen === 'won';
-  const info = dayInfo(Math.min(r.day, RUN_DAYS - 1));
+  const info = dayInfo(r.day);
+  const kept = r.years.filter((y) => y.state === 'done').map((y) => OCCASIONS[y.id].name);
+  const strains = Object.keys(r.strains).map((c) => cropAs(c, r.strains).name);
   const lines = [
-    r.stats.cleared ? `Hedge cleared ${r.stats.cleared === 1 ? 'once' : 'twice'}` : 'Hedge never cleared',
-    `${plural(r.stats.withered, 'crop')} withered, ${plural(r.stats.spoiled, 'fresh good')} spoiled`,
+    kept.length ? `Occasions kept: ${kept.join(', ')}` : 'No occasion kept',
+    strains.length ? `Grown into: ${strains.join(', ')}` : 'No crop changed its strain',
+    `${plural(r.stats.withered + r.stats.rotted, 'crop')} lost to Gales, ${plural(r.stats.spoiled, 'fresh good')} spoiled`,
   ].map((l) => `<li>${esc(l)}</li>`).join('');
   return `<div class="layer"><div class="sheet sheet--end" role="dialog" aria-modal="true" aria-labelledby="end-title">
     ${lastPlate(r)}<h1 id="end-title">${won ? 'The village is in flower' : 'The sunhouse sleeps'}</h1>
@@ -477,23 +615,37 @@ function endLayer(v: View): string {
     ${won ? '' : `<p class="end__score">Bloom reached <b>${r.bloom}</b> of ${BLOOM_GOAL}: ${BLOOM_GOAL - r.bloom}${NB}short.</p>`}
     ${endSummary(r)}
     <ul class="kw">${lines}</ul>
-    <div class="sheet__btns"><button class="primary" type="button" data-restart>New season</button></div></div></div>`;
+    ${won ? `<p class="end__next">${esc(nextHouse(r, v.wins ?? []))}</p>` : ''}
+    <div class="sheet__btns"><button class="quiet" type="button" data-houses>The glasshouses</button><button class="primary" type="button" data-restart>${won ? 'Play it again' : 'Try again'}</button></div></div></div>`;
 }
 
-// The first page is the plate itself, on a sunny day with all eight crops ripe:
-// one row on a desktop, two shelves of four on a phone.
+// The first page: the plate on a sunny day with every crop ripe, seen from the
+// glasshouse you have picked, and the four of them to pick from below it.
 function startScreen(v: View): string {
-  const [w, h] = v.plate ?? (v.wide ? [1280, 440] : [390, 464]);
+  const [w, h] = v.plate ?? (v.wide ? [1280, 360] : [390, 300]);
+  const wins = v.wins ?? [];
+  const at = v.house ?? 'walled';
+  const house = HOUSES[at];
   const crops = ['wheat', 'chamomile', 'poppy', 'lavender', 'sweetpea', 'marigold', 'sage', 'rye'];
   const cols = w < 760 ? 4 : 8;
-  const row = cols === 8 ? h - 30 : Math.floor((h - 24) / 2);
-  const art = Math.round(Math.min(row - 66, (w / cols) * 1.6));
-  const beds = crops.map((id) => `<span class="bed is-ripe"><span class="bed__art">${plantSvg(id, 99, true)}</span><span class="bed__box"><span class="bed__name">${CROPS[id].name}</span></span></span>`).join('');
+  const row = h - 30;
+  const art = Math.round(Math.min(row - 60, (w / cols) * 1.6));
+  const beds = crops.slice(0, cols).map((id) => `<span class="bed is-ripe"><span class="bed__art">${plantSvg(id, 99, true)}</span><span class="bed__box"><span class="bed__name">${CROPS[id].name}</span></span></span>`).join('');
+  const picks = HOUSE_IDS.map((id, i) => {
+    const open = isOpen(id, wins);
+    const need = HOUSES[id].needs - wins.length;
+    const state = wins.includes(id) ? 'Won' : open ? ['First', 'Hard', 'Harder', 'Hardest'][i] : `Win ${need} more`;
+    return `<button class="pick${id === at ? ' is-picked' : ''}${wins.includes(id) ? ' is-won' : ''}" type="button" data-house="${id}"${open ? '' : ' disabled'}${id === at ? ' aria-current="true"' : ''}><span class="pick__name">${HOUSES[id].name}</span><span class="pick__state">${state}</span></button>`;
+  }).join('');
+  const s = v.saved;
+  const carry = s ? `<button class="primary" type="button" data-carry-on>Carry on: ${HOUSES[s.house].name}, year ${dayInfo(s.day).year}</button>` : '';
   return `<main class="start">
-    <div class="start__art" style="height:${h}px;--art:${art}px;--row:${row}px;--cols:${cols}">${glasshouse(w, h, 'sun', 0, 'sky', cols === 8 ? 58 : 13, cols === 8 ? 0 : h - row - 13)}<div class="start__bench" aria-hidden="true">${beds}</div></div>
+    <div class="start__art" style="height:${h}px;--art:${art}px;--row:${row}px;--cols:${cols}">${glasshouse(w, h, 'sun', 0, 'sky', cols === 8 ? 58 : 13, 0, at)}<div class="start__bench" aria-hidden="true">${beds}</div></div>
     <h1 class="start__title">Sunhouse</h1>
-    <p class="start__lede">Three years in a small glasshouse. Grow for the village, keep the Frost off the glass, and mind the Blight.</p>
-    <button class="primary" type="button" data-start>Open the journal</button>
+    <p class="start__lede">Three years in a glasshouse. Grow for the village and keep the Frost off the glass.</p>
+    <div class="picks" role="group" aria-label="Which glasshouse?">${picks}</div>
+    <p class="start__rule">${esc(house.line)} <b>${esc(house.rule)}</b></p>
+    <div class="start__btns">${carry}<button class="${carry ? 'quiet' : 'primary'}" type="button" data-start>${carry ? 'Start afresh here' : 'Open the journal'}</button></div>
   </main>`;
 }
 
@@ -502,11 +654,13 @@ export function renderShell(v: View): string {
   const r = v.run;
   const layers = (v.screen === 'won' || v.screen === 'lost') ? endLayer(v)
     : v.coach !== null ? coachLayer(v)
-      : r.pending.length ? choiceLayer(r) : v.deckOpen ? deckLayer(r) : '';
+      : r.pending.length ? choiceLayer(r) : v.rulesOpen ? rulesLayer(v) : v.deckOpen ? deckLayer(r) : v.planOpen ? planLayer(r) : '';
   // Desktop: one page, the hand under the garden and the village its full height.
   // Phone: the header and the hand hold still, and the page scrolls between them.
   const table = v.wide
     ? `${header(v)}<main class="page" data-scroll><div class="page__col">${almanacStrip(v)}${garden(v)}${handArea(v)}</div>${village(v)}</main>`
-    : `${header(v)}<main class="page" data-scroll>${ribbons(v)}${almanacStrip(v)}${garden(v)}${village(v)}${pageTags(r)}</main>${handArea(v)}`;
-  return `<div class="table${v.wide ? ' table--wide' : ''}">${table}</div>${layers}${sheetLayer(v)}`;
+    : `${header(v)}<main class="page" data-scroll>${ribbons(v)}${almanacStrip(v)}${garden(v)}${village(v)}</main>${handArea(v)}`;
+  // What lies under a dialog is inert, so Tab and a stray press stay in the dialog.
+  const over = sheetLayer(v);
+  return `<div class="table${v.wide ? ' table--wide' : ''}"${layers || over ? ' inert' : ''}>${table}</div>${over && layers ? `<div inert>${layers}</div>` : layers}${over}`;
 }
