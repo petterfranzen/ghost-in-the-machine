@@ -161,7 +161,7 @@ same thing the drawing does, and the only thing the sound knows about the game:
 nothing in `state.ts` or `update.ts` has heard of it.
 
 Twenty machines at double speed would be a wall of noise, so `src/sound/mixer.ts`
-stands between the yard and the graph. Six sounds ring at once at most; the same
+stands between the yard and the graph. Six sounds ring at once at most, eight when the extra ones matter; the same
 sound is thinned to one in 45 ms; a *minor* sound — a buffer clank — gives up
 once three are already ringing, while the ones that matter, a wagon in the sheds
 above all, get through a full yard. Everything it lets past is nudged a few

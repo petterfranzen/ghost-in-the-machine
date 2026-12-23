@@ -224,7 +224,7 @@ function paintSend(): void {
   if (sendBtn.disabled !== !ready) sendBtn.disabled = !ready;
   say(sendText, ready ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
   const early = bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ''}` : `${left} left`;
-  say(sendSub, state.phase === 'rest' ? 'When you are ready' : ready ? early : `${left} left`);
+  say(sendSub, state.phase === 'rest' ? 'When ready' : ready ? early : `${left} left`);
   flag(sendBtn, 'send--early', state.phase === 'wave' && ready);
   const share = state.phase === 'rest' || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / EARLY_SECONDS);
   const fill = `scaleX(${share.toFixed(3)})`;
@@ -556,7 +556,6 @@ function setSound(wanted: boolean): void {
 
 function paintSound(): void {
   soundBtn.setAttribute('aria-pressed', String(wantsSound));
-  soundBtn.setAttribute('aria-label', wantsSound ? 'Sound on' : 'Sound off');
 }
 
 /** A remembered setting waits for the player's first touch: no AudioContext

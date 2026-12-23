@@ -173,7 +173,7 @@ export const RECIPES: Record<string, Recipe> = {
       { wave: 'sine', hz: 1046, gain: 0.05, fall: 0.22, at: 0.16 },
     ],
     span: 0.44,
-    weight: 'plain',
+    weight: 'key',
   },
   win: {
     parts: [

@@ -2866,7 +2866,7 @@
         { wave: "sine", hz: 1046, gain: 0.05, fall: 0.22, at: 0.16 }
       ],
       span: 0.44,
-      weight: "plain"
+      weight: "key"
     },
     win: {
       parts: [
@@ -3350,7 +3350,7 @@
     if (sendBtn.disabled !== !ready) sendBtn.disabled = !ready;
     say(sendText, ready ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
     const early = bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ""}` : `${left} left`;
-    say(sendSub, state.phase === "rest" ? "When you are ready" : ready ? early : `${left} left`);
+    say(sendSub, state.phase === "rest" ? "When ready" : ready ? early : `${left} left`);
     flag(sendBtn, "send--early", state.phase === "wave" && ready);
     const share = state.phase === "rest" || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / EARLY_SECONDS);
     const fill = `scaleX(${share.toFixed(3)})`;
@@ -3647,7 +3647,6 @@
   }
   function paintSound() {
     soundBtn.setAttribute("aria-pressed", String(wantsSound));
-    soundBtn.setAttribute("aria-label", wantsSound ? "Sound on" : "Sound off");
   }
   function armSound() {
     const go = () => {

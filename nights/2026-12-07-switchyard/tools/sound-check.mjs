@@ -62,7 +62,7 @@ const play = async () => {
 await open();
 pass((await tab.isVisible('#tour')) === false, 'the walkthrough is out of the way');
 pass((await pressed()) === 'false', 'sound is off at load');
-pass((await tab.locator('#sound').getAttribute('aria-label')) === 'Sound off', 'the button says it is off');
+pass(await tab.locator('.sound__off').isVisible(), 'the button shows it is off');
 pass((await notes()) === 0, 'nothing has been played');
 
 await play();
@@ -71,7 +71,7 @@ pass((await notes()) === 0, 'still silent while the sound is off');
 await tab.locator('#sound').tap();
 await tab.waitForTimeout(300);
 pass((await pressed()) === 'true', 'one tap turns it on');
-pass((await tab.locator('#sound').getAttribute('aria-label')) === 'Sound on', 'and the button says so');
+pass(await tab.locator('.sound__on').isVisible(), 'and the button shows so');
 
 await play();
 const heard = await notes();

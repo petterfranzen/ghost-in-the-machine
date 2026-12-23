@@ -513,8 +513,27 @@ button:focus-visible,
 }
 
 #sound {
-  flex: 0 0 56px;
+  display: grid;
+  flex: 0 0 44px;
+  place-items: center;
   padding: 0;
+}
+
+.sound__horn {
+  fill: currentColor;
+}
+
+.sound__on,
+.sound__off {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+#sound[aria-pressed='false'] .sound__on,
+#sound[aria-pressed='true'] .sound__off {
+  display: none;
 }
 
 #sound[aria-pressed='true'] {
@@ -890,6 +909,24 @@ button:focus-visible,
 .touring {
   outline: 3px solid var(--brass);
   outline-offset: 4px;
+}
+
+/* The smallest phones: the send button keeps its label on one line. */
+@media (max-width: 340px) {
+  .foot {
+    gap: 4px;
+  }
+
+  #yards-btn,
+  #ledger-btn {
+    flex-basis: 48px;
+    font-size: 16px;
+  }
+
+  .send {
+    font-size: 17px;
+    letter-spacing: 0;
+  }
 }
 
 @media (max-width: 374px) {
