@@ -50,9 +50,10 @@ export function occasionBloom(wants: Wants, year: number): number {
 }
 
 // Two occasions the run has not had, each with its own year and its own prize.
+// The third Gale ends the run, so a sharp one would mean nothing in year 3.
 export function offerOccasions(year: number, had: string[], pages: string[], rules: string[], rng: Rng): OccasionOffer[] {
   const ids = shuffle(Object.keys(OCCASIONS).filter((o) => !had.includes(o)), rng);
-  const years = shuffle(Object.keys(YEAR_RULES).filter((r) => !rules.includes(r)), rng);
+  const years = shuffle(Object.keys(YEAR_RULES).filter((r) => !rules.includes(r) && !(year === 3 && r === 'sharp')), rng);
   const prizes = shuffle(Object.keys(PAGES).filter((p) => !pages.includes(p)), rng);
   return [0, 1].map((i) => {
     const wants = { ...OCCASIONS[ids[i]].wants[year - 1] };

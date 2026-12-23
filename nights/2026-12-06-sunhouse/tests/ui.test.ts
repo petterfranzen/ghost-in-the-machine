@@ -3,11 +3,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CARDS, PAGES, STRAINS } from '../src/cards.ts';
-import { choose, deliver, fillOrder, newRun, PACE, thisYear } from '../src/garden.ts';
+import { choose, deliver, endDay, fillOrder, newRun, PACE, thisYear } from '../src/garden.ts';
 import { HOUSE_IDS, HOUSES } from '../src/houses.ts';
 import { OCCASIONS, YEAR_RULES } from '../src/year.ts';
 import { barTip, cardTipById, KEYWORDS, occasionTip, orderTip, pageTip, SEASON_TIP } from '../src/glossary.ts';
-import { getStorage, INTRO_KEY, INTRO_STEPS, introSeen, markIntroSeen } from '../src/intro.ts';
+import { getStorage, hiddenParts, INTRO_KEY, INTRO_STEPS, loadSeen, newParts, PARTS, saveSeen } from '../src/intro.ts';
 import type { StorageLike } from '../src/intro.ts';
 import { harvestIcons } from '../src/motion.ts';
 import { cardHtml, cardShort, plateSize, renderShell } from '../src/render.ts';
@@ -43,32 +43,49 @@ const throwing: StorageLike = {
   setItem: () => { throw new Error('QuotaExceededError'); },
 };
 
-test('the walkthrough points at the three bars, the year, the planters, the regulars and the hand', () => {
-  assert.deepEqual(INTRO_STEPS.map((s) => s.target), ['bloom', 'frost', 'blight', 'year', 'garden', 'village', 'hand']);
+test('the first morning explains four things; every other part waits until it matters, then shows with one short note', () => {
+  assert.deepEqual(INTRO_STEPS.map((s) => s.target), ['bloom', 'frost', 'garden', 'hand']);
+  for (const s of [...INTRO_STEPS, ...PARTS.flatMap((p) => p.step ?? [])]) assert.ok(s.body.split(' ').length <= 40, `${s.title} is short`);
+  const run = newRun(5);
+  assert.deepEqual(hiddenParts(run, []), ['second', 'year', 'blight', 'stove', 'hedge']);
+  assert.deepEqual(hiddenParts(run, PARTS.map((p) => p.id)), [], 'a player who has met them sees everything at once');
+  assert.deepEqual(newParts(run, []), []);
+  const first = renderShell({ ...viewOf(), run, hidden: hiddenParts(run, []) });
+  for (const gone of ['data-coach="blight"', 'data-hedge', 'data-stoke', 'class="occasion']) assert.ok(!first.includes(gone), gone);
+  assert.equal((first.match(/data-fill="/g) ?? []).length, 3);
+  // A whole sensible run meets every one of them, and never more than two in a day.
+  const seen: string[] = [];
+  playRun(1007, 'sensible', 'walled', (r) => {
+    const now = newParts(r, seen).filter((p) => p.step);
+    assert.ok(now.length <= 2, now.map((p) => p.id).join());
+    seen.push(...newParts(r, seen).map((p) => p.id));
+  });
+  assert.equal(seen.length, PARTS.length, seen.join());
 });
 
 test('the walkthrough is remembered once seen', () => {
   const store = memory();
-  assert.equal(introSeen(store), false);
-  assert.equal(markIntroSeen(store), true);
-  assert.equal(store.data.get(INTRO_KEY), '1');
-  assert.equal(introSeen(store), true);
+  assert.deepEqual(loadSeen(store), []);
+  assert.equal(saveSeen(store, ['start', 'year']), true);
+  assert.deepEqual(loadSeen(store), ['start', 'year']);
+  for (const odd of ['1', '{', 'null', '{"start":1}']) { store.data.set(INTRO_KEY, odd); assert.deepEqual(loadSeen(store), []); }
 });
 
 test('without storage the walkthrough falls back to showing, and nothing throws', () => {
   assert.equal(getStorage(() => { throw new Error('blocked'); }), null);
   assert.equal(getStorage(() => undefined), null);
-  assert.equal(introSeen(null), false);
-  assert.equal(markIntroSeen(null), false);
-  assert.equal(introSeen(throwing), false);
-  assert.equal(markIntroSeen(throwing), false);
+  assert.deepEqual(loadSeen(null), []);
+  assert.equal(saveSeen(null, ['start']), false);
+  assert.deepEqual(loadSeen(throwing), []);
+  assert.equal(saveSeen(throwing, ['start']), false);
 });
 
 // ---- the screen
 
+// The third morning of a run, its first draft and occasion chosen.
 const viewOf = (over: Partial<View> = {}): View => {
   const run = newRun(5);
-  while (run.pending.length) choose(run, 0);
+  for (let d = 0; d < 2; d += 1) { endDay(run); while (run.pending.length) choose(run, 0); }
   return { screen: 'play', run, sheet: null, toast: null, coach: null, selected: null, deckOpen: false, pulse: [], finePointer: false, ...over };
 };
 
@@ -179,6 +196,7 @@ test('a card subtitle keeps each number with the noun after it', () => {
 
 test('the year opens on two occasions that say what they want, what the year is like and what they earn', () => {
   const run = newRun(5);
+  for (let d = 0; d < 2; d += 1) { while (run.pending.length) choose(run, 0); endDay(run); }
   const html = renderShell({ ...viewOf(), run });
   assert.equal((html.match(/class="invite"/g) ?? []).length, 2);
   const choice = run.pending[0];
@@ -205,7 +223,7 @@ test('the year\'s occasion stays in view with what is set aside, and offers to g
 test('the plan lays the three years out: the occasion, the mark to aim for and the Gale of each', () => {
   const html = renderShell({ ...viewOf(), planOpen: true });
   assert.equal((html.match(/class="plan__year/g) ?? []).length, 3);
-  assert.ok(html.includes(`Aim for ${PACE[0]} Bloom`) && html.includes(`Aim for ${PACE[1]} Bloom`));
+  assert.ok(html.includes('before the third Gale arrives') && html.includes(`Aim for ${PACE[0]} Bloom`) && html.includes(`Aim for ${PACE[1]} Bloom`));
   assert.equal((html.match(/class="ribbon__pace/g) ?? []).length, 2);
 });
 
@@ -233,6 +251,7 @@ test('the first page offers four glasshouses, locks the later ones until enough 
 
 test('a delivery wears the mark of a play until you have walked today', () => {
   const v = viewOf();
+  thisYear(v.run)!.rule = 'tired'; // not a year of muddy lanes
   for (const id of [1, 2]) v.run.held.push({ id, regular: 'baker', wants: { grain: 1 }, bloom: 5, filledDay: 0 });
   const dots = (): number => (renderShell(v).match(/play-dot/g) ?? []).length;
   assert.equal(dots(), 2);

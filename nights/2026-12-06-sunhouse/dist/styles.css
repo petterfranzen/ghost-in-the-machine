@@ -85,7 +85,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 600; }
 .title { font-family: var(--display); font-weight: 600; font-size: 22px; letter-spacing: -0.01em; }
 .when { flex: 0 0 auto; min-width: 0; min-height: 44px; overflow: hidden; display: flex; flex-direction: column; justify-content: center; font-size: 14px; line-height: 1.15; color: var(--soft); white-space: nowrap; }
 .when__season { color: var(--ink); }
-.top__btns { display: flex; gap: 6px; }
+.top__btns { display: flex; gap: 6px; margin-left: auto; }
 .top__btn { min-width: 44px; min-height: 44px; padding: 0 10px; font-size: 16px; background: var(--panel); text-align: center; white-space: nowrap; }
 
 /* ---- the page ---- */
@@ -94,6 +94,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 600; }
 /* ---- the three gauges ---- */
 .ribbons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
 .tally { position: sticky; top: 0; z-index: 6; margin: 0 -16px; padding: 0 16px; background: var(--paper); }
+.tally:not(:has(.ribbon--blight)) { grid-template-columns: repeat(2, 1fr); }
 .ribbon { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; min-height: 44px; }
 .ribbon__head { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; line-height: 1.2; }
 .ribbon__label { font-size: 15px; font-weight: 700; }
@@ -176,7 +177,7 @@ svg.house { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .bed__state .good-art * { fill: #FFF6E4; }
 .bed__state .good-art path[stroke] { stroke: #FFF6E4; }
 .bed.is-ripe .bed__box { border-top-color: #F2BE45; }
-.bed.is-empty .bed__state { opacity: 0.85; }
+.bed.is-doomed .bed__box { background: var(--main); }
 .bed--hedge .bed__box { background: #7E3A22; }
 .bed.is-target .bed__box { outline: 3px solid var(--glow); }
 .bed.is-target .bed__state { opacity: 1; }
@@ -234,10 +235,11 @@ svg.house { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .want:not(:only-child) .good-art { width: 16px; height: 16px; }
 .want:not(:only-child) b { font-size: 15px; }
 /* A filled order: a ticket in the colour of the button it is. */
-.held { display: flex; flex-direction: column; justify-content: center; min-width: 0; min-height: 48px; padding: 3px 5px 3px 10px; background: var(--main); color: #FFF6E4; line-height: 1.1; }
+.held { display: flex; flex-direction: column; justify-content: center; min-width: 0; min-height: 48px; padding: 3px 3px 3px 7px; background: var(--main); color: #FFF6E4; line-height: 1.1; }
 .held__act { display: flex; align-items: center; gap: 5px; font-weight: 700; font-size: 16px; white-space: nowrap; }
 .held .basket-art { width: 17px; height: 14px; flex: 0 0 auto; }
 .held__fx { font-size: 13px; }
+.held__fx small { font-size: 12px; letter-spacing: -0.03em; white-space: nowrap; }
 .held.is-shut { min-height: 44px; background: #E0D4B6; color: var(--ink); }
 .held.is-shut .held__act { font-size: 14px; letter-spacing: -0.01em; }
 /* The mark of a play, on anything but a card that costs one. */
@@ -252,6 +254,7 @@ svg.house { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .hand-area.is-away { display: none; }
 .hint { margin: 0; height: 22px; font-size: clamp(13px, 4.1vw, 16px); line-height: 22px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hint--news { color: var(--ink); font-weight: 700; }
+.hint--warn { color: var(--main); font-weight: 700; }
 .hand { display: flex; gap: 6px; margin-top: 4px; touch-action: manipulation; }
 .hand__empty { margin: 0; min-height: 122px; color: var(--soft); }
 .actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; }
@@ -281,6 +284,13 @@ svg.house { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 /* Names shrink with the card's width and break only at a soft hyphen. */
 .card__name { font-family: var(--display); font-weight: 600; font-size: clamp(12px, 21cqi, 17px); line-height: 1.1; letter-spacing: -0.035em; overflow-wrap: normal; hyphens: manual; }
 .card__short { font-size: clamp(12px, 19cqi, 14px); line-height: 1.12; color: var(--soft); overflow-wrap: normal; hyphens: manual; }
+/* Seven or more on a phone: the print and its name; hold one to read the rest. */
+@media (max-width: 899px) {
+  .hand--full { gap: 4px; }
+  .hand--full .card { flex-basis: calc((100% - (var(--n) - 1) * 4px) / var(--n)); padding: 2px; }
+  .hand--full .card__name { letter-spacing: -0.055em; }
+  .hand--full .card__short { display: none; }
+}
 .card.is-selected { transform: translateY(-3px); outline: 3px solid var(--ink); }
 .card.is-target { outline: 3px solid var(--main); }
 .card.is-dim .card__art { opacity: 0.45; }
@@ -303,6 +313,11 @@ svg.house { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .sheet p { margin: 0 0 10px; }
 .sheet > p, .start p { text-wrap: balance; }
 .sheet__note { padding: 8px 12px; background: var(--panel); border-left: 4px solid var(--frost); }
+.rules { margin: 6px 0 8px; }
+.rules div { margin-bottom: 6px; line-height: 1.25; }
+.rules dt { display: inline; font-weight: 700; }
+.rules dt::after { content: ". "; }
+.rules dd { display: inline; margin: 0; }
 .kw { margin: 0 0 12px; padding-left: 18px; }
 .kw li { margin-bottom: 6px; }
 .sheet__btns { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
@@ -495,7 +510,15 @@ svg.house { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
   .hand .card__art .tool { height: 28px; }
   .hand .card__name { font-size: 13px; }
   .hand .card__short { font-size: 12px; line-height: 1.05; }
+  .hand--full .card { grid-template-columns: 1fr; grid-template-rows: 26px 1fr; gap: 2px; }
+  .hand.hand--full .card__art { grid-row: 1; height: 26px; }
+  .hand.hand--full .card__art .tool { height: 22px; }
+  .hand.hand--full .card__name { font-size: 12px; line-height: 1; }
   .actions { margin: 0; gap: 8px; align-self: center; }
+  .coach { max-width: 420px; }
+  .coach--low, .coach--foot, .coach--village { top: auto; bottom: 8px; }
+  .coach--foot { left: auto; right: 8px; }
+  .coach--village { left: 8px; right: auto; }
   .plays__text { display: none; }
   .actions .primary { padding: 0 12px; font-size: 16px; }
   .invites { flex-direction: row; }
@@ -551,7 +574,7 @@ svg.house { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
   .hand-area { position: relative; padding: 8px 0 0; }
   .hint { padding-right: 270px; font-size: 17px; line-height: 24px; height: 24px; }
   .actions { position: absolute; top: 6px; right: 0; height: 30px; margin: 0; gap: 14px; }
-  .stove { min-height: 30px; padding: 0 10px; }
+  .stove { min-height: 36px; padding: 0 10px; }
   .stove__words { flex-direction: row; gap: 6px; font-size: 15px; }
   .flame { width: 14px; height: 18px; }
   .hand { gap: 12px; margin-top: 12px; }
@@ -647,6 +670,11 @@ svg.house { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
   .start .primary { min-height: 56px; padding: 0 34px; font-size: 20px; }
   .picks { grid-template-columns: repeat(4, 1fr); }
   .start__rule { min-height: 2.5em; }
+}
+.sheet--rules { max-width: 720px; }
+@media (min-width: 900px) {
+  .rules div { display: grid; grid-template-columns: 130px 1fr; gap: 0 16px; }
+  .rules dt::after { content: none; }
 }
 @media (min-width: 900px) and (max-width: 1199px) {
   .page { grid-template-columns: minmax(0, 1fr) 340px; }

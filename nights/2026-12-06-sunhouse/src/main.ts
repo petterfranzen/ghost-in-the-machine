@@ -6,14 +6,14 @@ import type { Good } from './cards.ts';
 import { dayInfo } from './calendar.ts';
 import {
   basketFull, BASKET_MAX, blockedReason, choose, clearHedge, cropOf, deliver, deliveryBloom, endDay, fillOrder, frostRelief, give, giveable, harvest, harvestYield,
-  hedgeAvailable, HEDGE_FLOOR, HEDGE_POLLEN, isRipe, needsTarget, newRun, playCard, playsLeft, showBloom, stoke, STOVE_WARMTH, targetsFor, thisYear, today, walkCost, yearRule,
+  hedgeAvailable, HEDGE_FLOOR, HEDGE_GROWTH, HEDGE_POLLEN, HEDGE_YIELD, isRipe, needsTarget, newRun, playCard, playsLeft, processMax, showBloom, stoke, STOVE_WARMTH, targetsFor, thisYear, today, walkCost, yearRule,
 } from './garden.ts';
 import type { Run } from './garden.ts';
 import {
   barTip, cardTipById, cropTip, GOOD_TIP, goodsText, HEDGE_TIP, occasionTip, orderTip, pageTip, regularTip, SEASON_TIP, STOVE_TIP, weatherTip,
 } from './glossary.ts';
 import type { BarName, Tip } from './glossary.ts';
-import { getStorage, INTRO_STEPS, introSeen, markIntroSeen } from './intro.ts';
+import { getStorage, hiddenParts, INTRO_STEPS, loadSeen, newParts, saveSeen } from './intro.ts';
 import { missing } from './orders.ts';
 import type { RegularId } from './orders.ts';
 import { hashSeed } from './rng.ts';
@@ -23,7 +23,7 @@ import type { Screen, View } from './render.ts';
 import type { Season } from './calendar.ts';
 import { HOUSES } from './houses.ts';
 import type { HouseId } from './houses.ts';
-import { addWin, isOpen, loadRun, loadWins, saveRun } from './save.ts';
+import { addWin, isOpen, loadRun, loadWins, RUN_KEY, savedText, saveRun } from './save.ts';
 import { OCCASIONS } from './year.ts';
 
 const root = document.getElementById('app') as HTMLElement;
@@ -33,18 +33,20 @@ let run: Run = newRun(1);
 let screen: Screen = 'start';
 let sheet: View['sheet'] = null;
 let toast: string | null = null;
-let coach: number | null = null;
+let coach: View['coach'] = null;
 let selected: number | null = null;
 let deckOpen = false;
 let planOpen = false;
+let rulesOpen = false;
 let pulse: string[] = [];
 
 // The walkthrough is remembered when storage allows; otherwise only for this
 // visit, and the game works the same.
 const storage = getStorage(() => window.localStorage);
-let introDone = introSeen(storage);
+let seen = loadSeen(storage);
 let wins = loadWins(storage);
 let saved = loadRun(storage);
+let slot = savedText(storage); // the saved run as this tab last saw it
 let house: HouseId = saved?.house ?? 'walled';
 
 const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
@@ -60,11 +62,12 @@ const seedFromUrl = (): number | null => {
   return raw ? hashSeed(raw) : null;
 };
 
-const view = (): View => ({ screen, run, sheet, toast, coach, selected, deckOpen, planOpen, house, wins, saved, pulse, finePointer: finePointer.matches, wide: wideView.matches, plate: plate() });
+const view = (): View => ({ screen, run, sheet, toast, coach, selected, deckOpen, planOpen, rulesOpen, hidden: hiddenParts(run, seen), house, wins, saved, pulse, finePointer: finePointer.matches, wide: wideView.matches, plate: plate() });
 
 // ---- rendering, keeping focus and scroll where they were
 
 let lastDialog = '';
+let returnTo: string | null = null; // where the focus was when a dialog opened
 
 function focusSelector(el: Element | null): string | null {
   if (!el || !root.contains(el)) return null;
@@ -72,11 +75,12 @@ function focusSelector(el: Element | null): string | null {
     const v = el.getAttribute(attr);
     if (v !== null) return `[${attr}="${CSS.escape(v)}"]`;
   }
-  for (const attr of ['data-end', 'data-stoke', 'data-hedge', 'data-help', 'data-deck-list']) if (el.hasAttribute(attr)) return `[${attr}]`;
+  for (const attr of ['data-end', 'data-stoke', 'data-hedge', 'data-help', 'data-deck-list', 'data-plan', 'data-give']) if (el.hasAttribute(attr)) return `[${attr}]`;
   return null;
 }
 
 function render(): void {
+  newcomerNotes();
   const focusSel = focusSelector(document.activeElement);
   const scroller = root.querySelector('[data-scroll]') as HTMLElement | null;
   const scrollTop = scroller ? scroller.scrollTop : 0;
@@ -88,7 +92,7 @@ function render(): void {
   if (newScroller) newScroller.scrollTop = backToTop ? 0 : scrollTop;
   backToTop = false;
   if (coach !== null && screen === 'play') {
-    const target = root.querySelector(`[data-coach="${INTRO_STEPS[coach].target}"]`) as HTMLElement | null;
+    const target = root.querySelector(`[data-coach="${coach.step.target}"]`) as HTMLElement | null;
     if (target) {
       target.classList.add('coach-target');
       const at = target.dataset.coach;
@@ -100,7 +104,12 @@ function render(): void {
   const dialogs = root.querySelectorAll('[role="dialog"]');
   const dialog = dialogs[dialogs.length - 1] as HTMLElement | undefined;
   const dialogKey = dialog ? `${screen}|${dialog.querySelector('h1')?.textContent ?? ''}` : '';
-  if (dialog && dialogKey !== lastDialog) {
+  if (dialog && !lastDialog) returnTo = focusSel;
+  if (!dialog && lastDialog) {
+    // Back to where it was; after a day's end, to the new hand.
+    const back = returnTo && returnTo !== '[data-end]' ? root.querySelector<HTMLElement>(returnTo) : null;
+    (back ?? root.querySelector<HTMLElement>('[data-card="0"]') ?? root.querySelector<HTMLElement>('[data-end]'))?.focus({ preventScroll: true });
+  } else if (dialog && dialogKey !== lastDialog) {
     (dialog.querySelector<HTMLElement>('.primary') ?? dialog.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true });
   } else if (focusSel && !dialog) {
     (root.querySelector(focusSel) as HTMLElement | null)?.focus({ preventScroll: true });
@@ -130,7 +139,7 @@ function tipFor(key: string): Tip | null {
   const [kind, value] = key.split(':');
   const n = Number(value);
   switch (kind) {
-    case 'card': return cardTipById(value, run.strains);
+    case 'card': return cardTipById(value, run.strains, run.pages);
     case 'stove': return STOVE_TIP;
     case 'occasion': { const y = thisYear(run); return y ? occasionTip(y) : null; }
     case 'bar': return barTip(value as BarName);
@@ -148,7 +157,7 @@ function tipFor(key: string): Tip | null {
       return more ? { ...tip, body: `${tip.body} ${more}` } : tip;
     }
     case 'regular': return regularTip(value as RegularId);
-    case 'good': return GOOD_TIP(value as Good);
+    case 'good': return GOOD_TIP(value as Good, processMax(run));
     case 'page': return pageTip(value);
     case 'hedge': return HEDGE_TIP;
     case 'order': {
@@ -296,6 +305,7 @@ function openSheet(key: string): void {
 function begin(): void {
   const seed = seedFromUrl() ?? (Date.now() & 0xffffffff);
   enter(newRun(seed >>> 0, house));
+  keep();
 }
 
 function enter(next: Run): void {
@@ -307,16 +317,35 @@ function enter(next: Run): void {
   selected = null;
   sheet = null;
   deckOpen = false;
-  coach = introDone ? null : 0;
+  rulesOpen = false;
+  coach = seen.includes('start') ? null : { step: INTRO_STEPS[0], at: 0 };
   setToast(null);
   render();
 }
 
 // The run is kept after every change, so closing the page loses nothing.
 function keep(): void {
-  if (run.phase === 'won') wins = addWin(storage, wins, run.house);
   saveRun(storage, run);
+  slot = savedText(storage);
 }
+
+// One run, however many tabs: the tab you last played in is right. When another
+// tab has written to the slot since this one did, take up what is there instead
+// of saving over it. True when that happened, and the press that found it out
+// is dropped.
+function caughtUp(): boolean {
+  const now = savedText(storage);
+  if (now === slot || now === null) return false; // null: storage was cleared or refused, so this run is the only copy
+  slot = now;
+  wins = loadWins(storage);
+  saved = loadRun(storage);
+  if (screen === 'play' && saved) { enter(saved); setToast('Carried on from your other tab.'); } else screen = 'start';
+  sheet = null;
+  render();
+  return true;
+}
+window.addEventListener('storage', (e) => { if (e.key === RUN_KEY && (screen === 'play' || screen === 'start')) caughtUp(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && (screen === 'play' || screen === 'start')) caughtUp(); });
 
 // Remember which bars moved, so they can pulse once.
 function withPulse(action: () => void): void {
@@ -324,8 +353,9 @@ function withPulse(action: () => void): void {
   action();
   pulse = (['bloom', 'frost', 'blight'] as const).filter((k) => run[k] !== before[k]);
   if (run.phase !== 'play') screen = run.phase;
-  keep();
+  if (run.phase === 'won') wins = addWin(storage, wins, run.house);
   render();
+  keep(); // after the page is drawn, so a fault in drawing it never costs the run
 }
 
 function tapCard(i: number): void {
@@ -391,9 +421,9 @@ function tapFill(id: number): void {
     render();
     return;
   }
-  keep();
   setToast(`In the basket. Deliver it for ${o.bloom} Bloom.`);
   render();
+  keep();
 }
 
 function tapDeliver(id: number): void {
@@ -436,7 +466,7 @@ function askHedge(): void {
   sheet = {
     ...HEDGE_TIP,
     title: 'Clear the hedge?',
-    body: `You gain a planter on rich hedge ground. Blight rises 1 now, and its floor rises ${floor} for the rest of the run.${run.stats.cleared === 0 ? ` The hedge’s wildlife leaves for good: harvests lose their +${HEDGE_POLLEN}.` : ''} Once a year.`,
+    body: `You gain a planter where crops grow ${HEDGE_GROWTH} faster a day and yield ${HEDGE_YIELD} more of each good. Blight rises 1 now, and its floor rises ${floor} for the rest of the run.${run.stats.cleared === 0 ? ` The hedge’s wildlife leaves for good: harvests lose their +${HEDGE_POLLEN}.` : ''} Once a year.`,
     action: 'data-hedge-confirm', actionLabel: 'Clear it',
   };
   render();
@@ -456,13 +486,32 @@ function doEndDay(): void {
   });
 }
 
-// ---- the walkthrough
+// ---- the walkthrough: four steps at the start, then one note for each part of
+// the page as it first matters (intro.ts)
 
-function finishCoach(): void {
+function learn(...ids: string[]): void {
+  const more = ids.filter((id) => !seen.includes(id));
+  if (more.length) saveSeen(storage, seen = [...seen, ...more]);
+}
+
+function newcomerNotes(): void {
+  if (screen !== 'play' || coach || run.phase !== 'play' || run.pending.length || sheet || selected !== null || !seen.includes('start')) return;
+  const parts = newParts(run, seen);
+  const note = seen.includes('quiet') ? undefined : parts.find((p) => p.step);
+  learn(...parts.filter((p) => !p.step || !note).map((p) => p.id));
+  if (note?.step) { coach = { step: note.step, at: null }; learn(note.id); }
+}
+
+function step(at: number): void {
+  coach = { step: INTRO_STEPS[at], at };
+  render();
+}
+
+function finishCoach(skipped = false): void {
+  if (coach?.at != null) backToTop = true; // the first real view starts at the gauges
+  if (skipped && !seen.includes('start')) learn('quiet');
+  learn('start');
   coach = null;
-  backToTop = true; // the first real view starts at the three bars
-  introDone = true;
-  markIntroSeen(storage);
   render();
 }
 
@@ -470,14 +519,17 @@ function finishCoach(): void {
 
 function closeLayer(): void {
   if (sheet) sheet = null;
+  else if (rulesOpen) rulesOpen = false;
   else if (deckOpen) deckOpen = false;
   else if (planOpen) planOpen = false;
   else if (selected !== null) selected = null;
-  else if (coach !== null) { finishCoach(); return; }
+  else if (coach !== null) { finishCoach(true); return; }
   else return;
   render();
 }
 
+const DOUBLE = 450; // ms: the longest usual double click
+let turned = -DOUBLE;
 function onClick(e: MouseEvent): void {
   const el = (e.target as Element).closest('button');
   if (!el) {
@@ -487,31 +539,41 @@ function onClick(e: MouseEvent): void {
   if (el.disabled) return;
   const has = (attr: string): boolean => el.hasAttribute(attr);
   const num = (attr: string): number => Number(el.getAttribute(attr));
+  if (caughtUp()) return;
+  // The second press of a double click must not end another day, nor take the
+  // packet that has just appeared under it.
+  if (['data-end', 'data-choose', 'data-skip-draft'].some(has)) {
+    const now = performance.now();
+    const again = now - turned < DOUBLE;
+    turned = now;
+    if (again) return;
+  }
   if (has('data-close')) return closeLayer();
   if (has('data-start') || has('data-restart')) return begin();
   if (has('data-carry-on')) { if (saved) enter(saved); return; }
   if (has('data-houses')) { screen = 'start'; saved = null; render(); return; }
   if (has('data-house')) { const id = el.getAttribute('data-house') as HouseId; if (HOUSES[id] && isOpen(id, wins)) { house = id; render(); } return; }
-  if (has('data-coach-next')) { if (coach !== null && coach < INTRO_STEPS.length - 1) { coach += 1; render(); } else finishCoach(); return; }
-  if (has('data-coach-back')) { if (coach) { coach -= 1; render(); } return; }
-  if (has('data-coach-skip')) return finishCoach();
+  if (has('data-coach-next')) { if (coach?.at != null && coach.at < INTRO_STEPS.length - 1) step(coach.at + 1); else finishCoach(); return; }
+  if (has('data-coach-back')) { if (coach?.at) step(coach.at - 1); return; }
+  if (has('data-coach-skip')) return finishCoach(true);
+  if (has('data-coach-start')) { rulesOpen = false; step(0); return; }
   if (coach !== null) return;
   if (has('data-hedge-confirm')) { sheet = null; withPulse(() => { if (clearHedge(run)) setToast('Hedge cut back: a new planter on rich ground.'); }); return; }
   if (sheet) return;
   if (has('data-give')) return tapGive();
   if (has('data-stoke')) return tapStove();
   if (has('data-plan')) { planOpen = true; render(); return; }
-  if (has('data-help')) { coach = 0; selected = null; deckOpen = false; render(); return; }
+  if (has('data-help')) { rulesOpen = true; selected = null; render(); return; }
   if (has('data-deck-list')) { deckOpen = true; render(); return; }
   if (has('data-choose')) {
     const i = num('data-choose');
     const choice = run.pending[0];
-    const said = choice?.kind === 'draft' ? `${cardAs(choice.options[i], run.strains).name} joins your tin, on top.`
+    const said = choice?.kind === 'draft' ? `${cardAs(choice.options[i], run.strains).name} is in your hand.`
       : choice?.kind === 'strain' ? `All your ${cropOf(run, choice.crop).name.toLowerCase()} is now ${STRAINS[choice.crop][i].name}.` : null;
     withPulse(() => { if (choose(run, i) && said) setToast(said); });
     return;
   }
-  if (has('data-skip-draft')) { choose(run, null); keep(); render(); return; }
+  if (has('data-skip-draft')) { withPulse(() => { choose(run, null); }); return; }
   if (has('data-card')) return tapCard(num('data-card'));
   if (has('data-planter')) return tapPlanter(num('data-planter'));
   if (has('data-fill')) return tapFill(num('data-fill'));

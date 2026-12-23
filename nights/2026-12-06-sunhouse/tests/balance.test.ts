@@ -6,11 +6,11 @@ import type { HouseId } from '../src/houses.ts';
 import { simulate } from '../tools/simulate.ts';
 import type { Style } from '../tools/simulate.ts';
 
-test('balance: careless play nearly never wins, sensible play mostly fails, bad habits cost, and each house is harder', () => {
+test('balance: careless play nearly never wins, sensible play wins about half, bad habits cost, and each house is harder', () => {
   const N = 300;
   const win = (style: Style, house?: HouseId): number => simulate(N, style, house).winRate;
   const sensible = win('sensible');
-  assert.ok(sensible > 0.25 && sensible < 0.47, `sensible ${sensible}`);
+  assert.ok(sensible > 0.4 && sensible < 0.57, `sensible ${sensible}`);
   assert.ok(win('careless') < 0.05);
   for (const habit of ['never-deliver', 'deliver-now', 'always-clear', 'seeds-only'] as const) assert.ok(win(habit) < sensible - 0.15, habit);
   assert.ok(win('skip-occasions') < sensible - 0.08, 'the occasions are worth their goods');

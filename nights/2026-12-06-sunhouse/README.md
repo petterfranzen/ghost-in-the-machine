@@ -8,13 +8,20 @@ pushes the Frost back; **Blight** in the beds is the third pressure, and it
 makes each Gale bite harder.
 
 You choose what each year holds, what your crops turn into, and which of four
-glasshouses to play in. There are no timers and no scores. A short, skippable walkthrough on the first
-day points at each ribbon, the almanac, the planters, the regulars and the
-hand, and every card, ribbon, day, regular, order and almanac page explains
-itself when you hold it, hover it or focus it.
+glasshouses to play in. There are no timers and no scores. A first run explains four things, and
+the rest of the page appears as it starts to matter. Every card, gauge, day,
+regular, order and almanac page explains itself when you hold it, hover it or
+focus it, and **?** has the rules on one page.
 
 ## Iterations
 
+- **23 December, after QA.** Fixed: ending the last day short of the goal crashed
+  the page and lost the run. The third Gale's arrival is now the end, as the texts
+  say. The Frost forecast covers the whole Gale, crops that will rot say so the
+  evening before, a hand is dealt before any choice, and a double click ends one
+  day. A first run shows less at once. Two tabs share one run. Balm daisy
+  gives 1 herb (was 2), and Millwheat 3 flour and 1 grain (was 4 flour): in each
+  case one strain of the pair was clearly better. The Sea wall has a new tin.
 - **22 December, iteration 4.** The run is now something you steer: crops change
   into one of two strains, each year opens with a choice of two occasions, a
   delivery costs a play, and three harder glasshouses open as you win. Why: the
@@ -52,12 +59,19 @@ move and looks ahead:
    run. The date opens a plan of all three years.
 5. **Four glasshouses.** Walled garden, Sea wall, North slope and Old ruin, each
    with its own tin and one rule. The last two open after one and two wins.
+6. **Less at once.** A first run starts with two gauges, the planters, one order a
+   regular and the hand (`src/intro.ts`). The occasion comes on day 3; Blight, the
+   stove, the hedge and the second orders show when they start to matter, most
+   with one short note.
 
-Bloom's goal is 120 (was 96) and the Gale's jump grows each year: 9, 15, 21.
+Bloom's goal is 120 (was 96). The Gale adds 9 Frost in year 1 and 15 in year 2.
+The third ends the run as it arrives, because nothing earns Bloom in a Gale.
 
 **Saves.** The run in hand and the glasshouses won are kept in the browser
 (`src/save.ts`). A save that is old, damaged or refused is ignored and the game
-starts afresh.
+starts afresh. The slot is written after the page is drawn, so a fault in
+drawing cannot cost the run. A tab that finds another tab has moved the run on
+takes that up instead of saving over it.
 
 ## Iteration 2 (after Petter's second look)
 
@@ -222,8 +236,8 @@ reproduces it byte for byte.
   desktop, hover it. With a keyboard, Tab to it for the tooltip, then press
   Enter for the sheet.
 - **End the day** to grow everything by the day's weather.
-- **Tin** and **?** in the header list your cards and replay the
-  walkthrough. Escape closes any sheet.
+- **Tin** and **?** in the header list your cards and the rules, from where you
+  can replay the walkthrough. Escape closes any sheet.
 - **At the end**, the run's record is on the page: the orders each regular
   took, Bloom by year against the Frost, the occasions kept and the strains
   grown. Try again, or go back to the glasshouses.
@@ -238,24 +252,27 @@ rules (`npm run sim`):
 
 | Glasshouse | Player | Win rate | Median days | Est. minutes |
 |---|---|---|---|---|
-| Walled garden | careless | 0.2% | 18 | 8.9 |
-| Walled garden | sensible | 36.3% | 28 | 15.0 |
-| Walled garden | skilled | 24 of 24 | 36 | 19.4 |
-| Sea wall | sensible | 29.4% | 28 | 15.0 |
-| Sea wall | skilled | 24 of 24 | 36 | 18.9 |
-| North slope | sensible | 14.4% | 26 | 15.7 |
-| North slope | skilled | 23 of 24 | 34 | 19.8 |
-| Old ruin | sensible | 6.7% | 26 | 14.0 |
-| Old ruin | skilled | 21 of 24 | 35 | 18.3 |
-| Walled garden | never-clear (keeps the hedge) | 36.1% | 37 | 18.6 |
-| Walled garden | skip-occasions | 14.0% | 26 | 13.6 |
-| Walled garden | deliver-now | 6.1% | 14 | 7.7 |
-| Walled garden | never-deliver, always-clear, seeds-only | 0.0% | 26 | 12.8 to 14.2 |
+| Walled garden | careless | 0.0% | 16 | 8.6 |
+| Walled garden | sensible | 50.9% | 37 | 19.7 |
+| Walled garden | skilled | 24 of 24 | 35 | 18.6 |
+| Sea wall | sensible | 38.1% | 27 | 15.1 |
+| Sea wall | skilled | 24 of 24 | 34 | 18.4 |
+| North slope | sensible | 20.6% | 26 | 15.9 |
+| North slope | skilled | 23 of 24 | 34 | 19.2 |
+| Old ruin | sensible | 18.2% | 26 | 14.3 |
+| Old ruin | skilled | 21 of 24 | 36 | 18.8 |
+| Walled garden | never-clear (keeps the hedge) | 23.1% | 39 | 18.9 |
+| Walled garden | deliver-now | 18.6% | 26 | 13.8 |
+| Walled garden | skip-occasions | 10.4% | 39 | 19.5 |
+| Walled garden | seeds-only | 8.7% | 39 | 18.4 |
+| Walled garden | never-deliver, always-clear | 0.0% | 26 | 13.4 to 14.0 |
 
 1000 runs a row, 24 for the skilled player.
 
-*Careless* takes the first thing offered. *Sensible* follows a rule of thumb for
-everything. *Skilled* tries each move on imagined futures, seeing only what a
+*Careless* takes the first thing offered. *Sensible* follows a good rule of thumb
+for everything and stands for a thoughtful person: about half its runs should win
+in the first glasshouse. (Before 23 December it always took Kind daisy, a poor
+habit that made 36% look harder than it was.) *Skilled* tries each move on imagined futures, seeing only what a
 player sees; it is more patient than a person, so read its rate as the ceiling.
 The other rows are the sensible player with one bad habit.
 
@@ -267,10 +284,10 @@ There is **no sound**. The house decided on quiet nights for now.
 
 ## Tests and checks
 
-- `node --test tests/*.test.ts` runs 64 tests: the rules (calendar, crops,
+- `node --test tests/*.test.ts` runs 69 tests: the rules (calendar, crops,
   orders, the Gale, the hedge, strains, occasions, year rules, the walk, the
   stove, the glasshouses), saves (carried on exactly, old and damaged ones
-  ignored), the words, the page's HTML, and the balance promises on a small
+  ignored), whole runs to every ending with each day drawn, the words, the page's HTML, and the balance promises on a small
   sample. The skilled player makes it take a minute or two.
 - `npm run sim` prints the full balance table (about half an hour, nearly all of it
   the skilled player).

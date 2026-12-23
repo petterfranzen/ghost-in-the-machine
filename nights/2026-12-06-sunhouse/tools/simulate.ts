@@ -16,7 +16,7 @@
 // Run:  node tools/simulate.ts [runs] [skilled runs] [house]
 import { CARDS, cropAs, CROPS, PROCESSED_FROM, STRAINS } from '../src/cards.ts';
 import type { Good } from '../src/cards.ts';
-import { dayInfo, daysToGale, FORECAST_DAYS, makeWeather, RUN_DAYS } from '../src/calendar.ts';
+import { dayInfo, daysToGale, FORECAST_DAYS, LAST_DAY, makeWeather, YEARS } from '../src/calendar.ts';
 import {
   basketFull, blockedReason, BLIGHT_SAFE, BLOOM_GOAL, canDeliver, canStoke, choose, clearHedge, cropOf, deliver, deliveryBloom, endDay, fillOrder, FROST_MAX,
   FROST_PER_DAY, galeJump, give, giveable, growthToday, harvest, hedgeAvailable, isRipe, newRun, playCard, playCost, playsLeft, stoke, STOVE_WARMTH, targetsFor, thisYear, today, walkCost,
@@ -43,9 +43,9 @@ export interface Result {
 
 // ---- the sensible player's rules of thumb
 
-const PRIZE = ['patience', 'manyhands', 'cellar', 'millwheel', 'barrel', 'coldframe', 'bees', 'hardy', 'longlight', 'earlythaw'];
+const PRIZE = ['manyhands', 'patience', 'hardy', 'cellar', 'millwheel', 'barrel', 'coldframe', 'bees', 'longlight', 'earlythaw'];
 const RULE = ['tired', 'lowsun', 'fussy', 'mud', 'close', 'hard', 'sharp']; // mildest first
-export const LIKED: Record<string, number> = { wheat: 1, rye: 1, chamomile: 1, sage: 0, sweetpea: 1, poppy: 1, marigold: 0, lavender: 1 };
+export const LIKED: Record<string, number> = { wheat: 0, rye: 1, chamomile: 0, sage: 0, sweetpea: 0, poppy: 0, marigold: 0, lavender: 0 };
 const FAMILY: Record<Good, Good> = { grain: 'grain', flour: 'grain', herbs: 'herbs', dried: 'herbs', blooms: 'blooms', pressed: 'blooms' };
 const total = (w: Wants): number => Object.values(w).reduce((s, n) => s + (n ?? 0), 0);
 
@@ -160,7 +160,7 @@ function walkWorth(run: Run, style: Style): number {
   if (run.bloom + bloom >= BLOOM_GOAL || run.frost >= FROST_MAX - 10) return 9;
   const toGale = daysToGale(run.day);
   // Into the Gale only if waiting it out would fill the Frost gauge.
-  if (toGale <= 1) return run.frost + (toGale + 3) * FROST_PER_DAY + galeJump(run) >= FROST_MAX - 5 ? 9 : 0;
+  if (toGale <= 1) return today(run).year === YEARS || run.frost + (toGale + 3) * FROST_PER_DAY + galeJump(run) >= FROST_MAX - 5 ? 9 : 0;
   if (run.blight >= BLIGHT_SAFE) return 0;
   return run.frost >= Math.min(bloom, 14) - 3 ? 3.4 : 0;
 }
@@ -232,7 +232,7 @@ function imagine(run: Run, salt: number): Run {
 }
 
 function finish(run: Run): number {
-  while (run.phase === 'play' && run.day < RUN_DAYS) {
+  while (run.phase === 'play' && run.day <= LAST_DAY) {
     playDay(run, 'sensible');
     if (run.phase !== 'play') break;
     endDay(run);
@@ -312,13 +312,13 @@ export function playRun(seed: number, style: Style, house: HouseId = 'walled', t
   const run = newRun(seed, house);
   const n: Tally = { actions: 0, plays: 0, choices: 0 };
   salt = seed * 1000;
-  while (run.phase === 'play' && run.day < RUN_DAYS) {
+  while (run.phase === 'play' && run.day <= LAST_DAY) {
     if (style === 'skilled') skilledDay(run, LOOKS, n); else playDay(run, style, n);
     trace?.(run);
     if (run.phase !== 'play') break;
     endDay(run);
   }
-  return { won: run.phase === 'won', days: Math.min(run.day + 1, RUN_DAYS), ...n, run };
+  return { won: run.phase === 'won', days: run.day + 1, ...n, run };
 }
 
 // Real minutes, estimated: reading the morning (gauges, forecast, orders, hand)

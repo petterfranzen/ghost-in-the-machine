@@ -32,6 +32,8 @@ const browser = await chromium.launch({
   ...(process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {}),
 });
 
+const esbuild = require('esbuild');
+
 const errors = [];
 const fail = [];
 const check = (ok, what) => { if (!ok) fail.push(what); };
@@ -39,7 +41,18 @@ const base = `http://127.0.0.1:${server.address().port}/?seed=sunhouse`;
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 const DESKTOP = { viewport: { width: 1280, height: 800 } };
 
-async function open(options, init) {
+// What the page remembers of a player who has met every part of it.
+const KNOWS = `localStorage.setItem('sunhouse.intro.v5', '["start","village","second","year","blight","stove","hedge","gale"]')`;
+// A turn, a choice: a second press within a double click's time is ignored on
+// purpose, so a quick player still leaves half a second between them.
+const TURNS = /data-(end|choose|skip-draft)/;
+const DOUBLE = 470;
+async function click(page, selector) {
+  if (TURNS.test(selector)) await page.waitForTimeout(DOUBLE);
+  await page.click(selector);
+}
+
+async function open(options, init = KNOWS) {
   const context = await browser.newContext(options);
   if (init) await context.addInitScript(init);
   const page = await context.newPage();
@@ -52,6 +65,7 @@ async function open(options, init) {
 
 // A quick one-thumb tap at an element's centre.
 async function tap(page, selector) {
+  if (TURNS.test(selector)) await page.waitForTimeout(DOUBLE);
   const locator = page.locator(selector).first();
   if ((await locator.count()) === 0) return false;
   // The page may be redrawn under it (the message line's own timer): look again.
@@ -166,9 +180,16 @@ async function makeChoices(page, tapFn) {
   for (let i = 0; i < 3 && (await count(page, '[data-choose]')); i += 1) await tapFn(page, '[data-choose="0"]');
 }
 
+// The box of a walkthrough step or a later note never hides what it explains.
+const coachCovers = (page) => page.evaluate(() => {
+  const a = document.querySelector('.coach').getBoundingClientRect();
+  const b = document.querySelector('.coach-target')?.getBoundingClientRect();
+  return !b || !(a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right);
+});
+
 // ---------------------------------------------------------------- the phone
 
-const { context: phone, page } = await open(PHONE);
+const { context: phone, page } = await open(PHONE, 'void 0');
 check((await count(page, '[data-start]')) === 1, 'no start button');
 check((await count(page, '[data-house]')) === 4 && (await count(page, '[data-house]:disabled')) === 2, 'the first page does not offer two of four glasshouses');
 await tap(page, '[data-house="sea"]');
@@ -180,38 +201,46 @@ await tap(page, '[data-start]');
 // The walkthrough points at each part in turn.
 check(await page.locator('.coach').isVisible(), 'the first-run walkthrough did not open');
 const targets = [];
-for (let i = 0; i < 7; i += 1) {
+for (let i = 0; i < 4; i += 1) {
   targets.push(await page.$eval('.coach-target', (n) => n.dataset.coach).catch(() => null));
-  // The box never hides what it explains.
-  const covered = await page.evaluate(() => {
-    const a = document.querySelector('.coach').getBoundingClientRect();
-    const b = document.querySelector('.coach-target').getBoundingClientRect();
-    return !(a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right);
-  });
-  check(!covered, `the walkthrough box covers its target on step ${i + 1}`);
+  check(!(await coachCovers(page)), `the walkthrough box covers its target on step ${i + 1}`);
   await tap(page, '[data-coach-next]');
 }
-check(targets.join() === 'bloom,frost,blight,year,garden,village,hand', `the walkthrough pointed at ${targets.join()}`);
+check(targets.join() === 'bloom,frost,garden,hand', `the walkthrough pointed at ${targets.join()}`);
 check((await count(page, '.coach')) === 0, 'the walkthrough did not close after its last step');
 check(await page.evaluate(() => {
   const r = document.querySelector('.ribbons').getBoundingClientRect();
   const v = document.querySelector('[data-scroll]').getBoundingClientRect();
   return r.top >= v.top - 1 && r.bottom <= v.bottom + 1;
-}), 'after the walkthrough the three bars are not in view');
-check(/Bloom 0\/120/.test((await text(page, '.tally')).replace(/\s+/g, ' ')) && (await page.locator('.tally').isVisible()), 'no tally of the three bars under the header on a phone');
+}), 'after the walkthrough the gauges are not in view');
+check(/Bloom 0\/120/.test((await text(page, '.tally')).replace(/\s+/g, ' ')) && (await page.locator('.tally').isVisible()), 'no tally of the gauges under the header on a phone');
 
-// A new year opens with two occasions, then a seed draft.
-check((await count(page, '.invite')) === 2, 'the year does not open with two occasions');
-await page.screenshot({ path: join(HERE, 'phone-year.png') });
-check(await wholeSheet(page), 'the choice of occasion needs scrolling at 390x844');
-await tap(page, '[data-choose="1"]');
+// The first morning has a hand and no choice to make, and shows only what matters yet.
+check((await count(page, '[data-choose]')) === 0 && (await count(page, '[data-hand] .card')) === 5, 'the first morning does not start with a hand');
+check((await count(page, '.ribbon')) === 2 && (await count(page, '[data-hedge], .occasion, [data-stoke]')) === 0 && (await count(page, '.order')) === 3, 'the first morning shows more than it needs');
+for (const what of await layout(page, true)) check(false, `390px, the first morning: ${what}`);
+// The rules on one page, for whoever asks.
+await tap(page, '[data-help]');
+check(/third Gale arrives/.test(await text(page, '.sheet--rules')) && (await wholeSheet(page)), 'the question mark does not open the rules on one screen');
+await tap(page, '[data-close]');
+// Day 2 brings the draft, day 3 the two occasions.
+await tap(page, '[data-end]');
 check((await count(page, '.sheet--choice .card')) === 3, 'the seed draft does not offer three packets');
 check((await count(page, '[data-skip-draft]')) === 1, 'the seed draft cannot be left');
+await page.waitForTimeout(700);
 await page.screenshot({ path: join(HERE, 'phone-draft.png') });
 check(await wholeSheet(page), 'the seed draft needs scrolling at 390x844');
 check((await brokenWords(page)).length === 0, `packet names break inside a word at 390px: ${(await brokenWords(page)).join(' | ')}`);
 await tap(page, '[data-choose="0"]');
-check((await count(page, '[data-hand] .card')) >= 5, 'the hand is not five cards');
+check((await count(page, '[data-hand] .card')) === 5, 'the hand is not five cards');
+await tap(page, '[data-end]');
+await page.waitForTimeout(700);
+check((await count(page, '.invite')) === 2, 'the year does not open with two occasions');
+await page.screenshot({ path: join(HERE, 'phone-year.png') });
+check(await wholeSheet(page), 'the choice of occasion needs scrolling at 390x844');
+await tap(page, '[data-choose="1"]');
+check((await text(page, '.coach h1')) === 'The year’s occasion' && !(await coachCovers(page)), 'the occasion does not say what it is when it first shows');
+await tap(page, '[data-coach-next]');
 check((await count(page, '.bed[data-planter]')) === 4, 'there are not four planters');
 check((await count(page, '.day')) === 4, 'the almanac strip does not show four days');
 
@@ -263,9 +292,21 @@ let sawGale = false;
 let ended = false;
 let strain = false;
 let given = false;
-for (let day = 0; day < 60 && !ended; day += 1) {
+const notes = new Set(['The year’s occasion']);
+// A part that starts to matter says so once, beside itself.
+async function readNotes() {
+  while (await count(page, '.coach')) {
+    const title = await text(page, '.coach h1');
+    check(!notes.has(title), `"${title}" is told twice`);
+    notes.add(title);
+    check(!(await coachCovers(page)), `the note "${title}" covers what it explains`);
+    await tap(page, '[data-coach-next]');
+  }
+}
+for (let day = 2; day < 60 && !ended; day += 1) {
   await makeChoices(page, tap);
-  if (day === 3) {
+  await readNotes();
+  if (day === 5) {
     // Closing the page and coming back loses nothing.
     const table = async () => [await text(page, '.when'), await text(page, '.tally'), await text(page, '.garden'), await text(page, '.larder'), await text(page, '.hand')].join();
     const was = await table();
@@ -282,17 +323,25 @@ for (let day = 0; day < 60 && !ended; day += 1) {
       check((await count(page, '[data-choose]')) === 2 && (await wholeSheet(page)), 'a changing crop does not offer two strains on one screen');
       await tap(page, '[data-choose="0"]');
     }
+    await readNotes();
   }
   if (await count(page, '[data-give]')) { await tap(page, '[data-give]'); given = true; }
+  await readNotes();
   for (let i = 0; i < 2; i += 1) {
     const seed = await page.$$eval('[data-hand] .card', (cards) => cards.findIndex((c) => c.classList.contains('card--seed')));
     if (seed < 0 || !(await count(page, '.bed.is-empty')) || !(await count(page, '.plays__dots i.on'))) break;
     await tap(page, `[data-card="${seed}"]`);
     await tap(page, '.bed.is-target');
   }
+  // Mill, dry or press what there is.
+  if (await count(page, '.plays__dots i.on')) for (const good of ['grain', 'herbs', 'blooms']) if (await firstNumber(page, `[data-good="${good}"]`)) await tap(page, `[data-tip="card:${{ grain: 'mill', herbs: 'dry', blooms: 'press' }[good]}"][data-card]`);
+  await readNotes();
+  if (await count(page, '[data-give]')) { await tap(page, '[data-give]'); given = true; }
+  await readNotes();
   if (await count(page, '.order.can-fill')) {
     await tap(page, '.order.can-fill');
     filled = true;
+    await readNotes();
     for (const what of await layout(page, true)) check(false, `390px, turn ${day + 1}, an order filled: ${what}`);
     check((await spills(page)).length === 0, `text spills at 390px, an order filled: ${(await spills(page)).join(' | ')}`);
   }
@@ -300,6 +349,7 @@ for (let day = 0; day < 60 && !ended; day += 1) {
     const bloom = await firstNumber(page, '.ribbon--bloom .ribbon__value');
     await tap(page, '.held:not(.is-shut)');
     delivered ||= (await firstNumber(page, '.ribbon--bloom .ribbon__value')) > bloom;
+    await readNotes();
   }
   if (/Gale/.test(await text(page, '.when__season'))) {
     sawGale = true;
@@ -308,6 +358,7 @@ for (let day = 0; day < 60 && !ended; day += 1) {
   await tap(page, '[data-end]');
   if (await count(page, '[data-restart]')) ended = true;
 }
+check(notes.size >= 5, `only ${notes.size} parts explained themselves: ${[...notes].join(', ')}`);
 check(strain, 'no crop changed its strain');
 check(given, 'never set goods aside for the occasion');
 check(filled, 'never filled an order');
@@ -332,19 +383,19 @@ await tap(blocked.page, '[data-start]');
 check(await blocked.page.locator('.coach').isVisible(), 'no walkthrough when storage is blocked');
 await tap(blocked.page, '[data-coach-skip]');
 check((await count(blocked.page, '.coach')) === 0, 'Skip did not close the walkthrough when storage is blocked');
-check((await count(blocked.page, '.invite')) === 2, 'no occasions after skipping the walkthrough');
+check((await count(blocked.page, '[data-hand] .card')) === 5, 'no hand after skipping the walkthrough');
 await blocked.context.close();
 
 // ---------------------------------------------------------------- the desktop
 
 const { context: wide, page: desk } = await open(DESKTOP);
 await desk.click('[data-start]');
-await desk.click('[data-coach-skip]');
+await click(desk, '[data-end]');
 for (let i = 0; i < 3 && (await count(desk, '[data-choose]')); i += 1) {
   // A choice says everything on itself, so hovering one covers nothing.
   for (const c of await desk.locator('[data-choose]').all()) { await c.hover(); check(!(await desk.locator('#tip').isVisible()), 'a tooltip opened over a choice'); }
   check(await wholeSheet(desk), 'a choice needs scrolling at 1280x800');
-  await desk.click('[data-choose="0"]');
+  await click(desk, '[data-choose="0"]');
 }
 await desk.mouse.move(5, 5);
 await desk.hover('[data-tip="bar:blight"]');
@@ -367,9 +418,12 @@ await desk.focus('.bed.is-target');
 await desk.keyboard.press('Enter');
 check((await count(desk, '.bed.is-empty')) === 2, 'Enter on a glowing planter did not sow it');
 await desk.keyboard.press('Escape');
-await desk.click('[data-end]');
+await click(desk, '[data-end]');
 await desk.waitForTimeout(150);
-check(/day 2\//.test(await text(desk, '.when__season')), 'End the day did not move to day 2');
+check(/day 3\//.test(await text(desk, '.when__season')), 'End the day did not move to day 3');
+check(await desk.evaluate(() => { document.querySelector('[data-end]').focus(); return document.activeElement.closest('[role="dialog"]') !== null; }), 'the page under a dialog can be reached');
+await click(desk, '[data-choose="0"]');
+check(await desk.evaluate(() => document.activeElement.matches('[data-card]')), 'after a choice the focus does not go to the hand');
 await desk.mouse.move(5, 5);
 await desk.screenshot({ path: join(HERE, 'desktop.png') });
 check((await brokenWords(desk)).length === 0, `card names break inside a word at 1280px: ${(await brokenWords(desk)).join(' | ')}`);
@@ -381,9 +435,9 @@ check((await unreachable(desk)).length === 0, `controls covered at 1280px: ${(aw
 // a card picked, the hedge cut back.
 check(await desk.evaluate(() => [...document.fonts].some((f) => f.family.includes('Fraunces') && f.status === 'loaded') && [...document.fonts].some((f) => f.family.includes('Alegreya') && f.status === 'loaded')), 'the two typefaces did not load');
 check((await count(desk, '[data-end]')) === 1, 'there is not exactly one End the day button');
-for (let day = 2; day < 14 && !(await count(desk, '[data-restart]')); day += 1) {
-  while (await count(desk, '.bed.is-ripe')) { await desk.click('.bed.is-ripe'); while (await count(desk, '[data-choose]')) await desk.click('[data-choose="0"]'); }
-  for (let i = 0; i < 3 && (await count(desk, '[data-choose]')); i += 1) await desk.click('[data-choose="0"]');
+for (let day = 3; day < 15 && !(await count(desk, '[data-restart]')); day += 1) {
+  while (await count(desk, '.bed.is-ripe')) { await desk.click('.bed.is-ripe'); while (await count(desk, '[data-choose]')) await click(desk, '[data-choose="0"]'); }
+  for (let i = 0; i < 3 && (await count(desk, '[data-choose]')); i += 1) await click(desk, '[data-choose="0"]');
   if (day === 7 && (await count(desk, '[data-hedge]'))) { await desk.click('[data-hedge]'); await desk.click('[data-hedge-confirm]'); check((await count(desk, '[data-planter]')) === 5, 'cutting the hedge did not add a planter'); }
   const seed = await desk.$$eval('[data-hand] .card', (cards) => cards.findIndex((c) => c.classList.contains('card--seed')));
   if (seed >= 0 && (await count(desk, '.bed.is-empty'))) {
@@ -395,7 +449,7 @@ for (let day = 2; day < 14 && !(await count(desk, '[data-restart]')); day += 1) 
   if (await count(desk, '.order.can-fill')) await desk.click('.order.can-fill');
   await desk.mouse.move(5, 5);
   for (const what of await layout(desk, false)) check(false, `1280px, day ${day}: ${what}`);
-  await desk.click('[data-end]');
+  await click(desk, '[data-end]');
 }
 await wide.close();
 
@@ -411,16 +465,16 @@ for (const [width, height] of [[390, 664], [360, 740], [844, 390], [1280, 720], 
   };
   await look('first page');
   await p.click('[data-start]');
-  await p.click('[data-coach-skip]');
   for (let day = 0; day < 8; day += 1) {
-    while (await count(p, '[data-choose]')) await p.evaluate(() => document.querySelector('[data-choose]').click());
+    while (await count(p, '[data-choose]')) { await p.waitForTimeout(DOUBLE); await p.evaluate(() => document.querySelector('[data-choose]').click()); }
     await p.waitForTimeout(1000); // the night's own time
     await look(`day ${day + 1}`);
     if (width >= 900) for (const what of await layout(p, false)) check(false, `${at}, day ${day + 1}: ${what}`);
     check(await p.evaluate(() => [...document.querySelectorAll('.bed__box, .bed__label, [data-hand] .card, [data-end]')].every((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 1; })), `${at}, day ${day + 1}: a planter or a card is off the screen`);
     if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${at}-${day + 1}.png` });
-    await p.evaluate(() => { const press = (x) => { const el = document.querySelector(x); el?.click(); return !!el; }; while (press('.bed.is-ripe')) while (press('[data-choose]')); for (let i = 0; i < 2; i += 1) if (document.querySelector('.bed.is-empty') && press('[data-hand] .card--seed')) press('.bed.is-target'); press('.can-fill'); });
-    await p.click('[data-end]');
+    await p.evaluate(() => { const press = (x) => { const el = document.querySelector(x); el?.click(); return !!el; }; press('.bed.is-ripe'); for (let i = 0; i < 2; i += 1) if (document.querySelector('.bed.is-empty') && press('[data-hand] .card--seed')) press('.bed.is-target'); press('.can-fill'); });
+    while (await count(p, '[data-choose]')) { await p.waitForTimeout(DOUBLE); await p.evaluate(() => document.querySelector('[data-choose]').click()); }
+    await click(p, '[data-end]');
   }
   await context.close();
 }
@@ -432,9 +486,8 @@ for (const [width, height] of [[390, 664], [360, 740], [844, 390], [1280, 720], 
 async function playThrough(options, { days, wait, each }) {
   const { context, page: p } = await open(options);
   await p.click('[data-start]');
-  await p.click('[data-coach-skip]');
   // Straight through the page's own click handler: a player faster than any.
-  const press = async (sel) => { const hit = await p.evaluate((s) => { const el = document.querySelector(s); el?.click(); return !!el; }, sel); if (hit) { if (each) await each(p, sel); if (wait) await p.waitForTimeout(wait); } return hit; };
+  const press = async (sel) => { if (TURNS.test(sel) && (await count(p, sel))) await p.waitForTimeout(DOUBLE); const hit = await p.evaluate((s) => { const el = document.querySelector(s); el?.click(); return !!el; }, sel); if (hit) { if (each) await each(p, sel); if (wait) await p.waitForTimeout(wait); } return hit; };
   for (let day = 0; day < days; day += 1) {
     while (await press('[data-choose="0"]'));
     while (await press('.bed.is-ripe')) while (await press('[data-choose="0"]'));
@@ -458,21 +511,85 @@ const quick = await playThrough(DESKTOP, { days: 9, wait: 0 });
 check(quick === slow, 'playing fast gives another page than playing slowly');
 const still = await playThrough({ ...DESKTOP, reducedMotion: 'reduce' }, { days: 9, wait: 0, each: async (p, sel) => check((await moving(p)) === 0, `something moves under reduced motion after ${sel}`) });
 check(still === slow, 'playing without motion gives another page');
-// Five presses in one breath are five days.
+// A double click ends one day, not two, and does not take the packet that
+// appears under it.
 {
   const { context, page: p } = await open(PHONE);
   await p.click('[data-start]');
-  await p.click('[data-coach-skip]');
-  await makeChoices(p, tap);
-  const day = await p.evaluate(() => { for (let i = 0; i < 4; i += 1) document.querySelector('[data-end]').click(); return document.querySelector('.when__season').textContent; });
-  check(/5\/5/.test(day), `four quick presses of End the day led to "${day}"`);
+  const day = await p.evaluate(() => { for (let i = 0; i < 4; i += 1) { document.querySelector('[data-end]').click(); document.querySelector('[data-choose]')?.click(); } return document.querySelector('.when__season').textContent; });
+  check(/2\/5/.test(day) && (await count(p, '[data-choose]')) === 3, `quick presses of End the day led to "${day}"`);
+  await tap(p, '[data-choose="0"]');
+  await click(p, '[data-end]');
+  await tap(p, '[data-choose="0"]');
+  await click(p, '[data-end]');
   // Mid-flight, every control still answers to a tap.
   check((await moving(p)) > 0 && (await unreachable(p)).length === 0, 'the moving night gets in the way of a control');
   await context.close();
 }
 
+// ------------------------------------------- the last day, and a second tab
+
+// A run saved on the evening before the third Gale ends on a page of its own,
+// also after a reload, in each of its ways.
+const bundled = async (contents) => (await esbuild.build({ stdin: { contents, resolveDir: HERE, loader: 'ts' }, bundle: true, format: 'iife', write: false })).outputFiles[0].text;
+const saver = await bundled(`
+  import { newRun } from './src/garden.ts';
+  import { LAST_DAY } from './src/calendar.ts';
+  import { saveRun } from './src/save.ts';
+  if (!localStorage.getItem('sunhouse.run.v4')) {
+    const run = newRun(25);
+    Object.assign(run, { day: LAST_DAY, bloom: 119, frost: window.__frost, larder: { ...run.larder, herbs: 9 }, nextId: 90 });
+    run.held.push({ id: 80, regular: 'baker', wants: { grain: 3 }, bloom: 4, filledDay: 3 });
+    saveRun(localStorage, run);
+  }`);
+for (const [frost, win, says] of [[5, false, 'The third Gale came'], [29, false, 'Frost has reached the glass'], [5, true, 'The village is in flower']]) for (const again of [false, true]) {
+  const { context, page: p } = await open(DESKTOP, `${KNOWS}; window.__frost = ${frost}; ${saver}`);
+  await p.click('[data-carry-on]');
+  check(/The last day/.test(await text(p, '.hint')), 'the last day does not say that it is the last');
+  if (again) { await p.reload({ waitUntil: 'load' }); await p.click('[data-carry-on]'); }
+  await click(p, win ? '[data-deliver]' : '[data-end]');
+  check((await count(p, '.sheet--end')) === 1 && (await text(p, '.sheet--end')).includes(says), `the last day${again ? ' after a reload' : ''} does not end with "${says}"`);
+  await p.click('[data-restart]');
+  check((await count(p, '[data-hand] .card')) === 5, 'no new run after the last day');
+  await context.close();
+}
+
+// Two tabs share one run: what is done in one shows in the other, neither saves
+// over the other, and a win or a loss in one does not come back from the other.
+{
+  const { context, page: a } = await open(DESKTOP);
+  const table = async (p) => [await text(p, '.when'), await text(p, '.garden'), await text(p, '.larder'), await text(p, '.hand')].join();
+  const second = async () => { const p = await context.newPage(); p.on('pageerror', (e) => errors.push(String(e))); await p.goto(base, { waitUntil: 'load' }); return p; };
+  await a.click('[data-start]');
+  const b = await second();
+  await b.click('[data-carry-on]');
+  check((await table(a)) === (await table(b)), 'a second tab does not open the same run');
+  for (let turn = 0; turn < 6; turn += 1) {
+    const [one, two] = turn % 2 ? [a, b] : [b, a];
+    await click(one, '[data-end]');
+    while (await count(one, '[data-choose]')) await click(one, '[data-choose="0"]');
+    await two.waitForTimeout(150);
+    check((await table(a)) === (await table(b)), `the two tabs differ after day ${turn + 1}`);
+  }
+  // A tab that slept through the other's day (no event reached it) finds out at
+  // its first press, and does not save its old day over the new one.
+  await a.evaluate(() => { const run = JSON.parse(localStorage.getItem('sunhouse.run.v4')); run.bloom = 77; Storage.prototype.setItem.call(localStorage, 'sunhouse.run.v4', JSON.stringify(run)); });
+  await b.waitForTimeout(100);
+  await click(a, '[data-end]');
+  check((await firstNumber(a, '.ribbon--bloom .ribbon__value')) === 77, 'a tab left behind saved over the other');
+  // The run ends in one tab: the other goes back to the first page, and a new run there is not lost.
+  await a.evaluate(() => localStorage.setItem('sunhouse.run.v4', 'null'));
+  await b.waitForTimeout(150);
+  check((await count(b, '[data-start]')) === 1 && (await count(b, '[data-carry-on]')) === 0, 'a run that ended in one tab goes on in the other');
+  await b.click('[data-start]');
+  await a.waitForTimeout(150);
+  await click(a, '[data-end]');
+  await b.waitForTimeout(150);
+  check((await table(a)) === (await table(b)), 'the tabs part after a new run');
+  await context.close();
+}
+
 // Every card fits its box, in the hand and in a draft, at phone and desktop size.
-const esbuild = require('esbuild');
 const bundle = await esbuild.build({
   stdin: { contents: `
     import { cardHtml, plateSize, renderShell } from './src/render.ts';
@@ -499,12 +616,12 @@ const bundle = await esbuild.build({
     };`, resolveDir: HERE, loader: 'ts' },
   bundle: true, format: 'iife', write: false,
 });
-for (const options of [PHONE, DESKTOP]) {
+for (const options of [PHONE, DESKTOP, { ...PHONE, viewport: { width: 844, height: 390 } }]) {
   const { context, page: p } = await open(options);
   await p.addScriptTag({ content: bundle.outputFiles[0].text });
   const cut = await p.evaluate(() => window.__cutPages());
   check(cut.length === 0, `almanac page names cut short at ${options.viewport.width}px: ${cut.join(', ')}`);
-  for (const perRow of [5, 6]) {
+  for (const perRow of [5, 6, 7]) {
   const spill = await p.evaluate((perRow) => {
     const rows = [];
     document.getElementById('app').innerHTML = `<footer class="hand-area"><div class="hand">${window.__allCards(false)}</div></footer><div class="sheet sheet--choice"><div class="choices">${window.__allCards(true)}</div></div>`;
@@ -514,7 +631,8 @@ for (const options of [PHONE, DESKTOP]) {
     hand.innerHTML = '';
     for (let i = 0; i < cards.length; i += perRow) {
       const row = document.createElement('div');
-      row.className = 'hand';
+      row.className = perRow > 6 ? 'hand hand--full' : 'hand';
+      row.style.setProperty('--n', perRow);
       cards.slice(i, i + perRow).forEach((c) => row.appendChild(c));
       rows.push(row);
     }

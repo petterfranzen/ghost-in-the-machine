@@ -2,9 +2,9 @@
 // three bars and how they pull on each other, the planters and the hedge,
 // the hand of cards, the seasons' turns, drafts, the almanac and the orders.
 // No DOM here; main.ts turns taps into these calls and render.ts draws them.
-import { CARDS, cropAs, CROPS, DRAFT_SEEDS, DRAFT_TOOLS, PROCESS_MAX, PROCESSED_FROM, RAW, STRAIN_AT, STRAINS } from './cards.ts';
+import { CARDS, cropAs, CROPS, DRAFT_SEEDS, DRAFT_TOOLS, PROCESS_MAX, PROCESS_MORE, PROCESSED_FROM, RAW, STRAIN_AT, STRAINS } from './cards.ts';
 import type { CardDef, Crop, Good, Strains } from './cards.ts';
-import { dayInfo, daysToGale, FORECAST_DAYS, isSeasonStart, isYearStart, makeWeather, RUN_DAYS, YEARS } from './calendar.ts';
+import { dayInfo, FORECAST_DAYS, isSeasonStart, isYearStart, LAST_DAY, makeWeather, YEAR_DAYS, YEARS } from './calendar.ts';
 import type { Weather } from './calendar.ts';
 import { HOUSES } from './houses.ts';
 import type { House, HouseId } from './houses.ts';
@@ -23,7 +23,7 @@ export const BLOOM_GOAL = 120;
 export const PACE = [20, 60, BLOOM_GOAL];
 export const FROST_MAX = 30;
 export const FROST_PER_DAY = 2;
-export const GALE_JUMP = [9, 15, 21]; // the Gale's arrival adds this at once, more each year,
+export const GALE_JUMP = [9, 15]; // the Gale's arrival adds this at once (the third ends the run),
 export const GALE_JUMP_PER_BLIGHT = 3; // plus this for every level of Blight
 export const BLIGHT_MAX = 6;
 export const BLIGHT_SAFE = 2; // above this, every harvest yields 1 less per level
@@ -170,7 +170,7 @@ export const has = (run: Run, page: string): boolean => run.pages.includes(page)
 export const handSize = (run: Run): number => HAND_SIZE + (has(run, 'longlight') ? 2 : 0);
 export const playsPerDay = (run: Run): number => PLAYS_PER_DAY + (has(run, 'manyhands') ? 1 : 0);
 export const playsLeft = (run: Run): number => Math.max(0, playsPerDay(run) - run.plays);
-export const processMax = (run: Run): number => (has(run, 'millwheel') ? 5 : PROCESS_MAX);
+export const processMax = (run: Run): number => (has(run, 'millwheel') ? PROCESS_MORE : PROCESS_MAX);
 export const today = (run: Run) => dayInfo(run.day);
 export const isRipe = (run: Run, p: Planter): boolean => p.crop !== null && p.growth >= cropOf(run, p.crop).days;
 export const isGrowing = (run: Run, p: Planter): boolean => p.crop !== null && !isRipe(run, p);
@@ -323,8 +323,10 @@ export function harvest(run: Run, index: number): boolean {
   return true;
 }
 
+// Two clearings a run at most, and never more than PLANTERS_MAX planters.
+export const hedgeLeft = (run: Run): boolean => run.stats.cleared < HEDGE_FLOOR.length && run.planters.length < PLANTERS_MAX;
 export const hedgeAvailable = (run: Run): boolean =>
-  !busy(run) && run.clearedYear < today(run).year && run.planters.length < PLANTERS_MAX;
+  !busy(run) && run.clearedYear < today(run).year && hedgeLeft(run);
 
 // Clearing the hedge: one more planter, but Blight rises and its floor with it, for good.
 export function clearHedge(run: Run): boolean {
@@ -450,17 +452,19 @@ export function choose(run: Run, option: number | null): boolean {
     else if (choice.kind === 'strain') run.strains[choice.crop] = picked as string;
     else {
       run.deck.push(picked as string);
-      run.draw.push(picked as string); // on top: you draw it today
+      run.hand.push(picked as string); // it takes the place the deal left for it
     }
   }
+  if (option === null) drawCards(run, 1);
   run.pending.shift();
-  if (run.pending.length === 0 && !run.dealt) deal(run);
   return true;
 }
 
-function deal(run: Run): void {
+// The day's hand. With a draft waiting, one place is left for the card you take
+// from it (or, if you leave them, for one more of your own).
+export function deal(run: Run): void {
   run.dealt = true;
-  drawCards(run, handSize(run));
+  drawCards(run, handSize(run) - (run.pending.some((c) => c.kind === 'draft') ? 1 : 0));
 }
 
 export function draftOptions(rng: Rng): string[] {
@@ -475,28 +479,30 @@ export const SHARP_GALE = 3;
 export const HARD_FROST = 2;
 export const RUIN_FLOOR = 1;
 // What a year's Gale adds before Blight: the year, the pages you hold, a sharp year.
-export const galeBase = (run: Run, year: number): number => GALE_JUMP[year - 1] + (has(run, 'earlythaw') ? 2 : 0) + (has(run, 'manyhands') ? 3 : 0)
+export const galeBase = (run: Run, year: number): number => (GALE_JUMP[year - 1] ?? 0) + (has(run, 'earlythaw') ? 2 : 0) + (has(run, 'manyhands') ? 3 : 0)
   + (run.years.find((y) => y.year === year)?.rule === 'sharp' ? SHARP_GALE : 0);
 export const galeJump = (run: Run): number => galeBase(run, today(run).year) + run.blight * GALE_JUMP_PER_BLIGHT;
 
-// The morning: season turns, then the hand (once any choice is made).
+// The first morning is for looking round: the first draft waits a day and the
+// first occasion two. After that both come with their season.
+const FIRST_DRAFT = 1;
+const FIRST_OCCASION = 2;
+const draftToday = (run: Run): boolean => run.day === FIRST_DRAFT || (run.day > 0 && isSeasonStart(run.day) && today(run).season !== 'gale');
+const occasionToday = (run: Run): boolean => (run.day === FIRST_OCCASION || (run.day > 0 && isYearStart(run.day))) && !thisYear(run);
+
+// The morning: the season turns, the hand is dealt, and then the day's choices.
 function beginDay(run: Run): void {
   const info = today(run);
   if (isSeasonStart(run.day)) {
     if (run.day > 0 && info.season !== 'gale') setBlight(run, run.blight + (info.season === 'summer' && yearRule(run, 'close') ? 1 : -BLIGHT_SEASON_DROP));
     if (info.season === 'summer' && run.house === 'sea') spoil(run);
-    if (isYearStart(run.day)) {
-      const options = offerOccasions(info.year, run.years.map((y) => y.id), run.pages, run.years.map((y) => y.rule), run.rng);
-      run.pending.push({ kind: 'occasion', options });
-    }
     if (info.season === 'gale') galeArrives(run);
-    else {
-      for (const r of REGULARS) { run.offers[r] = makeOffers(r, info.year, run.rng, run.nextId); run.nextId += 2; }
-      run.pending.push({ kind: 'draft', options: draftOptions(run.rng) });
-    }
+    else for (const r of REGULARS) { run.offers[r] = makeOffers(r, info.year, run.rng, run.nextId); run.nextId += 2; }
   }
+  if (occasionToday(run)) run.pending.push({ kind: 'occasion', options: offerOccasions(info.year, run.years.map((y) => y.id), run.pages, run.years.map((y) => y.rule), run.rng) });
+  if (draftToday(run)) run.pending.push({ kind: 'draft', options: draftOptions(run.rng) });
   checkEnd(run);
-  if (run.pending.length === 0 && run.phase === 'play') deal(run);
+  if (run.phase === 'play') deal(run);
 }
 
 // Fresh goods do not keep: at a Gale, and in the salt air at the Thaw's end.
@@ -546,15 +552,36 @@ export function frostToday(run: Run, weather: Weather): number {
     + (run.house === 'north' ? 1 : 0);
 }
 
-// Where Frost will stand once this High summer's Gale has landed, if nothing
-// more is done about it: the days left, as far as the almanac shows them, and
-// the jump at today's Blight. The Frost gauge draws it. Null in other seasons.
+// Where Frost will stand when this year's Gale has blown itself out, if nothing
+// more is done about it: the days left before it, as far as the almanac shows
+// them, the jump at today's Blight and the Gale's own days. In the last year the
+// Gale ends the run, so it is where Frost stands on the last evening. The Frost
+// gauge draws it. Null in the Thaw.
 export function frostAhead(run: Run): number | null {
-  const left = daysToGale(run.day);
-  if (run.phase !== 'play' || today(run).season !== 'summer') return null;
-  let frost = run.frost + galeJump(run);
-  for (let d = 0; d < left; d += 1) frost += frostToday(run, d < FORECAST_DAYS ? run.weather[run.day + d] : 'fair');
+  const info = today(run);
+  if (run.phase !== 'play' || info.season === 'thaw') return null;
+  const last = info.year === YEARS;
+  const end = last ? LAST_DAY + 1 : info.year * YEAR_DAYS;
+  let frost = run.frost + (info.season === 'summer' && !last ? galeJump(run) : 0);
+  for (let d = run.day; d < end; d += 1) frost += frostToday(run, d < run.day + FORECAST_DAYS || dayInfo(d).season === 'gale' ? run.weather[d] : 'fair');
   return frost;
+}
+
+// What tonight would cost: the planters whose crop will stand ripe when the Gale
+// lands and rot, and the fresh goods that will not keep. Empty on other evenings,
+// and on the last, when there is no morning after.
+export function tonight(run: Run): { rots: number[]; spoils: number } {
+  const next = dayInfo(run.day + 1);
+  const none = { rots: [], spoils: 0 };
+  if (run.phase !== 'play' || run.day >= LAST_DAY || next.dayOfSeason !== 0) return none;
+  const spoils = has(run, 'cellar') ? 0 : RAW.reduce((s, g) => s + run.larder[g], 0);
+  if (next.season === 'summer') return run.house === 'sea' ? { rots: [], spoils } : none;
+  if (next.season !== 'gale') return none;
+  return {
+    rots: run.planters.flatMap((p, i) => (p.crop && !p.cloche && !cropOf(run, p.crop).galeproof
+      && p.growth + growthToday(run, p, run.weather[run.day]) >= cropOf(run, p.crop).days ? [i] : [])),
+    spoils,
+  };
 }
 
 // The evening: the day's weather grows the crops and Frost creeps up, then
@@ -567,17 +594,18 @@ export function endDay(run: Run): boolean {
   for (const p of run.planters) p.growth += growthToday(run, p, weather);
   run.frost += frostToday(run, weather);
   run.stats.frostByYear[info.year - 1] = run.frost;
+  // Frost over the top ends the run tonight; so does the third Gale's coming.
+  checkEnd(run);
+  if (run.phase === 'play' && run.day >= LAST_DAY) {
+    run.phase = 'lost';
+    run.notes.push('The third Gale came before the village was in flower.');
+  }
+  if (run.phase !== 'play') return true;
   run.discard.push(...run.hand);
   run.hand = [];
   run.plays = 0;
   run.dealt = false;
   run.day += 1;
-  if (run.day >= RUN_DAYS) {
-    run.phase = 'lost';
-    run.notes.push('The third winter came before the village was in flower.');
-    return true;
-  }
-  checkEnd(run);
-  if (run.phase === 'play') beginDay(run);
+  beginDay(run);
   return true;
 }

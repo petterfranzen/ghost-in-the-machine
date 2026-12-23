@@ -23,7 +23,7 @@ export const HOUSES: Record<HouseId, House> = {
   },
   sea: {
     id: 'sea', name: 'Sea wall', line: 'Salt on the panes and a wind off the water.', rule: 'Salt air: fresh goods spoil at the end of the Thaw too, not only when a Gale comes.',
-    deck: ['sweetpea', 'sweetpea', 'lavender', 'chamomile', 'chamomile', 'poppy', ...TOOLS], first: 'sweetpea', needs: 0, planters: 4, frostStart: 0,
+    deck: ['sweetpea', 'poppy', 'lavender', 'lavender', 'sage', 'poppy', ...TOOLS], first: 'sweetpea', needs: 0, planters: 4, frostStart: 0,
   },
   north: {
     id: 'north', name: 'North slope', line: 'Long shadows. The sun comes late and goes early.', rule: 'Long nights: Frost rises 3 a day all year, not 2.',

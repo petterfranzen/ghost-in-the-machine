@@ -12,6 +12,9 @@ export const SEASON_DAYS: Record<Season, number> = { thaw: 5, summer: 6, gale: 3
 export const YEARS = 3;
 export const YEAR_DAYS = SEASON_DAYS.thaw + SEASON_DAYS.summer + SEASON_DAYS.gale;
 export const RUN_DAYS = YEARS * YEAR_DAYS;
+// The third Gale's arrival is the deadline: nothing earns Bloom in a Gale, so the
+// run ends as it lands.
+export const LAST_DAY = RUN_DAYS - SEASON_DAYS.gale - 1; // the last day you can play
 export const FORECAST_DAYS = 4; // today and the three after
 
 export const SEASON_NAME: Record<Season, string> = { thaw: 'Thaw', summer: 'High summer', gale: 'Gale' };

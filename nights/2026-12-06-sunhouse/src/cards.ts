@@ -14,6 +14,9 @@ export const GOOD_NAME: Record<Good, string> = {
   grain: 'grain', flour: 'flour', herbs: 'fresh herbs', dried: 'dried herbs', blooms: 'cut blooms', pressed: 'pressed flowers',
 };
 
+// "1 fresh herb", "3 fresh herbs".
+export const counted = (n: number, name: string, gap = ' '): string => `${n}${gap}${n === 1 ? name.replace(/s$/, '') : name}`;
+
 export interface Crop {
   id: string;
   name: string;
@@ -34,14 +37,14 @@ export interface Crop {
 }
 
 export const CROPS: Record<string, Crop> = {
-  wheat: { id: 'wheat', name: 'Wheat', days: 6, yields: { grain: 4 }, uses: 'Sell as grain, or mill it into flour.' },
-  rye: { id: 'rye', name: 'Rye', days: 4, yields: { grain: 3 }, hardy: true, uses: 'Sell as grain, or mill it into flour. Cold nights do not stop it.' },
-  chamomile: { id: 'chamomile', name: 'Chamomile', days: 4, yields: { herbs: 3 }, uses: 'Sell as fresh herbs, or dry them for the apothecary.' },
-  sage: { id: 'sage', name: 'Sage', days: 6, yields: { herbs: 4 }, hardy: true, uses: 'Sell as fresh herbs, or dry them. Cold nights do not stop it.' },
-  sweetpea: { id: 'sweetpea', name: 'Sweet pea', days: 4, yields: { blooms: 3 }, uses: 'Sell as cut blooms, or press them.' },
-  poppy: { id: 'poppy', name: 'Poppy', days: 6, yields: { blooms: 5 }, uses: 'Sell as cut blooms, or press them.' },
+  wheat: { id: 'wheat', name: 'Wheat', days: 6, yields: { grain: 4 }, uses: 'Sell as grain, or play Mill to make flour.' },
+  rye: { id: 'rye', name: 'Rye', days: 4, yields: { grain: 3 }, hardy: true, uses: 'Sell as grain, or play Mill to make flour. Cold nights do not stop it.' },
+  chamomile: { id: 'chamomile', name: 'Chamomile', days: 4, yields: { herbs: 3 }, uses: 'Sell as fresh herbs, or play Dry to keep them.' },
+  sage: { id: 'sage', name: 'Sage', days: 6, yields: { herbs: 4 }, hardy: true, uses: 'Sell as fresh herbs, or play Dry to keep them. Cold nights do not stop it.' },
+  sweetpea: { id: 'sweetpea', name: 'Sweet pea', days: 4, yields: { blooms: 3 }, uses: 'Sell as cut blooms, or play Press to keep them.' },
+  poppy: { id: 'poppy', name: 'Poppy', days: 6, yields: { blooms: 5 }, uses: 'Sell as cut blooms, or play Press to keep them.' },
   marigold: { id: 'marigold', name: 'Marigold', days: 3, yields: { blooms: 2 }, cleans: 1, uses: 'Picking it lowers Blight by 1.' },
-  lavender: { id: 'lavender', name: 'Lavender', days: 7, yields: { herbs: 3, blooms: 3 }, uses: 'Gives both herbs and blooms: dry one, press the other.' },
+  lavender: { id: 'lavender', name: 'Lavender', days: 7, yields: { herbs: 3, blooms: 3 }, uses: 'Gives both herbs and blooms. Dry and Press keep them.' },
 };
 
 // ---- strains: pick a crop STRAIN_AT times and it throws a new strain. You
@@ -58,7 +61,7 @@ export interface Strain extends Partial<Crop> {
 
 export const STRAINS: Record<string, [Strain, Strain]> = {
   wheat: [
-    { id: 'millwheat', name: 'Millwheat', yields: { flour: 4 }, text: 'Picked as 4 flour: no milling, and it keeps through the Gale.' },
+    { id: 'millwheat', name: 'Millwheat', yields: { flour: 3, grain: 1 }, text: 'Picked as 3 flour and 1 grain: no milling, and flour keeps through the Gale.' },
     { id: 'longstraw', name: 'Longstraw', yields: { grain: 5 }, straw: true, text: 'Gives 5 grain, and its straw mulches the next crop in that planter.' },
   ],
   rye: [
@@ -66,7 +69,7 @@ export const STRAINS: Record<string, [Strain, Strain]> = {
     { id: 'scatterrye', name: 'Scatter rye', free: true, text: 'Sowing it takes no play.' },
   ],
   chamomile: [
-    { id: 'balmdaisy', name: 'Balm daisy', yields: { herbs: 2 }, cleans: 1, text: 'Gives 2 fresh herbs, and picking it lowers Blight by 1.' },
+    { id: 'balmdaisy', name: 'Balm daisy', yields: { herbs: 1 }, cleans: 1, text: 'Gives only 1 fresh herb, but picking it lowers Blight by 1.' },
     { id: 'gooddaisy', name: 'Kind daisy', company: 3, text: 'Gives 1 more for each other planter in use when you pick it, up to 3 more.' },
   ],
   sage: [
@@ -119,28 +122,31 @@ const seed = (crop: Crop): CardDef => ({
 });
 
 // A card as it reads in this run: a seed packet carries its crop's strain.
-export const cardAs = (id: string, strains: Strains = {}): CardDef => {
+export const cardAs = (id: string, strains: Strains = {}, pages: string[] = []): CardDef => {
   const card = CARDS[id];
+  if (card?.process && pages.includes('millwheel')) return { ...card, text: processText(card.name, PROCESS_MORE) };
   return card?.crop && strains[card.crop] ? seed(cropAs(card.crop, strains)) : card;
 };
 
 export function yieldText(crop: Crop): string {
-  return Object.entries(crop.yields).map(([g, n]) => `${n} ${GOOD_NAME[g as Good]}`).join(' and ');
+  return Object.entries(crop.yields).map(([g, n]) => counted(n ?? 0, GOOD_NAME[g as Good])).join(' and ');
 }
 
 export const PROCESS_MAX = 3;
+export const PROCESS_MORE = 5; // with the Mill wheel
+const processText = (name: string, n: number): string => ({ Mill: `Mill up to ${n} grain into flour.`, Dry: `Dry up to ${n} fresh herbs.`, Press: `Press up to ${n} cut blooms.` }[name] as string);
 
 export const CARDS: Record<string, CardDef> = {
   ...Object.fromEntries(Object.values(CROPS).map((c) => [c.id, seed(c)])),
   water: { id: 'water', name: 'Water', kind: 'practice', target: 'crop', text: 'A growing crop gains 1 growth now, or 2 on a rainy day.' },
   mulch: { id: 'mulch', name: 'Mulch', kind: 'practice', target: 'crop', text: 'Until harvest, cold nights and drought still grow this crop 1.' },
-  cloche: { id: 'cloche', name: 'Cloche', kind: 'practice', target: 'crop', text: 'Until harvest, Blight cannot wither or slow this crop.' },
+  cloche: { id: 'cloche', name: 'Cloche', kind: 'practice', target: 'crop', text: 'Until harvest, a Gale cannot rot or wither this crop.' },
   feed: { id: 'feed', name: 'Feed', kind: 'practice', target: 'crop', text: 'This crop yields 1 more of each good at harvest.' },
   prune: { id: 'prune', name: 'Prune', kind: 'practice', target: 'none', text: 'Cut out the blight: Blight −2.' },
   compost: { id: 'compost', name: 'Compost', kind: 'practice', target: 'hand', text: 'Blight −1, and compost another card in your hand: it leaves your deck for good.' },
-  mill: { id: 'mill', name: 'Mill', kind: 'process', target: 'none', process: 'grain', text: `Mill up to ${PROCESS_MAX} grain into flour.` },
-  dry: { id: 'dry', name: 'Dry', kind: 'process', target: 'none', process: 'herbs', text: `Dry up to ${PROCESS_MAX} fresh herbs.` },
-  press: { id: 'press', name: 'Press', kind: 'process', target: 'none', process: 'blooms', text: `Press up to ${PROCESS_MAX} cut blooms.` },
+  mill: { id: 'mill', name: 'Mill', kind: 'process', target: 'none', process: 'grain', text: processText('Mill', PROCESS_MAX) },
+  dry: { id: 'dry', name: 'Dry', kind: 'process', target: 'none', process: 'herbs', text: processText('Dry', PROCESS_MAX) },
+  press: { id: 'press', name: 'Press', kind: 'process', target: 'none', process: 'blooms', text: processText('Press', PROCESS_MAX) },
 };
 
 export const DRAFT_SEEDS = ['wheat', 'rye', 'chamomile', 'sage', 'sweetpea', 'poppy', 'marigold', 'lavender'];
@@ -159,12 +165,12 @@ export interface Page {
 export const PAGES: Record<string, Page> = {
   longlight: { id: 'longlight', name: 'Long light', text: 'Draw 7 cards a day, not 5.' },
   manyhands: { id: 'manyhands', name: 'Many hands', text: 'Play 3 cards a day, not 2. Every Gale from now on adds 3 more.' },
-  millwheel: { id: 'millwheel', name: 'Mill wheel', text: 'Mill, Dry and Press turn up to 5 goods.' },
-  patience: { id: 'patience', name: 'Patient village', text: 'A held order pays 2 more Bloom when you deliver it.' },
+  millwheel: { id: 'millwheel', name: 'Mill wheel', text: `Mill, Dry and Press turn up to ${PROCESS_MORE} goods, not ${PROCESS_MAX}.` },
+  patience: { id: 'patience', name: 'Patient village', text: 'An order delivered on a later day than you filled it pays 2 more Bloom.' },
   coldframe: { id: 'coldframe', name: 'Cold frames', text: 'Every crop grows 1 on cold nights and in drought.' },
   hardy: { id: 'hardy', name: 'Hardy stock', text: 'Blight no longer withers crops when a Gale comes.' },
   bees: { id: 'bees', name: 'Bee skeps', text: 'Sunny days grow crops 3, not 2.' },
-  cellar: { id: 'cellar', name: 'Root cellar', text: 'Fresh goods no longer spoil when the Gale comes.' },
+  cellar: { id: 'cellar', name: 'Root cellar', text: 'Fresh goods no longer spoil.' },
   barrel: { id: 'barrel', name: 'Rain barrel', text: 'Water is free: it does not count as one of your plays.' },
   earlythaw: { id: 'earlythaw', name: 'Early thaw', text: 'Frost −8 now. Every Gale from now on adds 2 more.' },
 };
