@@ -35,6 +35,8 @@ export interface GameState {
   condition: number;
   elapsed: number;
   phase: Phase;
+  /** Held still: no time passes, but the yard can be looked at and built on. */
+  paused: boolean;
   trains: Train[];
   /** Seconds since the newest wave's last wagon rolled on; null while it still is. */
   sinceOut: number | null;
@@ -65,7 +67,7 @@ type Carried = Pick<GameState, 'best' | 'seen' | 'habits' | 'yard'>;
 export function newGame(seed: string, run = 0, carried: Partial<Carried> = {}): GameState {
   return {
     yard: 'hairpin', seed, run, best: 0, seen: [], habits: {},
-    wave: 1, brass: START_BRASS, condition: SHED_CONDITION, elapsed: 0, phase: 'rest',
+    wave: 1, brass: START_BRASS, condition: SHED_CONDITION, elapsed: 0, phase: 'rest', paused: false,
     trains: [], sinceOut: null, wagons: [], machines: [], shots: [], caps: [], marks: [], pops: [],
     tally: { cleared: 0, through: {}, wrecked: 0, early: 0, top: null, record: false },
     nextId: 1, selected: null, placing: null, inspecting: null, hint: OPENING, showRanges: false,
@@ -224,7 +226,8 @@ export function earlyBonus(state: GameState): number {
 }
 
 export function sendWave(state: GameState): boolean {
-  if (!canSend(state)) return false;
+  // Not while paused: a bonus is for calling a wave into a moving yard.
+  if (state.paused || !canSend(state)) return false;
   const bonus = earlyBonus(state);
   state.wave = nextWave(state);
   state.brass += bonus;

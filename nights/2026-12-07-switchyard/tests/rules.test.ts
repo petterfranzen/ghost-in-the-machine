@@ -8,7 +8,7 @@ import {
   bunchesForWave,
 } from '../src/config.ts';
 import { fieldOf } from '../src/field.ts';
-import { nextCell } from '../src/input.ts';
+import { choose, letGo, nextCell, tapCell } from '../src/input.ts';
 import {
   build, canEvolve, canSend, costOf, earlyBonus, evolve, machineAt, newGame, nextRun, nextWave, openYard, scrap, scrapValue, sendWave, setAim, upgrade,
   upgradeCostFor, wagonsLeft, wordsOf,
@@ -491,4 +491,58 @@ test('every yard is sound: rails join up, plots lie off them, and every way ends
       way.slice(1).forEach((c, i) => assert.ok(c.col === way[i].col || c.row === way[i].row, 'rails run square'));
     }
   }
+});
+
+test('a card builds once and is put down; Shift holds on to it', () => {
+  const state = newGame('test');
+  state.brass = 10_000;
+  const [a, b, c] = fieldOf(state.yard).plots();
+  choose(state, 'shoe');
+  tapCell(state, a, false);
+  assert.equal(state.placing, null);
+  tapCell(state, b, false);
+  assert.equal(state.machines.length, 1, 'the next tap only picks a square');
+  letGo(state);
+
+  choose(state, 'shoe');
+  tapCell(state, b, false, true);
+  assert.equal(state.placing, 'shoe');
+  tapCell(state, c, false);
+  assert.equal(state.machines.length, 3);
+  assert.equal(state.placing, null);
+  tapCell(state, a, false);
+  assert.equal(state.inspecting, state.machines[0].id, 'and tapping a machine looks at it again');
+});
+
+test('a card stays in hand when there is not brass enough to place it', () => {
+  const state = newGame('test');
+  state.brass = 0;
+  choose(state, 'shoe');
+  tapCell(state, fieldOf(state.yard).plots()[0], false);
+  assert.equal(state.placing, 'shoe');
+  choose(state, 'shoe');
+  assert.equal(state.placing, null);
+});
+
+test('a paused yard stands still, pays no early call, and can still be worked on', () => {
+  const state = newGame('test');
+  state.brass = 10_000;
+  const [a, b] = fieldOf(state.yard).plots();
+  assert.ok(build(state, a, 'shoe'));
+  assert.ok(sendWave(state));
+  for (let i = 0; i < 3000 && state.sinceOut === null; i += 1) step(state, 1 / 30);
+  assert.ok(canSend(state));
+  const bonus = earlyBonus(state);
+  state.paused = true;
+  const before = JSON.stringify(state);
+  for (let i = 0; i < 3000; i += 1) step(state, 1 / 30);
+  assert.equal(JSON.stringify(state), before);
+  assert.equal(sendWave(state), false);
+  assert.equal(earlyBonus(state), bonus);
+  const [m] = state.machines;
+  assert.ok(build(state, b, 'shoe'));
+  assert.ok(upgrade(state, m.id));
+  assert.ok(setAim(state, m.id, wordsOf(m).aims[1]));
+  state.paused = false;
+  assert.ok(sendWave(state));
 });
