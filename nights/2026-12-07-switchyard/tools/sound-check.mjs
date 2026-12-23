@@ -44,6 +44,7 @@ await tab.addInitScript(() => {
 const open = async () => {
   await tab.goto(page);
   await tab.waitForTimeout(400);
+  await tab.click('#depot-go');
   if (await tab.isVisible('#tour')) await tab.click('#tour-skip');
 };
 const notes = () => tab.evaluate(() => window.__notes);

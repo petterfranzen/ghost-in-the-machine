@@ -15,7 +15,7 @@
         <div class="stat"><span class="stat__label">Wave</span><span class="stat__v" id="hud-wave">1</span></div>
         <div class="stat"><span class="stat__label">Brass</span><span class="stat__v" id="hud-brass">120</span></div>
         <div class="stat"><span class="stat__label">Sheds</span><span class="stat__v" id="hud-sheds">100</span></div>
-        <div class="stat"><span class="stat__label">Best</span><span class="stat__v" id="hud-best">0</span></div>
+        <div class="stat"><span class="stat__label" id="hud-best-label">Best</span><span class="stat__v" id="hud-best">0</span></div>
       </div>
     </header>
 
@@ -49,7 +49,7 @@
         <ul class="heads" id="next-list"></ul>
       </section>
       <footer class="foot">
-        <button class="act" type="button" id="yards-btn">Yards</button>
+        <button class="act" type="button" id="yards-btn">Depot</button>
         <button class="act" type="button" id="ledger-btn">Ledger</button>
         <button class="act" type="button" id="sound" aria-pressed="false" aria-label="Sound"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path class="sound__horn" d="M3 9h4l6-5v16l-6-5H3z" /><path class="sound__on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" /><path class="sound__off" d="M16.5 9.5l5 5M21.5 9.5l-5 5" /></svg></button>
         <button class="act" type="button" id="pause" aria-label="Pause" title="Pause (P)"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path class="pause__bars" d="M6 5h4v14H6zM14 5h4v14h-4z" /><path class="pause__play" d="M7 4l13 8-13 8z" /></svg></button>
@@ -89,16 +89,71 @@
       </div>
     </section>
 
-    <section class="ledger" id="yards" role="dialog" aria-modal="true" aria-labelledby="yards-title" hidden>
-      <div class="ledger__sheet">
-        <div class="panel__head">
-          <h2 class="panel__title" id="yards-title">Choose a yard</h2>
-          <button class="act" type="button" id="yards-close">Close</button>
+    <section class="page depot" id="depot" role="dialog" aria-modal="true" aria-labelledby="depot-title" hidden>
+      <div class="page__in">
+        <header class="page__head">
+          <h2 class="page__title" id="depot-title">Switchyard</h2>
+          <button class="act" type="button" id="depot-close">Back to the yard</button>
+        </header>
+        <div class="depot__body">
+          <section class="depot__shift" aria-labelledby="depot-shift">
+            <div class="depot__pic" id="depot-view"></div>
+            <h3 class="depot__h" id="depot-shift">The shift</h3>
+            <p class="depot__say" id="depot-say"></p>
+            <div id="depot-line"></div>
+            <div class="depot__acts">
+              <button class="send" type="button" id="depot-go" data-wide></button>
+              <button class="act" type="button" id="depot-drop">Give it up</button>
+            </div>
+            <p class="depot__best" id="depot-best"></p>
+          </section>
+          <section class="depot__single" aria-labelledby="depot-single">
+            <h3 class="depot__h" id="depot-single">One yard by itself</h3>
+            <p class="depot__say" id="depot-note"></p>
+            <div class="plans" id="yards-list"></div>
+          </section>
         </div>
-        <div class="panel__body">
-          <p class="panel__p yards__note" id="yards-note"></p>
-          <div class="plans" id="yards-list"></div>
+      </div>
+    </section>
+
+    <section class="page between" id="between" role="dialog" aria-modal="true" aria-labelledby="between-title" hidden>
+      <div class="page__in">
+        <header class="page__head">
+          <div class="page__words">
+            <h2 class="page__title" id="between-title"></h2>
+            <p class="page__note" id="between-note"></p>
+          </div>
+          <div id="between-line"></div>
+        </header>
+        <div class="between__ask">
+          <h3 class="between__h" id="between-ask" aria-live="polite"></h3>
+          <p class="between__step" id="between-step"></p>
         </div>
+        <div class="tickets" id="between-tickets" role="radiogroup"></div>
+        <footer class="page__foot">
+          <button class="act" type="button" id="between-reroll"></button>
+          <button class="send" type="button" id="between-take" data-wide></button>
+        </footer>
+      </div>
+    </section>
+
+    <section class="page end" id="end" role="dialog" aria-modal="true" aria-labelledby="end-title" hidden>
+      <div class="page__in">
+        <header class="page__head">
+          <div class="page__words">
+            <h2 class="page__title" id="end-title"></h2>
+            <p class="page__note" id="end-note"></p>
+          </div>
+          <div id="end-line"></div>
+        </header>
+        <div class="end__body">
+          <section><h3 class="panel__h">Your crews</h3><div id="end-crews"></div><h3 class="panel__h" id="end-worker-h">Did the most work here</h3><div class="end__worker" id="end-worker"></div></section>
+          <section><h3 class="panel__h">What you carried</h3><div id="end-kit"></div></section>
+        </div>
+        <footer class="page__foot">
+          <button class="act" type="button" id="end-depot">Depot</button>
+          <button class="send" type="button" id="end-again" data-wide>Start a new shift</button>
+        </footer>
       </div>
     </section>
 

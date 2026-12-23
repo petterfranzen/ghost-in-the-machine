@@ -1,0 +1,73 @@
+// What the browser keeps between visits. Everything read back is taken apart and
+// checked piece by piece: a save that is damaged, or from another version, gives as
+// much as can be trusted and never stops the game. Nothing here touches the browser.
+
+import { MACHINE_ORDER } from './config.ts';
+import { CREW_HABITS } from './crews.ts';
+import { LEGS, OFFERED, REROLLS, mayOffer } from './shift.ts';
+import { UPGRADES } from './upgrades.ts';
+import { YARD_ORDER } from './yards.ts';
+import type { Shift } from './shift.ts';
+import type { YardKey } from './types.ts';
+
+export const SHIFT_KEY = 'switchyard.shift';
+export const CAREER_KEY = 'switchyard.career';
+const VERSION = 1;
+
+/** Everything that outlasts a shift. */
+export interface Career {
+  shifts: number;
+  wins: number;
+  /** The most waves cleared in one shift. */
+  furthest: number;
+}
+
+type Loose = Record<string, unknown>;
+
+function parse(text: string | null): Loose | null {
+  try {
+    const got: unknown = JSON.parse(text ?? '');
+    return got !== null && typeof got === 'object' && !Array.isArray(got) ? (got as Loose) : null;
+  } catch {
+    return null;
+  }
+}
+
+const count = (v: unknown, most = 1e6): number => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? Math.min(v, most) : 0);
+const words = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string'))] : []);
+const known = <T>(table: Record<string, T>, key: string): boolean => Object.prototype.hasOwnProperty.call(table, key);
+
+export function readCareer(text: string | null): Career {
+  const got = parse(text) ?? {};
+  const shifts = count(got.shifts);
+  return { shifts, wins: Math.min(shifts, count(got.wins)), furthest: count(got.furthest, LEGS.length * 5) };
+}
+
+export const writeCareer = (career: Career): string => JSON.stringify({ v: VERSION, ...career });
+
+/** A shift that can be carried on with, or null. A half-believable one is worse than
+ *  none, so anything that does not add up drops the whole of it. */
+export function readShift(text: string | null): Shift | null {
+  const got = parse(text);
+  if (!got || got.v !== VERSION || typeof got.seed !== 'string' || got.seed.length > 80) return null;
+  if (got.stage !== 'yard' && got.stage !== 'choose') return null;
+  const order = words(got.order).filter((k): k is YardKey => (YARD_ORDER as string[]).includes(k));
+  const leg = count(got.leg);
+  if (order.length !== LEGS.length || leg >= LEGS.length) return null;
+  const learnedIn = got.learned && typeof got.learned === 'object' ? (got.learned as Loose) : {};
+  const amount = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(v, 1e5) : 0);
+  const shift: Shift = {
+    seed: got.seed, order, leg, stage: got.stage,
+    picks: words(got.picks).filter((k) => known(UPGRADES, k)),
+    learned: { shoe: amount(learnedIn.shoe), crane: amount(learnedIn.crane), brake: amount(learnedIn.brake), caps: amount(learnedIn.caps) },
+    habits: words(got.habits).filter((k) => known(CREW_HABITS, k)),
+    used: MACHINE_ORDER.filter((k) => words(got.used).includes(k)),
+    offer: [], rerolls: count(got.rerolls, REROLLS), waves: count(got.waves, 1000), clean: count(got.clean, LEGS.length),
+  };
+  shift.offer = words(got.offer).filter((k) => mayOffer(shift, k)).slice(0, OFFERED);
+  if (shift.stage === 'choose' && (shift.offer.length === 0 || leg === 0)) return null;
+  // One ticket for each yard behind it, and no more.
+  return shift.picks.length > shift.leg ? null : shift;
+}
+
+export const writeShift = (shift: Shift): string => JSON.stringify({ v: VERSION, ...shift });

@@ -65,7 +65,7 @@ const LIST: Upgrade[] = [
     apply: (r) => { r.swing += 0.5; },
   },
   {
-    key: 'deadweight', name: 'Dead weight', class: 3, kind: 'crane', pairs: ['follow', 'opening'],
+    key: 'deadweight', name: 'Dead weight', class: 3, kind: 'crane', pairs: ['finish', 'opening'],
     text: 'Cranes hit 55% harder.', but: 'They are 15% slower.',
     apply: (r) => { r.kind.crane.dmg += 0.55; r.kind.crane.rate -= 0.15; },
   },
@@ -86,8 +86,8 @@ const LIST: Upgrade[] = [
   },
   {
     key: 'secondhook', name: 'Second hook', class: 1, kind: 'crane', pairs: ['swing', 'finish', 'dragback'],
-    text: 'Every crane strikes two wagons at once.', but: 'Cranes are 30% slower.',
-    apply: (r) => { r.kind.crane.targets += 1; r.kind.crane.rate -= 0.3; },
+    text: 'Every crane strikes two wagons at once.', but: 'Cranes are 35% slower.',
+    apply: (r) => { r.kind.crane.targets += 1; r.kind.crane.rate -= 0.35; },
   },
   // ---- brakes
   {
@@ -138,8 +138,8 @@ const LIST: Upgrade[] = [
   },
   {
     key: 'loose', name: 'Loose powder', class: 3, kind: 'caps', pairs: ['chain', 'echo', 'jam'], not: ['shaped'],
-    text: 'Bangs are 50% wider.', but: 'They do 10% less damage.',
-    apply: (r) => { r.kind.caps.splash += 0.5; r.kind.caps.dmg -= 0.1; },
+    text: 'Bangs are 45% wider.',
+    apply: (r) => { r.kind.caps.splash += 0.45; },
   },
   {
     key: 'shove', name: 'Back blast', class: 2, kind: 'caps', pairs: ['chain', 'jam', 'packed'],

@@ -123,8 +123,9 @@ export function openYard(state: GameState, yard: YardKey, best: number): void {
   Object.assign(state, newGame(state.seed, state.run + 1, { best, seen: state.seen, habits: state.habits, yard }));
 }
 
-/** Each run deals its own waves, the same ones for the same seed. */
-export const dealSeed = (state: GameState): string => `${state.seed}|${state.run}`;
+/** Each run deals its own waves, the same ones for the same seed. A yard in a shift
+ *  has a seed of its own, so that coming back to it finds the same waves. */
+export const dealSeed = (state: GameState): string => (state.leg ? state.seed : `${state.seed}|${state.run}`);
 
 export const machineAt = (state: GameState, cell: Cell): Machine | undefined =>
   state.machines.find((m) => m.cell.col === cell.col && m.cell.row === cell.row);

@@ -5,7 +5,7 @@
 
 import { SHED_CONDITION, cellCentre } from './config.ts';
 import { H, TILE, W, fieldOf } from './field.ts';
-import { drawMark, spread } from './fx.ts';
+import { drawHeat, drawMark, drawStop, spread } from './fx.ts';
 import { C, lampFor, paintGround, paintHill, paintPlot, paintShedLamp, paintSheds, paintSignal, paintTrack } from './paint.ts';
 import {
   drawBadge, drawBeams, drawCap, drawCrane, drawHealth, drawLoad, drawMachineBase, drawMachineTop, drawPop, drawSand, drawShot, drawWagon, halfLength, JIB, PIVOT,
@@ -462,6 +462,7 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
       if (hit) ang += 0.3 * Math.sin((hit.age / 0.35) * Math.PI);
     }
     drawWagon(ctx, w.key, p, ang, w.golden, scale);
+    if (w.heat > 0.01 * w.maxHp) drawHeat(ctx, at(p, half + 12), half, ang, reduced ? 0 : state.elapsed + w.id);
     hide(ctx, over, wide, p, Math.abs(nose.x) + 30, Math.abs(nose.y) + 30);
   }
 
@@ -543,6 +544,7 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
     ctx.fillStyle = 'rgba(255,246,220,0.65)';
     ctx.fillRect(shed.x - 30, shed.y - 30, 60, 60);
   }
+  if (state.elapsed < state.haltUntil) for (const [, p] of spot) drawStop(ctx, at({ x: p.x, y: p.y - 24 }, 16), 1);
   for (const p of state.pops) {
     // The rules let a pop drift in their own frame; on the turned board that is
     // sideways, so take it back to where it began and let it rise up the screen.

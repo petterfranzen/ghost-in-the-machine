@@ -227,16 +227,33 @@ function flash(state: GameState, w: Wagon, by: number): void {
   bang(state, spot(state, w), { range: 0, rate: 0, dmg, splash: FLASH_REACH }, by, w.id, true);
 }
 
-/** Push a wagon back up the line if there is room behind it. */
+/** Push a wagon back up the line, and with it whatever stands behind it. Nothing moves
+ *  when an engine, a load on the hook or another way in stops them. */
 function shove(state: GameState, w: Wagon, by: number): void {
-  if (by <= 0 || w.hp <= 0 || w.lift || w.key === 'loco') return;
-  for (const far of [by, by / 2]) {
-    const dist = w.dist - far;
-    if (dist < 0.5 || w.shoved + far > MOST_SHOVED || !fits(state, w, { route: w.route, dist })) continue;
-    w.dist = dist;
-    w.shoved += far;
-    return;
+  if (by <= 0 || w.hp <= 0 || w.lift || w.key === 'loco' || w.shoved + by > MOST_SHOVED || w.dist - by < 0.5) return;
+  const behind = state.wagons.filter((o) => o !== w && o.hp > 0 && o.route === w.route && o.dist < w.dist).sort((a, b) => b.dist - a.dist);
+  const moved = new Map<Wagon, number>([[w, w.dist - by]]);
+  let last = w;
+  for (const o of behind) {
+    const most = (moved.get(last) as number) - room(last.key, o.key);
+    if (stands(o).dist <= most) break;
+    if (o.lift || o.key === 'loco') return;
+    moved.set(o, most);
+    last = o;
   }
+  const field = fieldOf(state.yard);
+  if (field.routes.length > 1) {
+    for (const [o, dist] of moved) {
+      const blocked = state.wagons.some((q) => {
+        if (moved.has(q) || q.hp <= 0) return false;
+        const d = field.onto(stands(q), o.route, POINTS_SLACK);
+        return d !== null && Math.abs(d - dist) < room(o.key, q.key);
+      });
+      if (blocked) return;
+    }
+  }
+  for (const [o, dist] of moved) o.dist = dist;
+  w.shoved += by;
 }
 
 /** A bang at a place: full on the wagon it went off under, less on the rest. */
@@ -244,7 +261,9 @@ function bang(state: GameState, at: Vec, stats: Stats, by: number, under: number
   const { rules } = state;
   const r = (stats.splash ?? 0) * TILE;
   mark(state, 'bang', at.x, at.y, { r });
-  for (const w of [...state.wagons]) {
+  // From the back, so that a whole bunch goes back together.
+  const inTurn = rules.shove > 0 ? [...state.wagons].sort((a, b) => a.dist - b.dist) : [...state.wagons];
+  for (const w of inTurn) {
     if (!open(state, w)) continue;
     const full = w.id === under;
     if (!full && apart(at, spot(state, w)) > r) continue;
