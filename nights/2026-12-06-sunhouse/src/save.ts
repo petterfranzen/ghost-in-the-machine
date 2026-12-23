@@ -5,6 +5,7 @@ import { CARDS, CROPS, GOODS, PAGES, STRAINS } from './cards.ts';
 import { RUN_DAYS } from './calendar.ts';
 import { deal } from './garden.ts';
 import { HOUSE_IDS, HOUSES } from './houses.ts';
+import { TOP_LEVEL } from './levels.ts';
 import type { HouseId } from './houses.ts';
 import type { Choice, Run } from './garden.ts';
 import type { StorageLike } from './intro.ts';
@@ -16,6 +17,8 @@ import type { OccasionOffer } from './year.ts';
 
 export const RUN_KEY = 'sunhouse.run.v4';
 export const WINS_KEY = 'sunhouse.wins.v4';
+// The best level won in each glasshouse (level 1 is the glasshouse as it came).
+export const BEST_KEY = 'sunhouse.best.v1';
 
 function read(storage: StorageLike | null, key: string): unknown {
   try {
@@ -42,6 +45,27 @@ export function addWin(storage: StorageLike | null, wins: HouseId[], house: Hous
   return out;
 }
 export const isOpen = (house: HouseId, wins: HouseId[]): boolean => wins.length >= HOUSES[house].needs;
+
+// The best hard setting won in each glasshouse, so the start page can show what
+// is still to beat. A level is only kept while it is a level the game has.
+export type Best = Partial<Record<HouseId, number>>;
+
+export function loadBest(storage: StorageLike | null): Best {
+  const raw = read(storage, BEST_KEY);
+  if (!raw || typeof raw !== 'object') return {};
+  const at = raw as Record<string, unknown>;
+  const kept = HOUSE_IDS.filter((id) => num(at[id]) && Number.isInteger(at[id]) && (at[id] as number) >= 1).map((id) => [id, Math.min(TOP_LEVEL, at[id] as number)]);
+  return Object.fromEntries(kept) as Best;
+}
+
+export function addBest(storage: StorageLike | null, house: HouseId, level: number): Best {
+  // Another tab may have won a harder level since this one looked.
+  const all = { ...loadBest(storage) };
+  const other = all[house] ?? 0;
+  if (level > other) all[house] = Math.min(TOP_LEVEL, level);
+  write(storage, BEST_KEY, all);
+  return all;
+}
 
 // The slot as it is, so a tab can tell when another one has written to it.
 export function savedText(storage: StorageLike | null): string | null {
@@ -78,10 +102,12 @@ export function loadRun(storage: StorageLike | null): Run | null {
       && raw.years.every((y) => offer(y) && wants(y.given))
       && Object.entries(raw.strains).every(([crop, s]) => STRAINS[crop]?.some((x) => x.id === s))
       && REGULARS.every((r) => Array.isArray(raw.offers[r]) && raw.offers[r].every(order) && num(raw.stats.deliveredTo[r].count)) && raw.held.every((o) => order(o) && num(o.filledDay))
+      && (raw.level === undefined || (num(raw.level) && Number.isInteger(raw.level) && raw.level >= 1 && raw.level <= TOP_LEVEL))
       && raw.pending.every(choice) && Array.isArray(raw.notes) && raw.weather.length === RUN_DAYS && GOODS.every((g) => num(raw.larder[g])) && Object.values(raw.picked).every(num);
     if (!ok) return null;
     const { rngState, ...run } = raw;
-    const back: Run = { ...run, rng: mulberry32(rngState) };
+    // A run saved before the harder settings existed is a level 1 run.
+    const back: Run = { ...run, level: run.level ?? 1, rng: mulberry32(rngState) };
     if (!back.dealt) deal(back); // saved before hands were dealt ahead of the choices
     return back;
   } catch {

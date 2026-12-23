@@ -15,6 +15,13 @@ focus it, and **?** has the rules on one page.
 
 ## Iterations
 
+- **23 December, iteration 5.** A harder setting for each glasshouse: win one and
+  the next level opens, in three steps of one new rule each — salt in the air, no
+  fuel, the long walk. Nothing is scaled, so what changes is the decisions, not
+  the numbers. The pick says the best level won ("Level 3 · best 2"), and the
+  Frost forecast says what its number assumes and counts what the basket would
+  bring ("30, 6 in the basket"). Old saves keep working: a run or a win from
+  before is a level 1 one.
 - **23 December, after QA.** Fixed: ending the last day short of the goal crashed
   the page and lost the run. The third Gale's arrival is now the end, as the texts
   say. The Frost forecast covers the whole Gale, crops that will rot say so the
@@ -30,6 +37,41 @@ focus it, and **?** has the rules on one page.
 - 21 December: the sunprint art direction. Rules unchanged.
 - 6 December, iterations 1 to 3: walkthrough and explanations, then the move
   from a card duel to a race of Bloom against Frost, then the run summary.
+
+## Iteration 5: a harder setting
+
+The playtest verdict said skilled play nearly always won, and the owner wanted a
+real challenge. Each glasshouse now has four levels. Level 1 is the house as it
+came; every level above it adds one rule, and only one:
+
+| Level | Setting | The rule |
+|---|---|---|
+| 2 | Salt in the air | Fresh goods spoil at every turn of the season, not only in a Gale. |
+| 3 | No fuel | The stove will not light. Frost is held off by Bloom alone. |
+| 4 | The long walk | Every delivery is its own walk to the village. |
+
+Nothing is scaled: Frost is no harder to hold, the goods are no dearer and the
+crops are no slower. What changes is what a player has to decide — whether to
+keep fresh herbs for the apothecary or dry them, whether a day can spare a
+stoke, whether to fill two orders and walk twice or hold one back. Win a level
+and the next one opens; a glasshouse never won is played as it came, and a save
+from before this iteration counts as won at level 1.
+
+What the levels do, from `tools/simulate.ts` (seeds from 1000): 150 runs a row
+with the plain habits, 24 with the look-ahead player.
+
+| | Level 1 | Level 2 | Level 3 | Level 4 |
+|---|---|---|---|---|
+| Sensible — works the plan, keeps the larder tidy | 48.7% | 40.7% | 8.7% | 4.7% |
+| Careless — plays what it can, delivers late | 0.0% | 0.0% | 0.0% | 0.0% |
+| Skilled — looks a week ahead | 24 of 24 last playtest | | | 75.0% |
+
+So the plain player is slowed by the second level and stopped by the third, and
+the look-ahead player loses a quarter of its runs at the top level. That is
+still not the "about half" the owner asked for, and it is the honest place this
+iteration stops: the rules are all one decision each, and the top level wants
+one more of the same kind. A stoke that costs one of the day's plays is the
+candidate, and it can be measured with the same table.
 
 ## Iteration 4: a run you steer
 
@@ -230,6 +272,11 @@ reproduces it byte for byte.
   deliver it. The dot on Deliver is the play it takes.
 - **Tap the year's occasion** to set aside what you have of what it wants. With
   nothing to give, it opens the plan. So does the date.
+- **A win opens the next level** of that glasshouse. The pick says where each one
+  stands ("Level 3 · best 2"), a harder run says so by the date ("Year 1 of 3,
+  Walled garden, level 3"), and the page at the end of a won run says what the
+  next level would add. Level 1 is the house as it has always been: no rule of
+  its own.
 - **Light the stove** for one play, once a day.
 - **Cut back the hedge** from its bed. A sheet asks you to confirm.
 - **Tap a gauge, a day, a regular or a page** to read what it means. On a
@@ -247,8 +294,12 @@ reproduces it byte for byte.
 The rules are pure functions over one run state (`src/garden.ts`, with
 `calendar.ts`, `orders.ts` and `cards.ts` for the tables). `render.ts` turns
 the state into HTML, `art.ts`, `plants.ts` and `house.ts` draw the SVGs, and `main.ts` turns gestures
-into calls. That split let `tools/simulate.ts` play whole runs over the real
-rules (`npm run sim`):
+into calls. `levels.ts` holds the harder settings as a small table — one rule
+each, read through `settingOn(level, id)` — so level 1 is a house with nothing
+on and every level above adds exactly one thing. That split let
+`tools/simulate.ts` play whole runs over the real rules, at any level
+(`npm run sim`, or `node tools/simulate.ts 150 24 walled 4` for one house at one
+level):
 
 | Glasshouse | Player | Win rate | Median days | Est. minutes |
 |---|---|---|---|---|
@@ -284,11 +335,13 @@ There is **no sound**. The house decided on quiet nights for now.
 
 ## Tests and checks
 
-- `node --test tests/*.test.ts` runs 69 tests: the rules (calendar, crops,
+- `node --test tests/*.test.ts` runs 78 tests: the rules (calendar, crops,
   orders, the Gale, the hedge, strains, occasions, year rules, the walk, the
   stove, the glasshouses), saves (carried on exactly, old and damaged ones
-  ignored), whole runs to every ending with each day drawn, the words, the page's HTML, and the balance promises on a small
-  sample. The skilled player makes it take a minute or two.
+  ignored), whole runs to every ending with each day drawn, the words, the page's
+  HTML, the harder settings (each rule on its own, that level 1 holds none of
+  them, and that an old save is a level 1 run), and the balance promises on a
+  small sample. The skilled player makes it take a minute or two.
 - `npm run sim` prints the full balance table (about half an hour, nearly all of it
   the skilled player).
 - `NODE_PATH=/opt/node-tools/node_modules PW_CHROMIUM_PATH=/opt/pw-browsers/chromium node check.mjs`

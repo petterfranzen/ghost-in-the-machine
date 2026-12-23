@@ -308,8 +308,8 @@ function skilledDay(run: Run, looks: number, n: Tally): void {
 
 export const LOOKS = 4; // futures the skilled player imagines for each move, at first
 
-export function playRun(seed: number, style: Style, house: HouseId = 'walled', trace?: (run: Run) => void): Result {
-  const run = newRun(seed, house);
+export function playRun(seed: number, style: Style, house: HouseId = 'walled', trace?: (run: Run) => void, level = 1): Result {
+  const run = newRun(seed, house, level);
   const n: Tally = { actions: 0, plays: 0, choices: 0 };
   salt = seed * 1000;
   while (run.phase === 'play' && run.day <= LAST_DAY) {
@@ -329,8 +329,8 @@ export const estimateMinutes = (r: Result): number => (r.days * 10 + r.plays * 6
 export const median = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
 export interface Row { winRate: number; medianDays: number; medianMinutes: number }
-export function simulate(runs: number, style: Style, house: HouseId = 'walled', from = 1000): Row {
-  const results = Array.from({ length: runs }, (_, i) => playRun(from + i, style, house));
+export function simulate(runs: number, style: Style, house: HouseId = 'walled', from = 1000, level = 1): Row {
+  const results = Array.from({ length: runs }, (_, i) => playRun(from + i, style, house, undefined, level));
   return { winRate: results.filter((r) => r.won).length / runs, medianDays: median(results.map((r) => r.days)), medianMinutes: median(results.map(estimateMinutes)) };
 }
 
@@ -338,12 +338,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const runs = Number(process.argv[2] ?? 2000);
   const deep = Number(process.argv[3] ?? 100);
   const only = process.argv[4] as HouseId | undefined;
-  console.log(`${runs} runs a style (skilled ${deep}), seeds from 1000, goal ${BLOOM_GOAL} Bloom, Frost ${FROST_MAX}`);
+  const level = Number(process.argv[5] ?? 1);
+  console.log(`${runs} runs a style (skilled ${deep}), seeds from 1000, goal ${BLOOM_GOAL} Bloom, Frost ${FROST_MAX}, level ${level}`);
   console.log('| House | Style | Win rate | Median days | Est. minutes |');
   console.log('|---|---|---|---|---|');
   for (const house of only ? [only] : HOUSE_IDS) for (const style of STYLES) {
     if (house !== 'walled' && (HABITS as readonly string[]).includes(style)) continue;
-    const r = simulate(style === 'skilled' ? deep : runs, style, house);
+    const r = simulate(style === 'skilled' ? deep : runs, style, house, 1000, level);
     console.log(`| ${house} | ${style} | ${(r.winRate * 100).toFixed(1)}% | ${r.medianDays} | ${r.medianMinutes.toFixed(1)} |`);
   }
 }

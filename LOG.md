@@ -49,6 +49,7 @@ Hard-won rules for the next night. Keep them short and general.
 
 | Date | Lesson | Source |
 |---|---|---|
+| 2026-12-23 | A row of controls that scrolls sideways on a phone cannot live inside `check.mjs`'s layout pass: it wants every order ticket on screen and hit-testable at its corners and centre, so a ticket scrolled out of its column reads as "off the screen" and "covered". To make a row scroll, only the tickets in view may be in the DOM. | Sunhouse, 23 Dec |
 | 2026-12-07 | A first-run dialog is a compact card (about 420 px wide, centred), never a full-width bar: a shared primary-button style with `flex: 1` stretched Switchyard's Next button and its card across the screen. The portfolio thumbnail must show the game in play, not a tour or menu overlay: check the captured image before the strip merges. | Switchyard thumbnail, Petter |
 | 2026-12-07 | When an iteration is called a clone, change the core loop and the visual metaphor, not just the names, or it reads as a clone. | Sunhouse review, Petter |
 | 2026-12-06 | A game with stats and a run needs both explained on the first run: a skippable walkthrough that points at each stat and the enemy's intent, hold/hover/focus explanations on every card, stat and intent, and a visible map of where the run goes. And tune any stat that stacks with a simulator over the real rules: Growth that never faded let a growth-only player win 48% of runs; halving it each turn brought that to 19%. | Sunhouse review, 6 Dec |
