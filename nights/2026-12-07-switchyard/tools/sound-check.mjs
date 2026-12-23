@@ -93,6 +93,19 @@ await open();
 const offAgain = (await pressed()) === 'false';
 pass(offAgain, 'and remembered again when turned off');
 
+// Changing yard while paused must not leave the new run silent.
+await tab.locator('#sound').tap();
+await play();
+await tab.locator('#pause').tap();
+await tab.locator('#yards-btn').tap();
+await tab.locator('.plan:not([aria-current])').first().tap();
+await tab.waitForTimeout(300);
+const moved = await notes();
+await play();
+const after = (await notes()) - moved;
+pass(after > 0, `a yard changed to while paused is heard (${after} notes)`);
+await tab.locator('#sound').tap();
+
 pass(errors.length === 0, 'no console errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
 await browser.close();
-process.exit(errors.length === 0 && offAgain ? 0 : 1);
+process.exit(errors.length === 0 && offAgain && after > 0 ? 0 : 1);

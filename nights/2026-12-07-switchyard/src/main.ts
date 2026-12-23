@@ -522,6 +522,8 @@ function closeYards(): void {
 function goTo(key: YardKey): void {
   if (key !== state.yard) {
     best = bestOf(key);
+    // Through `setPaused`, not just the new run's flag: the sound has to come back too.
+    setPaused(false);
     openYard(state, key, best);
     writeStore('switchyard.yard', key);
     state.hint = YARDS[key].idea;

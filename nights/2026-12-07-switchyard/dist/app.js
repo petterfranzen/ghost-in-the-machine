@@ -3630,6 +3630,7 @@
   function goTo(key) {
     if (key !== state.yard) {
       best = bestOf(key);
+      setPaused(false);
       openYard(state, key, best);
       writeStore("switchyard.yard", key);
       state.hint = YARDS[key].idea;
