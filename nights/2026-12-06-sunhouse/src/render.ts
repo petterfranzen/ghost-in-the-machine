@@ -7,7 +7,7 @@ import { cardAs, CARDS, cropAs, CROPS, GOOD_NAME, GOODS, PAGES, PROCESSED_FROM, 
 import type { CardDef, Good, Strains } from './cards.ts';
 import { dayInfo, forecast, RUN_DAYS, SEASON_NAME, WEATHER_NAME, YEARS } from './calendar.ts';
 import {
-  BASKET_MAX, basketFull, BLIGHT_MAX, BLIGHT_SAFE, BLOOM_GOAL, canStoke, canTrade, cropOf, deliveryBloom, frostAhead, frostRelief, FROST_MAX, frostToday, GALE_JUMP,
+  BASKET_MAX, basketFull, BLIGHT_MAX, BLIGHT_SAFE, BLOOM_GOAL, canStoke, canTrade, cropOf, deliveryBloom, frostAhead, frostRelief, FROST_MAX, frostToday, galeBase,
   GALE_JUMP_PER_BLIGHT, galeJump, giveable, harvestYield, hedgeAvailable, HEDGE_POLLEN, hedgeStands, isRipe, PACE, PLANTERS_MAX, playCost, playsLeft, playsPerDay,
   showBloom, STOVE_WARMTH, targetsFor, thisYear, today, walkCost,
 } from './garden.ts';
@@ -474,7 +474,7 @@ function planLayer(r: Run): string {
     const here = now.year === i + 1;
     const head = y ? esc(OCCASIONS[y.id].name) : here ? 'Choose an occasion' : 'Two occasions to choose from';
     const state = y && !here ? `<span class="plan__state is-${y.state}">${YEAR_STATE[y.state]}</span>` : here ? `<span class="plan__state">Now: ${SEASON_NAME[now.season]}</span>` : '';
-    const gale = `Gale: Frost +${GALE_JUMP[i]}, and ${GALE_JUMP_PER_BLIGHT} per Blight.`;
+    const gale = `Gale: Frost +${galeBase(r, i + 1)}, and ${GALE_JUMP_PER_BLIGHT} per Blight.`;
     const aim = i < YEARS - 1 ? `Aim for ${PACE[i]} Bloom by then.` : `${BLOOM_GOAL} Bloom before it ends.`;
     const been = i + 1 < now.year;
     return `<li class="plan__year${here ? ' is-now' : ''}${been ? ' is-past' : ''}"><h2>Year ${i + 1}: ${head}${state}</h2>

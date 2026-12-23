@@ -653,7 +653,8 @@
   var SHARP_GALE = 3;
   var HARD_FROST = 2;
   var RUIN_FLOOR = 1;
-  var galeJump = (run2) => GALE_JUMP[today(run2).year - 1] + run2.blight * GALE_JUMP_PER_BLIGHT + (has(run2, "earlythaw") ? 2 : 0) + (has(run2, "manyhands") ? 3 : 0) + (yearRule(run2, "sharp") ? SHARP_GALE : 0);
+  var galeBase = (run2, year) => GALE_JUMP[year - 1] + (has(run2, "earlythaw") ? 2 : 0) + (has(run2, "manyhands") ? 3 : 0) + (run2.years.find((y) => y.year === year)?.rule === "sharp" ? SHARP_GALE : 0);
+  var galeJump = (run2) => galeBase(run2, today(run2).year) + run2.blight * GALE_JUMP_PER_BLIGHT;
   function beginDay(run2) {
     const info = today(run2);
     if (isSeasonStart(run2.day)) {
@@ -1799,7 +1800,7 @@
       const here = now.year === i + 1;
       const head = y ? esc(OCCASIONS[y.id].name) : here ? "Choose an occasion" : "Two occasions to choose from";
       const state = y && !here ? `<span class="plan__state is-${y.state}">${YEAR_STATE[y.state]}</span>` : here ? `<span class="plan__state">Now: ${SEASON_NAME[now.season]}</span>` : "";
-      const gale = `Gale: Frost +${GALE_JUMP[i]}, and ${GALE_JUMP_PER_BLIGHT} per Blight.`;
+      const gale = `Gale: Frost +${galeBase(r, i + 1)}, and ${GALE_JUMP_PER_BLIGHT} per Blight.`;
       const aim = i < YEARS - 1 ? `Aim for ${PACE[i]} Bloom by then.` : `${BLOOM_GOAL} Bloom before it ends.`;
       const been = i + 1 < now.year;
       return `<li class="plan__year${here ? " is-now" : ""}${been ? " is-past" : ""}"><h2>Year ${i + 1}: ${head}${state}</h2>

@@ -216,7 +216,7 @@ test('a changing crop shows both strains, and the hand shows the one you chose',
   for (const x of STRAINS.wheat) assert.ok(html.includes(x.name) && html.includes(x.text), x.id);
   choose(v.run, 1);
   v.run.hand = ['wheat'];
-  assert.ok(renderShell(v).includes(`<span class="card__name">${STRAINS.wheat[1].name}</span>`));
+  assert.ok(renderShell(v).replace(/\u00ad/g, '').includes(`<span class="card__name">${STRAINS.wheat[1].name}</span>`));
   assert.equal(cardTipById('wheat', v.run.strains).title, STRAINS.wheat[1].name);
 });
 

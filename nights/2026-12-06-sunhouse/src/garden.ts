@@ -474,7 +474,10 @@ export function draftOptions(rng: Rng): string[] {
 export const SHARP_GALE = 3;
 export const HARD_FROST = 2;
 export const RUIN_FLOOR = 1;
-export const galeJump = (run: Run): number => GALE_JUMP[today(run).year - 1] + run.blight * GALE_JUMP_PER_BLIGHT + (has(run, 'earlythaw') ? 2 : 0) + (has(run, 'manyhands') ? 3 : 0) + (yearRule(run, 'sharp') ? SHARP_GALE : 0);
+// What a year's Gale adds before Blight: the year, the pages you hold, a sharp year.
+export const galeBase = (run: Run, year: number): number => GALE_JUMP[year - 1] + (has(run, 'earlythaw') ? 2 : 0) + (has(run, 'manyhands') ? 3 : 0)
+  + (run.years.find((y) => y.year === year)?.rule === 'sharp' ? SHARP_GALE : 0);
+export const galeJump = (run: Run): number => galeBase(run, today(run).year) + run.blight * GALE_JUMP_PER_BLIGHT;
 
 // The morning: season turns, then the hand (once any choice is made).
 function beginDay(run: Run): void {

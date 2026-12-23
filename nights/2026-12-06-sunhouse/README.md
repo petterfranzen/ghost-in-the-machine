@@ -236,7 +236,23 @@ the state into HTML, `art.ts`, `plants.ts` and `house.ts` draw the SVGs, and `ma
 into calls. That split let `tools/simulate.ts` play whole runs over the real
 rules (`npm run sim`):
 
-@@TABLE@@
+| Glasshouse | Player | Win rate | Median days | Est. minutes |
+|---|---|---|---|---|
+| Walled garden | careless | 0.2% | 18 | 8.9 |
+| Walled garden | sensible | 36.3% | 28 | 15.0 |
+| Walled garden | skilled | 24 of 24 | 36 | 19.4 |
+| Sea wall | sensible | 29.4% | 28 | 15.0 |
+| Sea wall | skilled | 24 of 24 | 36 | 18.9 |
+| North slope | sensible | 14.4% | 26 | 15.7 |
+| North slope | skilled | 23 of 24 | 34 | 19.8 |
+| Old ruin | sensible | 6.7% | 26 | 14.0 |
+| Old ruin | skilled | 21 of 24 | 35 | 18.3 |
+| Walled garden | never-clear (keeps the hedge) | 36.1% | 37 | 18.6 |
+| Walled garden | skip-occasions | 14.0% | 26 | 13.6 |
+| Walled garden | deliver-now | 6.1% | 14 | 7.7 |
+| Walled garden | never-deliver, always-clear, seeds-only | 0.0% | 26 | 12.8 to 14.2 |
+
+1000 runs a row, 24 for the skilled player.
 
 *Careless* takes the first thing offered. *Sensible* follows a rule of thumb for
 everything. *Skilled* tries each move on imagined futures, seeing only what a
@@ -251,7 +267,7 @@ There is **no sound**. The house decided on quiet nights for now.
 
 ## Tests and checks
 
-- `node --test tests/*.test.ts` runs @@N@@ tests: the rules (calendar, crops,
+- `node --test tests/*.test.ts` runs 64 tests: the rules (calendar, crops,
   orders, the Gale, the hedge, strains, occasions, year rules, the walk, the
   stove, the glasshouses), saves (carried on exactly, old and damaged ones
   ignored), the words, the page's HTML, and the balance promises on a small
