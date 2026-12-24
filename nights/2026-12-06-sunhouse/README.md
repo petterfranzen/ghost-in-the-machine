@@ -15,13 +15,16 @@ focus it, and **?** has the rules on one page.
 
 ## Iterations
 
-- **23 December, iteration 5.** A harder setting for each glasshouse: win one and
-  the next level opens, in three steps of one new rule each — salt in the air, no
-  fuel, the long walk. Nothing is scaled, so what changes is the decisions, not
-  the numbers. The pick says the best level won ("Level 3 · best 2"), and the
-  Frost forecast says what its number assumes and counts what the basket would
-  bring ("30, 6 in the basket"). Old saves keep working: a run or a win from
-  before is a level 1 one.
+- **24 December, iteration 5.** A harder setting for each glasshouse: win one and
+  the next step opens, and every glasshouse climbs a ladder of its own — three or
+  four steps, one new rule each, none of them the house's own rule. Nothing is
+  scaled, so what changes is the decisions, not the numbers. Every level won is
+  there to pick, the pick says the best level won ("Level 3 · best 2"), and the
+  rules page and the three-year plan say what the level in force changes. The
+  Frost forecast now counts what the basket would really give ("31 if you
+  deliver") instead of assuming no deliveries at all. On a phone a regular's
+  orders are walked with an arrow either side. Old saves keep working: a run or a
+  win from before is a level 1 one.
 - **23 December, after QA.** Fixed: ending the last day short of the goal crashed
   the page and lost the run. The third Gale's arrival is now the end, as the texts
   say. The Frost forecast covers the whole Gale, crops that will rot say so the
@@ -41,37 +44,76 @@ focus it, and **?** has the rules on one page.
 ## Iteration 5: a harder setting
 
 The playtest verdict said skilled play nearly always won, and the owner wanted a
-real challenge. Each glasshouse now has four levels. Level 1 is the house as it
-came; every level above it adds one rule, and only one:
+real challenge. Every glasshouse now climbs a ladder of its own: three or four
+steps, each adding exactly one rule. A ladder never repeats the glasshouse's own
+rule, and never takes away the one thing that house cannot do without — the sea
+wall is not offered salt again, and the north slope keeps its stove.
 
-| Level | Setting | The rule |
-|---|---|---|
-| 2 | Salt in the air | Fresh goods spoil at every turn of the season, not only in a Gale. |
-| 3 | No fuel | The stove will not light. Frost is held off by Bloom alone. |
-| 4 | The long walk | Every delivery is its own walk to the village. |
+| Glasshouse | Level 2 | Level 3 | Level 4 | Level 5 |
+|---|---|---|---|---|
+| Walled garden | The long walk | Salt in the air | One order at a time | No fuel |
+| Sea wall | One order at a time | The long walk | No fuel | — |
+| North slope | One order at a time | Salt in the air | The long walk | — |
+| Old ruin | The long walk | One order at a time | Salt in the air | — |
+
+The four rules, in full:
+
+| Setting | The rule |
+|---|---|
+| The long walk | Every delivery is its own walk to the village. |
+| Salt in the air | Fresh goods spoil at every turn of the season, not only in a Gale. |
+| One order at a time | The basket takes one order: walk it to the village before filling another. |
+| No fuel | The stove will not light. Frost is held off by Bloom alone. |
 
 Nothing is scaled: Frost is no harder to hold, the goods are no dearer and the
 crops are no slower. What changes is what a player has to decide — whether to
 keep fresh herbs for the apothecary or dry them, whether a day can spare a
-stoke, whether to fill two orders and walk twice or hold one back. Win a level
-and the next one opens; a glasshouse never won is played as it came, and a save
-from before this iteration counts as won at level 1.
+stoke, whether to fill two orders and walk twice or carry them one at a time.
+Win a level and the next step opens; the glasshouses page says where each house
+stands ("Level 3 · best 2") and offers every level already won, so a harder
+setting is never a trap, and a save or a win from before the ladders existed
+counts as a level 1 one. The level a glasshouse will open at is the one after
+the best won, so a win always shows the new rule before it is played again.
 
-What the levels do, from `tools/simulate.ts` (seeds from 1000): 150 runs a row
-with the plain habits, 24 with the look-ahead player.
+The level in force is readable during the run as well: the rules page opens with
+it, and the three-year plan says what it turned on.
 
-| | Level 1 | Level 2 | Level 3 | Level 4 |
-|---|---|---|---|---|
-| Sensible — works the plan, keeps the larder tidy | 48.7% | 40.7% | 8.7% | 4.7% |
-| Careless — plays what it can, delivers late | 0.0% | 0.0% | 0.0% | 0.0% |
-| Skilled — looks a week ahead | 24 of 24 last playtest | | | 75.0% |
+**What the levels do**, from `tools/simulate.ts` (seeds from 1000; the skilled
+player looks a week ahead and sees only what a player sees).
 
-So the plain player is slowed by the second level and stopped by the third, and
-the look-ahead player loses a quarter of its runs at the top level. That is
-still not the "about half" the owner asked for, and it is the honest place this
-iteration stops: the rules are all one decision each, and the top level wants
-one more of the same kind. A stoke that costs one of the day's plays is the
-candidate, and it can be measured with the same table.
+| The plain player, every level | Level 1 | Level 2 | Level 3 | Level 4 | Level 5 |
+|---|---|---|---|---|---|
+| Walled garden | 56.7% | 46.7% | 36.7% | 16.7% | 1.7% |
+| Sea wall | 36.7% | 15.0% | 13.3% | 0.0% | — |
+| North slope | 21.7% | 10.0% | 8.3% | 13.3% | — |
+| Old ruin | 18.3% | 11.7% | 0.0% | 0.0% | — |
+
+Sixty runs a row, seeds from 1000. Level 1 is measured against the same runs on
+the main branch, so the ordinary game is unchanged to the run: 56.7%, 36.7%,
+21.7% and 18.3% both sides. The careless player (never watching the Frost) wins
+none of them at any level.
+
+The steps do not all bite equally — the long walk costs a plain player a few
+points, one order at a time costs a lot, and no fuel is the one that ends runs.
+They climb in that order for a reason: each one is met only after a win at the
+level below, and the walled garden, which has the room for it, carries all four.
+A look-ahead player's own numbers are in the pull request; the sample is small
+because each of its runs simulates a week of days ahead at every move.
+
+### Two clearer texts, and a phone
+
+The Frost forecast used to read "Would end the run: 34" — the sum of every night
+to the Gale, assuming no more deliveries at all. That frightens a player
+carrying a full basket for no reason, so it now counts the basket: the Frost a
+delivery takes off (never below 0) and the Blight each delivery adds, which
+lifts the Gale's jump. Where the basket is worth carrying the number falls and
+the note says so ("31 if you deliver"); where it cannot help, the note says that
+instead ("32 without delivering"); with an empty basket it is still "32 without
+more deliveries". The bar turns red only when even the best line loses the run.
+
+On a phone a regular's orders are stacked, and more than one looked like one. Now
+they are walked one at a time, with an arrow either side and a count between
+them ("1 of 2"), so it is plain how many there are and how to reach them.
 
 ## Iteration 4: a run you steer
 
@@ -272,11 +314,15 @@ reproduces it byte for byte.
   deliver it. The dot on Deliver is the play it takes.
 - **Tap the year's occasion** to set aside what you have of what it wants. With
   nothing to give, it opens the plan. So does the date.
-- **A win opens the next level** of that glasshouse. The pick says where each one
-  stands ("Level 3 · best 2"), a harder run says so by the date ("Year 1 of 3,
-  Walled garden, level 3"), and the page at the end of a won run says what the
-  next level would add. Level 1 is the house as it has always been: no rule of
+- **A win opens the next step** of that glasshouse's ladder. The glasshouses page
+  says where each one stands ("Level 3 · best 2") and shows a chip for every
+  level won, so any of them can be played again; a harder run says so by the
+  date ("Year 1 of 3, Walled garden, level 3"); the page at the end of a won run
+  says what the next step would add. The rules page and the three-year plan read
+  out the level in force. Level 1 is the house as it has always been: no rule of
   its own.
+- **Walk a regular's orders** on a phone with the arrows either side of them
+  ("1 of 2"). On a desktop they are all in the column at once.
 - **Light the stove** for one play, once a day.
 - **Cut back the hedge** from its bed. A sheet asks you to confirm.
 - **Tap a gauge, a day, a regular or a page** to read what it means. On a
@@ -294,9 +340,10 @@ reproduces it byte for byte.
 The rules are pure functions over one run state (`src/garden.ts`, with
 `calendar.ts`, `orders.ts` and `cards.ts` for the tables). `render.ts` turns
 the state into HTML, `art.ts`, `plants.ts` and `house.ts` draw the SVGs, and `main.ts` turns gestures
-into calls. `levels.ts` holds the harder settings as a small table — one rule
-each, read through `settingOn(level, id)` — so level 1 is a house with nothing
-on and every level above adds exactly one thing. That split let
+into calls. `levels.ts` holds the harder settings as one small table, and
+a ladder per glasshouse over it — one rule each, read through `settingOn(run,
+id)` — so level 1 is a house with nothing on, every level above adds exactly one
+thing, and no ladder repeats a house's own rule. That split let
 `tools/simulate.ts` play whole runs over the real rules, at any level
 (`npm run sim`, or `node tools/simulate.ts 150 24 walled 4` for one house at one
 level):
@@ -335,12 +382,14 @@ There is **no sound**. The house decided on quiet nights for now.
 
 ## Tests and checks
 
-- `node --test tests/*.test.ts` runs 78 tests: the rules (calendar, crops,
+- `node --test tests/*.test.ts` runs 81 tests: the rules (calendar, crops,
   orders, the Gale, the hedge, strains, occasions, year rules, the walk, the
   stove, the glasshouses), saves (carried on exactly, old and damaged ones
   ignored), whole runs to every ending with each day drawn, the words, the page's
   HTML, the harder settings (each rule on its own, that level 1 holds none of
-  them, and that an old save is a level 1 run), and the balance promises on a
+  them, the ladders per glasshouse, that a win opens one step and no further,
+  that a level past the ladder is trimmed rather than lost, and that the forecast
+  counts the basket), and the balance promises on a
   small sample. The skilled player makes it take a minute or two.
 - `npm run sim` prints the full balance table (about half an hour, nearly all of it
   the skilled player).
