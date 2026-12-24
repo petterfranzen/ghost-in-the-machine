@@ -7,13 +7,16 @@ import type { CardDef, Good, Strains } from './cards.ts';
 import { SEASON_DAYS, SEASON_NAME, WEATHER_NAME } from './calendar.ts';
 import type { Season, Weather } from './calendar.ts';
 import {
-  BASKET_MAX, BLIGHT_MAX, BLIGHT_SAFE, BLIGHT_SEASON_DROP, BLOOM_GOAL, FROST_MAX, FROST_PER_DAY, GALE_JUMP,
+  BASKET_MAX, basketCap, BLIGHT_MAX, BLIGHT_SAFE, BLIGHT_SEASON_DROP, BLOOM_GOAL, FROST_MAX, FROST_PER_DAY, GALE_JUMP,
   GALE_JUMP_PER_BLIGHT, HEDGE_FLOOR, HEDGE_GROWTH, HEDGE_POLLEN, HEDGE_YIELD, PACE, STOVE_WARMTH,
 } from './garden.ts';
 import { REGULAR_INFO } from './orders.ts';
 import type { Order, RegularId } from './orders.ts';
 import { OCCASIONS, YEAR_RULES } from './year.ts';
 import type { OccasionOffer } from './year.ts';
+import { settingOn } from './levels.ts';
+import type { SettingId } from './levels.ts';
+import type { Run } from './garden.ts';
 
 export interface Tip {
   title: string;
@@ -67,6 +70,23 @@ export const RULES: [string, string][] = [
   ['Blight', `Above ${BLIGHT_SAFE}, each level takes 1 from every harvest. Every level adds ${GALE_JUMP_PER_BLIGHT} to a Gale’s Frost and withers one growing crop.`],
   ['The Gale', `Frost jumps ${GALE_JUMP[0]} in year 1 and ${GALE_JUMP[1]} in year 2. Ripe crops left out rot. For ${SEASON_DAYS.gale} days nothing grows and nobody trades.`],
 ];
+
+// The same rules, said for the level the run in hand is played at: the level
+// change a rule, so the page has to change with it.
+const RULE_EXTRAS: Record<string, [SettingId, string][]> = {
+  'A day': [['nofuel', 'Here the stove will not light.'], ['longwalk', 'Here every delivery is its own walk.']],
+  Goods: [['salt', 'Here fresh goods spoil at every turn of the season too.']],
+  Orders: [['onehold', 'Here the basket takes a single order.']],
+};
+
+export function ruleLines(run: Run): [string, string][] {
+  const cap = basketCap(run);
+  return RULES.map(([k, d]) => {
+    const said = k === 'Orders' ? d.replace(`room for ${BASKET_MAX}`, `room for ${cap}`) : d;
+    const extra = (RULE_EXTRAS[k] ?? []).filter(([id]) => settingOn(run, id)).map(([, text]) => text).join(' ');
+    return [k, extra ? `${said} ${extra}` : said];
+  });
+}
 
 export type BarName = 'bloom' | 'frost' | 'blight';
 

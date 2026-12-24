@@ -248,28 +248,32 @@
   var HOUSE_IDS = Object.keys(HOUSES);
 
   // src/levels.ts
-  var SETTINGS = [
-    {
-      id: "salt",
-      name: "Salt in the air",
-      text: "Fresh goods spoil at every turn of the season, not only in a Gale."
-    },
-    {
-      id: "nofuel",
-      name: "No fuel",
-      text: "The stove will not light. Frost is held off by Bloom alone."
-    },
-    {
-      id: "longwalk",
-      name: "The long walk",
-      text: "Every delivery is its own walk to the village."
-    }
+  var SETTING_LIST = [
+    { id: "longwalk", name: "The long walk", text: "Every delivery is its own walk to the village." },
+    { id: "salt", name: "Salt in the air", text: "Fresh goods spoil at every turn of the season, not only in a Gale." },
+    { id: "onehold", name: "One order at a time", text: "The basket takes one order: walk it to the village before filling another." },
+    { id: "nofuel", name: "No fuel", text: "The stove will not light. Frost is held off by Bloom alone." }
   ];
-  var TOP_LEVEL = SETTINGS.length + 1;
-  var index = (id) => SETTINGS.findIndex((s) => s.id === id);
-  var settingOn = (level, id) => index(id) > -1 && index(id) < level - 1;
-  var levelNews = (level) => level <= 1 ? "" : SETTINGS[level - 2].text;
-  var levelToTry = (best2 = 0) => Math.min(TOP_LEVEL, Math.max(1, best2) + (best2 > 0 ? 1 : 0));
+  var SETTINGS = Object.fromEntries(SETTING_LIST.map((s) => [s.id, s]));
+  var SETTING_IDS = SETTING_LIST.map((s) => s.id);
+  var LADDERS = {
+    walled: ["longwalk", "salt", "onehold", "nofuel"],
+    sea: ["onehold", "longwalk", "nofuel"],
+    north: ["onehold", "salt", "longwalk"],
+    ruin: ["longwalk", "onehold", "salt"]
+  };
+  var ladderFor = (house2) => LADDERS[house2];
+  var topLevel = (house2) => LADDERS[house2].length + 1;
+  var stepsAt = (house2, level) => LADDERS[house2].slice(0, Math.max(0, level - 1));
+  var settingOn = (run2, id) => stepsAt(run2.house, run2.level).includes(id);
+  var settingsAt = (house2, level) => stepsAt(house2, level).map((id) => SETTINGS[id]);
+  var levelName = (level) => level <= 1 ? "The usual setting" : `Level ${level}`;
+  var levelNews = (house2, level) => {
+    const steps = ladderFor(house2);
+    return level >= 2 && level <= steps.length + 1 ? SETTINGS[steps[level - 2]].text : "";
+  };
+  var levelToTry = (house2, best2) => Math.min(topLevel(house2), Math.max(1, Math.floor(best2) + 1));
+  var levelsOpen = (house2, best2) => Array.from({ length: levelToTry(house2, best2) }, (_, i) => i + 1);
 
   // src/orders.ts
   var REGULARS = ["baker", "apothecary", "florist"];
@@ -473,8 +477,8 @@
     const crop = CARDS[id]?.crop;
     return crop && cropOf(run2, crop).free ? 0 : 1;
   }
-  function blockedReason(run2, index2) {
-    const card = CARDS[run2.hand[index2]];
+  function blockedReason(run2, index) {
+    const card = CARDS[run2.hand[index]];
     if (!card || busy(run2)) return "Not now.";
     if (playsLeft(run2) < playCost(run2, card.id)) return "No plays left today. End the day.";
     if (card.target === "empty" && !run2.planters.some((p) => p.crop === null)) return "Every planter is full. Harvest one first.";
@@ -483,19 +487,19 @@
     if (card.id === "prune" && run2.blight <= run2.blightFloor) return "There is no blight to cut out.";
     return null;
   }
-  function targetsFor(run2, index2) {
-    const card = CARDS[run2.hand[index2]];
+  function targetsFor(run2, index) {
+    const card = CARDS[run2.hand[index]];
     if (!card) return [];
     if (card.target === "empty") return run2.planters.flatMap((p, i) => p.crop === null ? [i] : []);
     if (card.target === "crop") return run2.planters.flatMap((p, i) => isGrowing(run2, p) ? [i] : []);
-    if (card.target === "hand") return run2.hand.flatMap((_, i) => i !== index2 ? [i] : []);
+    if (card.target === "hand") return run2.hand.flatMap((_, i) => i !== index ? [i] : []);
     return [];
   }
-  var needsTarget = (card, run2, index2) => card.target === "empty" || card.target === "crop" || card.target === "hand" && targetsFor(run2, index2).length > 0;
-  function playCard(run2, index2, target = -1) {
-    const card = CARDS[run2.hand[index2]];
-    if (!card || blockedReason(run2, index2)) return false;
-    if (needsTarget(card, run2, index2) && !targetsFor(run2, index2).includes(target)) return false;
+  var needsTarget = (card, run2, index) => card.target === "empty" || card.target === "crop" || card.target === "hand" && targetsFor(run2, index).length > 0;
+  function playCard(run2, index, target = -1) {
+    const card = CARDS[run2.hand[index]];
+    if (!card || blockedReason(run2, index)) return false;
+    if (needsTarget(card, run2, index) && !targetsFor(run2, index).includes(target)) return false;
     const planter = run2.planters[target];
     switch (card.id) {
       case "water":
@@ -519,7 +523,7 @@
           const gone = run2.hand[target];
           run2.deck.splice(run2.deck.indexOf(gone), 1);
           run2.hand.splice(target, 1);
-          if (target < index2) index2 -= 1;
+          if (target < index) index -= 1;
           run2.notes.push(`${CARDS[gone].name} composted: it leaves your deck.`);
         }
         break;
@@ -537,7 +541,7 @@
         }
     }
     run2.plays += playCost(run2, card.id);
-    run2.hand.splice(index2, 1);
+    run2.hand.splice(index, 1);
     run2.discard.push(card.id);
     return true;
   }
@@ -552,8 +556,8 @@
     return out;
   }
   var showBloom = (run2, p) => p.crop && run2.weather[run2.day] === "sun" ? cropOf(run2, p.crop).show ?? 0 : 0;
-  function harvest(run2, index2) {
-    const p = run2.planters[index2];
+  function harvest(run2, index) {
+    const p = run2.planters[index];
     if (!p || !isRipe(run2, p) || busy(run2)) return false;
     const id = p.crop;
     const crop = cropOf(run2, id);
@@ -581,7 +585,8 @@
     return true;
   }
   var BASKET_MAX = 3;
-  var basketFull = (run2) => run2.held.length >= BASKET_MAX;
+  var basketCap = (run2) => settingOn(run2, "onehold") ? 1 : BASKET_MAX;
+  var basketFull = (run2) => run2.held.length >= basketCap(run2);
   function fillOrder(run2, id) {
     if (!canTrade(run2) || busy(run2) || basketFull(run2)) return false;
     for (const regular of REGULARS) {
@@ -596,7 +601,7 @@
     return false;
   }
   var deliveryBloom = (run2, order2) => order2.bloom + (has(run2, "patience") && order2.filledDay < run2.day ? 2 : 0);
-  var walkCost = (run2) => run2.walkedDay === run2.day && !yearRule(run2, "mud") && !settingOn(run2.level, "longwalk") ? 0 : 1;
+  var walkCost = (run2) => run2.walkedDay === run2.day && !yearRule(run2, "mud") && !settingOn(run2, "longwalk") ? 0 : 1;
   var canDeliver = (run2) => canTrade(run2) && !busy(run2) && playsLeft(run2) >= walkCost(run2);
   function deliver(run2, id) {
     const i = run2.held.findIndex((o) => o.id === id);
@@ -615,7 +620,7 @@
     return true;
   }
   var STOVE_WARMTH = 2;
-  var canStoke = (run2) => !settingOn(run2.level, "nofuel") && !busy(run2) && playsLeft(run2) > 0 && run2.stokedDay !== run2.day && run2.frost > 0;
+  var canStoke = (run2) => !settingOn(run2, "nofuel") && !busy(run2) && playsLeft(run2) > 0 && run2.stokedDay !== run2.day && run2.frost > 0;
   function stoke(run2) {
     if (!canStoke(run2)) return false;
     run2.plays += 1;
@@ -660,13 +665,13 @@
     if (option === null) {
       if (choice2.kind !== "draft") return false;
     } else {
-      const picked = choice2.options[option];
-      if (!picked) return false;
-      if (choice2.kind === "occasion") run2.years.push({ ...picked, year: today(run2).year, given: {}, state: "open" });
-      else if (choice2.kind === "strain") run2.strains[choice2.crop] = picked;
+      const picked2 = choice2.options[option];
+      if (!picked2) return false;
+      if (choice2.kind === "occasion") run2.years.push({ ...picked2, year: today(run2).year, given: {}, state: "open" });
+      else if (choice2.kind === "strain") run2.strains[choice2.crop] = picked2;
       else {
-        run2.deck.push(picked);
-        run2.hand.push(picked);
+        run2.deck.push(picked2);
+        run2.hand.push(picked2);
       }
     }
     if (option === null) drawCards(run2, 1);
@@ -694,7 +699,7 @@
     const info = today(run2);
     if (isSeasonStart(run2.day)) {
       if (run2.day > 0 && info.season !== "gale") setBlight(run2, run2.blight + (info.season === "summer" && yearRule(run2, "close") ? 1 : -BLIGHT_SEASON_DROP));
-      if (info.season === "summer" && (run2.house === "sea" || settingOn(run2.level, "salt"))) spoil(run2);
+      if (info.season === "summer" && (run2.house === "sea" || settingOn(run2, "salt"))) spoil(run2);
       if (info.season === "gale") galeArrives(run2);
       else for (const r of REGULARS) {
         run2.offers[r] = makeOffers(r, info.year, run2.rng, run2.nextId);
@@ -763,7 +768,7 @@
     const none = { rots: [], spoils: 0 };
     if (run2.phase !== "play" || run2.day >= LAST_DAY || next.dayOfSeason !== 0) return none;
     const spoils = has(run2, "cellar") ? 0 : RAW.reduce((s, g) => s + run2.larder[g], 0);
-    if (next.season === "summer") return run2.house === "sea" || settingOn(run2.level, "salt") ? { rots: [], spoils } : none;
+    if (next.season === "summer") return run2.house === "sea" || settingOn(run2, "salt") ? { rots: [], spoils } : none;
     if (next.season !== "gale") return none;
     return {
       rots: run2.planters.flatMap((p, i) => p.crop && !p.cloche && !cropOf(run2, p.crop).galeproof && p.growth + growthToday(run2, p, run2.weather[run2.day]) >= cropOf(run2, p.crop).days ? [i] : []),
@@ -832,6 +837,19 @@
     ["Blight", `Above ${BLIGHT_SAFE}, each level takes 1 from every harvest. Every level adds ${GALE_JUMP_PER_BLIGHT} to a Gale\u2019s Frost and withers one growing crop.`],
     ["The Gale", `Frost jumps ${GALE_JUMP[0]} in year 1 and ${GALE_JUMP[1]} in year 2. Ripe crops left out rot. For ${SEASON_DAYS.gale} days nothing grows and nobody trades.`]
   ];
+  var RULE_EXTRAS = {
+    "A day": [["nofuel", "Here the stove will not light."], ["longwalk", "Here every delivery is its own walk."]],
+    Goods: [["salt", "Here fresh goods spoil at every turn of the season too."]],
+    Orders: [["onehold", "Here the basket takes a single order."]]
+  };
+  function ruleLines(run2) {
+    const cap = basketCap(run2);
+    return RULES.map(([k, d]) => {
+      const said = k === "Orders" ? d.replace(`room for ${BASKET_MAX}`, `room for ${cap}`) : d;
+      const extra = (RULE_EXTRAS[k] ?? []).filter(([id]) => settingOn(run2, id)).map(([, text]) => text).join(" ");
+      return [k, extra ? `${said} ${extra}` : said];
+    });
+  }
   function barTip(bar) {
     const title = { bloom: "Bloom", frost: "Frost", blight: "Blight" }[bar];
     const extra = bar === "blight" ? ` It fades ${BLIGHT_SEASON_DROP} each new Thaw and High summer (in a year of close air, not that summer); Prune, Compost and marigolds cut it. It never falls below its floor (the hedge raises it). Max ${BLIGHT_MAX}.` : "";
@@ -1515,13 +1533,13 @@
     const raw = read2(storage2, BEST_KEY);
     if (!raw || typeof raw !== "object") return {};
     const at = raw;
-    const kept = HOUSE_IDS.filter((id) => num(at[id]) && Number.isInteger(at[id]) && at[id] >= 1).map((id) => [id, Math.min(TOP_LEVEL, at[id])]);
+    const kept = HOUSE_IDS.filter((id) => num(at[id]) && Number.isInteger(at[id]) && at[id] >= 1).map((id) => [id, Math.min(topLevel(id), at[id])]);
     return Object.fromEntries(kept);
   }
   function addBest(storage2, house2, level) {
     const all = { ...loadBest(storage2) };
     const other = all[house2] ?? 0;
-    if (level > other) all[house2] = Math.min(TOP_LEVEL, level);
+    if (level > other) all[house2] = Math.min(topLevel(house2), level);
     write(storage2, BEST_KEY, all);
     return all;
   }
@@ -1547,10 +1565,10 @@
     const raw = read2(storage2, RUN_KEY);
     if (!raw || typeof raw !== "object") return null;
     try {
-      const ok = raw.house in HOUSES && raw.phase === "play" && num(raw.rngState) && num(raw.day) && raw.day >= 0 && raw.day < RUN_DAYS && [raw.bloom, raw.frost, raw.blight, raw.blightFloor, raw.plays, raw.nextId, raw.walkedDay, raw.stokedDay, raw.clearedYear, raw.seed].every(num) && [raw.deck, raw.draw, raw.hand, raw.discard].every((pile) => known(pile, CARDS)) && known(raw.pages, PAGES) && raw.planters.every((p) => (p.crop === null || p.crop in CROPS) && num(p.growth)) && raw.years.every((y) => offer(y) && wants(y.given)) && Object.entries(raw.strains).every(([crop, s]) => STRAINS[crop]?.some((x) => x.id === s)) && REGULARS.every((r) => Array.isArray(raw.offers[r]) && raw.offers[r].every(order) && num(raw.stats.deliveredTo[r].count)) && raw.held.every((o) => order(o) && num(o.filledDay)) && (raw.level === void 0 || num(raw.level) && Number.isInteger(raw.level) && raw.level >= 1 && raw.level <= TOP_LEVEL) && raw.pending.every(choice) && Array.isArray(raw.notes) && raw.weather.length === RUN_DAYS && GOODS.every((g) => num(raw.larder[g])) && Object.values(raw.picked).every(num);
+      const ok = raw.house in HOUSES && raw.phase === "play" && num(raw.rngState) && num(raw.day) && raw.day >= 0 && raw.day < RUN_DAYS && [raw.bloom, raw.frost, raw.blight, raw.blightFloor, raw.plays, raw.nextId, raw.walkedDay, raw.stokedDay, raw.clearedYear, raw.seed].every(num) && [raw.deck, raw.draw, raw.hand, raw.discard].every((pile) => known(pile, CARDS)) && known(raw.pages, PAGES) && raw.planters.every((p) => (p.crop === null || p.crop in CROPS) && num(p.growth)) && raw.years.every((y) => offer(y) && wants(y.given)) && Object.entries(raw.strains).every(([crop, s]) => STRAINS[crop]?.some((x) => x.id === s)) && REGULARS.every((r) => Array.isArray(raw.offers[r]) && raw.offers[r].every(order) && num(raw.stats.deliveredTo[r].count)) && raw.held.every((o) => order(o) && num(o.filledDay)) && (raw.level === void 0 || num(raw.level) && Number.isInteger(raw.level) && raw.level >= 1) && raw.pending.every(choice) && Array.isArray(raw.notes) && raw.weather.length === RUN_DAYS && GOODS.every((g) => num(raw.larder[g])) && Object.values(raw.picked).every(num);
       if (!ok) return null;
       const { rngState, ...run2 } = raw;
-      const back = { ...run2, level: run2.level ?? 1, rng: mulberry32(rngState) };
+      const back = { ...run2, level: Math.min(run2.level ?? 1, topLevel(run2.house)), rng: mulberry32(rngState) };
       if (!back.dealt) deal(back);
       return back;
     } catch {
@@ -1627,12 +1645,24 @@
     const frostNote = `+${frostToday(r, r.weather[r.day])} tonight, +${galeJump(r)} as the Gale lands`;
     const feeds = r.blight && !last ? `Gale +${r.blight * GALE_JUMP_PER_BLIGHT}` : "";
     const blightNote = r.blight > BLIGHT_SAFE ? [`Harvests \u2212${r.blight - BLIGHT_SAFE}`, feeds].filter(Boolean).join(", ") : feeds || `Harvests safe to ${BLIGHT_SAFE}`;
-    const ready = r.held.reduce((s, o) => s + deliveryBloom(r, o), 0);
     const ahead = frostAhead(r);
-    const over = ahead !== null && ahead >= FROST_MAX;
-    const fatal = over && ahead - ready >= FROST_MAX;
-    const coming = ahead === null ? "" : `<span class="ribbon__ahead${fatal ? " is-fatal" : ""}" style="left:${(r.frost / FROST_MAX * 100).toFixed(1)}%;width:${((Math.min(ahead, FROST_MAX) - r.frost) / FROST_MAX * 100).toFixed(1)}%"></span>`;
-    const frostSays = ahead === null ? last ? `+${frostToday(r, r.weather[r.day])} tonight` : frostNote : fatal ? `${ahead} without more deliveries` : over ? `${ahead}, ${ready} in the basket` : last ? `${ahead} on the last evening` : `${ahead} after the Gale`;
+    const held = r.held.length;
+    const bloom = r.held.reduce((s, o) => s + deliveryBloom(r, o), 0);
+    const galeSoon = !last && info.season === "summer";
+    const relief = Math.min(r.frost, bloom);
+    const withBasket = ahead === null ? null : ahead - relief + (galeSoon ? held * GALE_JUMP_PER_BLIGHT : 0);
+    const best2 = ahead === null || withBasket === null ? null : Math.min(ahead, withBasket);
+    const over = best2 !== null && best2 >= FROST_MAX;
+    const says = () => {
+      if (ahead === null) return last ? `+${frostToday(r, r.weather[r.day])} tonight` : frostNote;
+      if (over) {
+        if (!held) return `${ahead} without more deliveries`;
+        return withBasket !== null && withBasket < ahead ? `${best2} if you deliver` : withBasket !== null && withBasket > ahead ? `${ahead} without delivering` : `${ahead}, basket or not`;
+      }
+      return last ? `${ahead} on the last evening` : `${ahead} after the Gale`;
+    };
+    const frostSays = says();
+    const coming = best2 === null ? "" : `<span class="ribbon__ahead${over ? " is-fatal" : ""}" style="left:${(r.frost / FROST_MAX * 100).toFixed(1)}%;width:${(Math.max(0, Math.min(best2, FROST_MAX) - r.frost) / FROST_MAX * 100).toFixed(1)}%"></span>`;
     const due = PACE[info.year - 1];
     const bloomNote = last ? `${due} before the Gale` : r.bloom >= due ? `${due} by this Gale: there` : `${due} by this Gale`;
     const pace = PACE.slice(0, -1).map((n) => `<span class="ribbon__pace${r.bloom >= n ? " is-past" : ""}" style="left:${(n / BLOOM_GOAL * 100).toFixed(1)}%"></span>`).join("");
@@ -1778,12 +1808,15 @@
     const gale = today(r).season === "gale";
     const regs = REGULARS.map((id) => {
       const info = REGULAR_INFO[id];
-      const orders = r.offers[id].slice(0, hides(v, "second") ? 1 : 2).map((o) => orderHtml(r, o));
+      const list = r.offers[id].slice(0, hides(v, "second") ? 1 : 2);
+      const page = list.length ? Math.abs(v.orderPage?.[id] ?? 0) % list.length : 0;
+      const orders = v.wide ? list.map((o) => orderHtml(r, o)) : list.length ? [orderHtml(r, list[page])] : [];
+      const pager = v.wide || list.length < 2 ? "" : `<div class="orders__steps"><button class="orders__step" type="button" data-back="${id}" aria-label="The previous order">&#8249;</button><span class="orders__count">${page + 1} of ${list.length}</span><button class="orders__step" type="button" data-onward="${id}" aria-label="The next order">&#8250;</button></div>`;
       const waiting2 = v.wide ? [] : r.held.filter((o) => o.regular === id).map((o) => heldHtml(r, o, false));
       const note = gale ? waiting2.length ? "" : "Shut in by the Gale." : orders.length || waiting2.length ? "" : "Nothing more this season.";
       return `<article class="regular">
       <button class="regular__who" type="button" data-tip="regular:${id}" aria-label="${esc(`${info.name}, ${info.title}. Likes ${info.likes}`)}">${portraitSvg(id)}<span class="regular__words"><span class="regular__name">${esc(info.name)}</span><span class="regular__title">${esc(info.title.replace("the ", ""))}</span></span></button>
-      <div class="regular__orders">${note ? `<p class="regular__note">${note}</p>` : ""}${waiting2.join("")}${orders.join("")}</div>
+      <div class="regular__orders">${note ? `<p class="regular__note">${note}</p>` : ""}${waiting2.join("")}${orders.join("")}${pager}</div>
     </article>`;
     }).join("");
     const goods = GOODS.map((g) => `<button class="good${r.larder[g] ? "" : " is-none"}" type="button" data-tip="good:${g}" data-good="${g}" aria-label="${r.larder[g]} ${GOOD_NAME[g]}">${goodSvg(g)}<b>${r.larder[g]}</b><span>${g}</span></button>`).join("");
@@ -1792,7 +1825,7 @@
     const report = galeReport(r, v.wide === true);
     if (!v.wide) return `<section class="village" data-coach="village" aria-label="The village">${larder}${report}${regulars}</section>`;
     const held = r.held.map((o) => heldHtml(r, o, true)).join("");
-    const basket = `<div class="basket"><h2 class="heading">Basket <span class="heading__count">${r.held.length} of ${BASKET_MAX}</span></h2><div class="basket__list">${held || '<p class="basket__empty">Filled orders wait here. The walk to deliver them takes a play.</p>'}</div></div>`;
+    const basket = `<div class="basket"><h2 class="heading">Basket <span class="heading__count">${r.held.length} of ${basketCap(r)}</span></h2><div class="basket__list">${held || '<p class="basket__empty">Filled orders wait here. The walk to deliver them takes a play.</p>'}</div></div>`;
     return `<section class="village" data-coach="village" aria-label="The village">${hides(v, "year") ? "" : occasionHtml(r, true)}${regulars}${larder}${tagsInHeader(v) ? "" : pageTags(r)}${report}${basket}</section>`;
   }
   function warning(r) {
@@ -1827,7 +1860,7 @@
     <div class="hand${r.hand.length > 6 ? " hand--full" : ""}" data-hand style="--n:${Math.max(5, r.hand.length)}">${cards || `<p class="hand__empty">${r.pending.length ? "" : "No cards left in hand."}</p>`}</div>
     <div class="actions">
       <span class="plays" aria-label="${plural(left, "play")} left today"><span class="plays__dots" aria-hidden="true">${dots}</span><span class="plays__text">${plural(left, "play")}<span class="plays__left"> left</span></span></span>
-      ${hides(v, "stove") ? "" : `<button class="stove${canStoke(r) ? "" : " is-out"}" type="button" data-stoke data-tip="stove" aria-label="Light the stove: takes one play, Frost minus ${STOVE_WARMTH}. Once a day.">${flameSvg()}<span class="stove__words"><b>Stove</b><span>Frost${NB}\u2212${STOVE_WARMTH}</span></span></button>`}
+      ${hides(v, "stove") || settingOn(r, "nofuel") ? "" : `<button class="stove${canStoke(r) ? "" : " is-out"}" type="button" data-stoke data-tip="stove" aria-label="Light the stove: takes one play, Frost minus ${STOVE_WARMTH}. Once a day.">${flameSvg()}<span class="stove__words"><b>Stove</b><span>Frost${NB}\u2212${STOVE_WARMTH}</span></span></button>`}
       ${v.wide ? "" : endButton}
     </div>
   </footer>`;
@@ -1920,9 +1953,13 @@
     <div class="sheet__btns">${action}<button class="${action ? "quiet" : "primary"}" type="button" data-close>${action ? "Not now" : "Close"}</button></div></div></div>`;
   }
   function rulesLayer(v) {
+    const r = v.run;
+    const mine = settingsAt(r.house, r.level);
+    const level = mine.length ? `<div class="rules__level"><h2>${esc(levelName(r.level))} in the ${esc(HOUSES[r.house].name.toLowerCase())}</h2><ul>${mine.map((set) => `<li><b>${esc(set.name)}.</b> ${esc(set.text)}</li>`).join("")}</ul><p>Level 1 is the glasshouse as it came. The level is picked on the glasshouses page.</p></div>` : "";
     return `<div class="layer" data-close-backdrop><div class="sheet sheet--rules" role="dialog" aria-modal="true" aria-labelledby="rules-title">
     <h1 id="rules-title">How to play</h1>
-    <dl class="rules">${RULES.map(([k, d]) => `<div><dt>${esc(k)}</dt><dd>${esc(d)}</dd></div>`).join("")}</dl>
+    ${level}
+    <dl class="rules">${ruleLines(r).map(([k, d]) => `<div><dt>${esc(k)}</dt><dd>${esc(d)}</dd></div>`).join("")}</dl>
     <p>${v.finePointer ? "Hover anything to read it, or click a gauge, a day or a planter." : "Hold anything to read it."}</p>
     <div class="sheet__btns"><button class="quiet" type="button" data-coach-start>Show me round</button><button class="primary" type="button" data-close>Close</button></div></div></div>`;
   }
@@ -1952,9 +1989,11 @@
     }).join("");
     const give2 = y0 && Object.keys(giveable(r)).length ? '<button class="quiet" type="button" data-give>Set aside what you have</button>' : "";
     const house2 = HOUSES[r.house];
+    const level = r.level > 1 ? `<p class="plan__level"><b>${esc(levelName(r.level))}</b> \xB7 ${settingsAt(r.house, r.level).map((x) => `<b>${esc(x.name)}</b>: ${esc(x.text)}`).join(" ")}</p>` : "";
     return `<div class="layer" data-close-backdrop><div class="sheet sheet--plan" role="dialog" aria-modal="true" aria-labelledby="plan-title">
     <h1 id="plan-title">Three years at the ${esc(house2.name.toLowerCase())}</h1>
     <p>Bring Bloom to ${BLOOM_GOAL} before the third Gale arrives, and keep Frost under ${FROST_MAX}.${r.house === "walled" ? "" : ` ${esc(house2.rule)}`}</p>
+    ${level}
     <ol class="plan">${rows}</ol><div class="sheet__btns">${give2}<button class="primary" type="button" data-close>Close</button></div></div></div>`;
   }
   function coachLayer(v) {
@@ -2036,8 +2075,8 @@
     ${endSummary(r)}
     <ul class="kw">${lines}</ul>
     ${won ? `<p class="end__next">${esc(nextHouse(r, v.wins ?? []))}</p>` : ""}
-    ${won && r.level < TOP_LEVEL ? `<p class="end__next">Level ${r.level + 1} adds one rule: ${esc(levelNews(r.level + 1))}</p>` : ""}
-    <div class="sheet__btns"><button class="quiet" type="button" data-houses>The glasshouses</button><button class="primary" type="button" data-restart>${won ? r.level < TOP_LEVEL ? `Try level ${r.level + 1}` : "Play it again" : "Try again"}</button></div></div></div>`;
+    ${won && r.level < topLevel(r.house) ? `<p class="end__next">${levelName(r.level + 1)} adds one rule: ${esc(levelNews(r.house, r.level + 1))}</p>` : ""}
+    <div class="sheet__btns"><button class="quiet" type="button" data-houses>The glasshouses</button><button class="primary" type="button" data-restart>${won ? r.level < topLevel(r.house) ? `Try level ${r.level + 1}` : "Play it again" : "Try again"}</button></div></div></div>`;
   }
   function startScreen(v) {
     const [w, h] = v.plate ?? (v.wide ? [1280, 360] : [390, 300]);
@@ -2045,7 +2084,8 @@
     const at = v.house ?? "walled";
     const house2 = HOUSES[at];
     const beaten = (id) => wins2.includes(id) ? Math.max(1, (v.best ?? {})[id] ?? 1) : 0;
-    const level = levelToTry(beaten(at));
+    const opens = levelToTry(at, beaten(at));
+    const level = Math.min(Math.max(1, v.level ?? opens), opens);
     const crops = ["wheat", "chamomile", "poppy", "lavender", "sweetpea", "marigold", "sage", "rye"];
     const cols = w < 760 ? 4 : 8;
     const row = h - 30;
@@ -2054,7 +2094,7 @@
     const picks = HOUSE_IDS.map((id, i) => {
       const open = isOpen(id, wins2);
       const need = HOUSES[id].needs - wins2.length;
-      const state = wins2.includes(id) ? `Level ${levelToTry(beaten(id))} \xB7 best ${beaten(id)}` : open ? ["First", "Hard", "Harder", "Hardest"][i] : `Win ${need} more`;
+      const state = wins2.includes(id) ? `Level ${levelToTry(id, beaten(id))} \xB7 best ${beaten(id)}` : open ? ["First", "Hard", "Harder", "Hardest"][i] : `Win ${need} more`;
       return `<button class="pick${id === at ? " is-picked" : ""}${wins2.includes(id) ? " is-won" : ""}" type="button" data-house="${id}"${open ? "" : " disabled"}${id === at ? ' aria-current="true"' : ""}><span class="pick__name">${HOUSES[id].name}</span><span class="pick__state">${state}</span></button>`;
     }).join("");
     const s = v.saved;
@@ -2064,7 +2104,8 @@
     <h1 class="start__title">Sunhouse</h1>
     <p class="start__lede">Three years in a glasshouse. Grow for the village and keep the Frost off the glass.</p>
     <div class="picks" role="group" aria-label="Which glasshouse?">${picks}</div>
-    <p class="start__rule">${esc(house2.line)} <b>${esc(house2.rule)}</b>${level > 1 ? ` <b>${esc(levelNews(level))}</b>` : ""}</p>
+    ${opens > 1 ? `<div class="levels" role="group" aria-label="Which level?">${levelsOpen(at, beaten(at)).map((n) => `<button class="level${n === level ? " is-picked" : ""}" type="button" data-level="${n}" aria-pressed="${n === level}">Level ${n}</button>`).join("")}</div>` : ""}
+    <p class="start__rule">${esc(house2.line)} <b>${esc(house2.rule)}</b>${level > 1 ? ` ${settingsAt(at, level).map((x) => `<b>${esc(x.name)}</b> ${esc(x.text)}`).join(" ")}` : ""}</p>
     <div class="start__btns">${carry}<button class="${carry ? "quiet" : "primary"}" type="button" data-start>${carry ? "Start afresh here" : "Open the journal"}</button></div>
   </main>`;
   }
@@ -2090,6 +2131,7 @@
   var planOpen = false;
   var rulesOpen = false;
   var pulse = [];
+  var orderPage = {};
   var storage = getStorage(() => window.localStorage);
   var seen = loadSeen(storage);
   var wins = loadWins(storage);
@@ -2097,7 +2139,9 @@
   var saved = loadRun(storage);
   var slot = savedText(storage);
   var house = saved?.house ?? "walled";
-  var levelFor = (id) => levelToTry(best[id] ?? 0);
+  var bestWon = (id) => wins.includes(id) ? Math.max(1, best[id] ?? 1) : 0;
+  var levelFor = (id) => levelToTry(id, bestWon(id));
+  var picked = levelFor(house);
   var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
   var wideView = window.matchMedia("(min-width: 900px)");
   var startPlate = () => [window.innerWidth, Math.round(Math.max(120, Math.min(420, window.innerHeight * (window.innerHeight < 480 ? 0.36 : wideView.matches ? 0.45 : 0.36))))];
@@ -2110,12 +2154,12 @@
     const raw = new URLSearchParams(location.search).get("seed");
     return raw ? hashSeed(raw) : null;
   };
-  var view = () => ({ screen, run, sheet, toast, coach, selected, deckOpen, planOpen, rulesOpen, hidden: hiddenParts(run, seen), house, wins, saved, pulse, best, finePointer: finePointer.matches, wide: wideView.matches, plate: plate() });
+  var view = () => ({ screen, run, sheet, toast, coach, selected, deckOpen, planOpen, rulesOpen, hidden: hiddenParts(run, seen), house, wins, saved, pulse, best, level: picked, orderPage, finePointer: finePointer.matches, wide: wideView.matches, plate: plate() });
   var lastDialog = "";
   var returnTo = null;
   function focusSelector(el) {
     if (!el || !root.contains(el)) return null;
-    for (const attr of ["data-card", "data-planter", "data-fill", "data-deliver", "data-choose", "data-house", "data-tip"]) {
+    for (const attr of ["data-card", "data-planter", "data-fill", "data-deliver", "data-choose", "data-house", "data-level", "data-onward", "data-back", "data-tip"]) {
       const v = el.getAttribute(attr);
       if (v !== null) return `[${attr}="${CSS.escape(v)}"]`;
     }
@@ -2346,7 +2390,7 @@
   }
   function begin() {
     const seed2 = seedFromUrl() ?? Date.now() & 4294967295;
-    enter(newRun(seed2 >>> 0, house, levelFor(house)));
+    enter(newRun(seed2 >>> 0, house, picked));
     keep();
   }
   function enter(next) {
@@ -2617,7 +2661,11 @@
       if (again) return;
     }
     if (has2("data-close")) return closeLayer();
-    if (has2("data-start") || has2("data-restart")) return begin();
+    if (has2("data-start")) return begin();
+    if (has2("data-restart")) {
+      picked = run.phase === "won" ? levelFor(house) : run.level;
+      return begin();
+    }
     if (has2("data-carry-on")) {
       if (saved) enter(saved);
       return;
@@ -2625,6 +2673,8 @@
     if (has2("data-houses")) {
       screen = "start";
       saved = null;
+      picked = levelFor(house);
+      orderPage = {};
       render();
       return;
     }
@@ -2632,8 +2682,21 @@
       const id = el.getAttribute("data-house");
       if (HOUSES[id] && isOpen(id, wins)) {
         house = id;
+        picked = levelFor(id);
+        orderPage = {};
         render();
       }
+      return;
+    }
+    if (has2("data-level")) {
+      picked = Math.min(Math.max(1, num2("data-level")), levelFor(house));
+      render();
+      return;
+    }
+    if (has2("data-onward") || has2("data-back")) {
+      const id = el.getAttribute("data-onward") ?? el.getAttribute("data-back");
+      orderPage[id] = (orderPage[id] ?? 0) + (has2("data-onward") ? 1 : -1);
+      render();
       return;
     }
     if (has2("data-coach-next")) {

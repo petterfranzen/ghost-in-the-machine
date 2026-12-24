@@ -40,6 +40,9 @@ let deckOpen = false;
 let planOpen = false;
 let rulesOpen = false;
 let pulse: string[] = [];
+// The level picked on the glasshouses page, and which order each regular's list
+// is showing on a phone.
+let orderPage: Partial<Record<RegularId, number>> = {};
 
 // The walkthrough is remembered when storage allows; otherwise only for this
 // visit, and the game works the same.
@@ -50,9 +53,14 @@ let best = loadBest(storage); // the best hard setting won in each glasshouse
 let saved = loadRun(storage);
 let slot = savedText(storage); // the saved run as this tab last saw it
 let house: HouseId = saved?.house ?? 'walled';
+// The best level won in a glasshouse, which a win before the harder settings
+// existed counts as level 1.
+const bestWon = (id: HouseId): number => (wins.includes(id) ? Math.max(1, best[id] ?? 1) : 0);
 // The setting a glasshouse is played at when it is picked: the one after the
-// best won so far, so a win opens exactly one harder step.
-const levelFor = (id: HouseId): number => levelToTry(best[id] ?? 0);
+// best won so far, so a win opens exactly one harder step, and never past the
+// glasshouse's own hardest.
+const levelFor = (id: HouseId): number => levelToTry(id, bestWon(id));
+let picked = levelFor(house);
 
 const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
 // The glasshouse plate is drawn to fit the window; a resize re-lays it.
@@ -67,7 +75,7 @@ const seedFromUrl = (): number | null => {
   return raw ? hashSeed(raw) : null;
 };
 
-const view = (): View => ({ screen, run, sheet, toast, coach, selected, deckOpen, planOpen, rulesOpen, hidden: hiddenParts(run, seen), house, wins, saved, pulse, best, finePointer: finePointer.matches, wide: wideView.matches, plate: plate() });
+const view = (): View => ({ screen, run, sheet, toast, coach, selected, deckOpen, planOpen, rulesOpen, hidden: hiddenParts(run, seen), house, wins, saved, pulse, best, level: picked, orderPage, finePointer: finePointer.matches, wide: wideView.matches, plate: plate() });
 
 // ---- rendering, keeping focus and scroll where they were
 
@@ -76,7 +84,7 @@ let returnTo: string | null = null; // where the focus was when a dialog opened
 
 function focusSelector(el: Element | null): string | null {
   if (!el || !root.contains(el)) return null;
-  for (const attr of ['data-card', 'data-planter', 'data-fill', 'data-deliver', 'data-choose', 'data-house', 'data-tip']) {
+  for (const attr of ['data-card', 'data-planter', 'data-fill', 'data-deliver', 'data-choose', 'data-house', 'data-level', 'data-onward', 'data-back', 'data-tip']) {
     const v = el.getAttribute(attr);
     if (v !== null) return `[${attr}="${CSS.escape(v)}"]`;
   }
@@ -311,7 +319,7 @@ function openSheet(key: string): void {
 
 function begin(): void {
   const seed = seedFromUrl() ?? (Date.now() & 0xffffffff);
-  enter(newRun(seed >>> 0, house, levelFor(house)));
+  enter(newRun(seed >>> 0, house, picked));
   keep();
 }
 
@@ -557,10 +565,19 @@ function onClick(e: MouseEvent): void {
     if (again) return;
   }
   if (has('data-close')) return closeLayer();
-  if (has('data-start') || has('data-restart')) return begin();
+  if (has('data-start')) return begin();
+  if (has('data-restart')) { picked = run.phase === 'won' ? levelFor(house) : run.level; return begin(); }
   if (has('data-carry-on')) { if (saved) enter(saved); return; }
-  if (has('data-houses')) { screen = 'start'; saved = null; render(); return; }
-  if (has('data-house')) { const id = el.getAttribute('data-house') as HouseId; if (HOUSES[id] && isOpen(id, wins)) { house = id; render(); } return; }
+  if (has('data-houses')) { screen = 'start'; saved = null; picked = levelFor(house); orderPage = {}; render(); return; }
+  if (has('data-house')) { const id = el.getAttribute('data-house') as HouseId; if (HOUSES[id] && isOpen(id, wins)) { house = id; picked = levelFor(id); orderPage = {}; render(); } return; }
+  if (has('data-level')) { picked = Math.min(Math.max(1, num('data-level')), levelFor(house)); render(); return; }
+  // The orders run sideways on a phone: the arrows walk the list, one at a time.
+  if (has('data-onward') || has('data-back')) {
+    const id = (el.getAttribute('data-onward') ?? el.getAttribute('data-back')) as RegularId;
+    orderPage[id] = (orderPage[id] ?? 0) + (has('data-onward') ? 1 : -1);
+    render();
+    return;
+  }
   if (has('data-coach-next')) { if (coach?.at != null && coach.at < INTRO_STEPS.length - 1) step(coach.at + 1); else finishCoach(); return; }
   if (has('data-coach-back')) { if (coach?.at) step(coach.at - 1); return; }
   if (has('data-coach-skip')) return finishCoach(true);

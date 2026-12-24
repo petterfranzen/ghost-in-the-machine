@@ -1,49 +1,60 @@
-// The harder settings a glasshouse opens once it has been won.
-//
-// Level 1 is the setting a glasshouse has always had, and it stays exactly as
-// it was. Each step above it adds one rule of its own, and that rule asks the
-// player a different question rather than making the numbers larger: Frost is
-// no harder to hold, the goods are no dearer, the crops are no slower. What
-// changes is what a day can do.
+// The harder settings: one more rule at each step up. Each glasshouse climbs a
+// ladder of its own, because a rule that is a fair test in one house is the
+// house's own rule in another, or takes away the one thing it cannot do
+// without. So no ladder repeats a house's own rule, none contains the same
+// three steps in the same order, and level 1 is always the house as it came.
+import type { HouseId } from './houses.ts';
+
 export interface Setting {
-  id: string;
+  id: SettingId;
   name: string;
   text: string;
 }
 
-export const SETTINGS: Setting[] = [
-  {
-    id: 'salt',
-    name: 'Salt in the air',
-    text: 'Fresh goods spoil at every turn of the season, not only in a Gale.',
-  },
-  {
-    id: 'nofuel',
-    name: 'No fuel',
-    text: 'The stove will not light. Frost is held off by Bloom alone.',
-  },
-  {
-    id: 'longwalk',
-    name: 'The long walk',
-    text: 'Every delivery is its own walk to the village.',
-  },
-];
+// Ordered here from the gentlest step to the hardest.
+const SETTING_LIST = [
+  { id: 'longwalk', name: 'The long walk', text: 'Every delivery is its own walk to the village.' },
+  { id: 'salt', name: 'Salt in the air', text: 'Fresh goods spoil at every turn of the season, not only in a Gale.' },
+  { id: 'onehold', name: 'One order at a time', text: 'The basket takes one order: walk it to the village before filling another.' },
+  { id: 'nofuel', name: 'No fuel', text: 'The stove will not light. Frost is held off by Bloom alone.' },
+] as const;
 
-// Level 1, then one level for each setting.
-export const TOP_LEVEL = SETTINGS.length + 1;
+export type SettingId = (typeof SETTING_LIST)[number]['id'];
 
-const index = (id: string): number => SETTINGS.findIndex((s) => s.id === id);
+export const SETTINGS = Object.fromEntries(SETTING_LIST.map((s) => [s.id, s])) as Record<SettingId, Setting>;
+export const SETTING_IDS = SETTING_LIST.map((s) => s.id);
 
-// Is this setting in force at this level? Everything below the top applies.
-export const settingOn = (level: number, id: string): boolean => index(id) > -1 && index(id) < level - 1;
+// Each glasshouse's own three or four steps, in the order they are unlocked:
+//
+//   Walled garden  the gentlest house, so it gets every rule, in order
+//   Sea wall       its own rule is the salt, so it never gets that one again
+//   North slope    a day has to hold its stove, so no fuel never comes here
+//   Old ruin       three planters already: no fuel would finish it off
+export const LADDERS: Record<HouseId, SettingId[]> = {
+  walled: ['longwalk', 'salt', 'onehold', 'nofuel'],
+  sea: ['onehold', 'longwalk', 'nofuel'],
+  north: ['onehold', 'salt', 'longwalk'],
+  ruin: ['longwalk', 'onehold', 'salt'],
+};
 
-// What the level added, in a line, for the player who has just met it.
-export const levelNews = (level: number): string => (level <= 1 ? '' : SETTINGS[level - 2].text);
+export const ladderFor = (house: HouseId): SettingId[] => LADDERS[house];
+// The hardest level a glasshouse has: level 1 plus one per step.
+export const topLevel = (house: HouseId): number => LADDERS[house].length + 1;
+// The settings in force at a level (level 1 has none of them).
+const stepsAt = (house: HouseId, level: number): SettingId[] => LADDERS[house].slice(0, Math.max(0, level - 1));
+export const settingOn = (run: { house: HouseId; level: number }, id: SettingId): boolean => stepsAt(run.house, run.level).includes(id);
+export const settingOnAt = (house: HouseId, level: number, id: SettingId): boolean => stepsAt(house, level).includes(id);
+export const settingsAt = (house: HouseId, level: number): Setting[] => stepsAt(house, level).map((id) => SETTINGS[id]);
 
-// What the level calls itself: level 1 is the setting the glasshouse came with.
 export const levelName = (level: number): string => (level <= 1 ? 'The usual setting' : `Level ${level}`);
 
-// The level a glasshouse is played at when it is picked: the one after the best
-// won so far, so that a win opens exactly one harder step, and a house that has
-// never been won is played as it came.
-export const levelToTry = (best = 0): number => Math.min(TOP_LEVEL, Math.max(1, best) + (best > 0 ? 1 : 0));
+// What a level adds to the one below it: the one new rule, in words.
+export const levelNews = (house: HouseId, level: number): string => {
+  const steps = ladderFor(house);
+  return level >= 2 && level <= steps.length + 1 ? SETTINGS[steps[level - 2]].text : '';
+};
+
+// A win opens exactly one harder step, and never past the house's hardest.
+export const levelToTry = (house: HouseId, best: number): number => Math.min(topLevel(house), Math.max(1, Math.floor(best) + 1));
+// Every level a glasshouse has open to a player whose best is `best`.
+export const levelsOpen = (house: HouseId, best: number): number[] => Array.from({ length: levelToTry(house, best) }, (_, i) => i + 1);

@@ -344,8 +344,10 @@ export function clearHedge(run: Run): boolean {
 // ---- orders: fill (and hold), then deliver
 
 // The basket holds BASKET_MAX filled orders; after that somebody has to walk.
+// One order at a time (a harder setting) leaves room for a single order.
 export const BASKET_MAX = 3;
-export const basketFull = (run: Run): boolean => run.held.length >= BASKET_MAX;
+export const basketCap = (run: Run): number => (settingOn(run, 'onehold') ? 1 : BASKET_MAX);
+export const basketFull = (run: Run): boolean => run.held.length >= basketCap(run);
 
 export function fillOrder(run: Run, id: number): boolean {
   if (!canTrade(run) || busy(run) || basketFull(run)) return false;
@@ -366,7 +368,7 @@ export const deliveryBloom = (run: Run, order: Order & { filledDay: number }): n
 
 // The walk to the village takes one of the day's plays. Once there, the rest
 // of the basket goes for nothing (unless the lanes are muddy).
-export const walkCost = (run: Run): number => (run.walkedDay === run.day && !yearRule(run, 'mud') && !settingOn(run.level, 'longwalk') ? 0 : 1);
+export const walkCost = (run: Run): number => (run.walkedDay === run.day && !yearRule(run, 'mud') && !settingOn(run, 'longwalk') ? 0 : 1);
 export const canDeliver = (run: Run): boolean => canTrade(run) && !busy(run) && playsLeft(run) >= walkCost(run);
 
 export function deliver(run: Run, id: number): boolean {
@@ -389,7 +391,7 @@ export function deliver(run: Run, id: number): boolean {
 // ---- the stove: a play with nothing better to do still warms the glass
 
 export const STOVE_WARMTH = 2;
-export const canStoke = (run: Run): boolean => !settingOn(run.level, 'nofuel') && !busy(run) && playsLeft(run) > 0 && run.stokedDay !== run.day && run.frost > 0;
+export const canStoke = (run: Run): boolean => !settingOn(run, 'nofuel') && !busy(run) && playsLeft(run) > 0 && run.stokedDay !== run.day && run.frost > 0;
 
 export function stoke(run: Run): boolean {
   if (!canStoke(run)) return false;
@@ -497,7 +499,7 @@ function beginDay(run: Run): void {
   const info = today(run);
   if (isSeasonStart(run.day)) {
     if (run.day > 0 && info.season !== 'gale') setBlight(run, run.blight + (info.season === 'summer' && yearRule(run, 'close') ? 1 : -BLIGHT_SEASON_DROP));
-    if (info.season === 'summer' && (run.house === 'sea' || settingOn(run.level, 'salt'))) spoil(run);
+    if (info.season === 'summer' && (run.house === 'sea' || settingOn(run, 'salt'))) spoil(run);
     if (info.season === 'gale') galeArrives(run);
     else for (const r of REGULARS) { run.offers[r] = makeOffers(r, info.year, run.rng, run.nextId); run.nextId += 2; }
   }
@@ -577,7 +579,7 @@ export function tonight(run: Run): { rots: number[]; spoils: number } {
   const none = { rots: [], spoils: 0 };
   if (run.phase !== 'play' || run.day >= LAST_DAY || next.dayOfSeason !== 0) return none;
   const spoils = has(run, 'cellar') ? 0 : RAW.reduce((s, g) => s + run.larder[g], 0);
-  if (next.season === 'summer') return run.house === 'sea' || settingOn(run.level, 'salt') ? { rots: [], spoils } : none;
+  if (next.season === 'summer') return run.house === 'sea' || settingOn(run, 'salt') ? { rots: [], spoils } : none;
   if (next.season !== 'gale') return none;
   return {
     rots: run.planters.flatMap((p, i) => (p.crop && !p.cloche && !cropOf(run, p.crop).galeproof
