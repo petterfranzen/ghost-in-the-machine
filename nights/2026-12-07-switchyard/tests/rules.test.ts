@@ -493,6 +493,26 @@ test('every yard is sound: rails join up, plots lie off them, and every way ends
   }
 });
 
+test('letting go says so, whatever was in hand', () => {
+  const state = rich();
+  choose(state, 'shoe');
+  assert.match(state.hint, /Click a square/);
+  letGo(state);
+  assert.equal(state.hint, 'Drag shoe put away. Nothing in hand.');
+  choose(state, 'crane');
+  tapCell(state, SPOT, false, true);
+  assert.match(state.hint, /still in hand/);
+  letGo(state);
+  assert.equal(state.hint, 'Yard crane put away. Nothing in hand.');
+  choose(state, 'caps', true);
+  choose(state, 'caps', true);
+  assert.equal(state.hint, 'Rail caps put away. Nothing in hand.');
+  tapCell(state, fieldOf(state.yard).plots().find((c) => !machineAt(state, c))!, false);
+  assert.match(state.hint, /Now choose/);
+  letGo(state);
+  assert.doesNotMatch(state.hint, /choose/);
+});
+
 test('a card builds once and is put down; Shift holds on to it', () => {
   const state = newGame('test');
   state.brass = 10_000;

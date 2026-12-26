@@ -790,10 +790,13 @@
     const p = toLogical(view2, x, y);
     return { col: Math.floor(p.x / TILE), row: Math.floor(p.y / TILE) };
   }
+  var putAway = (key) => `${MACHINES[key].name} put away. Nothing in hand.`;
   function setRanges(state2, on) {
     state2.showRanges = on;
   }
   function letGo(state2) {
+    if (state2.placing) state2.hint = putAway(state2.placing);
+    else if (state2.selected) state2.hint = "Tap a square to build on, or a machine to look at it.";
     state2.inspecting = null;
     state2.selected = null;
     state2.placing = null;
@@ -848,7 +851,7 @@
     state2.placing = state2.placing === key ? null : key;
     state2.inspecting = null;
     if (!state2.placing) {
-      state2.hint = `${spec.name} put down.`;
+      state2.hint = putAway(key);
       return;
     }
     const how = touch ? "Tap a square to place one; tap the card to cancel." : "Click a square to place one. Shift keeps it, Esc cancels.";
@@ -3211,6 +3214,7 @@
   var nextList = el("#next-list");
   var pauseBtn = el("#pause");
   var pausedNote = el("#paused");
+  var sheetNotes = document.querySelectorAll(".panel__wait");
   var speedBtn = el("#speed");
   var soundBtn = el("#sound");
   var sendBtn = el("#send");
@@ -3378,10 +3382,32 @@
     const off = state.phase === "over";
     if (pauseBtn.disabled !== off) pauseBtn.disabled = off;
     say(pausedNote, state.paused ? "Paused" : "");
+    const wait = off || !state.paused ? "" : heldBySheet ? "The yard waits while this is open." : "Paused. The yard stays still when you close this.";
+    for (const note of sheetNotes) say(note, wait);
+  }
+  var heldBySheet = false;
+  function openSheet(sheet2) {
+    if (!state.paused && state.phase !== "over") {
+      setPaused(true);
+      heldBySheet = true;
+    }
+    sheet2.hidden = false;
+    paint();
+  }
+  function closeSheet(sheet2) {
+    sheet2.hidden = true;
+    if (heldBySheet) setPaused(false);
+  }
+  function togglePause() {
+    if (ledger.hidden && yards.hidden) return setPaused(!state.paused);
+    if (state.phase === "over") return;
+    heldBySheet = !heldBySheet;
+    paint();
   }
   function setPaused(on) {
     if (state.phase === "over" || state.paused === on) return;
     state.paused = on;
+    heldBySheet = false;
     if (on) {
       mixer.clear();
       watch = null;
@@ -3619,12 +3645,12 @@
       button.addEventListener("click", () => goTo(key));
       return button;
     }));
-    yards.hidden = false;
+    openSheet(yards);
     el("#yards-close").focus();
   }
   function closeYards() {
     if (yards.hidden) return;
-    yards.hidden = true;
+    closeSheet(yards);
     el("#yards-btn").focus();
   }
   function goTo(key) {
@@ -3658,12 +3684,12 @@
     tourStep(0);
   }
   function openLedger() {
-    ledger.hidden = false;
+    openSheet(ledger);
     el("#ledger-close").focus();
   }
   function closeLedger() {
     if (ledger.hidden) return;
-    ledger.hidden = true;
+    closeSheet(ledger);
     el("#ledger-btn").focus();
   }
   function startSound() {
@@ -3710,13 +3736,13 @@
     ledger.addEventListener("click", (event) => {
       if (event.target === ledger) closeLedger();
     });
-    pauseBtn.addEventListener("click", () => setPaused(!state.paused));
+    pauseBtn.addEventListener("click", togglePause);
     document.addEventListener("keydown", (event) => {
-      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || !ledger.hidden || !yards.hidden) return;
-      const space = event.key === " " && (event.target === canvas || event.target === document.body);
+      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+      const space = event.key === " " && ledger.hidden && yards.hidden && (event.target === canvas || event.target === document.body);
       if (!space && event.key.toLowerCase() !== "p") return;
       event.preventDefault();
-      setPaused(!state.paused);
+      togglePause();
     });
     document.addEventListener("pointerdown", (event) => {
       if (event.pointerType !== "mouse" || event.button !== 2) return;
@@ -3861,7 +3887,10 @@
       mixer.clear();
       watch = null;
       engine?.hush();
-      if (state.phase === "wave") setPaused(true);
+      if (state.phase === "wave") {
+        heldBySheet = false;
+        setPaused(true);
+      }
     } else if (state.paused) return;
     else if (wantsSound && !engine) startSound();
     else if (wantsSound) {
