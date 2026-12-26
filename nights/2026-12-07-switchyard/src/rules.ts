@@ -1,4 +1,4 @@
-// What a shift has changed about the yard. Every upgrade, crew habit and talent is
+// What a shift has changed about the yard. Every ticket, crew habit and lever is
 // a small edit to one plain `Rules` object; the yard reads that object and nothing
 // else, so it never knows where a change came from. `plainRules()` is the game as it
 // is in a single yard, where nothing is changed at all.
@@ -108,8 +108,9 @@ export interface Rules {
   smallMax: number;
   /** Rate for each machine standing next to this one, five at most. */
   elbow: number;
-  /** Marks a machine can reach, and machines that may stand at once. */
-  topMark: number;
+  /** Rate for a machine with none standing next to it. */
+  alone: number;
+  /** Machines that may stand at once. */
   most: number;
 
   // ---- brass, sheds and the timetable
@@ -128,8 +129,10 @@ export interface Rules {
   /** More brass for sending early, and the seconds it lasts. */
   early: number;
   earlySeconds: number;
-  /** Waves may be sent while the last is still rolling on; each one sent early speeds every machine up. */
-  express: number;
+  /** What the sheds get back for a wave sent early, how much quicker every machine is after one, and for how long. */
+  sweep: number;
+  rush: number;
+  rushSeconds: number;
   /** Share of the brass in hand paid out when a wave is cleared, and the most it pays. */
   interest: number;
   interestMax: number;
@@ -141,12 +144,7 @@ export interface Rules {
   signal: number;
 
   // ---- what rolls down
-  hp: number;
   speed: number;
-  armor: number;
-  /** More engines with the last wave. */
-  engines: number;
-  learn: number;
 
   /** Worked-out stats, kept because the yard asks for them all the time. */
   cache: Map<string, Stats>;
@@ -161,10 +159,10 @@ export function plainRules(): Rules {
     swing: 0, haulBack: 0, finish: 0, follow: false, salvage: 0,
     squeeze: 0, grind: 0, squeal: 0, stack: false, bell: 0, grip: 0, oilFire: false, drag: 0, vice: false,
     chain: 0, echo: 0, flash: false, shove: 0, spread: SPLASH_SHARE, smoke: 0, packed: 0,
-    opening: 0, closing: 0, jam: 0, rust: 0, topDmg: 0, lowDmg: 0, mixed: 0, trade: 0, small: 0, smallMax: 6, elbow: 0, topMark: MAX_LEVEL, most: Infinity,
+    opening: 0, closing: 0, jam: 0, rust: 0, topDmg: 0, lowDmg: 0, mixed: 0, trade: 0, small: 0, smallMax: 6, elbow: 0, alone: 0, most: Infinity,
     brass: 0, sheds: SHED_CONDITION, mend: 0, refund: SELL_REFUND, crowding: 1, markCost: 0, mark2Cost: 0, mark4Cost: 0, apprentice: false,
-    early: 0, earlySeconds: EARLY_SECONDS, express: 0, interest: 0, interestMax: 0, wavePay: 0, goldenEvery: GOLDEN_EVERY, buffers: 0, signal: 0,
-    hp: 1, speed: 1, armor: 0, engines: 0, learn: 1,
+    early: 0, earlySeconds: EARLY_SECONDS, rush: 0, sweep: 0, rushSeconds: 12, interest: 0, interestMax: 0, wavePay: 0, goldenEvery: GOLDEN_EVERY, buffers: 0, signal: 0,
+    speed: 1,
     cache: new Map(),
   };
 }

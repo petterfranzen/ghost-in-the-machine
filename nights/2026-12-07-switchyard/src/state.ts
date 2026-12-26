@@ -2,7 +2,7 @@
 // scrap, send a wave, and roll a fresh run once the last one has been read.
 
 import {
-  AIMS, CROWD, EARLY_BASE, EARLY_PER, EVOLUTIONS, EVOLVE_AT, MACHINES, START_BRASS, WAGONS, cellCentre,
+  AIMS, CROWD, EARLY_BASE, EARLY_PER, EVOLUTIONS, EVOLVE_AT, MACHINES, MAX_LEVEL, START_BRASS, WAGONS, cellCentre,
 } from './config.ts';
 import { fieldOf } from './field.ts';
 import { PLAIN } from './rules.ts';
@@ -88,9 +88,6 @@ export interface GameState {
   seen: WagonKey[];
 }
 
-/** How long an express timetable keeps every machine quick after a wave sent early. */
-const RUSH_SECONDS = 12;
-
 const OPENING = 'Build on the ballast beside the rails, then send the first wave.';
 
 /** What carries over from one run to the next: the high-water mark, the wagons
@@ -156,14 +153,14 @@ export function costOf(state: GameState, key: MachineKey): number {
 
 /** What stops a build besides brass, in words, or null. */
 export const noRoom = (state: GameState): string | null =>
-  state.machines.length >= state.rules.most ? `A skeleton crew runs ${state.rules.most} machines at most. Scrap one first.` : null;
+  state.machines.length >= state.rules.most ? `No more than ${state.rules.most} machines may stand on this shift. Scrap one first.` : null;
 
 /** Is the machine at the point where it has to choose what to become? */
 export const canEvolve = (m: Machine): boolean => m.level === EVOLVE_AT - 1;
 
 /** The price of a machine's next mark, or null at the top or where it must choose. */
 export function upgradeCostFor(m: Machine, rules: Rules = PLAIN): number | null {
-  if (m.level >= rules.topMark || canEvolve(m)) return null;
+  if (m.level >= MAX_LEVEL || canEvolve(m)) return null;
   return m.spec ? Math.round(EVOLUTIONS[m.spec].costs[1] * (1 + rules.markCost + rules.mark4Cost))
     : Math.round(MACHINES[m.key].up * (1 + rules.markCost + rules.mark2Cost));
 }
@@ -271,7 +268,7 @@ const allSent = (state: GameState): boolean => state.leg !== null && nextWave(st
 
 /** May the next wave be sent now? Not before the last one is all on the rails. */
 export const canSend = (state: GameState): boolean =>
-  !allSent(state) && (state.phase === 'rest' || (state.phase === 'wave' && (state.sinceOut !== null || state.rules.express > 0)));
+  !allSent(state) && (state.phase === 'rest' || (state.phase === 'wave' && state.sinceOut !== null));
 
 /** The number of the wave the button would send. */
 export const nextWave = (state: GameState): number => (state.phase === 'wave' ? state.wave + 1 : state.wave);
@@ -280,11 +277,10 @@ export const nextWave = (state: GameState): number => (state.phase === 'wave' ? 
  *  of the wave before is on the rails, and runs down to nothing; the clock does not
  *  care how the wave is going, so there is nothing to gain by dragging one out. */
 export function earlyBonus(state: GameState): number {
-  // Nothing rolled on yet, or everything still rolling on: at rest there is nothing
-  // to be early for, and under an express timetable it is as early as it gets.
-  if (!canSend(state) || (state.phase === 'rest' && state.sinceOut === null)) return 0;
+  // Nothing has rolled on yet, so there is nothing to be early for.
+  if (!canSend(state) || state.sinceOut === null) return 0;
   const most = (EARLY_BASE + EARLY_PER * (nextWave(state) + (state.leg?.grade ?? 0))) * (1 + state.rules.early);
-  return Math.max(0, Math.ceil(most * (1 - (state.sinceOut ?? 0) / state.rules.earlySeconds)));
+  return Math.max(0, Math.ceil(most * (1 - state.sinceOut / state.rules.earlySeconds)));
 }
 
 export function sendWave(state: GameState): boolean {
@@ -292,7 +288,10 @@ export function sendWave(state: GameState): boolean {
   if (state.paused || !canSend(state)) return false;
   const bonus = earlyBonus(state);
   const { rules } = state;
-  if (rules.express > 0 && state.phase === 'wave') state.rushUntil = state.elapsed + RUSH_SECONDS;
+  if (bonus > 0) {
+    if (rules.rush > 0) state.rushUntil = state.elapsed + rules.rushSeconds;
+    state.condition = Math.min(rules.sheds, state.condition + rules.sweep);
+  }
   state.wave = nextWave(state);
   state.buffers = rules.buffers;
   state.signal = rules.signal > 0;

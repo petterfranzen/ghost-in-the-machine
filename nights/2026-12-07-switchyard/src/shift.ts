@@ -6,6 +6,7 @@
 
 import { MACHINE_ORDER } from './config.ts';
 import { CREW_HABITS, FOREMAN, habitsFor, rankOf } from './crews.ts';
+import { LEVERS } from './levers.ts';
 import { makeRng } from './rng.ts';
 import { plainRules } from './rules.ts';
 import { newGame } from './state.ts';
@@ -37,6 +38,8 @@ export type Stage = 'yard' | 'choose' | 'won' | 'lost';
 
 export interface Shift {
   seed: string;
+  /** The levers that were thrown when it started. */
+  levers: string[];
   order: YardKey[];
   /** Which yard, counted from 0; while choosing, the one that comes next. */
   leg: number;
@@ -54,7 +57,7 @@ export interface Shift {
   clean: number;
 }
 
-export function newShift(seed: string, first = false): Shift {
+export function newShift(seed: string, first = false, levers: string[] = []): Shift {
   const rng = makeRng(`${seed}|order`);
   // Hairpin first: the plainest yard to find your feet in. The very first shift takes
   // them in the order they are listed in.
@@ -66,7 +69,7 @@ export function newShift(seed: string, first = false): Shift {
     }
   }
   return {
-    seed, order: [YARD_ORDER[0], ...rest], leg: 0, stage: 'yard', picks: [], learned: { shoe: 0, crane: 0, brake: 0, caps: 0 }, habits: [],
+    seed, levers: [...levers], order: [YARD_ORDER[0], ...rest], leg: 0, stage: 'yard', picks: [], learned: { shoe: 0, crane: 0, brake: 0, caps: 0 }, habits: [],
     used: [], offer: [], rerolls: 0, waves: 0, clean: 0,
   };
 }
@@ -74,6 +77,7 @@ export function newShift(seed: string, first = false): Shift {
 /** Every change the shift has made so far, as the rules a yard plays by. */
 export function rulesFor(shift: Shift): Rules {
   const r = plainRules();
+  for (const key of shift.levers) LEVERS[key]?.apply(r);
   for (const key of shift.picks) UPGRADES[key]?.apply(r);
   for (const key of shift.habits) CREW_HABITS[key]?.apply(r);
   for (const kind of MACHINE_ORDER) if (rankOf(shift.learned[kind]) >= FOREMAN) r.kind[kind].headStart = true;
@@ -94,8 +98,7 @@ export const isClean = (state: GameState): boolean => state.condition >= CLEAN;
 /** Take what happened in a yard into the shift. */
 export function closeLeg(shift: Shift, state: GameState): void {
   if (shift.stage !== 'yard') return;
-  const { learn } = state.rules;
-  for (const kind of MACHINE_ORDER) shift.learned[kind] += state.tally.learned[kind] * learn;
+  for (const kind of MACHINE_ORDER) shift.learned[kind] += state.tally.learned[kind];
   shift.waves += state.tally.cleared;
   if (!state.tally.held) {
     shift.stage = 'lost';
@@ -146,6 +149,7 @@ export function mayOffer(shift: Shift, key: string): boolean {
   const u = UPGRADES[key];
   if (!u || shift.picks.includes(key)) return false;
   if (u.not?.some((k) => shift.picks.includes(k))) return false;
+  if (shift.levers.some((k) => LEVERS[k].bars?.includes(key))) return false;
   return !u.needs || u.needs.some((k) => shift.picks.includes(k));
 }
 

@@ -2,7 +2,7 @@
 // ledger, the walkthrough and the end of a run. The world itself lives in state.ts
 // and update.ts; nothing here decides rules.
 
-import { AIMS, EARLY_SECONDS, EVOLUTIONS, MACHINE_ORDER, MACHINES, MAX_LEVEL, WAGONS } from './config.ts';
+import { AIMS, EVOLUTIONS, MACHINE_ORDER, MACHINES, MAX_LEVEL, WAGONS } from './config.ts';
 import { cellAt, choose, letGo, setRanges, nextCell, tapCell } from './input.ts';
 import type { View } from './input.ts';
 import { render } from './render.ts';
@@ -244,7 +244,7 @@ function paintSend(): void {
   const early = bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ''}` : `${left} left`;
   say(sendSub, state.paused ? 'Resume to send' : state.phase === 'rest' ? 'When ready' : ready ? early : `${left} left`);
   flag(sendBtn, 'send--early', state.phase === 'wave' && ready);
-  const share = state.phase === 'rest' || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / EARLY_SECONDS);
+  const share = state.phase === 'rest' || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / state.rules.earlySeconds);
   const fill = `scaleX(${share.toFixed(3)})`;
   if (sendFill.style.transform !== fill) sendFill.style.transform = fill;
 }
@@ -498,7 +498,7 @@ function keepShift(): void {
 
 /** What a crew knows now, this yard included. */
 const learnedNow = (key: MachineKey): number =>
-  (shift?.learned[key] ?? 0) + (settled ? 0 : state.tally.learned[key] * state.rules.learn);
+  (shift?.learned[key] ?? 0) + (settled ? 0 : state.tally.learned[key]);
 
 function startShift(): void {
   const given = new URLSearchParams(location.search).get('seed');

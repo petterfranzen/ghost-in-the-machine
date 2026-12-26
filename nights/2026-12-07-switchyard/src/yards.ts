@@ -22,7 +22,7 @@ export const YARDS: Record<YardKey, Yard> = {
   flyover: {
     key: 'flyover', name: 'Flyover', idea: 'The line crosses over itself. The four squares at the bridge see every wagon twice.',
     routes: [[at(3, -1), at(3, 6), at(6, 6), at(6, 2), at(0, 2), at(0, 8), at(3, 8), at(3, 10)]],
-    sheds: at(3, 10), hills: [], hp: 1,
+    sheds: at(3, 10), hills: [], hp: 1.03,
   },
   tunnel: {
     key: 'tunnel', name: 'The hill', idea: 'Nothing can touch a wagon inside the hill, so be ready on both sides of it.',
@@ -32,7 +32,7 @@ export const YARDS: Record<YardKey, Yard> = {
   points: {
     key: 'points', name: 'The points', idea: 'The points change after every bunch: left, right, left. The strip in the middle reaches both.',
     routes: [BRANCH, mirror(BRANCH)],
-    sheds: at(3, 10), hills: [], hp: 0.56,
+    sheds: at(3, 10), hills: [], hp: 0.58,
   },
   corners: {
     key: 'corners', name: 'Two inclines', idea: 'Two ways in, from opposite corners, and the sheds in the middle. Neither side can be left alone.',

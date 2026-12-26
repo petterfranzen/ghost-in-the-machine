@@ -1,6 +1,6 @@
 // Small things the page says, worked out from the state without touching the page.
 
-import { EVOLUTIONS, WAGONS } from './config.ts';
+import { EVOLUTIONS, MAX_LEVEL, WAGONS } from './config.ts';
 import { PLAIN } from './rules.ts';
 import { canEvolve, dealFor, nextWave, statsOf } from './state.ts';
 import type { Rules } from './rules.ts';
@@ -45,7 +45,7 @@ export function gains(from: Stats, to: Stats): string {
 /** The stats a machine would have after its next step, `spec` being its choice. */
 export function nextStats(m: Machine, spec: SpecKey | null, rules: Rules = PLAIN): Stats | null {
   if (canEvolve(m)) return spec ? statsOf({ key: m.key, spec, level: m.level + 1 }, rules) : null;
-  return m.level < rules.topMark ? statsOf({ ...m, level: m.level + 1 }, rules) : null;
+  return m.level < MAX_LEVEL ? statsOf({ ...m, level: m.level + 1 }, rules) : null;
 }
 
 /** One line about the machine you picked: what its next step brings. */

@@ -25,6 +25,8 @@ export interface Habit {
   cover: number;
   /** Machines standing before it starts to improve them. */
   crew: number;
+  /** What a machine already standing next to a square is worth: below 0 it keeps them apart. */
+  close?: number;
   aims?: Partial<Record<MachineKey | SpecKey, Aim>>;
   /** Send the next wave: the moment it may, when only stragglers are left, once the
    *  rails are clear, or only when there is no bonus left. */
@@ -44,7 +46,8 @@ function pickPlot(state: GameState, h: Habit, key: MachineKey): Cell | undefined
     const rail = field.covered(cell, MACHINES[key].marks[1].range);
     if (rail.length === 0) continue;
     const mid = rail.reduce((a, q) => a + q.dist / field.routes[q.route].length, 0) / rail.length;
-    const score = (h.cover * rail.length) / 60 - Math.abs(mid - h.where);
+    const next = h.close ? state.machines.filter((m) => Math.max(Math.abs(m.cell.col - cell.col), Math.abs(m.cell.row - cell.row)) === 1).length : 0;
+    const score = (h.cover * rail.length) / 60 - Math.abs(mid - h.where) + (h.close ?? 0) * Math.min(5, next);
     found.push({ cell, score });
   }
   found.sort((a, b) => b.score - a.score);
@@ -71,7 +74,7 @@ function aimAll(state: GameState, h: Habit): void {
 export function spend(state: GameState, h: Habit): void {
   const { rules } = state;
   // A shift that makes few machines strong, or many cheap, is played that way.
-  const crew = rules.small > 0 ? Math.min(h.crew, rules.smallMax) : h.crew + (rules.crowding < 1 ? 1 : 0);
+  const crew = rules.small > 0 ? Math.min(h.crew, rules.smallMax) : h.crew + (rules.crowding === 0 ? 1 : 0);
   for (let guard = 0; guard < 60; guard += 1) {
     const n = state.machines.length;
     // The crew grows slowly as the waves do.
@@ -117,7 +120,10 @@ export function playOut(state: GameState, h: Habit, limit = Infinity, watch: (cl
   let clock = 0;
   for (let i = 0; i < 30 * 60 * 90 && state.phase !== 'over' && state.tally.cleared < limit; i += 1) {
     if (h.casual ? state.phase === 'rest' : i % 15 === 0) spend(state, h);
-    if (wantsToCall(state, h)) sendWave(state);
+    if (wantsToCall(state, h)) {
+      if (h.casual) spend(state, h);
+      sendWave(state);
+    }
     step(state, DT);
     clock += DT;
     watch(clock);

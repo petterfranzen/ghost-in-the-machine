@@ -4,6 +4,7 @@
 
 import { MACHINE_ORDER } from './config.ts';
 import { CREW_HABITS } from './crews.ts';
+import { LEVER_AT, earned, trueLevers } from './levers.ts';
 import { LEGS, OFFERED, REROLLS, mayOffer } from './shift.ts';
 import { UPGRADES } from './upgrades.ts';
 import { YARD_ORDER } from './yards.ts';
@@ -20,6 +21,10 @@ export interface Career {
   wins: number;
   /** The most waves cleared in one shift. */
   furthest: number;
+  /** Yards held over all of them, which is what levers are earned by. */
+  yards: number;
+  /** Levers thrown for the next shift. */
+  levers: string[];
 }
 
 type Loose = Record<string, unknown>;
@@ -40,7 +45,8 @@ const known = <T>(table: Record<string, T>, key: string): boolean => Object.prot
 export function readCareer(text: string | null): Career {
   const got = parse(text) ?? {};
   const shifts = count(got.shifts);
-  return { shifts, wins: Math.min(shifts, count(got.wins)), furthest: count(got.furthest, LEGS.length * 5) };
+  const yards = count(got.yards, shifts * LEGS.length);
+  return { shifts, wins: Math.min(shifts, count(got.wins)), furthest: count(got.furthest, LEGS.length * 5), yards, levers: trueLevers(words(got.levers), earned(yards)) };
 }
 
 export const writeCareer = (career: Career): string => JSON.stringify({ v: VERSION, ...career });
@@ -57,7 +63,7 @@ export function readShift(text: string | null): Shift | null {
   const learnedIn = got.learned && typeof got.learned === 'object' ? (got.learned as Loose) : {};
   const amount = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(v, 1e5) : 0);
   const shift: Shift = {
-    seed: got.seed, order, leg, stage: got.stage,
+    seed: got.seed, levers: trueLevers(words(got.levers), LEVER_AT.length), order, leg, stage: got.stage,
     picks: words(got.picks).filter((k) => known(UPGRADES, k)),
     learned: { shoe: amount(learnedIn.shoe), crane: amount(learnedIn.crane), brake: amount(learnedIn.brake), caps: amount(learnedIn.caps) },
     habits: words(got.habits).filter((k) => known(CREW_HABITS, k)),

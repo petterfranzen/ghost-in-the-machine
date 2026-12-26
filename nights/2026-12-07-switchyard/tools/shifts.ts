@@ -1,17 +1,20 @@
 // Plays whole shifts without a browser, on every core at once: three players, over and
 // over, choosing upgrades and promotions as such a player would.
 //   node tools/shifts.ts 60              how often each player wins
+//   node tools/shifts.ts 60 levers       the same with each line of the lever frame thrown
 //   node tools/shifts.ts 24 upgrades     what each upgrade is worth, held from the first yard on
 
 import { availableParallelism } from 'node:os';
 import { Worker, isMainThread } from 'node:worker_threads';
 
 import { MACHINE_ORDER } from '../src/config.ts';
+import { LEVER_ORDER, LINES, leversOf, mainLine } from '../src/levers.ts';
 import { makeRng, pick } from '../src/rng.ts';
 import { LEGS, closeLeg, goesWith, newShift, openLeg, promote, promotions, reroll, suits, take } from '../src/shift.ts';
 import { UPGRADES, UPGRADE_ORDER } from '../src/upgrades.ts';
 import { playOut } from './players.ts';
 import { HABITS, SENSIBLE } from './simulate.ts';
+import type { LineKey } from '../src/levers.ts';
 import type { Habit } from './players.ts';
 import type { Shift } from '../src/shift.ts';
 import type { MachineKey } from '../src/types.ts';
@@ -39,6 +42,17 @@ function leaning(h: Habit, shift: Shift, care: number): Habit {
   return { ...h, order };
 }
 
+/** The way each line of the lever frame asks to be played. */
+function downTheLine(h: Habit, way: LineKey | undefined): Habit {
+  switch (way) {
+    // A beginner never sends early on purpose, but does with a line that pays for it.
+    case 'express': return { ...h, call: h.casual ? 'when clear' : 'when thin' };
+    case 'skeleton': return { ...h, crew: Math.min(h.crew, 5), close: -0.15 };
+    case 'gang': return { ...h, crew: h.crew + 2, close: 0.03 };
+    default: return h;
+  }
+}
+
 function choose(shift: Shift, care: number, rng: () => number): void {
   for (let p = promotions(shift); p.length > 0; p = promotions(shift)) promote(shift, pick(rng, p[0].options).key);
   const worth = (key: string): number => (care === 0 ? 0 : (suits(shift, key) ? 2 : 0) + (care === 2 ? 1.5 * goesWith(shift, key).length : 0) + (3 - UPGRADES[key].class) * 0.5) + rng() * (care === 2 ? 0.8 : 1.5);
@@ -54,6 +68,10 @@ export interface Job {
   player: PlayerKey;
   /** Held from the first yard on. */
   given?: string[];
+  /** Levers thrown for it. */
+  levers?: string[];
+  /** Played the way of this line, whatever is thrown. */
+  way?: LineKey;
 }
 export interface Result {
   id: number;
@@ -65,23 +83,34 @@ export interface Result {
   learned: Record<MachineKey, number>;
   sheds: number[];
   clean: number;
+  /** Waves sent for a bonus, and machines standing at the end of each yard. */
+  early: number;
+  stood: number[];
 }
 
 export function playShift(job: Job): Result {
-  const { plays, care } = PLAYERS[job.player];
-  const shift = newShift(job.seed);
+  const { care } = PLAYERS[job.player];
+  const plays = downTheLine(PLAYERS[job.player].plays, job.way ?? mainLine(job.levers ?? [])?.key);
+  const shift = newShift(job.seed, false, job.levers);
   shift.picks.push(...(job.given ?? []));
   const rng = makeRng(`${job.seed}|choices`);
   let clock = 0;
   const sheds: number[] = [];
+  const stood: number[] = [];
+  let early = 0;
   while (shift.stage === 'yard') {
     const state = openLeg(shift);
-    clock += playOut(state, leaning(plays, shift, care));
+    let paid = 0;
+    clock += playOut(state, leaning(plays, shift, care), Infinity, () => {
+      if (state.tally.early > paid) early += 1;
+      paid = state.tally.early;
+    });
+    stood.push(state.machines.length);
     sheds.push(state.condition);
     closeLeg(shift, state);
     if (shift.stage === ('choose' as string)) choose(shift, care, rng);
   }
-  return { id: job.id, won: shift.stage === ('won' as string), waves: shift.waves, yards: shift.leg, minutes: clock / 60, picks: shift.picks, learned: shift.learned, sheds, clean: shift.clean };
+  return { id: job.id, won: shift.stage === ('won' as string), waves: shift.waves, yards: shift.leg, minutes: clock / 60, picks: shift.picks, learned: shift.learned, sheds, clean: shift.clean, early, stood };
 }
 
 /** Share the shifts out over every core. */
@@ -128,8 +157,34 @@ async function upgradeWorth(runs: number): Promise<void> {
   for (const r of rows.sort((a, b) => b.waves - a.waves)) console.log(`${r.waves.toFixed(1).padStart(5)} waves ${percent(r.wins).padStart(4)}  ${r.name}${UPGRADES[r.name] ? ` (${UPGRADES[r.name].class})` : ''}`);
 }
 
+/** Each line thrown two levers deep, as after a first shift or two, and to its end. */
+async function lineWorth(runs: number): Promise<void> {
+  const names = Object.keys(PLAYERS) as PlayerKey[];
+  const deep = (process.argv[4] ?? '0,2,5').split(',').map(Number);
+  const sets = [{ name: 'No levers', levers: [] as string[], way: undefined as LineKey | undefined }, ...deep.flatMap((n) => LINES.map((l) => ({ name: n === 0 ? `None, but played like ${l.name}` : `${l.name}, ${n} levers`, levers: leversOf(l.key).slice(0, n).map((v) => v.key), way: l.key })))];
+  const out = await playAll(sets.flatMap(({ levers, way }) => names.flatMap((player) => Array.from({ length: runs }, (_, i) => ({ seed: `lines-${i}`, player, levers, way })))));
+  console.log(`| Levers thrown | ${names.map((n) => `${n} wins`).join(' | ')} | Average: waves | sent early | machines | sheds left |\n| --- | --- | --- | --- | --- | --- | --- | --- |`);
+  sets.forEach(({ name }, s) => {
+    const of = (p: number): Result[] => out.slice((s * 3 + p) * runs, (s * 3 + p + 1) * runs);
+    const mid = of(1);
+    console.log(`| ${name} | ${names.map((_, p) => percent(mean(of(p).map((r) => Number(r.won))))).join(' | ')} | ${mean(mid.map((r) => r.waves)).toFixed(1)} | ${percent(mean(mid.map((r) => r.early / Math.max(1, r.waves))))} | ${mean(mid.flatMap((r) => r.stood)).toFixed(1)} | ${mean(mid.flatMap((r) => r.sheds)).toFixed(0)} |`);
+  });
+}
+
+/** What each lever adds by itself, to the levers it needs. */
+async function leverWorth(runs: number): Promise<void> {
+  const jobs = LEVER_ORDER.flatMap((_, i) => Array.from({ length: runs }, (__, n) => ({ seed: `lever-${n}`, player: 'average' as PlayerKey, levers: [LEVER_ORDER[i]] })));
+  const out = await playAll([...Array.from({ length: runs }, (_, n) => ({ seed: `lever-${n}`, player: 'average' as PlayerKey })), ...jobs]);
+  ['nothing', ...LEVER_ORDER].forEach((name, i) => {
+    const mine = out.slice(i * runs, (i + 1) * runs);
+    console.log(`${mean(mine.map((r) => r.waves)).toFixed(1).padStart(5)} waves ${percent(mean(mine.map((r) => Number(r.won)))).padStart(4)}  ${name}`);
+  });
+}
+
 if (isMainThread && process.argv[1]?.endsWith('shifts.ts')) {
   const runs = Number(process.argv[2] ?? 60);
   if (process.argv[3] === 'upgrades') await upgradeWorth(runs);
+  else if (process.argv[3] === 'levers') await lineWorth(runs);
+  else if (process.argv[3] === 'lever') await leverWorth(runs);
   else await winRates(runs);
 }

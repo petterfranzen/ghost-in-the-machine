@@ -73,11 +73,11 @@ function ahead(state: GameState, w: Wagon, o: Wagon): number | null {
 
 function roll(state: GameState, key: Wagon['key'], wave: number, at: Place, golden: boolean): Wagon {
   const spec = WAGONS[key];
-  const { rules, leg } = state;
+  const { leg } = state;
   const grade = wave + (leg?.grade ?? 0);
-  const hp = Math.round(spec.hp * hpMulForWave(grade) * fieldOf(state.yard).yard.hp * (golden ? 3 : 1) * rules.hp * (leg?.hp ?? 1));
+  const hp = Math.round(spec.hp * hpMulForWave(grade) * fieldOf(state.yard).yard.hp * (golden ? 3 : 1) * (leg?.hp ?? 1));
   const w: Wagon = {
-    id: state.nextId, key, wave, route: at.route, dist: at.dist, hp, maxHp: hp, armor: spec.armor > 0 ? spec.armor + rules.armor : 0, slow: 1, golden, oiled: false,
+    id: state.nextId, key, wave, route: at.route, dist: at.dist, hp, maxHp: hp, armor: spec.armor, slow: 1, golden, oiled: false,
     heldUntil: 0, heldBy: [], lifts: 0, lift: null, by: 0, dealt: {}, heat: 0, pressed: false, dragUntil: 0, shoved: 0, last: null, bounty: 1,
     squeezed: false, stops: 0,
   };
@@ -186,7 +186,8 @@ export function pace(state: GameState, m: Machine): number {
   if (rules.rack > 0 && m.key === 'shoe') more += rules.rack * beside(state, m).filter((o) => o.key === 'shoe').length;
   if (rules.elbow > 0) more += rules.elbow * Math.min(5, beside(state, m).length);
   if (rules.mixed > 0 && MACHINE_ORDER.every((key) => state.machines.some((o) => o.key === key))) more += rules.mixed;
-  if (state.elapsed < state.rushUntil) more += rules.express;
+  if (state.elapsed < state.rushUntil) more += rules.rush;
+  if (rules.alone > 0 && beside(state, m).length === 0) more += rules.alone;
   return 1 + more;
 }
 
