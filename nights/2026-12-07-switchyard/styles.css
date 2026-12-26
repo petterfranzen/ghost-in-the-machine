@@ -694,6 +694,17 @@ button:focus-visible,
   border-bottom: 2px solid var(--cream);
 }
 
+.panel__wait {
+  margin: 0;
+  padding: 10px 0;
+  font-weight: 700;
+  border-bottom: 1px solid var(--panel);
+}
+
+.panel__wait:empty {
+  display: none;
+}
+
 .panel__title {
   margin: 0;
   font-size: 30px;

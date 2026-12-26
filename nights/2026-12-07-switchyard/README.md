@@ -54,6 +54,7 @@ gesture turns it on, nothing in a hidden tab, and the choice is remembered.
 ```bash
 node tools/sound-check.mjs   # needs Playwright and a Chromium
 node tools/send-check.mjs    # the Send button on phones, same needs
+node tools/pause-check.mjs   # the yard holds behind the Ledger and Yards, same needs
 ```
 
 `?seed=<anything>` in the URL changes the order the wagons come in — the same
@@ -65,14 +66,14 @@ yard, a different roll of it. The simulator uses the same seeds.
 | --- | --- |
 | **Tap a ballast square** | Picks it out. Then tap a machine card to build there. |
 | **Tap a machine card** | Arms it for one placing: every free square lights up, and the one under the mouse shows the machine and its reach. Tap the card again to put it down. |
-| **Shift while placing** | Keeps the machine in hand to place another. **Escape** or a right click cancels. |
+| **Shift while placing** | Keeps the machine in hand to place another. **Escape** or a right click puts it away, and the hint says so. |
 | **Tap a machine in the yard** | Shows its reach and the rails it covers, and opens its panel in place of the cards. |
 | **Goes for** | What it strikes first: first, last, heavy, weak, fast, crowd or vans. The next one you build remembers it. |
 | **Mark 2, 3, 4** | Improves it. At mark 3 you pick one of two: the first tap explains, the second buys. |
 | **Scrap** | Refunds 60% of everything you put in. |
 | **Long press the yard** | Shows every machine's reach at once, until you let go. |
 | **Send wave** | Sends the wave shown above it. Once the last wagon is on the rails you can send the next, for a bonus that runs out in 30 seconds. |
-| **Pause** or **P** (Space too, when no button has focus) | Holds everything still and quiet. You can still look, build, upgrade and aim; no wave can be sent until you resume. Leaving the tab during a wave pauses it. |
+| **Pause** or **P** (Space too, when no button has focus) | Holds everything still and quiet. You can still look, build, upgrade and aim; no wave can be sent until you resume. Leaving the tab during a wave pauses it. The Ledger and Yards hold the yard while they are open; P there keeps it paused after you close them. |
 | **2x** | Runs the same rules twice as fast. |
 | **Sound** | The yard's sounds, made in the browser: each machine, each thing that happens. Off until you turn it on, and then remembered. |
 | **Arrow keys on the yard** | Move from square to square; Enter builds the machine in hand, Shift+Enter keeps it. |
@@ -295,6 +296,10 @@ caps the voices, thins repeats and lets the shed hit through. The rules, the
 balance and the saves are untouched and the tests are green; in a late wave with
 twenty machines a frame costs 0.2 ms more with the sound on than with it off.
 The night's previous verdict was still "pending review".
+
+**26 Dec 2026 — the yard waits for you to read.** Opening the Ledger or Yards holds
+the yard, and closing it lets it roll on. P works there too, and settles whether it
+stays paused afterwards. The hint no longer talks about a card you have put away.
 
 ## What I would do next
 

@@ -47,6 +47,7 @@ const nextName = el('#next-name');
 const nextList = el('#next-list');
 const pauseBtn = el<HTMLButtonElement>('#pause');
 const pausedNote = el('#paused');
+const sheetNotes = document.querySelectorAll<HTMLElement>('.panel__wait');
 const speedBtn = el<HTMLButtonElement>('#speed');
 const soundBtn = el<HTMLButtonElement>('#sound');
 const sendBtn = el<HTMLButtonElement>('#send');
@@ -244,12 +245,41 @@ function paintPause(): void {
   const off = state.phase === 'over';
   if (pauseBtn.disabled !== off) pauseBtn.disabled = off;
   say(pausedNote, state.paused ? 'Paused' : '');
+  const wait = off || !state.paused ? '' : heldBySheet ? 'The yard waits while this is open.' : 'Paused. The yard stays still when you close this.';
+  for (const note of sheetNotes) say(note, wait);
+}
+
+/** The yard is only held because a sheet lies over it, and rolls on when that closes. */
+let heldBySheet = false;
+
+/** The Ledger or Yards is opened: nothing should reach the sheds behind it. */
+function openSheet(sheet: HTMLElement): void {
+  if (!state.paused && state.phase !== 'over') {
+    setPaused(true);
+    heldBySheet = true;
+  }
+  sheet.hidden = false;
+  paint();
+}
+
+function closeSheet(sheet: HTMLElement): void {
+  sheet.hidden = true;
+  if (heldBySheet) setPaused(false);
+}
+
+/** The player's own pause. With a sheet open it settles whether the yard waits after it too. */
+function togglePause(): void {
+  if (ledger.hidden && yards.hidden) return setPaused(!state.paused);
+  if (state.phase === 'over') return;
+  heldBySheet = !heldBySheet;
+  paint();
 }
 
 /** Hold the yard still, or let it roll again. The sounds stop with it. */
 function setPaused(on: boolean): void {
   if (state.phase === 'over' || state.paused === on) return;
   state.paused = on;
+  heldBySheet = false;
   if (on) {
     mixer.clear();
     watch = null;
@@ -509,13 +539,13 @@ function openYards(): void {
     button.addEventListener('click', () => goTo(key));
     return button;
   }));
-  yards.hidden = false;
+  openSheet(yards);
   el('#yards-close').focus();
 }
 
 function closeYards(): void {
   if (yards.hidden) return;
-  yards.hidden = true;
+  closeSheet(yards);
   el('#yards-btn').focus();
 }
 
@@ -556,13 +586,13 @@ function openTour(): void {
 }
 
 function openLedger(): void {
-  ledger.hidden = false;
+  openSheet(ledger);
   el('#ledger-close').focus();
 }
 
 function closeLedger(): void {
   if (ledger.hidden) return;
-  ledger.hidden = true;
+  closeSheet(ledger);
   el('#ledger-btn').focus();
 }
 
@@ -618,14 +648,14 @@ function wire(): void {
   el('#ledger-btn').addEventListener('click', openLedger);
   el('#ledger-close').addEventListener('click', closeLedger);
   ledger.addEventListener('click', (event) => { if (event.target === ledger) closeLedger(); });
-  pauseBtn.addEventListener('click', () => setPaused(!state.paused));
+  pauseBtn.addEventListener('click', togglePause);
   document.addEventListener('keydown', (event) => {
-    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || !ledger.hidden || !yards.hidden) return;
-    // Space presses a focused button, so it only pauses from the board or nowhere.
-    const space = event.key === ' ' && (event.target === canvas || event.target === document.body);
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    // Space presses a focused button and scrolls an open sheet, so it only pauses from the board or nowhere.
+    const space = event.key === ' ' && ledger.hidden && yards.hidden && (event.target === canvas || event.target === document.body);
     if (!space && event.key.toLowerCase() !== 'p') return;
     event.preventDefault();
-    setPaused(!state.paused);
+    togglePause();
   });
   // A right click puts down whatever is in hand. (Not `contextmenu`: a long press raises that too.)
   document.addEventListener('pointerdown', (event) => {
@@ -775,7 +805,10 @@ document.addEventListener('visibilitychange', () => {
     watch = null;
     engine?.hush();
     // A wave under way waits, and still waits when the player comes back.
-    if (state.phase === 'wave') setPaused(true);
+    if (state.phase === 'wave') {
+      heldBySheet = false;
+      setPaused(true);
+    }
   } else if (state.paused) return;
   else if (wantsSound && !engine) startSound();
   else if (wantsSound) { watch = new Watch(); engine?.open(); }
