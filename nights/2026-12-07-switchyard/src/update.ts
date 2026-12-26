@@ -417,6 +417,7 @@ function overrun(state: GameState): boolean {
 
 /** Advance the yard by `dt` seconds. */
 export function step(state: GameState, dt: number): void {
+  if (state.paused) return;
   if (state.phase === 'over') return tickTrace(state, dt);
   state.elapsed += dt;
   if (state.sinceOut !== null) state.sinceOut += dt;

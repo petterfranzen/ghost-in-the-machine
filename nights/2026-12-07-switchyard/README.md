@@ -39,6 +39,24 @@ npm run sim        # headless balance runs, 40 seeds for each way of playing
 node tools/simulate.ts 40 points   # the same in another yard
 ```
 
+The sound was measured the same way the yard is drawn: twenty machines on the
+plots, a wave sent while they stand, every frame timed.
+
+```bash
+npx esbuild tools/sound-frames.ts --bundle --format=iife --target=es2020 \
+  --define:SOUND=true --outfile=tools/sound-frames.js
+# open tools/sound-frames.html, press the button, read the console
+```
+
+The sound itself is checked on the built page, with real taps: off at load, one
+gesture turns it on, nothing in a hidden tab, and the choice is remembered.
+
+```bash
+node tools/sound-check.mjs   # needs Playwright and a Chromium
+node tools/send-check.mjs    # the Send button on phones, same needs
+node tools/pause-check.mjs   # the yard holds behind the Ledger and Yards, same needs
+```
+
 `?seed=<anything>` in the URL changes the order the wagons come in — the same
 yard, a different roll of it. The simulator uses the same seeds.
 
@@ -47,15 +65,18 @@ yard, a different roll of it. The simulator uses the same seeds.
 | What | What happens |
 | --- | --- |
 | **Tap a ballast square** | Picks it out. Then tap a machine card to build there. |
-| **Tap a machine card** | Arms it: every free square lights up, and the one under the mouse shows the machine and its reach. |
+| **Tap a machine card** | Arms it for one placing: every free square lights up, and the one under the mouse shows the machine and its reach. Tap the card again to put it down. |
+| **Shift while placing** | Keeps the machine in hand to place another. **Escape** or a right click puts it away, and the hint says so. |
 | **Tap a machine in the yard** | Shows its reach and the rails it covers, and opens its panel in place of the cards. |
 | **Goes for** | What it strikes first: first, last, heavy, weak, fast, crowd or vans. The next one you build remembers it. |
 | **Mark 2, 3, 4** | Improves it. At mark 3 you pick one of two: the first tap explains, the second buys. |
 | **Scrap** | Refunds 60% of everything you put in. |
 | **Long press the yard** | Shows every machine's reach at once, until you let go. |
 | **Send wave** | Sends the wave shown above it. Once the last wagon is on the rails you can send the next, for a bonus that runs out in 30 seconds. |
+| **Pause** or **P** (Space too, when no button has focus) | Holds everything still and quiet. You can still look, build, upgrade and aim; no wave can be sent until you resume. Leaving the tab during a wave pauses it. The Ledger and Yards hold the yard while they are open; P there keeps it paused after you close them. |
 | **2x** | Runs the same rules twice as fast. |
-| **Arrow keys on the yard** | Move from square to square; Enter builds the machine in hand. |
+| **Sound** | The yard's sounds, made in the browser: each machine, each thing that happens. Off until you turn it on, and then remembered. |
+| **Arrow keys on the yard** | Move from square to square; Enter builds the machine in hand, Shift+Enter keeps it. |
 | **Yards** | Five yards to choose from, with a map and your best in each. All are open from the start. |
 | **Ledger** | Every machine, what it becomes, and every wagon. |
 
@@ -131,6 +152,27 @@ one. `tests/balance.test.ts` keeps the promises: a first run ends around waves 1
 15 in every yard, carelessness costs sheds from about wave 5, no single machine will
 do, what machines aim at matters in every yard, and a skilled player still runs out of
 yard.
+
+Every sound is made rather than loaded. `src/sound/kit.ts` keeps a recipe for
+each one — a couple of oscillators or a burst of noise through a band, a note to
+fall from and to, how long it rings — and `src/sound/engine.ts` plays a recipe
+into one master bus. A machine's sound is pitched by what it is: a drop shoe is
+a dull thud, a grab crane a slow groan that ends in a clank, caps a pair of sharp
+reports; a wagon carries the wagon's own pitch, so the four kinds are told apart
+by ear. `Watch`, in `src/sound/cues.ts`, reads the yard between two frames — the
+shots, the marks, the machines — and says what was worth hearing. That is the
+same thing the drawing does, and the only thing the sound knows about the game:
+nothing in `state.ts` or `update.ts` has heard of it.
+
+Twenty machines at double speed would be a wall of noise, so `src/sound/mixer.ts`
+stands between the yard and the graph. Six sounds ring at once at most, eight when the extra ones matter; the same
+sound is thinned to one in 45 ms; a *minor* sound — a buffer clank — gives up
+once three are already ringing, while the ones that matter, a wagon in the sheds
+above all, get through a full yard. Everything it lets past is nudged a few
+percent in pitch, length and gain, so twenty drop shoes sound like twenty and
+not like one. Underneath is a limiter and a short tail on the master bus, so a
+wave of them cannot clip. It costs 0.2 ms of a frame at that size — measured
+below, over a late wave, with the sound off and on.
 
 ## Iterations
 
@@ -240,6 +282,24 @@ there is room, and the others keep that place free. The next wave is shown on ev
 screen size. Everything that turns is now painted once for each of 64 angles and
 copied, and the parts of a wagon under a bridge or a hill are covered afterwards instead
 of clipped, which makes the yard about half as fast again on a slow machine.
+
+**23 Dec 2026 — the yard is heard.** It was silent; now every machine has its own
+short sound and so does everything that happens — buffers clanking, a wagon
+stopped, a wagon into the sheds, a wave sent, a wave called early, a machine
+turned into one of its two kinds, a won wave, a new best and a lost run. All of
+it is made in the browser out of oscillators and a filtered burst of noise: no
+audio files, nothing copied, nothing to download. Sound is **off** until you turn
+it on with the **Sound** button in the footer — 44 px, reachable with the
+keyboard, remembered between visits — and nothing plays in a hidden tab or while
+the run is paused. A full yard at double speed stays pleasant because a mixer
+caps the voices, thins repeats and lets the shed hit through. The rules, the
+balance and the saves are untouched and the tests are green; in a late wave with
+twenty machines a frame costs 0.2 ms more with the sound on than with it off.
+The night's previous verdict was still "pending review".
+
+**26 Dec 2026 — the yard waits for you to read.** Opening the Ledger or Yards holds
+the yard, and closing it lets it roll on. P works there too, and settles whether it
+stays paused afterwards. The hint no longer talks about a card you have put away.
 
 ## What I would do next
 

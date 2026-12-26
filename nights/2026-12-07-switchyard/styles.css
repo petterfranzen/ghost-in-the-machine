@@ -153,6 +153,7 @@ button:focus-visible,
 /* ---- the board ---- */
 
 .yard {
+  position: relative;
   grid-row: 2;
   grid-column: 1;
   display: flex;
@@ -167,6 +168,29 @@ button:focus-visible,
   flex: none;
   touch-action: none;
   background: #d9bc8c;
+}
+
+/* A quiet slip at the head of the board; taps go through it. */
+.paused {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  margin: 0;
+  padding: 6px 18px;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background: var(--page);
+  border-bottom: 3px solid var(--cream);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.paused:empty {
+  padding: 0;
+  border: 0;
 }
 
 .hint {
@@ -481,7 +505,7 @@ button:focus-visible,
   grid-row: 6;
   grid-column: 1;
   display: flex;
-  gap: 6px;
+  gap: 4px;
 }
 
 .act {
@@ -502,14 +526,60 @@ button:focus-visible,
 
 #yards-btn,
 #ledger-btn {
-  flex: 0 0 56px;
+  flex: 0 0 44px;
   padding: 0;
+  font-size: 16px;
 }
 
 #speed {
   flex: 0 0 44px;
   padding: 0;
   font-size: 20px;
+}
+
+#pause,
+#sound {
+  display: grid;
+  flex: 0 0 44px;
+  place-items: center;
+  padding: 0;
+}
+
+.pause__bars,
+.pause__play {
+  fill: currentColor;
+}
+
+#pause:not([data-paused='true']) .pause__play,
+#pause[data-paused='true'] .pause__bars {
+  display: none;
+}
+
+#pause[data-paused='true'] {
+  color: var(--page);
+  background: var(--brass);
+}
+
+.sound__horn {
+  fill: currentColor;
+}
+
+.sound__on,
+.sound__off {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+#sound[aria-pressed='false'] .sound__on,
+#sound[aria-pressed='true'] .sound__off {
+  display: none;
+}
+
+#sound[aria-pressed='true'] {
+  color: var(--page);
+  background: var(--brass);
 }
 
 #speed[aria-checked='true'] {
@@ -586,6 +656,8 @@ button:focus-visible,
   #speed[aria-checked='false']:hover,
   #yards-btn:hover,
   #ledger-btn:hover,
+  #sound[aria-pressed='false']:hover,
+  #pause:hover:not([data-paused='true']):not(:disabled),
   .panel__head .act:hover {
     background: #315767;
   }
@@ -620,6 +692,17 @@ button:focus-visible,
   justify-content: space-between;
   padding-bottom: 10px;
   border-bottom: 2px solid var(--cream);
+}
+
+.panel__wait {
+  margin: 0;
+  padding: 10px 0;
+  font-weight: 700;
+  border-bottom: 1px solid var(--panel);
+}
+
+.panel__wait:empty {
+  display: none;
 }
 
 .panel__title {
@@ -881,6 +964,22 @@ button:focus-visible,
   outline-offset: 4px;
 }
 
+/* The smallest phones: the send button keeps its label on one line. */
+@media (max-width: 340px) {
+  .foot {
+    gap: 4px;
+  }
+
+  #yards-btn,
+  #ledger-btn {
+    font-size: 15px;
+  }
+
+  .foot {
+    gap: 2px;
+  }
+}
+
 @media (max-width: 374px) {
   .foot .act {
     padding: 0 8px;
@@ -915,6 +1014,33 @@ button:focus-visible,
     font-size: 15px;
   }
 
+}
+
+/* A phone held upright: five buttons leave Send little room, and a late wave's
+   number and early bonus must each still fit on one line. */
+@media (max-width: 480px) and (orientation: portrait) {
+  .foot .send {
+    padding: 0;
+    font-size: 17px;
+    letter-spacing: 0;
+  }
+
+  .send__text,
+  .send__sub {
+    white-space: nowrap;
+  }
+}
+
+/* After the rules above, which it narrows. */
+@media (max-width: 340px) {
+  .foot .send {
+    font-size: 13px;
+    text-transform: none;
+  }
+
+  .send__sub {
+    font-size: 12px;
+  }
 }
 
 /* When the name and the kinds do not fit side by side, the kinds matter more:
@@ -1202,10 +1328,13 @@ button:focus-visible,
   #yards-btn,
   #ledger-btn {
     flex: 1;
+    font-size: 18px;
   }
 
-  #speed {
-    flex: 0 0 64px;
+  #pause,
+  #speed,
+  #sound {
+    flex: 0 0 48px;
   }
 
   .foot .send {
@@ -1368,9 +1497,12 @@ button:focus-visible,
   }
 
   .side,
-  .palette,
-  .foot {
+  .palette {
     gap: 6px;
+  }
+
+  .foot {
+    gap: 6px 3px;
   }
 
   .palette {
@@ -1512,8 +1644,10 @@ button:focus-visible,
     font-size: 17px;
   }
 
-  #speed {
-    flex: 0 0 56px;
+  #pause,
+  #speed,
+  #sound {
+    flex: 0 0 44px;
   }
 
   .foot .send {

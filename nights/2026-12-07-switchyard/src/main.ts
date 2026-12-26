@@ -19,6 +19,11 @@ import type { GameState } from './state.ts';
 import { step } from './update.ts';
 import { YARDS, YARD_ORDER } from './yards.ts';
 import type { Aim, Cell, MachineKey, SpecKey, WagonKey, YardKey } from './types.ts';
+import { Watch } from './sound/cues.ts';
+import { Engine } from './sound/engine.ts';
+import { RECIPES } from './sound/kit.ts';
+import { Mixer } from './sound/mixer.ts';
+import { SOUND_KEY, soundPref, soundValue } from './sound/preference.ts';
 
 const el = <T extends HTMLElement>(sel: string): T => document.querySelector(sel) as T;
 
@@ -40,7 +45,11 @@ const scrapBtn = el<HTMLButtonElement>('#scrap');
 const next = el('#next');
 const nextName = el('#next-name');
 const nextList = el('#next-list');
+const pauseBtn = el<HTMLButtonElement>('#pause');
+const pausedNote = el('#paused');
+const sheetNotes = document.querySelectorAll<HTMLElement>('.panel__wait');
 const speedBtn = el<HTMLButtonElement>('#speed');
+const soundBtn = el<HTMLButtonElement>('#sound');
 const sendBtn = el<HTMLButtonElement>('#send');
 const sendText = el('#send-text');
 const sendSub = el('#send-sub');
@@ -94,6 +103,10 @@ function savedHabits(): GameState['habits'] {
 
 const state: GameState = newGame(seed, 0, { yard: lastYard, best, habits: savedHabits() });
 let fast = readStore('switchyard.fast', '') === '1';
+let wantsSound = soundPref(readStore(SOUND_KEY, ''));
+let engine: Engine | null = null;
+let watch: Watch | null = null;
+const mixer = new Mixer();
 let held = false;
 /** Is there room on the send button for the bonus and the count? */
 let roomy = true;
@@ -144,6 +157,7 @@ function paintPalette(): void {
     const short = state.brass < cost;
     say(tag, String(cost));
     flag(button, 'card--arms', state.placing === key);
+    if (button.getAttribute('aria-pressed') !== String(state.placing === key)) button.setAttribute('aria-pressed', String(state.placing === key));
     flag(button, 'card--short', short);
     able(button, !short);
     const label = `${MACHINES[key].name}, ${cost} brass. ${MACHINES[key].role}`;
@@ -208,17 +222,74 @@ function paintPanel(): void {
 /** The button sends a wave when it may, says what sending early pays, and while the
  *  last wave is still rolling on it counts the wagons down. */
 function paintSend(): void {
-  const ready = canSend(state);
+  const ready = canSend(state) && !state.paused;
   const left = wagonsLeft(state);
   const bonus = earlyBonus(state);
   if (sendBtn.disabled !== !ready) sendBtn.disabled = !ready;
-  say(sendText, ready ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
+  say(sendText, state.paused ? 'Paused' : ready ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
   const early = bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ''}` : `${left} left`;
-  say(sendSub, state.phase === 'rest' ? 'When you are ready' : ready ? early : `${left} left`);
+  say(sendSub, state.paused ? 'Resume to send' : state.phase === 'rest' ? 'When ready' : ready ? early : `${left} left`);
   flag(sendBtn, 'send--early', state.phase === 'wave' && ready);
   const share = state.phase === 'rest' || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / EARLY_SECONDS);
   const fill = `scaleX(${share.toFixed(3)})`;
   if (sendFill.style.transform !== fill) sendFill.style.transform = fill;
+}
+
+function paintPause(): void {
+  const label = state.paused ? 'Resume' : 'Pause';
+  if (pauseBtn.getAttribute('aria-label') !== label) {
+    pauseBtn.setAttribute('aria-label', label);
+    pauseBtn.title = `${label} (P)`;
+    pauseBtn.dataset.paused = String(state.paused);
+  }
+  const off = state.phase === 'over';
+  if (pauseBtn.disabled !== off) pauseBtn.disabled = off;
+  say(pausedNote, state.paused ? 'Paused' : '');
+  const wait = off || !state.paused ? '' : heldBySheet ? 'The yard waits while this is open.' : 'Paused. The yard stays still when you close this.';
+  for (const note of sheetNotes) say(note, wait);
+}
+
+/** The yard is only held because a sheet lies over it, and rolls on when that closes. */
+let heldBySheet = false;
+
+/** The Ledger or Yards is opened: nothing should reach the sheds behind it. */
+function openSheet(sheet: HTMLElement): void {
+  if (!state.paused && state.phase !== 'over') {
+    setPaused(true);
+    heldBySheet = true;
+  }
+  sheet.hidden = false;
+  paint();
+}
+
+function closeSheet(sheet: HTMLElement): void {
+  sheet.hidden = true;
+  if (heldBySheet) setPaused(false);
+}
+
+/** The player's own pause. With a sheet open it settles whether the yard waits after it too. */
+function togglePause(): void {
+  if (ledger.hidden && yards.hidden) return setPaused(!state.paused);
+  if (state.phase === 'over') return;
+  heldBySheet = !heldBySheet;
+  paint();
+}
+
+/** Hold the yard still, or let it roll again. The sounds stop with it. */
+function setPaused(on: boolean): void {
+  if (state.phase === 'over' || state.paused === on) return;
+  state.paused = on;
+  heldBySheet = false;
+  if (on) {
+    mixer.clear();
+    watch = null;
+    engine?.hush();
+  } else if (wantsSound && engine) {
+    // A fresh watch, so what was built meanwhile is not all heard at once.
+    watch = new Watch();
+    engine.open();
+  }
+  paint();
 }
 
 function paintNext(): void {
@@ -278,6 +349,7 @@ function paint(): void {
   paintPalette();
   paintPanel();
   paintSend();
+  paintPause();
   paintNext();
   paintOver();
   if (state.best > best) {
@@ -328,7 +400,7 @@ function buildPalette(): void {
     button.innerHTML = `<span class="card__label">${spec.name}</span><span class="card__tag"></span><span class="card__brief">${spec.brief}</span>`;
     button.prepend(machinePicture(key, 80));
     button.addEventListener('click', () => {
-      choose(state, key);
+      choose(state, key, window.matchMedia('(pointer: coarse)').matches);
       paint();
     });
     cards.set(key, { button, tag: button.querySelector('.card__tag') as HTMLElement });
@@ -467,19 +539,21 @@ function openYards(): void {
     button.addEventListener('click', () => goTo(key));
     return button;
   }));
-  yards.hidden = false;
+  openSheet(yards);
   el('#yards-close').focus();
 }
 
 function closeYards(): void {
   if (yards.hidden) return;
-  yards.hidden = true;
+  closeSheet(yards);
   el('#yards-btn').focus();
 }
 
 function goTo(key: YardKey): void {
   if (key !== state.yard) {
     best = bestOf(key);
+    // Through `setPaused`, not just the new run's flag: the sound has to come back too.
+    setPaused(false);
     openYard(state, key, best);
     writeStore('switchyard.yard', key);
     state.hint = YARDS[key].idea;
@@ -512,14 +586,60 @@ function openTour(): void {
 }
 
 function openLedger(): void {
-  ledger.hidden = false;
+  openSheet(ledger);
   el('#ledger-close').focus();
 }
 
 function closeLedger(): void {
   if (ledger.hidden) return;
-  ledger.hidden = true;
+  closeSheet(ledger);
   el('#ledger-btn').focus();
+}
+
+/** Sound is made here and nowhere else, and only ever from a tap or a key:
+ *  the browser would not let a page start one on its own anyway. */
+function startSound(): void {
+  if (!engine) engine = new Engine(new AudioContext({ latencyHint: 'interactive' }));
+  watch = new Watch();
+  mixer.clear();
+  engine.open();
+}
+
+/** The sound button: silent until it is asked for, remembered after that. */
+function setSound(wanted: boolean): void {
+  wantsSound = wanted;
+  writeStore(SOUND_KEY, soundValue(wanted));
+  paintSound();
+  if (wanted) startSound();
+  else {
+    mixer.clear();
+    watch = null;
+    engine?.hush();
+  }
+}
+
+function paintSound(): void {
+  soundBtn.setAttribute('aria-pressed', String(wantsSound));
+}
+
+/** A remembered setting waits for the player's first touch: no AudioContext
+ *  is made until a gesture asks for one. */
+function armSound(): void {
+  const go = (): void => { if (wantsSound) startSound(); };
+  window.addEventListener('pointerdown', go, { once: true, capture: true });
+  window.addEventListener('keydown', go, { once: true, capture: true });
+}
+
+/** Everything the yard did this frame worth hearing, through the mixer, so
+ *  twenty machines at double speed stay a yard and not a din. */
+function hear(step: number): void {
+  if (!engine || !watch) return;
+  for (const cue of watch.hear(state, step)) {
+    const recipe = RECIPES[cue.key];
+    if (!recipe) continue;
+    const play = mixer.ask(engine.now(), cue.key, recipe.span, recipe.weight);
+    if (play) engine.play(cue.key, play, cue.pitch);
+  }
 }
 
 function wire(): void {
@@ -528,6 +648,21 @@ function wire(): void {
   el('#ledger-btn').addEventListener('click', openLedger);
   el('#ledger-close').addEventListener('click', closeLedger);
   ledger.addEventListener('click', (event) => { if (event.target === ledger) closeLedger(); });
+  pauseBtn.addEventListener('click', togglePause);
+  document.addEventListener('keydown', (event) => {
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    // Space presses a focused button and scrolls an open sheet, so it only pauses from the board or nowhere.
+    const space = event.key === ' ' && ledger.hidden && yards.hidden && (event.target === canvas || event.target === document.body);
+    if (!space && event.key.toLowerCase() !== 'p') return;
+    event.preventDefault();
+    togglePause();
+  });
+  // A right click puts down whatever is in hand. (Not `contextmenu`: a long press raises that too.)
+  document.addEventListener('pointerdown', (event) => {
+    if (event.pointerType !== 'mouse' || event.button !== 2) return;
+    letGo(state);
+    paint();
+  });
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
     if (ledger.hidden && yards.hidden) letGo(state);
@@ -553,6 +688,9 @@ function wire(): void {
     speedBtn.setAttribute('aria-checked', String(fast));
   });
   speedBtn.setAttribute('aria-checked', String(fast));
+  soundBtn.addEventListener('click', () => setSound(!wantsSound));
+  paintSound();
+  if (wantsSound) armSound();
   sendBtn.addEventListener('click', () => {
     sendWave(state);
     paint();
@@ -568,7 +706,8 @@ function wire(): void {
     if (state.inspecting !== null) scrap(state, state.inspecting);
     paint();
   });
-  canvas.addEventListener('pointerdown', () => {
+  canvas.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
     held = false;
     holdTimer = window.setTimeout(() => {
       held = true;
@@ -578,10 +717,10 @@ function wire(): void {
   canvas.addEventListener('pointerup', (event) => {
     window.clearTimeout(holdTimer);
     setRanges(state, false);
-    if (held) return;
+    if (held || event.button !== 0) return;
     const box = canvas.getBoundingClientRect();
     const at = view();
-    tapCell(state, cellAt(at, event.clientX - box.left, event.clientY - box.top), at.wide);
+    tapCell(state, cellAt(at, event.clientX - box.left, event.clientY - box.top), at.wide, event.shiftKey);
     paint();
   });
   canvas.addEventListener('pointermove', (event) => {
@@ -604,7 +743,7 @@ function wire(): void {
       // With a machine in hand the square only shows what it would reach there.
       if (state.placing) hover = to;
       else if (to && to !== picked?.cell && to !== state.selected) tapCell(state, to, wide);
-    } else if (event.key === 'Enter' && state.placing && hover) tapCell(state, hover, wide);
+    } else if (event.key === 'Enter' && state.placing && hover) tapCell(state, hover, wide, event.shiftKey);
     paint();
   });
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
@@ -647,7 +786,9 @@ function frame(now: number, last = { t: now }): void {
   last.t = now;
   // Nothing rolls while nobody can see it.
   if (document.hidden) return void requestAnimationFrame((t) => frame(t, last));
-  for (let i = 0; i < (fast ? 2 : 1); i += 1) step(state, dt);
+  const speed = fast ? 2 : 1;
+  for (let i = 0; i < speed; i += 1) step(state, dt);
+  if (wantsSound && !state.paused) hear(dt * speed);
   render(ctx, state, reduced, { ...board, hover, nextRange: nextRange() });
   sway();
   paint();
@@ -657,6 +798,21 @@ function frame(now: number, last = { t: now }): void {
 let board = fit();
 new ResizeObserver(() => { board = fit(); }).observe(yard);
 window.addEventListener('resize', () => { board = fit(); });
+// The yard is quiet while the tab is away, and picks up where it left off.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    mixer.clear();
+    watch = null;
+    engine?.hush();
+    // A wave under way waits, and still waits when the player comes back.
+    if (state.phase === 'wave') {
+      heldBySheet = false;
+      setPaused(true);
+    }
+  } else if (state.paused) return;
+  else if (wantsSound && !engine) startSound();
+  else if (wantsSound) { watch = new Watch(); engine?.open(); }
+});
 
 buildPalette();
 buildAims();
