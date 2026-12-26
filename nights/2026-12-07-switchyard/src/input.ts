@@ -33,12 +33,16 @@ export function cellAt(view: View, x: number, y: number): Cell {
   return { col: Math.floor(p.x / TILE), row: Math.floor(p.y / TILE) };
 }
 
+const putAway = (key: MachineKey): string => `${MACHINES[key].name} put away. Nothing in hand.`;
+
 export function setRanges(state: GameState, on: boolean): void {
   state.showRanges = on;
 }
 
-/** Put down whatever is picked. */
+/** Put away whatever is picked, and do not leave the hint talking about it. */
 export function letGo(state: GameState): void {
+  if (state.placing) state.hint = putAway(state.placing);
+  else if (state.selected) state.hint = 'Tap a square to build on, or a machine to look at it.';
   state.inspecting = null;
   state.selected = null;
   state.placing = null;
@@ -101,7 +105,7 @@ export function choose(state: GameState, key: MachineKey, touch = false): void {
   state.placing = state.placing === key ? null : key;
   state.inspecting = null;
   if (!state.placing) {
-    state.hint = `${spec.name} put down.`;
+    state.hint = putAway(key);
     return;
   }
   // How to use it comes first: a short phone shows only the start of the line.

@@ -64,6 +64,7 @@
           <h2 class="panel__title" id="ledger-title">The ledger</h2>
           <button class="act" type="button" id="ledger-close">Close</button>
         </div>
+        <p class="panel__wait" role="status"></p>
         <div class="panel__body" id="ledger-body"></div>
       </div>
     </section>
@@ -106,6 +107,7 @@
               <button class="act" type="button" id="depot-drop">Give it up</button>
             </div>
             <p class="depot__best" id="depot-best"></p>
+            <button class="act depot__frame" type="button" id="depot-frame"><b>The lever frame</b><span id="depot-levers"></span></button>
           </section>
           <section class="depot__single" aria-labelledby="depot-single">
             <h3 class="depot__h" id="depot-single">One yard by itself</h3>
@@ -146,6 +148,10 @@
           </div>
           <div id="end-line"></div>
         </header>
+        <div class="end__levers" id="end-levers">
+          <p id="end-levers-say"></p>
+          <button class="act" type="button" id="end-frame">The lever frame</button>
+        </div>
         <div class="end__body">
           <section><h3 class="panel__h">Your crews</h3><div id="end-crews"></div><h3 class="panel__h" id="end-worker-h">Did the most work here</h3><div class="end__worker" id="end-worker"></div></section>
           <section><h3 class="panel__h">What you carried</h3><div id="end-kit"></div></section>
@@ -153,6 +159,24 @@
         <footer class="page__foot">
           <button class="act" type="button" id="end-depot">Depot</button>
           <button class="send" type="button" id="end-again" data-wide>Start a new shift</button>
+        </footer>
+      </div>
+    </section>
+
+    <section class="page frame" id="frame" role="dialog" aria-modal="true" aria-labelledby="frame-title" hidden>
+      <div class="page__in">
+        <header class="page__head">
+          <div class="page__words">
+            <h2 class="page__title" id="frame-title">The lever frame</h2>
+            <p class="page__note" id="frame-note" role="status"></p>
+          </div>
+          <button class="act" type="button" id="frame-close">Back</button>
+        </header>
+        <div class="frame__lines" id="frame-lines"></div>
+        <footer class="page__foot frame__foot">
+          <div class="frame__words" id="frame-words" aria-live="polite"></div>
+          <button class="act" type="button" id="frame-clear">Put all back</button>
+          <button class="send" type="button" id="frame-throw" data-wide></button>
         </footer>
       </div>
     </section>

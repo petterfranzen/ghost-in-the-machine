@@ -41,13 +41,13 @@ export interface Lever {
 export const LAST = 3;
 
 const LIST: Lever[] = [
-  { key: 'whistle', line: 'express', at: 0, track: 0, name: 'Whistle up', text: 'Sending a wave early pays 80% more.', apply: (r) => { r.early += 0.8; } },
+  { key: 'whistle', line: 'express', at: 0, track: 0, name: 'Whistle up', text: 'Sending a wave early pays twice as much.', apply: (r) => { r.early += 1; } },
   { key: 'steam', line: 'express', at: 1, track: 0, name: 'Full steam', text: 'After a wave sent early, every machine works 20% faster for 12 seconds.', apply: (r) => { r.rush += 0.2; } },
-  { key: 'swept', line: 'express', at: 1, track: 1, name: 'Swept platforms', text: 'Every wave sent early gives the sheds 5 back.', apply: (r) => { r.sweep += 5; } },
+  { key: 'swept', line: 'express', at: 1, track: 1, name: 'Swept platforms', text: 'Every wave sent early gives the sheds 8 back.', apply: (r) => { r.sweep += 8; } },
   { key: 'latefare', line: 'express', at: 2, track: 0, name: 'Late fare', text: 'You have 45 seconds to send a wave early, not 30.', apply: (r) => { r.earlySeconds = 45; } },
   {
-    key: 'nonstop', line: 'express', at: 3, track: 0, name: 'Non-stop', text: 'An early wave hurries the machines by 10% more, and for 24 seconds.', but: 'At all other times they work 8% slower.',
-    apply: (r) => { r.rush += 0.21; r.rushSeconds = 24; everyKind(r, (k) => { k.rate -= 0.08; }); },
+    key: 'nonstop', line: 'express', at: 3, track: 0, name: 'Non-stop', text: 'An early wave hurries the machines by 20% more, and for 24 seconds.', but: 'At all other times they work 5% slower.',
+    apply: (r) => { r.rush += 0.25; r.rushSeconds = 24; everyKind(r, (k) => { k.rate -= 0.05; }); },
   },
 
   { key: 'tools', line: 'skeleton', at: 0, track: 0, name: 'Good tools', text: 'Mark 2 costs 25% less.', apply: (r) => { r.mark2Cost -= 0.25; } },
@@ -55,8 +55,8 @@ const LIST: Lever[] = [
   { key: 'oldiron', line: 'skeleton', at: 1, track: 1, name: 'Old iron', text: 'Mark 4 costs 30% less.', apply: (r) => { r.mark4Cost -= 0.3; } },
   { key: 'masterwork', line: 'skeleton', at: 2, track: 0, name: 'Masterwork', text: 'Machines at mark 4 hit 12% harder.', apply: (r) => { r.topDmg += 0.12; } },
   {
-    key: 'five', line: 'skeleton', at: 3, track: 0, name: 'Five and no more', text: 'Every machine hits 15% harder and reaches 0.2 squares further.', but: 'No more than 5 machines may stand.', bars: ['bigcrew', 'racks', 'trade'],
-    apply: (r) => { r.most = 5; everyKind(r, (k) => { k.dmg += 0.15; k.reach += 0.2; }); },
+    key: 'five', line: 'skeleton', at: 3, track: 0, name: 'Five and no more', text: 'Every machine hits 12% harder and reaches 0.2 squares further.', but: 'No more than 5 machines may stand.', bars: ['bigcrew', 'racks', 'trade'],
+    apply: (r) => { r.most = 5; everyKind(r, (k) => { k.dmg += 0.12; k.reach += 0.2; }); },
   },
 
   { key: 'spares', line: 'gang', at: 0, track: 0, name: 'Spare parts', text: 'The first machine of each kind in a yard costs a quarter less.', apply: (r) => { everyKind(r, (k) => { k.first = 0.25; }); } },
@@ -64,8 +64,8 @@ const LIST: Lever[] = [
   { key: 'daylabour', line: 'gang', at: 1, track: 1, name: 'Day labour', text: 'More machines of one kind get dearer only half as fast.', apply: (r) => { r.crowding = 0.5; } },
   { key: 'rough', line: 'gang', at: 2, track: 0, name: 'Rough and ready', text: 'Machines at marks 1 to 3 hit 6% harder.', apply: (r) => { r.lowDmg += 0.06; } },
   {
-    key: 'allhands', line: 'gang', at: 3, track: 0, name: 'All hands', text: 'Machines cost 10% less to build.', but: 'Every mark costs 20% more.', bars: ['smallcrew'],
-    apply: (r) => { everyKind(r, (k) => { k.cost -= 0.1; }); r.markCost += 0.2; },
+    key: 'allhands', line: 'gang', at: 3, track: 0, name: 'All hands', text: 'Machines cost 10% less to build.', but: 'Every mark costs 30% more.', bars: ['smallcrew'],
+    apply: (r) => { everyKind(r, (k) => { k.cost -= 0.1; }); r.markCost += 0.3; },
   },
 
   { key: 'sandbags', line: 'signals', at: 0, track: 0, name: 'Sandbags', text: 'The first wagon to reach the sheds each wave is stopped there and costs nothing. Not engines.', apply: (r) => { r.buffers += 1; } },

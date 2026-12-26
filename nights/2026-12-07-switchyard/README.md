@@ -44,6 +44,8 @@ npm run sim        # headless balance runs, 40 seeds for each way of playing
 node tools/simulate.ts 40 points   # the same in another yard
 npm run shifts     # whole shifts on every core: how often three players win
 node tools/shifts.ts 16 upgrades   # what each ticket is worth, held from the first yard
+node tools/shifts.ts 60 levers 2,5 # each line of the lever frame, two levers deep and thrown to its end
+node tools/shifts.ts 60 lever      # what each lever does by itself
 ```
 
 The sound was measured the same way the yard is drawn: twenty machines on the
@@ -61,6 +63,8 @@ gesture turns it on, nothing in a hidden tab, and the choice is remembered.
 ```bash
 node tools/sound-check.mjs   # needs Playwright and a Chromium
 node tools/send-check.mjs    # the Send button on phones, same needs
+node tools/pause-check.mjs   # the yard holds behind the Ledger and the Depot, same needs
+node tools/shift-check.mjs   # a yard, a ticket, a reload and the lever frame, same needs
 ```
 
 `?seed=<anything>` in the URL changes the order the wagons come in — the same
@@ -72,18 +76,19 @@ yard, a different roll of it. The simulator uses the same seeds.
 | --- | --- |
 | **Tap a ballast square** | Picks it out. Then tap a machine card to build there. |
 | **Tap a machine card** | Arms it for one placing: every free square lights up, and the one under the mouse shows the machine and its reach. Tap the card again to put it down. |
-| **Shift while placing** | Keeps the machine in hand to place another. **Escape** or a right click cancels. |
+| **Shift while placing** | Keeps the machine in hand to place another. **Escape** or a right click puts it away, and the hint says so. |
 | **Tap a machine in the yard** | Shows its reach and the rails it covers, and opens its panel in place of the cards. |
 | **Goes for** | What it strikes first: first, last, heavy, weak, fast, crowd or vans. The next one you build remembers it. |
 | **Mark 2, 3, 4** | Improves it. At mark 3 you pick one of two: the first tap explains, the second buys. |
 | **Scrap** | Refunds 60% of everything you put in. |
 | **Long press the yard** | Shows every machine's reach at once, until you let go. |
 | **Send wave** | Sends the wave shown above it. Once the last wagon is on the rails you can send the next, for a bonus that runs out in 30 seconds. |
-| **Pause** or **P** (Space too, when no button has focus) | Holds everything still and quiet. You can still look, build, upgrade and aim; no wave can be sent until you resume. Leaving the tab during a wave pauses it. |
+| **Pause** or **P** (Space too, when no button has focus) | Holds everything still and quiet. You can still look, build, upgrade and aim; no wave can be sent until you resume. Leaving the tab during a wave pauses it. The Ledger and the Depot hold the yard while they are open; P in the Ledger keeps it paused after you close it. |
 | **2x** | Runs the same rules twice as fast. |
 | **Sound** | The yard's sounds, made in the browser: each machine, each thing that happens. Off until you turn it on, and then remembered. |
 | **Arrow keys on the yard** | Move from square to square; Enter builds the machine in hand, Shift+Enter keeps it. |
 | **Depot** | Start a shift or carry on with one, or pick any of the six yards by itself, with a map and your best in each. |
+| **The lever frame** | In the Depot, and at the end of a shift. Tap a lever to read it, then throw it or put it back. |
 | **A ticket** | One tap picks it, the red button (or Enter, or a second tap) takes it. Arrow keys go from one to the next. **Deal again** gives three others, once for each yard. |
 | **Ledger** | What this shift has changed, every machine, what it becomes, and every wagon. |
 
@@ -124,6 +129,37 @@ The shift is written down in the browser at every yard, so it can be left and pi
 again; a yard left half played starts from its first wave. A shift that ends stays in
 the count of shifts, wins and furthest. A save that is damaged or from another version is
 dropped, never repaired by guessing, and your bests in the single yards are kept apart from it.
+
+## The lever frame
+
+What lasts from one shift to the next. Every yard you hold in a shift counts, won or lost,
+and the 1st, 3rd, 6th, 10th, 15th, 21st, 28th and 36th earn a lever each. Eight levers, and twenty to
+throw: no one ever has them all. Any of them can be put back at any time, for nothing, so a
+line can be tried and dropped. A shift keeps the levers it began with, and a yard played by
+itself knows nothing of them.
+
+| Line | How it asks to be played | The lever at its end, and its price |
+| --- | --- | --- |
+| **Express** | Send waves early, and be paid and hurried along for it. | **Non-stop**: a longer, harder rush, but everything is slower outside it. |
+| **Skeleton crew** | Few machines, far apart, every one of them strong. | **Five and no more**: harder blows and a longer reach, but only five machines may stand. |
+| **Big gang** | Many cheap machines, packed close together. | **All hands**: machines cost less, but every mark costs more. |
+| **Signals** | Hold the wagons up, and forgive what gets through. | **Slow orders**: every wagon is slower, but machines hit softer. |
+
+Each line opens with one lever, forks into two (either will do to go on, or take both), and
+closes again. Only one line can be thrown to its end. The simulator's three players won this
+many of 60 whole shifts each, `node tools/shifts.ts 60 levers 2,5`:
+
+| Line | Two levers: beginner | average | strong | Whole line: beginner | average | strong |
+| --- | --- | --- | --- | --- | --- | --- |
+| *No levers* | 8% | 53% | 88% | | | |
+| Express | 15% | 65% | 93% | 43% | 72% | 98% |
+| Skeleton crew | 32% | 78% | 95% | 82% | 75% | 92% |
+| Big gang | 15% | 65% | 97% | 48% | 88% | 100% |
+| Signals | 47% | 80% | 95% | 58% | 83% | 98% |
+
+With 60 shifts a row, five points either way is chance. What stands out: the best line
+is not the same for everyone. A beginner is helped most by being held to five machines,
+the other two by a crowd of them, and Express asks for the most skill.
 
 ## The yards
 
@@ -342,6 +378,14 @@ crews that learn. Two well-loved kinds of game showed what makes that work: gem-
 defences where levels feed a tree you can always take back, and horde games where you pick one of three. From them
 come the principles only: a choice should change how you play, a favourite should
 grow, and nothing should be a trap. There is a sixth yard, and every yard by itself starts with 130 brass instead of 120.
+
+**26 Dec 2026 — the yard waits for you to read.** Opening the Ledger or the Depot holds
+the yard, and closing it lets it roll on. P works in the Ledger too, and settles whether it
+stays paused afterwards. The hint no longer talks about a card you have put away.
+
+**26 Dec 2026 — the lever frame.** The tickets and crews last one shift; this is what
+lasts longer. The rule for every lever: it changes what you do or it goes. A line that let
+two waves overlap for free was thrown out, because it made every simulated player worse.
 
 ## What I would do next
 

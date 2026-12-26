@@ -318,6 +318,6 @@ test('a damaged, forged or older save never breaks the game', () => {
   const odd = readShift(text.replace(/"picks":\[\]/, '"picks":["nonsense","__proto__","constructor"]').replace(/"shoe":\d+/, '"shoe":"lots"').replace(/"rerolls":1/, '"rerolls":900'));
   assert.deepEqual([odd?.picks, odd?.learned.shoe, odd?.rerolls], [[], 0, 1]);
 
-  assert.deepEqual(readCareer(writeCareer({ shifts: 4, wins: 1, furthest: 22 })), { shifts: 4, wins: 1, furthest: 22 });
-  for (const bad of [null, '', '{', '[]', '{"shifts":"many","wins":-2,"furthest":1.5}']) assert.deepEqual(readCareer(bad), { shifts: 0, wins: 0, furthest: 0 });
+  assert.deepEqual(readCareer(writeCareer({ shifts: 4, wins: 1, furthest: 22, yards: 15, levers: ['tools', 'corner'] })), { shifts: 4, wins: 1, furthest: 22, yards: 15, levers: ['tools', 'corner'] });
+  for (const bad of [null, '', '{', '[]', '{"shifts":"many","wins":-2,"furthest":1.5}']) assert.deepEqual(readCareer(bad), { shifts: 0, wins: 0, furthest: 0, yards: 0, levers: [] });
 });

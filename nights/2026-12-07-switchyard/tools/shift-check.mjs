@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // shift-check — play the first yard of a shift on the built page with real clicks and a
-// quick clock, take a ticket with the keyboard, and see that the shift is still there
-// after a reload.   node tools/shift-check.mjs   (needs Playwright and a Chromium)
+// quick clock, take a ticket with the keyboard, see that the shift is still there
+// after a reload, and throw a lever or two.   node tools/shift-check.mjs   (needs Playwright and a Chromium)
 
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -74,6 +74,39 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
   pass((await tab.locator('.ticket[aria-checked=true]').count()) === 1, 'an arrow key picks one');
   await tab.keyboard.press('Enter');
   pass((await text('#hud-best')) === '2/6' && await tab.isHidden('#between'), 'Enter takes it, and the next yard opens');
+
+  // The lever frame, with what a few shifts would have earned.
+  await tab.evaluate(() => localStorage.setItem('switchyard.career', JSON.stringify({ v: 1, shifts: 2, wins: 0, furthest: 14, yards: 5, levers: [] })));
+  await tab.reload();
+  pass((await text('#depot-levers')) === '2 to throw', 'the depot says two levers are free');
+  await tab.click('#depot-frame');
+  await tab.click('.lever[data-key=swept]');
+  pass(await tab.isDisabled('#frame-throw') && /Whistle up/.test(await text('#frame-words')), 'a lever further on is locked, and says what it needs');
+  for (const key of ['whistle', 'swept']) {
+    await tab.click(`.lever[data-key=${key}]`);
+    await tab.click('#frame-throw');
+  }
+  pass((await tab.locator('.lever.is-thrown').count()) === 2, 'two levers thrown');
+  const small = await tab.locator('#frame button').evaluateAll((all) => all.filter((b) => b.offsetHeight < 44 || b.offsetWidth < 44 || b.scrollWidth > b.clientWidth + 1).length);
+  pass(small === 0 && await tab.evaluate(() => document.querySelector('#frame').scrollWidth <= innerWidth), 'every lever can be tapped and read, nothing runs off the side');
+  await tab.keyboard.press('Escape');
+  pass(await tab.isVisible('#depot') && await tab.evaluate(() => document.activeElement?.id === 'depot-frame'), 'Escape goes back to the depot');
+  await tab.reload();
+  pass((await text('#depot-levers')) === '2 thrown', 'and they are kept');
+  await tab.click('#depot-drop');
+  await tab.click('#depot-drop');
+  pass((await text('#depot-levers')) === '1 to throw', 'giving a shift up still counts the yard it held');
+  await tab.click('#depot-go');
+  for (let i = 0; i < 60 && await tab.isHidden('#end'); i += 1) {
+    if (await tab.isEnabled('#send')) await tab.click('#send');
+    await tab.clock.runFor(4000);
+  }
+  pass(/^1 lever to throw/.test(await text('#end-levers-say')), `a lost shift ends with: ${await text('#end-levers-say')}`);
+  await tab.click('#end-frame');
+  await tab.click('#frame-clear');
+  pass((await tab.locator('.lever.is-thrown').count()) === 0, 'they can all be put back');
+  await tab.click('#frame-close');
+  pass(await tab.isVisible('#end'), 'Back goes to the page it came from');
   pass(errors.length === 0, `no errors${errors.length ? `: ${errors[0]}` : ''}`);
   await tab.close();
 }

@@ -306,7 +306,7 @@
       routes: [[at(3, -1), at(3, 6), at(6, 6), at(6, 2), at(0, 2), at(0, 8), at(3, 8), at(3, 10)]],
       sheds: at(3, 10),
       hills: [],
-      hp: 1
+      hp: 1.03
     },
     tunnel: {
       key: "tunnel",
@@ -324,7 +324,7 @@
       routes: [BRANCH, mirror(BRANCH)],
       sheds: at(3, 10),
       hills: [],
-      hp: 0.56
+      hp: 0.58
     },
     corners: {
       key: "corners",
@@ -556,7 +556,7 @@
       small: 0,
       smallMax: 6,
       elbow: 0,
-      topMark: MAX_LEVEL,
+      alone: 0,
       most: Infinity,
       brass: 0,
       sheds: SHED_CONDITION,
@@ -569,18 +569,16 @@
       apprentice: false,
       early: 0,
       earlySeconds: EARLY_SECONDS,
-      express: 0,
+      rush: 0,
+      sweep: 0,
+      rushSeconds: 12,
       interest: 0,
       interestMax: 0,
       wavePay: 0,
       goldenEvery: GOLDEN_EVERY,
       buffers: 0,
       signal: 0,
-      hp: 1,
       speed: 1,
-      armor: 0,
-      engines: 0,
-      learn: 1,
       cache: /* @__PURE__ */ new Map()
     };
   }
@@ -690,7 +688,6 @@
   }
 
   // src/state.ts
-  var RUSH_SECONDS = 12;
   var OPENING = "Build on the ballast beside the rails, then send the first wave.";
   function newGame(seed2, run = 0, carried2 = {}) {
     const rules = carried2.rules ?? PLAIN;
@@ -758,10 +755,10 @@
     const first = state2.built.includes(key) ? 1 : 1 - kind[key].first;
     return Math.round(base * (1 + CROWD[key] * crowding * standing) * (1 + kind[key].cost) * first);
   }
-  var noRoom = (state2) => state2.machines.length >= state2.rules.most ? `A skeleton crew runs ${state2.rules.most} machines at most. Scrap one first.` : null;
+  var noRoom = (state2) => state2.machines.length >= state2.rules.most ? `No more than ${state2.rules.most} machines may stand on this shift. Scrap one first.` : null;
   var canEvolve = (m) => m.level === EVOLVE_AT - 1;
   function upgradeCostFor(m, rules = PLAIN) {
-    if (m.level >= rules.topMark || canEvolve(m)) return null;
+    if (m.level >= MAX_LEVEL || canEvolve(m)) return null;
     return m.spec ? Math.round(EVOLUTIONS[m.spec].costs[1] * (1 + rules.markCost + rules.mark4Cost)) : Math.round(MACHINES[m.key].up * (1 + rules.markCost + rules.mark2Cost));
   }
   var evolveCost = (spec, rules = PLAIN) => Math.round(EVOLUTIONS[spec].costs[0] * (1 + rules.markCost));
@@ -846,18 +843,21 @@
     if (m.work > (state2.tally.top?.work ?? 0)) state2.tally.top = { ...m };
   }
   var allSent = (state2) => state2.leg !== null && nextWave(state2) > state2.leg.waves;
-  var canSend = (state2) => !allSent(state2) && (state2.phase === "rest" || state2.phase === "wave" && (state2.sinceOut !== null || state2.rules.express > 0));
+  var canSend = (state2) => !allSent(state2) && (state2.phase === "rest" || state2.phase === "wave" && state2.sinceOut !== null);
   var nextWave = (state2) => state2.phase === "wave" ? state2.wave + 1 : state2.wave;
   function earlyBonus(state2) {
-    if (!canSend(state2) || state2.phase === "rest" && state2.sinceOut === null) return 0;
+    if (!canSend(state2) || state2.sinceOut === null) return 0;
     const most = (EARLY_BASE + EARLY_PER * (nextWave(state2) + (state2.leg?.grade ?? 0))) * (1 + state2.rules.early);
-    return Math.max(0, Math.ceil(most * (1 - (state2.sinceOut ?? 0) / state2.rules.earlySeconds)));
+    return Math.max(0, Math.ceil(most * (1 - state2.sinceOut / state2.rules.earlySeconds)));
   }
   function sendWave(state2) {
     if (state2.paused || !canSend(state2)) return false;
     const bonus = earlyBonus(state2);
     const { rules } = state2;
-    if (rules.express > 0 && state2.phase === "wave") state2.rushUntil = state2.elapsed + RUSH_SECONDS;
+    if (bonus > 0) {
+      if (rules.rush > 0) state2.rushUntil = state2.elapsed + rules.rushSeconds;
+      if (rules.sweep > 0) state2.condition = Math.min(rules.sheds, state2.condition + rules.sweep);
+    }
     state2.wave = nextWave(state2);
     state2.buffers = rules.buffers;
     state2.signal = rules.signal > 0;
@@ -926,10 +926,13 @@
     const p = toLogical(view2, x, y);
     return { col: Math.floor(p.x / TILE), row: Math.floor(p.y / TILE) };
   }
+  var putAway = (key) => `${MACHINES[key].name} put away. Nothing in hand.`;
   function setRanges(state2, on) {
     state2.showRanges = on;
   }
   function letGo(state2) {
+    if (state2.placing) state2.hint = putAway(state2.placing);
+    else if (state2.selected) state2.hint = "Tap a square to build on, or a machine to look at it.";
     state2.inspecting = null;
     state2.selected = null;
     state2.placing = null;
@@ -974,9 +977,9 @@
   function choose(state2, key, touch = false) {
     if (state2.phase === "over") return;
     const spec = MACHINES[key];
-    const spot2 = state2.selected;
+    const spot3 = state2.selected;
     const cost = costOf(state2, key);
-    if (spot2 && build(state2, spot2, key)) {
+    if (spot3 && build(state2, spot3, key)) {
       state2.selected = null;
       state2.placing = null;
       return;
@@ -984,7 +987,7 @@
     state2.placing = state2.placing === key ? null : key;
     state2.inspecting = null;
     if (!state2.placing) {
-      state2.hint = `${spec.name} put down.`;
+      state2.hint = putAway(key);
       return;
     }
     const how = touch ? "Tap a square to place one; tap the card to cancel." : "Click a square to place one. Shift keeps it, Esc cancels.";
@@ -2078,9 +2081,9 @@
   }
   function roll(state2, key, wave, at2, golden) {
     const spec = WAGONS[key];
-    const { rules, leg } = state2;
+    const { leg } = state2;
     const grade = wave + (leg?.grade ?? 0);
-    const hp = Math.round(spec.hp * hpMulForWave(grade) * fieldOf(state2.yard).yard.hp * (golden ? 3 : 1) * rules.hp * (leg?.hp ?? 1));
+    const hp = Math.round(spec.hp * hpMulForWave(grade) * fieldOf(state2.yard).yard.hp * (golden ? 3 : 1) * (leg?.hp ?? 1));
     const w = {
       id: state2.nextId,
       key,
@@ -2089,7 +2092,7 @@
       dist: at2.dist,
       hp,
       maxHp: hp,
-      armor: spec.armor > 0 ? spec.armor + rules.armor : 0,
+      armor: spec.armor,
       slow: 1,
       golden,
       oiled: false,
@@ -2194,7 +2197,8 @@
     if (rules.rack > 0 && m.key === "shoe") more += rules.rack * beside(state2, m).filter((o) => o.key === "shoe").length;
     if (rules.elbow > 0) more += rules.elbow * Math.min(5, beside(state2, m).length);
     if (rules.mixed > 0 && MACHINE_ORDER.every((key) => state2.machines.some((o) => o.key === key))) more += rules.mixed;
-    if (state2.elapsed < state2.rushUntil) more += rules.express;
+    if (state2.elapsed < state2.rushUntil) more += rules.rush;
+    if (rules.alone > 0 && beside(state2, m).length === 0) more += rules.alone;
     return 1 + more;
   }
   function force(state2, w, by, how) {
@@ -2971,11 +2975,11 @@
       });
     }
     const tipped = state2.marks.filter((m) => m.kind === "derail" && m.age < 0.35);
-    const spot2 = /* @__PURE__ */ new Map();
+    const spot3 = /* @__PURE__ */ new Map();
     const rolling = state2.wagons.filter((w) => !w.lift).sort((a, b) => a.dist - b.dist);
     for (const w of rolling) {
       const p = onRails(state2, w, wide);
-      spot2.set(w.id, p);
+      spot3.set(w.id, p);
       let ang = bearing(p, onRails(state2, { route: w.route, dist: w.dist + 0.1 }, wide));
       const half = halfLength(w.key);
       const nose = { x: Math.cos(ang) * half, y: Math.sin(ang) * half };
@@ -3003,9 +3007,9 @@
     }
     const hills = hillBoxes(field);
     const hurt2 = rolling.filter((w) => w.hp > 0 && w.hp < w.maxHp && !hills.some((box) => within(field.pointAt(w), box))).sort((a, b) => b.dist - a.dist);
-    const lifts = stackBars(hurt2.map((w) => spot2.get(w.id)));
+    const lifts = stackBars(hurt2.map((w) => spot3.get(w.id)));
     hurt2.forEach((w, i) => {
-      const p = spot2.get(w.id);
+      const p = spot3.get(w.id);
       const y = p.y - lifts[i];
       drawHealth(ctx2, { x: p.x, y }, w.hp / w.maxHp, scale);
     });
@@ -3062,7 +3066,7 @@
       ctx2.fillStyle = "rgba(255,246,220,0.65)";
       ctx2.fillRect(shed.x - 30, shed.y - 30, 60, 60);
     }
-    if (state2.elapsed < state2.haltUntil) for (const [, p] of spot2) drawStop(ctx2, at2({ x: p.x, y: p.y - 24 }, 16), 1);
+    if (state2.elapsed < state2.haltUntil) for (const [, p] of spot3) drawStop(ctx2, at2({ x: p.x, y: p.y - 24 }, 16), 1);
     for (const p of state2.pops) {
       const risen = 22 * (1.1 - p.life);
       const from = place({ x: p.x, y: p.y + risen }, wide);
@@ -3139,7 +3143,7 @@
   }
   function nextStats(m, spec, rules = PLAIN) {
     if (canEvolve(m)) return spec ? statsOf({ key: m.key, spec, level: m.level + 1 }, rules) : null;
-    return m.level < rules.topMark ? statsOf({ ...m, level: m.level + 1 }, rules) : null;
+    return m.level < MAX_LEVEL ? statsOf({ ...m, level: m.level + 1 }, rules) : null;
   }
   function outlook(m, spec, rules = PLAIN) {
     if (canEvolve(m)) return spec ? EVOLUTIONS[spec].brief : "Choose what it becomes. It stays that for good.";
@@ -3396,8 +3400,159 @@
   var CREW_HABITS = Object.fromEntries(LIST.map((h) => [h.key, h]));
   var habitsFor = (kind, rank) => LIST.filter((h) => h.kind === kind && h.rank === rank);
 
-  // src/upgrades.ts
+  // src/levers.ts
+  var LINES = [
+    { key: "express", name: "Express", idea: "Send waves early, and be paid and hurried along for it." },
+    { key: "skeleton", name: "Skeleton crew", idea: "Few machines, far apart, every one of them strong." },
+    { key: "gang", name: "Big gang", idea: "Many cheap machines, packed close together." },
+    { key: "signals", name: "Signals", idea: "Hold the wagons up, and forgive what gets through." }
+  ];
+  var LAST = 3;
   var LIST2 = [
+    { key: "whistle", line: "express", at: 0, track: 0, name: "Whistle up", text: "Sending a wave early pays twice as much.", apply: (r) => {
+      r.early += 1;
+    } },
+    { key: "steam", line: "express", at: 1, track: 0, name: "Full steam", text: "After a wave sent early, every machine works 20% faster for 12 seconds.", apply: (r) => {
+      r.rush += 0.2;
+    } },
+    { key: "swept", line: "express", at: 1, track: 1, name: "Swept platforms", text: "Every wave sent early gives the sheds 8 back.", apply: (r) => {
+      r.sweep += 8;
+    } },
+    { key: "latefare", line: "express", at: 2, track: 0, name: "Late fare", text: "You have 45 seconds to send a wave early, not 30.", apply: (r) => {
+      r.earlySeconds = 45;
+    } },
+    {
+      key: "nonstop",
+      line: "express",
+      at: 3,
+      track: 0,
+      name: "Non-stop",
+      text: "An early wave hurries the machines by 20% more, and for 24 seconds.",
+      but: "At all other times they work 5% slower.",
+      apply: (r) => {
+        r.rush += 0.25;
+        r.rushSeconds = 24;
+        everyKind(r, (k) => {
+          k.rate -= 0.05;
+        });
+      }
+    },
+    { key: "tools", line: "skeleton", at: 0, track: 0, name: "Good tools", text: "Mark 2 costs 25% less.", apply: (r) => {
+      r.mark2Cost -= 0.25;
+    } },
+    { key: "corner", line: "skeleton", at: 1, track: 0, name: "A corner each", text: "A machine with no other next to it works 15% faster.", apply: (r) => {
+      r.alone += 0.15;
+    } },
+    { key: "oldiron", line: "skeleton", at: 1, track: 1, name: "Old iron", text: "Mark 4 costs 30% less.", apply: (r) => {
+      r.mark4Cost -= 0.3;
+    } },
+    { key: "masterwork", line: "skeleton", at: 2, track: 0, name: "Masterwork", text: "Machines at mark 4 hit 12% harder.", apply: (r) => {
+      r.topDmg += 0.12;
+    } },
+    {
+      key: "five",
+      line: "skeleton",
+      at: 3,
+      track: 0,
+      name: "Five and no more",
+      text: "Every machine hits 12% harder and reaches 0.2 squares further.",
+      but: "No more than 5 machines may stand.",
+      bars: ["bigcrew", "racks", "trade"],
+      apply: (r) => {
+        r.most = 5;
+        everyKind(r, (k) => {
+          k.dmg += 0.12;
+          k.reach += 0.2;
+        });
+      }
+    },
+    { key: "spares", line: "gang", at: 0, track: 0, name: "Spare parts", text: "The first machine of each kind in a yard costs a quarter less.", apply: (r) => {
+      everyKind(r, (k) => {
+        k.first = 0.25;
+      });
+    } },
+    { key: "shoulder", line: "gang", at: 1, track: 0, name: "Shoulder to shoulder", text: "Every machine works 3% faster for each machine next to it, five at most.", apply: (r) => {
+      r.elbow += 0.03;
+    } },
+    { key: "daylabour", line: "gang", at: 1, track: 1, name: "Day labour", text: "More machines of one kind get dearer only half as fast.", apply: (r) => {
+      r.crowding = 0.5;
+    } },
+    { key: "rough", line: "gang", at: 2, track: 0, name: "Rough and ready", text: "Machines at marks 1 to 3 hit 6% harder.", apply: (r) => {
+      r.lowDmg += 0.06;
+    } },
+    {
+      key: "allhands",
+      line: "gang",
+      at: 3,
+      track: 0,
+      name: "All hands",
+      text: "Machines cost 10% less to build.",
+      but: "Every mark costs 30% more.",
+      bars: ["smallcrew"],
+      apply: (r) => {
+        everyKind(r, (k) => {
+          k.cost -= 0.1;
+        });
+        r.markCost += 0.3;
+      }
+    },
+    { key: "sandbags", line: "signals", at: 0, track: 0, name: "Sandbags", text: "The first wagon to reach the sheds each wave is stopped there and costs nothing. Not engines.", apply: (r) => {
+      r.buffers += 1;
+    } },
+    { key: "sprags", line: "signals", at: 1, track: 0, name: "Long sprags", text: "Brakes reach 0.3 squares further.", apply: (r) => {
+      r.kind.brake.reach += 0.3;
+    } },
+    { key: "nightshift", line: "signals", at: 1, track: 1, name: "Night shift", text: "The sheds get 3 back after every cleared wave.", apply: (r) => {
+      r.mend += 3;
+    } },
+    { key: "redlight", line: "signals", at: 2, track: 0, name: "Red light", text: "Once a wave, when a wagon comes close to the sheds, every wagon stands still for 4 seconds.", apply: (r) => {
+      r.signal = 4;
+    } },
+    {
+      key: "slow",
+      line: "signals",
+      at: 3,
+      track: 0,
+      name: "Slow orders",
+      text: "All wagons roll 8% slower.",
+      but: "Machines hit 8% softer.",
+      apply: (r) => {
+        r.speed -= 0.08;
+        everyKind(r, (k) => {
+          k.dmg -= 0.08;
+        });
+      }
+    }
+  ];
+  var LEVERS = Object.fromEntries(LIST2.map((l) => [l.key, l]));
+  var LEVER_ORDER = LIST2.map((l) => l.key);
+  var LEVER_AT = [1, 3, 6, 10, 15, 21, 28, 36];
+  var earned = (yards) => LEVER_AT.filter((at2) => yards >= at2).length;
+  var toNext = (yards) => {
+    const next2 = LEVER_AT.find((at2) => yards < at2);
+    return next2 === void 0 ? null : next2 - yards;
+  };
+  var leversOf = (line) => LIST2.filter((l) => l.line === line);
+  var before = (lever) => leversOf(lever.line).filter((l) => l.at === lever.at - 1);
+  function lockedBy(thrown, key, most) {
+    const lever = LEVERS[key];
+    const first = before(lever);
+    if (first.length > 0 && !first.some((l) => thrown.includes(l.key))) return `Throw ${first.map((l) => l.name).join(" or ")} first.`;
+    const other = lever.at === LAST ? thrown.map((k) => LEVERS[k]).find((l) => l.at === LAST && l.key !== key) : void 0;
+    if (other) return `Only one line can be thrown to its end. Put back ${other.name} first.`;
+    return thrown.length >= most ? "You have no lever left to throw." : null;
+  }
+  var throwLever = (thrown, key, most) => thrown.includes(key) || lockedBy(thrown, key, most) ? thrown : [...thrown, key];
+  function putBack(thrown, key) {
+    return LIST2.reduce((left, l) => {
+      const stands2 = thrown.includes(l.key) && l.key !== key && (l.at === 0 || before(l).some((b) => left.includes(b.key)));
+      return stands2 ? [...left, l.key] : left;
+    }, []);
+  }
+  var trueLevers = (list, most) => LEVER_ORDER.filter((k) => list.includes(k)).reduce((thrown, k) => throwLever(thrown, k, most), []);
+
+  // src/upgrades.ts
+  var LIST3 = [
     // ---- drag shoes
     {
       key: "skip",
@@ -3917,8 +4072,8 @@
       }
     }
   ];
-  var UPGRADES = Object.fromEntries(LIST2.map((u) => [u.key, u]));
-  var UPGRADE_ORDER = LIST2.map((u) => u.key);
+  var UPGRADES = Object.fromEntries(LIST3.map((u) => [u.key, u]));
+  var UPGRADE_ORDER = LIST3.map((u) => u.key);
   var CLASS_NAMES = { 3: "Third class", 2: "Second class", 1: "First class" };
 
   // src/shift.ts
@@ -3933,7 +4088,7 @@
   var CLEAN = 90;
   var OFFERED = 3;
   var REROLLS = 1;
-  function newShift(seed2, first = false) {
+  function newShift(seed2, first = false, levers = []) {
     const rng = makeRng(`${seed2}|order`);
     const rest = YARD_ORDER.slice(1);
     if (!first) {
@@ -3944,6 +4099,7 @@
     }
     return {
       seed: seed2,
+      levers: [...levers],
       order: [YARD_ORDER[0], ...rest],
       leg: 0,
       stage: "yard",
@@ -3959,6 +4115,7 @@
   }
   function rulesFor(shift2) {
     const r = plainRules();
+    for (const key of shift2.levers) LEVERS[key]?.apply(r);
     for (const key of shift2.picks) UPGRADES[key]?.apply(r);
     for (const key of shift2.habits) CREW_HABITS[key]?.apply(r);
     for (const kind of MACHINE_ORDER) if (rankOf(shift2.learned[kind]) >= FOREMAN) r.kind[kind].headStart = true;
@@ -3979,8 +4136,7 @@
   var isClean = (state2) => state2.condition >= CLEAN;
   function closeLeg(shift2, state2) {
     if (shift2.stage !== "yard") return;
-    const { learn } = state2.rules;
-    for (const kind of MACHINE_ORDER) shift2.learned[kind] += state2.tally.learned[kind] * learn;
+    for (const kind of MACHINE_ORDER) shift2.learned[kind] += state2.tally.learned[kind];
     shift2.waves += state2.tally.cleared;
     if (!state2.tally.held) {
       shift2.stage = "lost";
@@ -4014,6 +4170,7 @@
     const u = UPGRADES[key];
     if (!u || shift2.picks.includes(key)) return false;
     if (u.not?.some((k) => shift2.picks.includes(k))) return false;
+    if (shift2.levers.some((k) => LEVERS[k].bars?.includes(key))) return false;
     return !u.needs || u.needs.some((k) => shift2.picks.includes(k));
   }
   var suits = (shift2, key) => {
@@ -4076,7 +4233,8 @@
   function readCareer(text) {
     const got = parse(text) ?? {};
     const shifts = count(got.shifts);
-    return { shifts, wins: Math.min(shifts, count(got.wins)), furthest: count(got.furthest, LEGS.length * 5) };
+    const yards = count(got.yards, shifts * LEGS.length);
+    return { shifts, wins: Math.min(shifts, count(got.wins)), furthest: count(got.furthest, LEGS.length * 5), yards, levers: trueLevers(words(got.levers), earned(yards)) };
   }
   var writeCareer = (career2) => JSON.stringify({ v: VERSION, ...career2 });
   function readShift(text) {
@@ -4090,6 +4248,7 @@
     const amount = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.min(v, 1e5) : 0;
     const shift2 = {
       seed: got.seed,
+      levers: trueLevers(words(got.levers), LEVER_AT.length),
       order,
       leg,
       stage: got.stage,
@@ -4114,6 +4273,13 @@
     const n = document.createElement(tag);
     if (cls) n.className = cls;
     if (text) n.textContent = text;
+    n.append(...children);
+    return n;
+  }
+  var SVG = "http://www.w3.org/2000/svg";
+  function svg(tag, attrs, ...children) {
+    const n = document.createElementNS(SVG, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
     n.append(...children);
     return n;
   }
@@ -4253,7 +4419,20 @@
     }
     return list;
   }
-  function paintEnd({ shift: shift2, record: record2, worker }) {
+  function leverPicture(thrown) {
+    return svg(
+      "svg",
+      { viewBox: "0 0 24 24", width: 24, height: 24, "aria-hidden": "true", class: `handle${thrown ? " is-thrown" : ""}` },
+      svg("path", { class: "handle__arm", d: "M12 19V5" }),
+      svg("circle", { class: "handle__knob", cx: 12, cy: 5, r: 3 }),
+      svg("path", { class: "handle__foot", d: "M5 20h14" })
+    );
+  }
+  var wordsOn = (l) => l.but ? `${l.text} ${l.but}` : l.text;
+  function leverList(keys) {
+    return node("ul", "levers", "", ...keys.map((k) => node("li", "", "", leverPicture(true), node("b", "", LEVERS[k].name), node("span", "", wordsOn(LEVERS[k])))));
+  }
+  function paintEnd({ shift: shift2, record: record2, worker, levers }) {
     const won = shift2.stage === "won";
     const here = YARDS[shift2.order[shift2.leg]].name;
     el("#end").classList.toggle("is-won", won);
@@ -4262,14 +4441,18 @@
     const yards = won ? `All ${LEGS.length} yards held` : `${shift2.leg} of ${LEGS.length} yards held`;
     el("#end-note").textContent = `${yards}, ${waves}.${record2 ? " Your furthest yet." : ""}`;
     el("#end-line").replaceChildren(lineMap(shift2, !won));
+    el("#end-levers-say").textContent = levers;
     el("#end-crews").replaceChildren(crewList(shift2));
     const kit = kitList(shift2);
-    el("#end-kit").replaceChildren(shift2.picks.length + shift2.habits.length > 0 ? kit : node("p", "panel__p", "No tickets yet. The first comes when a yard is held."));
+    el("#end-kit").replaceChildren(
+      shift2.picks.length + shift2.habits.length > 0 ? kit : node("p", "panel__p", "No tickets yet. The first comes when a yard is held."),
+      ...shift2.levers.length > 0 ? [node("h3", "panel__h", "Levers thrown"), leverList(shift2.levers)] : []
+    );
     const work = el("#end-worker");
     work.hidden = el("#end-worker-h").hidden = !worker;
     if (worker) work.replaceChildren(worker.pic, node("b", "", worker.name), node("span", "", worker.text));
   }
-  function paintDepot({ shift: shift2, shifts, wins, furthest, busy }) {
+  function paintDepot({ shift: shift2, shifts, wins, furthest, yards, levers, busy }) {
     const yard2 = shift2 ? shift2.order[shift2.leg] : "hairpin";
     const hero = yardMap(yard2, true, 1.3);
     hero.className = "depot__view";
@@ -4278,9 +4461,80 @@
     el("#depot-go").textContent = shift2 ? `Carry on in yard ${shift2.leg + 1}` : shifts > 0 ? "Start a new shift" : "Start your first shift";
     el("#depot-say").textContent = shift2 ? `Next is ${YARDS[yard2].name}. ${shift2.stage === "choose" ? "A ticket is waiting for you first." : "The yard starts from its first wave."}` : `Hold ${LEGS.length} yards in a row, five waves in each. Take a ticket after every yard, and your crews learn as they work.`;
     el("#depot-drop").hidden = !shift2;
+    const free = earned(yards) - levers.length;
+    el("#depot-levers").textContent = free > 0 ? `${free} to throw` : levers.length > 0 ? `${levers.length} thrown` : "Earned by holding yards";
+    el("#depot-frame").classList.toggle("has-free", free > 0);
     const best2 = shifts === 0 ? "" : `${shifts} ${shifts === 1 ? "shift" : "shifts"}, ${wins} won. Furthest: ${furthest} of ${LEGS.length * 5} waves.`;
     el("#depot-best").textContent = best2;
     el("#depot-note").textContent = busy ? "Going to another yard ends the one you are in." : "As many waves as you can, with nothing carried over. Each yard keeps its own best.";
+  }
+  var plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  function leversSay(yards, thrown) {
+    const free = earned(yards) - thrown;
+    const next2 = toNext(yards);
+    const more = next2 === null ? "You have every lever there is to earn." : `Hold ${plural(next2, next2 === yards ? "yard" : "more yard")} in shifts for ${earned(yards) === 0 ? "your first" : "the next"}.`;
+    return `${free > 0 ? `${plural(free, "lever")} to throw. ` : earned(yards) > 0 ? `All ${earned(yards)} thrown. ` : ""}${more}`;
+  }
+  var looking = LINES[0] ? leversOf(LINES[0].key)[0].key : "";
+  var spot2 = (l) => [l.at * 100 + 50, l.at === 1 ? l.track === 0 ? 25 : 75 : 50];
+  function paintFrame({ yards, levers, going }, change) {
+    const most = earned(yards);
+    el("#frame-note").textContent = `${leversSay(yards, levers.length)}${going ? " The shift under way keeps the levers it began with." : ""}`;
+    const cells = [];
+    const paintWords = () => {
+      for (const c of cells) c.toggleAttribute("data-looking", c.dataset.key === looking);
+      const l = LEVERS[looking];
+      const on = levers.includes(looking);
+      const lock = on ? null : lockedBy(levers, looking, most);
+      const after = on ? putBack(levers, looking) : throwLever(levers, looking, most);
+      const along = levers.filter((k) => k !== looking && on && !after.includes(k)).map((k) => LEVERS[k].name);
+      const words2 = el("#frame-words");
+      words2.replaceChildren(node("b", "", l.name), node("span", "", l.text));
+      if (l.but) words2.append(node("span", "frame__but", l.but));
+      if (l.bars) words2.append(node("span", "frame__lock", `Not dealt beside it: ${l.bars.map((k) => UPGRADES[k].name).join(", ")}.`));
+      if (lock) words2.append(node("span", "frame__lock", lock));
+      if (along.length > 0) words2.append(node("span", "frame__lock", `${along.join(" and ")} ${along.length === 1 ? "goes" : "go"} back with it.`));
+      const button = el("#frame-throw");
+      button.textContent = on ? "Put it back" : "Throw it";
+      button.disabled = lock !== null;
+      button.onclick = () => change(after);
+    };
+    el("#frame-lines").replaceChildren(...LINES.map((line) => {
+      const list = leversOf(line.key);
+      const rails = list.flatMap((l) => before(l).map((b) => {
+        const [x1, y1] = spot2(b);
+        const [x2, y2] = spot2(l);
+        return { lit: levers.includes(b.key) && levers.includes(l.key), d: `M${x1} ${y1}L${x2} ${y2}` };
+      })).sort((a, b) => Number(a.lit) - Number(b.lit));
+      const track = svg(
+        "svg",
+        { viewBox: "0 0 400 100", preserveAspectRatio: "none", class: "frame__track", "aria-hidden": "true" },
+        ...rails.map((r) => svg("path", { d: r.d, class: r.lit ? "is-lit" : "" }))
+      );
+      const grid = node("div", "frame__grid");
+      grid.append(track, ...list.map((l) => {
+        const on = levers.includes(l.key);
+        const lock = on ? null : lockedBy(levers, l.key, most);
+        const cell = node("button", `lever${on ? " is-thrown" : lock ? " is-locked" : ""}${l.at === LAST ? " lever--last" : ""}`, "", leverPicture(on), node("span", "", l.name));
+        cell.type = "button";
+        cell.dataset.key = l.key;
+        cell.style.gridColumn = String(l.at + 1);
+        cell.style.gridRow = l.at === 1 ? String(l.track + 1) : "1 / 3";
+        cell.setAttribute("aria-label", `${l.name}, ${on ? "thrown" : lock ? "locked" : "can be thrown"}`);
+        cell.addEventListener("click", () => {
+          looking = l.key;
+          paintWords();
+        });
+        cells.push(cell);
+        return cell;
+      }));
+      const box = node("section", `frame__line frame__line--${line.key}`, "", node("h3", "frame__h", line.name), node("p", "frame__idea", line.idea), grid);
+      return box;
+    }));
+    const clear = el("#frame-clear");
+    clear.disabled = levers.length === 0;
+    clear.onclick = () => change([]);
+    paintWords();
   }
 
   // src/sound/kit.ts
@@ -4537,10 +4791,10 @@
     /** A machine going in, a mark better, or a machine made into its own kind. */
     building(state2, cues) {
       for (const m of state2.machines) {
-        const before = this.machines.get(m.id);
-        if (!before) cues.push({ key: "build", pitch: 1 });
-        else if (m.spec !== before.spec) cues.push({ key: "evolve", pitch: 1 });
-        else if (m.level > before.level) cues.push({ key: "upgrade", pitch: 1 });
+        const before2 = this.machines.get(m.id);
+        if (!before2) cues.push({ key: "build", pitch: 1 });
+        else if (m.spec !== before2.spec) cues.push({ key: "evolve", pitch: 1 });
+        else if (m.level > before2.level) cues.push({ key: "upgrade", pitch: 1 });
       }
       this.machines = new Map(state2.machines.map((m) => [m.id, { spec: m.spec, level: m.level }]));
     }
@@ -4551,14 +4805,14 @@
       const touching = /* @__PURE__ */ new Set();
       for (const w of state2.wagons) {
         moved.set(w.id, w.dist);
-        const before = this.wagons.get(w.id);
+        const before2 = this.wagons.get(w.id);
         const rolling = w.hp > 0 && !w.lift && state2.elapsed >= w.heldUntil;
         if (rolling && w.slow < BRAKED) {
           braking.add(w.id);
           if (!this.braking.has(w.id)) cues.push({ key: "brake", pitch: WAGON_PITCH[w.key] });
         }
         const want = WAGONS[w.key].speed * w.slow * dt;
-        const held2 = before !== void 0 && rolling && want > STILL && w.dist - before < want * TOUCHED;
+        const held2 = before2 !== void 0 && rolling && want > STILL && w.dist - before2 < want * TOUCHED;
         if (!held2) continue;
         touching.add(w.id);
         if (!this.touching.has(w.id)) cues.push({ key: "clank", pitch: WAGON_PITCH[w.key] });
@@ -4724,9 +4978,9 @@
     /** An important sound makes room by dropping the least of what is ringing. */
     yield() {
       const at2 = this.live.findIndex((v) => v.weight === "minor");
-      const spot2 = at2 >= 0 ? at2 : this.live.findIndex((v) => v.weight === "plain");
-      if (spot2 < 0) return false;
-      this.live.splice(spot2, 1);
+      const spot3 = at2 >= 0 ? at2 : this.live.findIndex((v) => v.weight === "plain");
+      if (spot3 < 0) return false;
+      this.live.splice(spot3, 1);
       return true;
     }
   };
@@ -4757,6 +5011,7 @@
   var nextList = el("#next-list");
   var pauseBtn = el("#pause");
   var pausedNote = el("#paused");
+  var sheetNotes = document.querySelectorAll(".panel__wait");
   var speedBtn = el("#speed");
   var soundBtn = el("#sound");
   var sendBtn = el("#send");
@@ -4768,6 +5023,7 @@
   var depot = el("#depot");
   var between = el("#between");
   var end = el("#end");
+  var frames = el("#frame");
   var tour = el("#tour");
   var tourText = el("#tour-text");
   var tourNext = el("#tour-next");
@@ -4810,6 +5066,8 @@
   var settled = false;
   var behind = null;
   var furthestYet = false;
+  var newLevers = 0;
+  var frameFrom = null;
   var begun = false;
   var fast = readStore("switchyard.fast", "") === "1";
   var wantsSound = soundPref(readStore(SOUND_KEY, ""));
@@ -4922,7 +5180,7 @@
     const early = bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ""}` : `${left} left`;
     say(sendSub, state.paused ? "Resume to send" : state.phase === "rest" ? "When ready" : ready ? early : `${left} left`);
     flag(sendBtn, "send--early", state.phase === "wave" && ready);
-    const share = state.phase === "rest" || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / EARLY_SECONDS);
+    const share = state.phase === "rest" || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / state.rules.earlySeconds);
     const fill = `scaleX(${share.toFixed(3)})`;
     if (sendFill.style.transform !== fill) sendFill.style.transform = fill;
   }
@@ -4936,10 +5194,32 @@
     const off = state.phase === "over";
     if (pauseBtn.disabled !== off) pauseBtn.disabled = off;
     say(pausedNote, state.paused ? "Paused" : "");
+    const wait = off || !state.paused ? "" : heldBySheet ? "The yard waits while this is open." : "Paused. The yard stays still when you close this.";
+    for (const note of sheetNotes) say(note, wait);
+  }
+  var heldBySheet = false;
+  function openSheet(sheet3) {
+    if (!state.paused && state.phase !== "over") {
+      setPaused(true);
+      heldBySheet = true;
+    }
+    sheet3.hidden = false;
+    paint();
+  }
+  function closeSheet(sheet3) {
+    sheet3.hidden = true;
+    if (heldBySheet) setPaused(false);
+  }
+  function togglePause() {
+    if (ledger.hidden) return setPaused(!state.paused);
+    if (state.phase === "over") return;
+    heldBySheet = !heldBySheet;
+    paint();
   }
   function setPaused(on) {
     if (state.phase === "over" || state.paused === on) return;
     state.paused = on;
+    heldBySheet = false;
     if (on) {
       mixer.clear();
       watch = null;
@@ -5139,14 +5419,14 @@
     { text: "Send a wave when you are ready. Send the next one before this one is done and it pays extra, if you can hold both.", target: "#send" },
     { text: "The depot is where a shift starts and where you can pick a single yard. A shift waits for you there between yards.", target: "#yards-btn" }
   ];
-  var pageUp = () => !depot.hidden || !between.hidden || !end.hidden;
+  var pageUp = () => !depot.hidden || !between.hidden || !end.hidden || !frames.hidden;
   var pausedBefore = false;
   function turnTo(page) {
     if (page && !pageUp()) {
       pausedBefore = state.paused;
       if (state.phase === "wave") setPaused(true);
     }
-    for (const p of [depot, between, end]) p.hidden = p !== page;
+    for (const p of [depot, between, end, frames]) p.hidden = p !== page;
     document.querySelectorAll(".hud, .yard, .hint, .side, .tour, .over").forEach((n) => {
       n.inert = page !== null;
     });
@@ -5158,10 +5438,10 @@
     const going = shift && (shift.stage === "yard" || shift.stage === "choose") ? shift : null;
     writeStore(SHIFT_KEY, going ? writeShift(going) : "");
   }
-  var learnedNow = (key) => (shift?.learned[key] ?? 0) + (settled ? 0 : state.tally.learned[key] * state.rules.learn);
+  var learnedNow = (key) => (shift?.learned[key] ?? 0) + (settled ? 0 : state.tally.learned[key]);
   function startShift() {
     const given = new URLSearchParams(location.search).get("seed");
-    shift = newShift(given ? `${given}|${career.shifts}` : Date.now().toString(36), career.shifts === 0);
+    shift = newShift(given ? `${given}|${career.shifts}` : Date.now().toString(36), career.shifts === 0, career.levers);
     enterYard();
   }
   function listen() {
@@ -5191,12 +5471,16 @@
     closeLeg(shift, state);
     if (shift.stage !== "choose") endShift();
     keepShift();
-    window.setTimeout(showShift, 1200);
+    window.setTimeout(() => {
+      if (!pageUp()) showShift();
+    }, 1200);
   }
   function endShift() {
     if (!shift) return;
     furthestYet = shift.waves > career.furthest;
-    career = { ...career, shifts: career.shifts + 1, wins: career.wins + Number(shift.stage === "won"), furthest: Math.max(career.furthest, shift.waves) };
+    const yards = career.yards + (shift.stage === "won" ? LEGS.length : shift.leg);
+    newLevers = earned(yards) - earned(career.yards);
+    career = { ...career, yards, shifts: career.shifts + 1, wins: career.wins + Number(shift.stage === "won"), furthest: Math.max(career.furthest, shift.waves) };
     writeStore(CAREER_KEY, writeCareer(career));
   }
   function showShift() {
@@ -5206,6 +5490,7 @@
     paintEnd({
       shift,
       record: furthestYet,
+      levers: `${newLevers > 0 ? `You earned ${newLevers === 1 ? "a lever" : `${newLevers} levers`}. ` : ""}${leversSay(career.yards, career.levers.length)}`,
       worker: top && top.work > 0 ? { name: `${wordsOf(top).name}, mark ${top.level}`, text: record(top), pic: machinePicture(top.key, 72, top.spec, top.level) } : null
     });
     turnTo(end);
@@ -5274,6 +5559,31 @@
     if (state.leg && !settled) return closeDepot();
     enterYard();
   }
+  function openFrame(from) {
+    frameFrom = from;
+    paintLevers();
+    turnTo(frames);
+    el("#frame-close").focus({ preventScroll: true });
+  }
+  function paintLevers() {
+    const going = shift !== null && (shift.stage === "yard" || shift.stage === "choose");
+    paintFrame({ yards: career.yards, levers: career.levers, going }, (levers) => {
+      chime(levers.length > career.levers.length ? "upgrade" : "clank");
+      career = { ...career, levers };
+      writeStore(CAREER_KEY, writeCareer(career));
+      paintLevers();
+    });
+  }
+  function closeFrame() {
+    if (frames.hidden) return;
+    if (frameFrom === end) {
+      showShift();
+      el("#end-frame").focus({ preventScroll: true });
+    } else {
+      openDepot();
+      el("#depot-frame").focus({ preventScroll: true });
+    }
+  }
   function dropShift() {
     const button = el("#depot-drop");
     if (button.textContent === "Give it up") {
@@ -5336,14 +5646,19 @@
     if (state.leg && shift) {
       const now = Object.fromEntries(MACHINE_ORDER.map((k) => [k, learnedNow(k)]));
       const h = (text) => Object.assign(document.createElement("h2"), { className: "panel__h", textContent: text });
-      mine.replaceChildren(h("Your crews"), crewList(shift, now), ...shift.picks.length + shift.habits.length > 0 ? [h("What you carry"), kitList(shift)] : []);
+      mine.replaceChildren(
+        h("Your crews"),
+        crewList(shift, now),
+        ...shift.picks.length + shift.habits.length > 0 ? [h("What you carry"), kitList(shift)] : [],
+        ...shift.levers.length > 0 ? [h("Levers thrown"), leverList(shift.levers)] : []
+      );
     }
-    ledger.hidden = false;
+    openSheet(ledger);
     el("#ledger-close").focus();
   }
   function closeLedger() {
     if (ledger.hidden) return;
-    ledger.hidden = true;
+    closeSheet(ledger);
     el("#ledger-btn").focus();
   }
   function startSound() {
@@ -5390,13 +5705,13 @@
     ledger.addEventListener("click", (event) => {
       if (event.target === ledger) closeLedger();
     });
-    pauseBtn.addEventListener("click", () => setPaused(!state.paused));
+    pauseBtn.addEventListener("click", togglePause);
     document.addEventListener("keydown", (event) => {
-      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || !ledger.hidden || pageUp()) return;
-      const space = event.key === " " && (event.target === canvas || event.target === document.body);
+      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || pageUp()) return;
+      const space = event.key === " " && ledger.hidden && (event.target === canvas || event.target === document.body);
       if (!space && event.key.toLowerCase() !== "p") return;
       event.preventDefault();
-      setPaused(!state.paused);
+      togglePause();
     });
     document.addEventListener("pointerdown", (event) => {
       if (event.pointerType !== "mouse" || event.button !== 2) return;
@@ -5407,12 +5722,16 @@
       if (event.key !== "Escape") return;
       if (ledger.hidden && !pageUp()) letGo(state);
       closeLedger();
-      closeDepot();
+      if (!frames.hidden) closeFrame();
+      else closeDepot();
     });
     el("#yards-btn").addEventListener("click", openDepot);
     el("#over-yards").addEventListener("click", openDepot);
     el("#depot-close").addEventListener("click", closeDepot);
     el("#depot-go").addEventListener("click", goShift);
+    el("#depot-frame").addEventListener("click", () => openFrame(depot));
+    el("#end-frame").addEventListener("click", () => openFrame(end));
+    el("#frame-close").addEventListener("click", closeFrame);
     el("#depot-drop").addEventListener("click", dropShift);
     el("#end-depot").addEventListener("click", openDepot);
     el("#end-again").addEventListener("click", startShift);
@@ -5542,7 +5861,10 @@
       mixer.clear();
       watch = null;
       engine?.hush();
-      if (state.phase === "wave") setPaused(true);
+      if (state.phase === "wave") {
+        heldBySheet = false;
+        setPaused(true);
+      }
     } else if (state.paused) return;
     else if (wantsSound && !engine) startSound();
     else if (wantsSound) {

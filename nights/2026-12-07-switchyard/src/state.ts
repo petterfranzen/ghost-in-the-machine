@@ -290,7 +290,7 @@ export function sendWave(state: GameState): boolean {
   const { rules } = state;
   if (bonus > 0) {
     if (rules.rush > 0) state.rushUntil = state.elapsed + rules.rushSeconds;
-    state.condition = Math.min(rules.sheds, state.condition + rules.sweep);
+    if (rules.sweep > 0) state.condition = Math.min(rules.sheds, state.condition + rules.sweep);
   }
   state.wave = nextWave(state);
   state.buffers = rules.buffers;

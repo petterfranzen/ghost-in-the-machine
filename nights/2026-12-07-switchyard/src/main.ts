@@ -10,7 +10,8 @@ import type { Frame } from './render.ts';
 import { nextStats, outlook, preview, record } from './page.ts';
 import { EDGE, aimPicture, logical, machinePicture, wagonPicture, yardMap } from './pictures.ts';
 import { CAREER_KEY, SHIFT_KEY, readCareer, readShift, writeCareer, writeShift } from './save.ts';
-import { crewList, el, kitList, paintChoices, paintDepot, paintEnd } from './screens.ts';
+import { crewList, el, kitList, leverList, leversSay, paintChoices, paintDepot, paintEnd, paintFrame } from './screens.ts';
+import { earned } from './levers.ts';
 import { LEGS, closeLeg, isClean, newShift, openLeg, promote, reroll, take } from './shift.ts';
 import { RANKS, rankOf } from './crews.ts';
 import { isWide } from './view.ts';
@@ -49,6 +50,7 @@ const nextName = el('#next-name');
 const nextList = el('#next-list');
 const pauseBtn = el<HTMLButtonElement>('#pause');
 const pausedNote = el('#paused');
+const sheetNotes = document.querySelectorAll<HTMLElement>('.panel__wait');
 const speedBtn = el<HTMLButtonElement>('#speed');
 const soundBtn = el<HTMLButtonElement>('#sound');
 const sendBtn = el<HTMLButtonElement>('#send');
@@ -60,6 +62,7 @@ const over = el('#over');
 const depot = el('#depot');
 const between = el('#between');
 const end = el('#end');
+const frames = el('#frame');
 const tour = el('#tour');
 const tourText = el('#tour-text');
 const tourNext = el<HTMLButtonElement>('#tour-next');
@@ -113,6 +116,10 @@ let shiftLeg = 0;
 let settled = false;
 let behind: { sheds: number; clean: boolean } | null = null;
 let furthestYet = false;
+/** Levers the shift that just ended earned. */
+let newLevers = 0;
+/** The page the lever frame was opened from, and goes back to. */
+let frameFrom: HTMLElement | null = null;
 /** Has anything been opened yet? Until then there is no yard to go back to. */
 let begun = false;
 let fast = readStore('switchyard.fast', '') === '1';
@@ -259,12 +266,41 @@ function paintPause(): void {
   const off = state.phase === 'over';
   if (pauseBtn.disabled !== off) pauseBtn.disabled = off;
   say(pausedNote, state.paused ? 'Paused' : '');
+  const wait = off || !state.paused ? '' : heldBySheet ? 'The yard waits while this is open.' : 'Paused. The yard stays still when you close this.';
+  for (const note of sheetNotes) say(note, wait);
+}
+
+/** The yard is only held because a sheet lies over it, and rolls on when that closes. */
+let heldBySheet = false;
+
+/** The Ledger is opened: nothing should reach the sheds behind it. */
+function openSheet(sheet: HTMLElement): void {
+  if (!state.paused && state.phase !== 'over') {
+    setPaused(true);
+    heldBySheet = true;
+  }
+  sheet.hidden = false;
+  paint();
+}
+
+function closeSheet(sheet: HTMLElement): void {
+  sheet.hidden = true;
+  if (heldBySheet) setPaused(false);
+}
+
+/** The player's own pause. With a sheet open it settles whether the yard waits after it too. */
+function togglePause(): void {
+  if (ledger.hidden) return setPaused(!state.paused);
+  if (state.phase === 'over') return;
+  heldBySheet = !heldBySheet;
+  paint();
 }
 
 /** Hold the yard still, or let it roll again. The sounds stop with it. */
 function setPaused(on: boolean): void {
   if (state.phase === 'over' || state.paused === on) return;
   state.paused = on;
+  heldBySheet = false;
   if (on) {
     mixer.clear();
     watch = null;
@@ -475,7 +511,7 @@ const TOUR: { text: string; target: string | null }[] = [
 // ---- the shift, and the pages between its yards
 
 /** Is one of the full pages up? */
-const pageUp = (): boolean => !depot.hidden || !between.hidden || !end.hidden;
+const pageUp = (): boolean => !depot.hidden || !between.hidden || !end.hidden || !frames.hidden;
 let pausedBefore = false;
 
 /** Put up one of the full pages, or none. What lies behind it cannot be reached. */
@@ -484,7 +520,7 @@ function turnTo(page: HTMLElement | null): void {
     pausedBefore = state.paused;
     if (state.phase === 'wave') setPaused(true);
   }
-  for (const p of [depot, between, end]) p.hidden = p !== page;
+  for (const p of [depot, between, end, frames]) p.hidden = p !== page;
   document.querySelectorAll<HTMLElement>('.hud, .yard, .hint, .side, .tour, .over').forEach((n) => { n.inert = page !== null; });
   document.body.classList.toggle('is-paged', page !== null);
   if (page) page.scrollTop = 0;
@@ -502,7 +538,7 @@ const learnedNow = (key: MachineKey): number =>
 
 function startShift(): void {
   const given = new URLSearchParams(location.search).get('seed');
-  shift = newShift(given ? `${given}|${career.shifts}` : Date.now().toString(36), career.shifts === 0);
+  shift = newShift(given ? `${given}|${career.shifts}` : Date.now().toString(36), career.shifts === 0, career.levers);
   enterYard();
 }
 
@@ -539,14 +575,16 @@ function settle(): void {
   closeLeg(shift, state);
   if (shift.stage !== 'choose') endShift();
   keepShift();
-  window.setTimeout(showShift, 1200);
+  window.setTimeout(() => { if (!pageUp()) showShift(); }, 1200);
 }
 
 /** Write a finished shift into the career. */
 function endShift(): void {
   if (!shift) return;
   furthestYet = shift.waves > career.furthest;
-  career = { ...career, shifts: career.shifts + 1, wins: career.wins + Number(shift.stage === 'won'), furthest: Math.max(career.furthest, shift.waves) };
+  const yards = career.yards + (shift.stage === 'won' ? LEGS.length : shift.leg);
+  newLevers = earned(yards) - earned(career.yards);
+  career = { ...career, yards, shifts: career.shifts + 1, wins: career.wins + Number(shift.stage === 'won'), furthest: Math.max(career.furthest, shift.waves) };
   writeStore(CAREER_KEY, writeCareer(career));
 }
 
@@ -557,6 +595,7 @@ function showShift(): void {
   const { top } = state.tally;
   paintEnd({
     shift, record: furthestYet,
+    levers: `${newLevers > 0 ? `You earned ${newLevers === 1 ? 'a lever' : `${newLevers} levers`}. ` : ''}${leversSay(career.yards, career.levers.length)}`,
     worker: top && top.work > 0 ? { name: `${wordsOf(top).name}, mark ${top.level}`, text: record(top), pic: machinePicture(top.key, 72, top.spec, top.level) } : null,
   });
   turnTo(end);
@@ -637,6 +676,35 @@ function goShift(): void {
   enterYard();
 }
 
+/** The lever frame, from the depot or the end of a shift. */
+function openFrame(from: HTMLElement): void {
+  frameFrom = from;
+  paintLevers();
+  turnTo(frames);
+  el('#frame-close').focus({ preventScroll: true });
+}
+
+function paintLevers(): void {
+  const going = shift !== null && (shift.stage === 'yard' || shift.stage === 'choose');
+  paintFrame({ yards: career.yards, levers: career.levers, going }, (levers) => {
+    chime(levers.length > career.levers.length ? 'upgrade' : 'clank');
+    career = { ...career, levers };
+    writeStore(CAREER_KEY, writeCareer(career));
+    paintLevers();
+  });
+}
+
+function closeFrame(): void {
+  if (frames.hidden) return;
+  if (frameFrom === end) {
+    showShift();
+    el('#end-frame').focus({ preventScroll: true });
+  } else {
+    openDepot();
+    el('#depot-frame').focus({ preventScroll: true });
+  }
+}
+
 /** The first tap asks, the second gives the shift up. */
 function dropShift(): void {
   const button = el('#depot-drop');
@@ -710,15 +778,16 @@ function openLedger(): void {
   if (state.leg && shift) {
     const now = Object.fromEntries(MACHINE_ORDER.map((k) => [k, learnedNow(k)])) as Record<MachineKey, number>;
     const h = (text: string): HTMLElement => Object.assign(document.createElement('h2'), { className: 'panel__h', textContent: text });
-    mine.replaceChildren(h('Your crews'), crewList(shift, now), ...(shift.picks.length + shift.habits.length > 0 ? [h('What you carry'), kitList(shift)] : []));
+    mine.replaceChildren(h('Your crews'), crewList(shift, now), ...(shift.picks.length + shift.habits.length > 0 ? [h('What you carry'), kitList(shift)] : []),
+      ...(shift.levers.length > 0 ? [h('Levers thrown'), leverList(shift.levers)] : []));
   }
-  ledger.hidden = false;
+  openSheet(ledger);
   el('#ledger-close').focus();
 }
 
 function closeLedger(): void {
   if (ledger.hidden) return;
-  ledger.hidden = true;
+  closeSheet(ledger);
   el('#ledger-btn').focus();
 }
 
@@ -774,14 +843,14 @@ function wire(): void {
   el('#ledger-btn').addEventListener('click', openLedger);
   el('#ledger-close').addEventListener('click', closeLedger);
   ledger.addEventListener('click', (event) => { if (event.target === ledger) closeLedger(); });
-  pauseBtn.addEventListener('click', () => setPaused(!state.paused));
+  pauseBtn.addEventListener('click', togglePause);
   document.addEventListener('keydown', (event) => {
-    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || !ledger.hidden || pageUp()) return;
-    // Space presses a focused button, so it only pauses from the board or nowhere.
-    const space = event.key === ' ' && (event.target === canvas || event.target === document.body);
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || pageUp()) return;
+    // Space presses a focused button, and scrolls an open sheet, so it only pauses from the board or nowhere.
+    const space = event.key === ' ' && ledger.hidden && (event.target === canvas || event.target === document.body);
     if (!space && event.key.toLowerCase() !== 'p') return;
     event.preventDefault();
-    setPaused(!state.paused);
+    togglePause();
   });
   // A right click puts down whatever is in hand. (Not `contextmenu`: a long press raises that too.)
   document.addEventListener('pointerdown', (event) => {
@@ -793,12 +862,16 @@ function wire(): void {
     if (event.key !== 'Escape') return;
     if (ledger.hidden && !pageUp()) letGo(state);
     closeLedger();
-    closeDepot();
+    if (!frames.hidden) closeFrame();
+    else closeDepot();
   });
   el('#yards-btn').addEventListener('click', openDepot);
   el('#over-yards').addEventListener('click', openDepot);
   el('#depot-close').addEventListener('click', closeDepot);
   el('#depot-go').addEventListener('click', goShift);
+  el('#depot-frame').addEventListener('click', () => openFrame(depot));
+  el('#end-frame').addEventListener('click', () => openFrame(end));
+  el('#frame-close').addEventListener('click', closeFrame);
   el('#depot-drop').addEventListener('click', dropShift);
   el('#end-depot').addEventListener('click', openDepot);
   el('#end-again').addEventListener('click', startShift);
@@ -934,7 +1007,10 @@ document.addEventListener('visibilitychange', () => {
     watch = null;
     engine?.hush();
     // A wave under way waits, and still waits when the player comes back.
-    if (state.phase === 'wave') setPaused(true);
+    if (state.phase === 'wave') {
+      heldBySheet = false;
+      setPaused(true);
+    }
   } else if (state.paused) return;
   else if (wantsSound && !engine) startSound();
   else if (wantsSound) { watch = new Watch(); engine?.open(); }
