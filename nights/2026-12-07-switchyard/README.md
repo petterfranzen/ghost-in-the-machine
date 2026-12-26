@@ -147,19 +147,20 @@ itself knows nothing of them.
 
 Each line opens with one lever, forks into two (either will do to go on, or take both), and
 closes again. Only one line can be thrown to its end. The simulator's three players won this
-many of 60 whole shifts each, `node tools/shifts.ts 60 levers 2,5`:
+many of 200 whole shifts each, `node tools/shifts.ts 200 levers 2,5` (four minutes):
 
 | Line | Two levers: beginner | average | strong | Whole line: beginner | average | strong |
 | --- | --- | --- | --- | --- | --- | --- |
-| *No levers* | 8% | 53% | 88% | | | |
-| Express | 15% | 65% | 93% | 43% | 72% | 98% |
-| Skeleton crew | 32% | 78% | 95% | 82% | 75% | 92% |
-| Big gang | 15% | 65% | 97% | 48% | 88% | 100% |
-| Signals | 47% | 80% | 95% | 58% | 83% | 98% |
+| *No levers* | 11% | 58% | 86% | | | |
+| Express | 17% | 70% | 90% | 48% | 85% | 99% |
+| Skeleton crew | 42% | 82% | 92% | 78% | 78% | 94% |
+| Big gang | 16% | 75% | 97% | 54% | 91% | 99% |
+| Signals | 44% | 81% | 96% | 59% | 89% | 98% |
 
-With 60 shifts a row, five points either way is chance. What stands out: the best line
-is not the same for everyone. A beginner is helped most by being held to five machines,
-the other two by a crowd of them, and Express asks for the most skill.
+With 200 shifts a row, up to seven points either way is chance. The best line is not the
+same for everyone: being held to five machines helps a beginner most by far, and helps the
+average player least. For that player and the strong one the other three are too close to
+tell apart.
 
 ## The yards
 
