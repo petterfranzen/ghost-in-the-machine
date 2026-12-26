@@ -2054,6 +2054,12 @@ button:focus-visible,
   transform-origin: 0 50%;
 }
 
+.crews__how {
+  margin: 10px 0 0;
+  line-height: 1.25;
+  color: var(--brief);
+}
+
 .kit__item {
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr);

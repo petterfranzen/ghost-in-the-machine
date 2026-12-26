@@ -42,16 +42,16 @@ export const LAST = 3;
 
 const LIST: Lever[] = [
   { key: 'whistle', line: 'express', at: 0, track: 0, name: 'Whistle up', text: 'Sending a wave early pays twice as much.', apply: (r) => { r.early += 1; } },
-  { key: 'steam', line: 'express', at: 1, track: 0, name: 'Full steam', text: 'After a wave sent early, every machine works 20% faster for 12 seconds.', apply: (r) => { r.rush += 0.2; } },
+  { key: 'steam', line: 'express', at: 1, track: 0, name: 'Full steam', text: 'After a wave sent early, every machine works 20% faster for 12 seconds. Squeezing brakes gain nothing.', apply: (r) => { r.rush += 0.2; } },
   { key: 'swept', line: 'express', at: 1, track: 1, name: 'Swept platforms', text: 'Every wave sent early gives the sheds 8 back.', apply: (r) => { r.sweep += 8; } },
   { key: 'latefare', line: 'express', at: 2, track: 0, name: 'Late fare', text: 'You have 45 seconds to send a wave early, not 30.', apply: (r) => { r.earlySeconds = 45; } },
   {
-    key: 'nonstop', line: 'express', at: 3, track: 0, name: 'Non-stop', text: 'An early wave hurries the machines by 20% more, and for 24 seconds.', but: 'At all other times they work 5% slower.',
+    key: 'nonstop', line: 'express', at: 3, track: 0, name: 'Non-stop', text: 'An early wave hurries the machines by 20% more, and for 24 seconds. Squeezing brakes gain nothing.', but: 'At all other times machines work 5% slower.',
     apply: (r) => { r.rush += 0.25; r.rushSeconds = 24; everyKind(r, (k) => { k.rate -= 0.05; }); },
   },
 
   { key: 'tools', line: 'skeleton', at: 0, track: 0, name: 'Good tools', text: 'Mark 2 costs 25% less.', apply: (r) => { r.mark2Cost -= 0.25; } },
-  { key: 'corner', line: 'skeleton', at: 1, track: 0, name: 'A corner each', text: 'A machine with no other next to it works 15% faster.', apply: (r) => { r.alone += 0.15; } },
+  { key: 'corner', line: 'skeleton', at: 1, track: 0, name: 'A corner each', text: 'A machine with no other next to it works 15% faster. Squeezing brakes gain nothing.', apply: (r) => { r.alone += 0.15; } },
   { key: 'oldiron', line: 'skeleton', at: 1, track: 1, name: 'Old iron', text: 'Mark 4 costs 30% less.', apply: (r) => { r.mark4Cost -= 0.3; } },
   { key: 'masterwork', line: 'skeleton', at: 2, track: 0, name: 'Masterwork', text: 'Machines at mark 4 hit 12% harder.', apply: (r) => { r.topDmg += 0.12; } },
   {
@@ -60,7 +60,7 @@ const LIST: Lever[] = [
   },
 
   { key: 'spares', line: 'gang', at: 0, track: 0, name: 'Spare parts', text: 'The first machine of each kind in a yard costs a quarter less.', apply: (r) => { everyKind(r, (k) => { k.first = 0.25; }); } },
-  { key: 'shoulder', line: 'gang', at: 1, track: 0, name: 'Shoulder to shoulder', text: 'Every machine works 3% faster for each machine next to it, five at most.', apply: (r) => { r.elbow += 0.03; } },
+  { key: 'shoulder', line: 'gang', at: 1, track: 0, name: 'Shoulder to shoulder', text: 'Every machine works 3% faster for each machine next to it, five at most. Squeezing brakes gain nothing.', apply: (r) => { r.elbow += 0.03; } },
   { key: 'daylabour', line: 'gang', at: 1, track: 1, name: 'Day labour', text: 'More machines of one kind get dearer only half as fast.', apply: (r) => { r.crowding = 0.5; } },
   { key: 'rough', line: 'gang', at: 2, track: 0, name: 'Rough and ready', text: 'Machines at marks 1 to 3 hit 6% harder.', apply: (r) => { r.lowDmg += 0.06; } },
   {

@@ -802,7 +802,7 @@
     state2.nextId += 1;
     const p = cellCentre(cell.col, cell.row);
     mark(state2, "build", p.x, p.y);
-    state2.hint = `${spec.name} in place. Tap it to improve, aim or scrap it.`;
+    state2.hint = level > 1 && !apprentice ? `${spec.name} in place, at mark 2 thanks to its foremen.` : `${spec.name} in place. Tap it to improve, aim or scrap it.`;
     return true;
   }
   function upgrade(state2, id) {
@@ -964,15 +964,19 @@
     state2.hint = "You can build on the ballast squares beside the rails.";
   }
   function pickCell(state2, cell, wide, keep) {
+    const full = noRoom(state2);
     if (state2.placing) {
-      if (!build(state2, cell, state2.placing)) {
+      if (full) {
+        state2.placing = null;
+        state2.hint = full;
+      } else if (!build(state2, cell, state2.placing)) {
         state2.hint = `${MACHINES[state2.placing].name} costs ${costOf(state2, state2.placing)} brass now. You have ${state2.brass}.`;
       } else if (keep) state2.hint = `${MACHINES[state2.placing].name} in place, and still in hand. Esc or right-click to stop.`;
       else state2.placing = null;
       return;
     }
     state2.selected = cell;
-    state2.hint = wide ? "Now choose a machine on the right." : "Now choose a machine below.";
+    state2.hint = full ?? (wide ? "Now choose a machine on the right." : "Now choose a machine below.");
   }
   function choose(state2, key, touch = false) {
     if (state2.phase === "over") return;
@@ -988,6 +992,12 @@
     state2.inspecting = null;
     if (!state2.placing) {
       state2.hint = putAway(key);
+      return;
+    }
+    const full = noRoom(state2);
+    if (full) {
+      state2.placing = null;
+      state2.hint = full;
       return;
     }
     const how = touch ? "Tap a square to place one; tap the card to cancel." : "Click a square to place one. Shift keeps it, Esc cancels.";
@@ -3412,7 +3422,7 @@
     { key: "whistle", line: "express", at: 0, track: 0, name: "Whistle up", text: "Sending a wave early pays twice as much.", apply: (r) => {
       r.early += 1;
     } },
-    { key: "steam", line: "express", at: 1, track: 0, name: "Full steam", text: "After a wave sent early, every machine works 20% faster for 12 seconds.", apply: (r) => {
+    { key: "steam", line: "express", at: 1, track: 0, name: "Full steam", text: "After a wave sent early, every machine works 20% faster for 12 seconds. Squeezing brakes gain nothing.", apply: (r) => {
       r.rush += 0.2;
     } },
     { key: "swept", line: "express", at: 1, track: 1, name: "Swept platforms", text: "Every wave sent early gives the sheds 8 back.", apply: (r) => {
@@ -3427,8 +3437,8 @@
       at: 3,
       track: 0,
       name: "Non-stop",
-      text: "An early wave hurries the machines by 20% more, and for 24 seconds.",
-      but: "At all other times they work 5% slower.",
+      text: "An early wave hurries the machines by 20% more, and for 24 seconds. Squeezing brakes gain nothing.",
+      but: "At all other times machines work 5% slower.",
       apply: (r) => {
         r.rush += 0.25;
         r.rushSeconds = 24;
@@ -3440,7 +3450,7 @@
     { key: "tools", line: "skeleton", at: 0, track: 0, name: "Good tools", text: "Mark 2 costs 25% less.", apply: (r) => {
       r.mark2Cost -= 0.25;
     } },
-    { key: "corner", line: "skeleton", at: 1, track: 0, name: "A corner each", text: "A machine with no other next to it works 15% faster.", apply: (r) => {
+    { key: "corner", line: "skeleton", at: 1, track: 0, name: "A corner each", text: "A machine with no other next to it works 15% faster. Squeezing brakes gain nothing.", apply: (r) => {
       r.alone += 0.15;
     } },
     { key: "oldiron", line: "skeleton", at: 1, track: 1, name: "Old iron", text: "Mark 4 costs 30% less.", apply: (r) => {
@@ -3471,7 +3481,7 @@
         k.first = 0.25;
       });
     } },
-    { key: "shoulder", line: "gang", at: 1, track: 0, name: "Shoulder to shoulder", text: "Every machine works 3% faster for each machine next to it, five at most.", apply: (r) => {
+    { key: "shoulder", line: "gang", at: 1, track: 0, name: "Shoulder to shoulder", text: "Every machine works 3% faster for each machine next to it, five at most. Squeezing brakes gain nothing.", apply: (r) => {
       r.elbow += 0.03;
     } },
     { key: "daylabour", line: "gang", at: 1, track: 1, name: "Day labour", text: "More machines of one kind get dearer only half as fast.", apply: (r) => {
@@ -3933,7 +3943,7 @@
       class: 3,
       kind: null,
       pairs: ["racks", "bigcrew"],
-      text: "Every machine works 6% faster for each machine next to it, five at most.",
+      text: "Every machine works 6% faster for each machine next to it, five at most. Squeezing brakes gain nothing.",
       apply: (r) => {
         r.elbow += 0.06;
       }
@@ -3945,7 +3955,7 @@
       kind: null,
       pairs: ["elbow", "squeal"],
       not: ["trade", "smallcrew"],
-      text: "While all four kinds of machine stand, every one works 22% faster.",
+      text: "While all four kinds of machine stand, every one works 22% faster. Squeezing brakes gain nothing.",
       apply: (r) => {
         r.mixed = 0.22;
       }
@@ -4417,7 +4427,9 @@
       const item = node("li", "crews__one", "", machinePicture(kind, 44), node("b", "", CREW[kind]), node("span", "crews__rank", RANKS[rank]), bar);
       list.append(item);
     }
-    return list;
+    const both = document.createDocumentFragment();
+    both.append(list, node("p", "crews__how", "Crews learn from the wagons their machines help to wreck. As fitters and as masters you choose what they are known for. Once they are foremen, the first machine of their kind in each new yard is built at mark 2."));
+    return both;
   }
   function leverPicture(thrown) {
     return svg(
@@ -5111,7 +5123,7 @@
       const cost = costOf(state, key);
       const at2 = state.leg ? rankOf(learnedNow(key)) : -1;
       if (rank.dataset.rank !== String(at2)) rank.dataset.rank = String(at2);
-      const short = state.brass < cost;
+      const short = state.brass < cost || noRoom(state) !== null;
       say(tag, String(cost));
       flag(button, "card--arms", state.placing === key);
       if (button.getAttribute("aria-pressed") !== String(state.placing === key)) button.setAttribute("aria-pressed", String(state.placing === key));
@@ -5204,10 +5216,12 @@
       heldBySheet = true;
     }
     sheet3.hidden = false;
+    seal();
     paint();
   }
   function closeSheet(sheet3) {
     sheet3.hidden = true;
+    seal();
     if (heldBySheet) setPaused(false);
   }
   function togglePause() {
@@ -5250,6 +5264,7 @@
     const done = state.phase === "over" && !state.leg;
     if (over.hidden !== done) return;
     over.hidden = !done;
+    seal();
     if (!done) return;
     const { cleared, through, wrecked, early, top, record: isRecord } = state.tally;
     say(el("#over-waves"), cleared === 1 ? "1 wave cleared" : `${cleared} waves cleared`);
@@ -5421,18 +5436,30 @@
   ];
   var pageUp = () => !depot.hidden || !between.hidden || !end.hidden || !frames.hidden;
   var pausedBefore = false;
+  var turnTimer = 0;
+  var opened = -Infinity;
+  var DOUBLE_TAP = 600;
+  function seal() {
+    const top = pageUp() ? "page" : !ledger.hidden ? ledger : !over.hidden ? over : null;
+    document.querySelectorAll(".hud, .yard, .hint, .side, .tour, .over, .ledger").forEach((n) => {
+      n.inert = top !== null && n !== top && !(top === over && n === tour);
+    });
+  }
   function turnTo(page) {
+    window.clearTimeout(turnTimer);
+    turnTimer = 0;
     if (page && !pageUp()) {
       pausedBefore = state.paused;
       if (state.phase === "wave") setPaused(true);
     }
     for (const p of [depot, between, end, frames]) p.hidden = p !== page;
-    document.querySelectorAll(".hud, .yard, .hint, .side, .tour, .over").forEach((n) => {
-      n.inert = page !== null;
-    });
+    seal();
     document.body.classList.toggle("is-paged", page !== null);
     if (page) page.scrollTop = 0;
-    else if (!pausedBefore) setPaused(false);
+    else {
+      opened = performance.now();
+      if (!pausedBefore) setPaused(false);
+    }
   }
   function keepShift() {
     const going = shift && (shift.stage === "yard" || shift.stage === "choose") ? shift : null;
@@ -5471,8 +5498,9 @@
     closeLeg(shift, state);
     if (shift.stage !== "choose") endShift();
     keepShift();
-    window.setTimeout(() => {
-      if (!pageUp()) showShift();
+    turnTimer = window.setTimeout(() => {
+      turnTimer = 0;
+      if (ledger.hidden) showShift();
     }, 1200);
   }
   function endShift() {
@@ -5484,7 +5512,7 @@
     writeStore(CAREER_KEY, writeCareer(career));
   }
   function showShift() {
-    if (!shift || !state.leg || !depot.hidden) return;
+    if (!shift || !state.leg || !settled || !depot.hidden) return;
     if (shift.stage === "choose") return showChoices();
     const { top } = state.tally;
     paintEnd({
@@ -5659,7 +5687,8 @@
   function closeLedger() {
     if (ledger.hidden) return;
     closeSheet(ledger);
-    el("#ledger-btn").focus();
+    if (state.leg && settled && turnTimer === 0) showShift();
+    else el("#ledger-btn").focus();
   }
   function startSound() {
     if (!engine) engine = new Engine(new AudioContext({ latencyHint: "interactive" }));
@@ -5741,6 +5770,7 @@
     });
     el("#again").addEventListener("click", () => {
       nextRun(state);
+      opened = performance.now();
       paint();
       sendBtn.focus();
     });
@@ -5753,7 +5783,11 @@
     soundBtn.addEventListener("click", () => setSound(!wantsSound));
     paintSound();
     if (wantsSound) armSound();
+    sendBtn.addEventListener("keydown", (event) => {
+      if (event.repeat) event.preventDefault();
+    });
     sendBtn.addEventListener("click", () => {
+      if (performance.now() - opened < DOUBLE_TAP) return;
       sendWave(state);
       paint();
     });
@@ -5853,6 +5887,10 @@
   new ResizeObserver(() => {
     board = fit();
   }).observe(yard);
+  var feet = new ResizeObserver((all) => {
+    for (const { target } of all) target.closest(".page").style.scrollPaddingBottom = `${target.offsetHeight + 8}px`;
+  });
+  document.querySelectorAll(".page__foot").forEach((foot) => feet.observe(foot));
   window.addEventListener("resize", () => {
     board = fit();
   });
@@ -5863,6 +5901,7 @@
       engine?.hush();
       if (state.phase === "wave") {
         heldBySheet = false;
+        if (pageUp()) pausedBefore = true;
         setPaused(true);
       }
     } else if (state.paused) return;

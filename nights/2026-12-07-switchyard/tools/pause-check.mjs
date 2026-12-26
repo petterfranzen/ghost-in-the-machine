@@ -40,6 +40,7 @@ for (const [width, height] of [[390, 844], [1280, 800]]) {
   await tab.mouse.click(5, 5, { button: 'right' });
   check((await hint()).includes('Nothing in hand'), `${at}a right click clears the hint`);
 
+  await tab.waitForTimeout(700); // Send is deaf for a moment after a page closes
   await tab.click('#send');
   await tab.waitForTimeout(1500);
   check(await rolls(), `${at}the wave rolls`);

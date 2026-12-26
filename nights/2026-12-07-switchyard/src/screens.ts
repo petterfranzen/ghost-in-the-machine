@@ -190,7 +190,7 @@ export function kitList(shift: Shift): HTMLElement {
 }
 
 /** Each crew, its rank, and how far it is to the next. */
-export function crewList(shift: Shift, learned: Record<MachineKey, number> = shift.learned): HTMLElement {
+export function crewList(shift: Shift, learned: Record<MachineKey, number> = shift.learned): DocumentFragment {
   const list = node('ul', 'crews');
   for (const kind of MACHINE_ORDER) {
     const rank = rankOf(learned[kind]);
@@ -202,7 +202,9 @@ export function crewList(shift: Shift, learned: Record<MachineKey, number> = shi
     const item = node('li', 'crews__one', '', machinePicture(kind, 44), node('b', '', CREW[kind]), node('span', 'crews__rank', RANKS[rank]), bar);
     list.append(item);
   }
-  return list;
+  const both = document.createDocumentFragment();
+  both.append(list, node('p', 'crews__how', 'Crews learn from the wagons their machines help to wreck. As fitters and as masters you choose what they are known for. Once they are foremen, the first machine of their kind in each new yard is built at mark 2.'));
+  return both;
 }
 
 /** A lever of the frame: upright, or thrown over. */

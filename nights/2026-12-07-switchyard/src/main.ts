@@ -16,7 +16,7 @@ import { LEGS, closeLeg, isClean, newShift, openLeg, promote, reroll, take } fro
 import { RANKS, rankOf } from './crews.ts';
 import { isWide } from './view.ts';
 import {
-  canEvolve, canSend, costOf, earlyBonus, evolve, evolveCost, machineById, newGame, nextRun, nextWave, openYard, scrap, scrapValue, sendWave, setAim, upgrade,
+  canEvolve, canSend, costOf, earlyBonus, evolve, evolveCost, machineById, newGame, nextRun, nextWave, noRoom, openYard, scrap, scrapValue, sendWave, setAim, upgrade,
   upgradeCostFor, wagonsLeft, wordsOf,
 } from './state.ts';
 import type { GameState } from './state.ts';
@@ -174,7 +174,7 @@ function paintPalette(): void {
     const cost = costOf(state, key);
     const at = state.leg ? rankOf(learnedNow(key)) : -1;
     if (rank.dataset.rank !== String(at)) rank.dataset.rank = String(at);
-    const short = state.brass < cost;
+    const short = state.brass < cost || noRoom(state) !== null;
     say(tag, String(cost));
     flag(button, 'card--arms', state.placing === key);
     if (button.getAttribute('aria-pressed') !== String(state.placing === key)) button.setAttribute('aria-pressed', String(state.placing === key));
@@ -280,11 +280,13 @@ function openSheet(sheet: HTMLElement): void {
     heldBySheet = true;
   }
   sheet.hidden = false;
+  seal();
   paint();
 }
 
 function closeSheet(sheet: HTMLElement): void {
   sheet.hidden = true;
+  seal();
   if (heldBySheet) setPaused(false);
 }
 
@@ -335,6 +337,7 @@ function paintOver(): void {
   const done = state.phase === 'over' && !state.leg;
   if (over.hidden !== done) return;
   over.hidden = !done;
+  seal();
   if (!done) return;
   const { cleared, through, wrecked, early, top, record: isRecord } = state.tally;
   say(el('#over-waves'), cleared === 1 ? '1 wave cleared' : `${cleared} waves cleared`);
@@ -513,18 +516,38 @@ const TOUR: { text: string; target: string | null }[] = [
 /** Is one of the full pages up? */
 const pageUp = (): boolean => !depot.hidden || !between.hidden || !end.hidden || !frames.hidden;
 let pausedBefore = false;
+/** Counts down to the page that follows a yard; 0 when nothing is on its way. */
+let turnTimer = 0;
+/** When the board last came out from under a page, and how long Send then waits: the
+ *  second tap of a double tap on that page must not send a wave. */
+let opened = -Infinity;
+const DOUBLE_TAP = 600;
+
+/** Only what lies on top can be reached, with a key as much as with a finger. */
+function seal(): void {
+  const top = pageUp() ? 'page' : !ledger.hidden ? ledger : !over.hidden ? over : null;
+  document.querySelectorAll<HTMLElement>('.hud, .yard, .hint, .side, .tour, .over, .ledger').forEach((n) => {
+    // The walkthrough lies over the end of a run, and must still close there.
+    n.inert = top !== null && n !== top && !(top === over && n === tour);
+  });
+}
 
 /** Put up one of the full pages, or none. What lies behind it cannot be reached. */
 function turnTo(page: HTMLElement | null): void {
+  window.clearTimeout(turnTimer);
+  turnTimer = 0;
   if (page && !pageUp()) {
     pausedBefore = state.paused;
     if (state.phase === 'wave') setPaused(true);
   }
   for (const p of [depot, between, end, frames]) p.hidden = p !== page;
-  document.querySelectorAll<HTMLElement>('.hud, .yard, .hint, .side, .tour, .over').forEach((n) => { n.inert = page !== null; });
+  seal();
   document.body.classList.toggle('is-paged', page !== null);
   if (page) page.scrollTop = 0;
-  else if (!pausedBefore) setPaused(false);
+  else {
+    opened = performance.now();
+    if (!pausedBefore) setPaused(false);
+  }
 }
 
 function keepShift(): void {
@@ -575,7 +598,11 @@ function settle(): void {
   closeLeg(shift, state);
   if (shift.stage !== 'choose') endShift();
   keepShift();
-  window.setTimeout(() => { if (!pageUp()) showShift(); }, 1200);
+  // Any page turned meanwhile stops this. An open Ledger is let finish: closing it turns the page.
+  turnTimer = window.setTimeout(() => {
+    turnTimer = 0;
+    if (ledger.hidden) showShift();
+  }, 1200);
 }
 
 /** Write a finished shift into the career. */
@@ -590,7 +617,7 @@ function endShift(): void {
 
 /** The page the shift is on: tickets to choose from, or how it ended. */
 function showShift(): void {
-  if (!shift || !state.leg || !depot.hidden) return;
+  if (!shift || !state.leg || !settled || !depot.hidden) return;
   if (shift.stage === 'choose') return showChoices();
   const { top } = state.tally;
   paintEnd({
@@ -788,7 +815,8 @@ function openLedger(): void {
 function closeLedger(): void {
   if (ledger.hidden) return;
   closeSheet(ledger);
-  el('#ledger-btn').focus();
+  if (state.leg && settled && turnTimer === 0) showShift();
+  else el('#ledger-btn').focus();
 }
 
 /** Sound is made here and nowhere else, and only ever from a tap or a key:
@@ -881,6 +909,7 @@ function wire(): void {
   });
   el('#again').addEventListener('click', () => {
     nextRun(state);
+    opened = performance.now();
     paint();
     sendBtn.focus();
   });
@@ -893,7 +922,10 @@ function wire(): void {
   soundBtn.addEventListener('click', () => setSound(!wantsSound));
   paintSound();
   if (wantsSound) armSound();
+  // Enter held down since the page before would press Send over and over.
+  sendBtn.addEventListener('keydown', (event) => { if (event.repeat) event.preventDefault(); });
   sendBtn.addEventListener('click', () => {
+    if (performance.now() - opened < DOUBLE_TAP) return;
     sendWave(state);
     paint();
   });
@@ -999,6 +1031,11 @@ function frame(now: number, last = { t: now }): void {
 
 let board = fit();
 new ResizeObserver(() => { board = fit(); }).observe(yard);
+// A button reached with Tab stops above the foot of its page, not under it.
+const feet = new ResizeObserver((all) => {
+  for (const { target } of all) (target.closest('.page') as HTMLElement).style.scrollPaddingBottom = `${(target as HTMLElement).offsetHeight + 8}px`;
+});
+document.querySelectorAll('.page__foot').forEach((foot) => feet.observe(foot));
 window.addEventListener('resize', () => { board = fit(); });
 // The yard is quiet while the tab is away, and picks up where it left off.
 document.addEventListener('visibilitychange', () => {
@@ -1009,6 +1046,7 @@ document.addEventListener('visibilitychange', () => {
     // A wave under way waits, and still waits when the player comes back.
     if (state.phase === 'wave') {
       heldBySheet = false;
+      if (pageUp()) pausedBefore = true;
       setPaused(true);
     }
   } else if (state.paused) return;

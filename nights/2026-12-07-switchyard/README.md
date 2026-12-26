@@ -65,6 +65,7 @@ node tools/sound-check.mjs   # needs Playwright and a Chromium
 node tools/send-check.mjs    # the Send button on phones, same needs
 node tools/pause-check.mjs   # the yard holds behind the Ledger and the Depot, same needs
 node tools/shift-check.mjs   # a yard, a ticket, a reload and the lever frame, same needs
+node tools/page-check.mjs    # double taps, a hidden tab, and pages that turn at the wrong moment, same needs
 ```
 
 `?seed=<anything>` in the URL changes the order the wagons come in — the same

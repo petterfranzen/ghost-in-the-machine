@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { fieldOf } from '../src/field.ts';
+import { choose, tapCell } from '../src/input.ts';
 import { LAST, LEVERS, LEVER_AT, LEVER_ORDER, LINES, before, earned, leversOf, lockedBy, putBack, throwLever, toNext, trueLevers } from '../src/levers.ts';
 import { readCareer, readShift, writeCareer, writeShift } from '../src/save.ts';
 import { mayOffer, newShift, openLeg, rulesFor } from '../src/shift.ts';
@@ -88,4 +90,36 @@ test('levers are kept, checked, and missing from an older save without harm', ()
   const shift = newShift('kept', false, ['tools', 'oldiron']);
   assert.deepEqual(readShift(writeShift(shift))?.levers, ['tools', 'oldiron']);
   assert.deepEqual(readShift(writeShift(shift).replace(/"levers":\[[^\]]*\],/, ''))?.levers, []);
+});
+
+test('a sixth machine is refused for the room, not for the brass', () => {
+  const state = openLeg(newShift('full', false, ['tools', 'corner', 'masterwork', 'five']));
+  state.brass = 5000;
+  const plots = fieldOf(state.yard).plots();
+  for (const cell of plots.slice(0, 5)) assert.ok(build(state, cell, 'shoe'));
+  const free = plots[5];
+  const says = /No more than 5 machines/;
+  state.hint = '';
+  choose(state, 'shoe', false);
+  assert.match(state.hint, says);
+  assert.equal(state.placing, null);
+  // A card already in hand when the yard filled up.
+  state.placing = 'shoe';
+  state.hint = '';
+  tapCell(state, free, false);
+  assert.match(state.hint, says);
+  // A square first, then a card.
+  state.hint = '';
+  tapCell(state, free, false);
+  assert.match(state.hint, says);
+  state.hint = '';
+  choose(state, 'crane', false);
+  assert.match(state.hint, says);
+  assert.equal(state.machines.length, 5);
+  // Scrap one, and it is about the brass again.
+  state.machines.pop();
+  state.brass = 0;
+  state.placing = 'shoe';
+  tapCell(state, free, false);
+  assert.match(state.hint, /costs/);
 });

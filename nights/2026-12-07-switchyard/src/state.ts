@@ -216,7 +216,7 @@ export function build(state: GameState, cell: Cell, key: MachineKey): boolean {
   state.nextId += 1;
   const p = cellCentre(cell.col, cell.row);
   mark(state, 'build', p.x, p.y);
-  state.hint = `${spec.name} in place. Tap it to improve, aim or scrap it.`;
+  state.hint = level > 1 && !apprentice ? `${spec.name} in place, at mark 2 thanks to its foremen.` : `${spec.name} in place. Tap it to improve, aim or scrap it.`;
   return true;
 }
 
