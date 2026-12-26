@@ -14,8 +14,9 @@ import { plateSize, renderShell } from '../src/render.ts';
 import type { View } from '../src/render.ts';
 import { addBest, BEST_KEY, levelFor, loadBest, loadRun, RUN_KEY, saveRun, winsOf, WINS_KEY } from '../src/save.ts';
 import { frostSays, rescue } from '../src/forecast.ts';
-import { inRun, KEYWORDS, orderTip, regularTip, RULES, ruleLines, tipIn } from '../src/glossary.ts';
+import { inRun, KEYWORDS, levelSheet, orderTip, regularTip, RULES, ruleLines, tipIn } from '../src/glossary.ts';
 import { offerOccasions } from '../src/year.ts';
+import { makeOffers, REGULARS } from '../src/orders.ts';
 import { mulberry32 } from '../src/rng.ts';
 
 // A run on its first morning with the year's occasion taken on and the crop on
@@ -254,8 +255,16 @@ test('the pages show the setting: what a glasshouse opens at, what a win unlocks
   const start = draw(newRun(4), { screen: 'start', house: 'walled', best: { walled: 2 }, plate: plateSize(390, 844), wide: false });
   assert.ok(start.includes('Level 3 · best 2'), 'the pick says where it stands');
   assert.ok(start.includes('data-level="3"') && start.includes('data-level="1"'), 'and every level won is there to pick');
-  for (const step of settingsAt('walled', 3)) assert.ok(start.includes(step.name) && start.includes(step.text), `the picked level reads out ${step.id}`);
-  assert.ok(start.includes('No special rule'), 'and the house line is still read out');
+  assert.ok(start.includes(levelNews('walled', 3)) && !start.includes(levelNews('walled', 2)), 'the picked level reads out its newest rule');
+  assert.ok(start.includes('data-level-rules') && start.includes('Read all 2 rules'), 'and offers the rest');
+  for (const house of HOUSE_IDS) for (let level = 1; level <= topLevel(house); level += 1) {
+    const page = draw(newRun(4), { screen: 'start', house, best: { [house]: topLevel(house) }, level });
+    assert.equal(page.includes('No special rule'), house === 'walled' && level === 1, `${house} ${level}: only the first level has no special rule`);
+    assert.ok(house === 'walled' || page.includes(HOUSES[house].rule), `${house} ${level}: the glasshouse's own rule is told`);
+    assert.equal(page.includes('data-level-rules'), level > 2, `${house} ${level}: a button only when there is more to read`);
+    const all = levelSheet(house, level);
+    assert.deepEqual(all.keywords, settingsAt(house, level).map((s) => [s.name, s.text]), `${house} ${level}: every rule in force is on the sheet`);
+  }
   const first = draw(newRun(4), { screen: 'start', house: 'sea', best: {} });
   assert.ok(first.includes('Win 1 more') && !first.includes('best'), 'a glasshouse never won says nothing of levels');
   assert.ok(!first.includes('data-level'), 'and has no level to pick');
@@ -385,4 +394,24 @@ test('the Frost gauge never recommends a losing move', () => {
   }
   assert.ok(named > 100, `the gauge named a delivery in ${named} positions`);
   assert.ok(warned > 10, `and warned against one in ${warned}`);
+});
+
+test('fair shares never makes an order pay less than nothing', () => {
+  let least = Infinity;
+  for (let seed = 0; seed < 400; seed += 1) for (const regular of REGULARS) for (const year of [1, 2, 3]) {
+    for (const order of makeOffers(regular, year, mulberry32(seed), 1)) least = Math.min(least, order.bloom);
+  }
+  assert.ok(least >= TURNS_LOSS, `the smallest order pays ${least}, fair shares takes ${TURNS_LOSS}`);
+  // And should an order ever be smaller than that, it pays 0 and warms nothing.
+  const run = fresh(7, 'walled', 2);
+  run.lastServed = 'baker';
+  run.frost = 10;
+  const small = { id: 1, regular: 'baker' as const, wants: { grain: 1 }, bloom: 2, filledDay: run.day };
+  assert.equal(orderBloom(run, small), 0);
+  assert.equal(deliveryBloom(run, small), 0);
+  run.held.push(small);
+  const { bloom } = run;
+  assert.ok(deliver(run, 1));
+  assert.equal(run.bloom, bloom);
+  assert.equal(run.frost, 10);
 });

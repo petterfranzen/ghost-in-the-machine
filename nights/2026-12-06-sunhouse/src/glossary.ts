@@ -14,7 +14,8 @@ import { REGULAR_INFO } from './orders.ts';
 import type { Order, RegularId } from './orders.ts';
 import { OCCASIONS, YEAR_RULES } from './year.ts';
 import type { OccasionOffer } from './year.ts';
-import { BARE_FROST, PANES_FROST, settingOn, TURNS_LOSS } from './levels.ts';
+import { BARE_FROST, levelName, PANES_FROST, settingOn, settingsAt, TURNS_LOSS } from './levels.ts';
+import { HOUSES } from './houses.ts';
 import type { HouseId } from './houses.ts';
 import type { SettingId } from './levels.ts';
 import type { Run } from './garden.ts';
@@ -163,4 +164,11 @@ export const HEDGE_TIP: Tip = { title: 'The hedge', body: KEYWORDS.Hedge, keywor
 export const GOOD_TIP = (g: Good, most = PROCESS_MAX): Tip => ({
   title: GOOD_NAME[g][0].toUpperCase() + GOOD_NAME[g].slice(1),
   body: ['grain', 'herbs', 'blooms'].includes(g) ? `${KEYWORDS.Fresh} Mill, Dry or Press turn up to ${most} into keeping goods.` : KEYWORDS.Processed,
+});
+
+// Every rule a level has, to read on the glasshouses page before a run.
+export const levelSheet = (house: HouseId, level: number): Tip => ({
+  title: `${HOUSES[house].name}, ${levelName(level).toLowerCase()}`,
+  body: house === 'walled' ? 'Each level keeps the rules of the levels below it.' : `${HOUSES[house].rule} Each level keeps the rules of the levels below it.`,
+  keywords: settingsAt(house, level).map((s): [string, string] => [s.name, s.text]),
 });

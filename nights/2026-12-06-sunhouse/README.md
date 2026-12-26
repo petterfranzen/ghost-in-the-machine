@@ -341,7 +341,8 @@ reproduces it byte for byte.
   nothing to give, it opens the plan. So does the date.
 - **A win opens the next step** of that glasshouse's ladder. The glasshouses page
   says where each one stands ("Level 3 · best 2") and shows a chip for every
-  level won, so any of them can be played again; a harder run says so by the
+  level won, so any of them can be played again. Under the chips stands the
+  picked level's newest rule, and a button that reads out all of them. A harder run says so by the
   date ("Year 1 of 3, Walled garden, level 3"); the page at the end of a won run
   says what the next step would add. The rules page and the three-year plan read
   out the level in force. Level 1 is the house as it has always been: no rule of
@@ -408,7 +409,7 @@ There is **no sound**. The house decided on quiet nights for now.
 
 ## Tests and checks
 
-- `node --test tests/*.test.ts` runs 83 tests: the rules (calendar, crops,
+- `node --test tests/*.test.ts` runs 84 tests: the rules (calendar, crops,
   orders, the Gale, the hedge, strains, occasions, year rules, the walk, the
   stove, the glasshouses), saves (carried on exactly, old and damaged ones
   ignored), whole runs to every ending with each day drawn, the words, the page's
@@ -416,6 +417,9 @@ There is **no sound**. The house decided on quiet nights for now.
   them, the ladders, that the level shown is the level played for every record,
   that the page never repeats what a level has changed, and that the Frost gauge
   never names a losing delivery), and the balance promises on a small sample. The skilled player makes it take a minute or two.
+- `node tools/start-check.mjs` (after `./build.sh`) opens the glasshouses page at
+  every level of every glasshouse, with and without a run to carry on, at 390x844
+  and 1280x800: all of it fits, and every rule can be read.
 - `npm run sim` prints the full balance table (about half an hour, nearly all of it
   the skilled player).
 - `NODE_PATH=/opt/node-tools/node_modules PW_CHROMIUM_PATH=/opt/pw-browsers/chromium node check.mjs`

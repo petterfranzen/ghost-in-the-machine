@@ -354,7 +354,7 @@
   var BLIGHT_MAX = 6;
   var BLIGHT_SAFE = 2;
   var BLIGHT_SEASON_DROP = 1;
-  var frostRelief = (bloom, frost) => Math.min(frost, bloom);
+  var frostRelief = (bloom, frost) => Math.min(frost, Math.max(0, bloom));
   var HEDGE_YIELD = 2;
   var HEDGE_GROWTH = 2;
   var HEDGE_FLOOR = [1, 4];
@@ -606,7 +606,7 @@
     return false;
   }
   var turnLoss = (run2, order2) => settingOn(run2, "turns") && run2.lastServed === order2.regular ? TURNS_LOSS : 0;
-  var deliveryBloom = (run2, order2) => order2.bloom + (has(run2, "patience") && order2.filledDay < run2.day ? 2 : 0) - turnLoss(run2, order2);
+  var deliveryBloom = (run2, order2) => Math.max(0, order2.bloom + (has(run2, "patience") && order2.filledDay < run2.day ? 2 : 0) - turnLoss(run2, order2));
   var orderBloom2 = (run2, order2) => deliveryBloom(run2, { ...order2, filledDay: run2.day });
   var walkIsEach = (run2) => yearRule(run2, "mud") || settingOn(run2, "longwalk");
   var walkCost = (run2) => run2.walkedDay === run2.day && !walkIsEach(run2) ? 0 : 1;
@@ -922,6 +922,11 @@
   var GOOD_TIP = (g, most = PROCESS_MAX) => ({
     title: GOOD_NAME[g][0].toUpperCase() + GOOD_NAME[g].slice(1),
     body: ["grain", "herbs", "blooms"].includes(g) ? `${KEYWORDS.Fresh} Mill, Dry or Press turn up to ${most} into keeping goods.` : KEYWORDS.Processed
+  });
+  var levelSheet = (house2, level) => ({
+    title: `${HOUSES[house2].name}, ${levelName(level).toLowerCase()}`,
+    body: house2 === "walled" ? "Each level keeps the rules of the levels below it." : `${HOUSES[house2].rule} Each level keeps the rules of the levels below it.`,
+    keywords: settingsAt(house2, level).map((s) => [s.name, s.text])
   });
 
   // src/intro.ts
@@ -2188,6 +2193,8 @@
     const house2 = HOUSES[at];
     const opens = levelFor(at, best2);
     const level = Math.min(Math.max(1, v.level ?? opens), opens);
+    const rules = settingsAt(at, level);
+    const news = rules[rules.length - 1];
     const crops = ["wheat", "chamomile", "poppy", "lavender", "sweetpea", "marigold", "sage", "rye"];
     const cols = w < 760 ? 4 : 8;
     const row = h - 30;
@@ -2201,13 +2208,15 @@
     }).join("");
     const s = v.saved;
     const carry2 = s ? `<button class="primary" type="button" data-carry-on>Carry on: ${HOUSES[s.house].name}, year ${dayInfo(s.day).year}</button>` : "";
-    return `<main class="start">
+    return `<main class="start${wins.length ? " start--levels" : ""}">
     <div class="start__art" style="height:${h}px;--art:${art}px;--row:${row}px;--cols:${cols}">${glasshouse(w, h, "sun", 0, "sky", cols === 8 ? 58 : 13, 0, at)}<div class="start__bench" aria-hidden="true">${beds}</div></div>
     <h1 class="start__title">Sunhouse</h1>
     <p class="start__lede">Three years in a glasshouse. Grow for the village and keep the Frost off the glass.</p>
     <div class="picks" role="group" aria-label="Which glasshouse?">${picks}</div>
     ${opens > 1 ? `<div class="levels" role="group" aria-label="Which level?">${levelsOpen(at, best2[at] ?? 0).map((n) => `<button class="level${n === level ? " is-picked" : ""}" type="button" data-level="${n}" aria-pressed="${n === level}">Level ${n}</button>`).join("")}</div>` : ""}
-    <p class="start__rule">${esc(house2.line)} <b>${esc(house2.rule)}</b>${level > 1 ? ` ${settingsAt(at, level).map((x) => `<b>${esc(x.name)}</b> ${esc(x.text)}`).join(" ")}` : ""}</p>
+    <p class="start__rule">${esc(house2.line)}${at !== "walled" || level === 1 ? ` <b>${esc(house2.rule)}</b>` : ""}</p>
+    ${news ? `<p class="start__new"><b>${esc(news.name)}.</b> ${esc(news.text)}</p>` : ""}
+    ${rules.length > 1 ? `<button class="quiet start__all" type="button" data-level-rules>Read all ${rules.length} rules of level ${level}</button>` : ""}
     <div class="start__btns">${carry2}<button class="${carry2 ? "quiet" : "primary"}" type="button" data-start>${carry2 ? "Start afresh here" : "Open the journal"}</button></div>
   </main>`;
   }
@@ -2243,7 +2252,12 @@
   var picked = levelFor(house, best);
   var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
   var wideView = window.matchMedia("(min-width: 900px)");
-  var startPlate = () => [window.innerWidth, Math.round(Math.max(120, Math.min(420, window.innerHeight * (window.innerHeight < 480 ? 0.36 : wideView.matches ? 0.45 : 0.36))))];
+  var startShare = () => {
+    const won = winsOf(best).length > 0;
+    if (window.innerHeight < 480) return 0.36;
+    return wideView.matches ? won ? 0.4 : 0.45 : won ? 0.25 : 0.35;
+  };
+  var startPlate = () => [window.innerWidth, Math.round(Math.max(120, Math.min(420, window.innerHeight * startShare())))];
   var plate = () => screen === "start" ? startPlate() : plateSize(window.innerWidth, window.innerHeight);
   var laidOut = "";
   window.addEventListener("resize", () => {
@@ -2262,7 +2276,7 @@
       const v = el.getAttribute(attr);
       if (v !== null) return `[${attr}="${CSS.escape(v)}"]`;
     }
-    for (const attr of ["data-end", "data-stoke", "data-hedge", "data-help", "data-deck-list", "data-plan", "data-give"]) if (el.hasAttribute(attr)) return `[${attr}]`;
+    for (const attr of ["data-end", "data-stoke", "data-hedge", "data-help", "data-deck-list", "data-plan", "data-give", "data-level-rules"]) if (el.hasAttribute(attr)) return `[${attr}]`;
     return null;
   }
   function render() {
@@ -2793,6 +2807,11 @@
     }
     if (has2("data-level")) {
       picked = Math.min(Math.max(1, num2("data-level")), levelFor(house, best));
+      render();
+      return;
+    }
+    if (has2("data-level-rules")) {
+      sheet = levelSheet(house, picked);
       render();
       return;
     }

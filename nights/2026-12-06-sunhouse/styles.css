@@ -451,6 +451,12 @@ svg.house { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .pick.is-picked { outline: 3px solid var(--ink); }
 .pick:disabled { background: none; cursor: default; color: var(--soft); }
 .start__rule { max-width: 34em; min-height: 3.6em; margin: 0 16px; font-size: 16px; line-height: 1.25; }
+.start__new { max-width: 34em; margin: 0 16px; padding: 6px 12px; font-size: 16px; line-height: 1.25; background: var(--glow); outline: 1px solid var(--edge); }
+/* after a win: from the top down, so the level chips stay put as they are pressed */
+.start--levels .start__title { margin-top: 0; }
+.start--levels .start__lede { display: none; }
+.start--levels .start__rule { min-height: 0; }
+.start .start__all { min-height: 44px; padding: 0 16px; font-size: 16px; }
 .start__btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; position: sticky; bottom: -16px; z-index: 2; width: 100%; margin: 0 0 auto; padding: 8px 16px; background: var(--paper); }
 .start .primary, .start .quiet { min-height: 52px; padding: 0 20px; }
 /* ---- the levels: chips under the glasshouse picks on the first page ---- */

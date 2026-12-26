@@ -32,7 +32,7 @@ export const BLIGHT_SEASON_DROP = 1; // blight fades a little each Thaw and High
 
 // Banking Bloom pushes Frost back one notch per Bloom point, but never below
 // zero: Bloom delivered while Frost is low warms nothing.
-export const frostRelief = (bloom: number, frost: number): number => Math.min(frost, bloom);
+export const frostRelief = (bloom: number, frost: number): number => Math.min(frost, Math.max(0, bloom));
 
 // The hedge: its ground is rich and sheltered, but the deeper you dig the
 // more old blight comes up. The first clearing lifts Blight's floor 1, the
@@ -365,7 +365,7 @@ export function fillOrder(run: Run, id: number): boolean {
 // Fair shares (a harder setting): what the regular served last costs you.
 export const turnLoss = (run: Run, order: Order): number => (settingOn(run, 'turns') && run.lastServed === order.regular ? TURNS_LOSS : 0);
 export const deliveryBloom = (run: Run, order: Order & { filledDay: number }): number =>
-  order.bloom + (has(run, 'patience') && order.filledDay < run.day ? 2 : 0) - turnLoss(run, order);
+  Math.max(0, order.bloom + (has(run, 'patience') && order.filledDay < run.day ? 2 : 0) - turnLoss(run, order));
 
 // What an order on offer would pay if it were filled and delivered next.
 export const orderBloom = (run: Run, order: Order): number => deliveryBloom(run, { ...order, filledDay: run.day });

@@ -10,7 +10,7 @@ import {
 } from './garden.ts';
 import type { Run } from './garden.ts';
 import {
-  barTip, cardTipById, cropTip, GOOD_TIP, goodsText, HEDGE_TIP, occasionTip, orderTip, pageTip, regularTip, SEASON_TIP, STOVE_TIP, tipIn, weatherTip,
+  barTip, cardTipById, cropTip, GOOD_TIP, goodsText, HEDGE_TIP, levelSheet, occasionTip, orderTip, pageTip, regularTip, SEASON_TIP, STOVE_TIP, tipIn, weatherTip,
 } from './glossary.ts';
 import type { BarName, Tip } from './glossary.ts';
 import { getStorage, hiddenParts, INTRO_STEPS, loadSeen, newParts, saveSeen } from './intro.ts';
@@ -25,7 +25,7 @@ import type { Screen, View } from './render.ts';
 import type { Season } from './calendar.ts';
 import { HOUSES } from './houses.ts';
 import type { HouseId } from './houses.ts';
-import { addBest, isOpen, levelFor, loadBest, loadRun, RUN_KEY, savedText, saveRun } from './save.ts';
+import { addBest, isOpen, levelFor, loadBest, loadRun, RUN_KEY, savedText, saveRun, winsOf } from './save.ts';
 import { OCCASIONS } from './year.ts';
 
 const root = document.getElementById('app') as HTMLElement;
@@ -58,7 +58,14 @@ let picked = levelFor(house, best); // the level the next run opens at
 const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
 // The glasshouse plate is drawn to fit the window; a resize re-lays it.
 const wideView = window.matchMedia('(min-width: 900px)');
-const startPlate = (): [number, number] => [window.innerWidth, Math.round(Math.max(120, Math.min(420, window.innerHeight * (window.innerHeight < 480 ? 0.36 : wideView.matches ? 0.45 : 0.36))))];
+// The first page's plate. After a win the page has levels and rules to tell, so
+// the plate gives them room (tools/start-check.mjs measures that all of it fits).
+const startShare = (): number => {
+  const won = winsOf(best).length > 0;
+  if (window.innerHeight < 480) return 0.36;
+  return wideView.matches ? (won ? 0.4 : 0.45) : won ? 0.25 : 0.35;
+};
+const startPlate = (): [number, number] => [window.innerWidth, Math.round(Math.max(120, Math.min(420, window.innerHeight * startShare())))];
 const plate = (): [number, number] => (screen === 'start' ? startPlate() : plateSize(window.innerWidth, window.innerHeight));
 let laidOut = '';
 window.addEventListener('resize', () => { if (`${wideView.matches}|${plate()}` !== laidOut) render(); });
@@ -81,7 +88,7 @@ function focusSelector(el: Element | null): string | null {
     const v = el.getAttribute(attr);
     if (v !== null) return `[${attr}="${CSS.escape(v)}"]`;
   }
-  for (const attr of ['data-end', 'data-stoke', 'data-hedge', 'data-help', 'data-deck-list', 'data-plan', 'data-give']) if (el.hasAttribute(attr)) return `[${attr}]`;
+  for (const attr of ['data-end', 'data-stoke', 'data-hedge', 'data-help', 'data-deck-list', 'data-plan', 'data-give', 'data-level-rules']) if (el.hasAttribute(attr)) return `[${attr}]`;
   return null;
 }
 
@@ -572,6 +579,7 @@ function onClick(e: MouseEvent): void {
   if (has('data-houses')) { screen = 'start'; saved = null; picked = levelFor(house, best); orderPage = {}; render(); return; }
   if (has('data-house')) { const id = el.getAttribute('data-house') as HouseId; if (HOUSES[id] && isOpen(id, best)) { house = id; picked = levelFor(id, best); orderPage = {}; render(); } return; }
   if (has('data-level')) { picked = Math.min(Math.max(1, num('data-level')), levelFor(house, best)); render(); return; }
+  if (has('data-level-rules')) { sheet = levelSheet(house, picked); render(); return; }
   // The orders run sideways on a phone: the arrows walk the list, one at a time.
   if (has('data-onward') || has('data-back')) {
     const id = (el.getAttribute('data-onward') ?? el.getAttribute('data-back')) as RegularId;
