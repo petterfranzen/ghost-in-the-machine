@@ -1,8 +1,9 @@
-// The harder settings: one more rule at each step up. Each glasshouse climbs a
-// ladder of its own, because a rule that is a fair test in one house is the
-// house's own rule in another, or takes away the one thing it cannot do
-// without. So no ladder repeats a house's own rule, none contains the same
-// three steps in the same order, and level 1 is always the house as it came.
+// The harder settings: one more rule at each step up. Every rule asks for a
+// different plan and none takes a control away: whom to serve next, when to
+// walk, what to have in the ground when the Gale comes, when to turn a harvest
+// into goods that keep, and how clean to keep the beds. Each glasshouse climbs
+// a ladder of its own, without a rule it already has, and level 1 is always
+// the house as it came.
 import type { HouseId } from './houses.ts';
 
 export interface Setting {
@@ -11,12 +12,17 @@ export interface Setting {
   text: string;
 }
 
-// Ordered here from the gentlest step to the hardest.
+// The numbers the rules below turn on.
+export const TURNS_LOSS = 5; // Bloom an order loses when the same regular was served last
+export const PANES_FROST = 6; // Frost a level of Blight lets in at a Gale (3 as the house came)
+export const BARE_FROST = 3; // Frost an empty planter lets in at a Gale
+
 const SETTING_LIST = [
   { id: 'longwalk', name: 'The long walk', text: 'Every delivery is its own walk to the village.' },
-  { id: 'salt', name: 'Salt in the air', text: 'Fresh goods spoil at every turn of the season, not only in a Gale.' },
-  { id: 'onehold', name: 'One order at a time', text: 'The basket takes one order: walk it to the village before filling another.' },
-  { id: 'nofuel', name: 'No fuel', text: 'The stove will not light. Frost is held off by Bloom alone.' },
+  { id: 'salt', name: 'Salt in the air', text: 'Fresh goods spoil when the Thaw ends and halfway through High summer too, not only when a Gale comes.' },
+  { id: 'turns', name: 'Fair shares', text: `Deliver to the same regular twice in a row and the second order earns ${TURNS_LOSS} less Bloom.` },
+  { id: 'panes', name: 'Loose panes', text: `When a Gale comes, every Blight adds ${PANES_FROST} Frost, not 3.` },
+  { id: 'bare', name: 'Bare beds', text: `Every planter standing empty when a Gale comes adds ${BARE_FROST} Frost.` },
 ] as const;
 
 export type SettingId = (typeof SETTING_LIST)[number]['id'];
@@ -24,17 +30,21 @@ export type SettingId = (typeof SETTING_LIST)[number]['id'];
 export const SETTINGS = Object.fromEntries(SETTING_LIST.map((s) => [s.id, s])) as Record<SettingId, Setting>;
 export const SETTING_IDS = SETTING_LIST.map((s) => s.id);
 
-// Each glasshouse's own three or four steps, in the order they are unlocked:
+// Each glasshouse's own steps, in the order they are unlocked, the gentler
+// ones first. How many there are is measured (tools/levels.ts), not a matter
+// of taste: each step has to be harder than the one before, and the top still
+// has to be won about every other time by a player who looks ahead.
 //
-//   Walled garden  the gentlest house, so it gets every rule, in order
-//   Sea wall       its own rule is the salt, so it never gets that one again
-//   North slope    a day has to hold its stove, so no fuel never comes here
-//   Old ruin       three planters already: no fuel would finish it off
+//   Walled garden  the gentlest house, so it carries all five
+//   Sea wall       the salt is its own rule already, and after the panes
+//                  there is no room left for a fourth step
+//   North slope    the nights take the plays there, so the Blight is left as it was
+//   Old ruin       three planters: they are quick to fill, and the panes would finish it
 export const LADDERS: Record<HouseId, SettingId[]> = {
-  walled: ['longwalk', 'salt', 'onehold', 'nofuel'],
-  sea: ['onehold', 'longwalk', 'nofuel'],
-  north: ['onehold', 'salt', 'longwalk'],
-  ruin: ['longwalk', 'onehold', 'salt'],
+  walled: ['turns', 'longwalk', 'salt', 'bare', 'panes'],
+  sea: ['turns', 'longwalk', 'panes'],
+  north: ['turns', 'longwalk', 'salt', 'bare'],
+  ruin: ['longwalk', 'turns', 'salt', 'bare'],
 };
 
 export const ladderFor = (house: HouseId): SettingId[] => LADDERS[house];

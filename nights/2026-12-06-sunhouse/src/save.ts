@@ -5,7 +5,7 @@ import { CARDS, CROPS, GOODS, PAGES, STRAINS } from './cards.ts';
 import { RUN_DAYS } from './calendar.ts';
 import { deal } from './garden.ts';
 import { HOUSE_IDS, HOUSES } from './houses.ts';
-import { topLevel } from './levels.ts';
+import { levelToTry, topLevel } from './levels.ts';
 import type { HouseId } from './houses.ts';
 import type { Choice, Run } from './garden.ts';
 import type { StorageLike } from './intro.ts';
@@ -33,39 +33,44 @@ function write(storage: StorageLike | null, key: string, value: unknown): void {
   } catch { /* full or refused: play on without it */ }
 }
 
-export function loadWins(storage: StorageLike | null): HouseId[] {
-  const raw = read(storage, WINS_KEY);
-  return Array.isArray(raw) ? HOUSE_IDS.filter((id) => raw.includes(id)) : [];
-}
-export function addWin(storage: StorageLike | null, wins: HouseId[], house: HouseId): HouseId[] {
-  // Another tab may have won one since this one looked.
-  const all = [...wins, ...loadWins(storage), house];
-  const out = HOUSE_IDS.filter((id) => all.includes(id));
-  write(storage, WINS_KEY, out);
-  return out;
-}
-export const isOpen = (house: HouseId, wins: HouseId[]): boolean => wins.length >= HOUSES[house].needs;
-
-// The best hard setting won in each glasshouse, so the start page can show what
-// is still to beat. A level is only kept while it is a level the game has.
+// What has been won: the best level beaten in each glasshouse, and nothing for
+// one never won. This is the only account of it the game keeps. Two slots feed
+// it: a win from before the levels existed is only in WINS_KEY, and counts as
+// level 1. A level past what the glasshouse has now is trimmed to its hardest.
 export type Best = Partial<Record<HouseId, number>>;
 
 export function loadBest(storage: StorageLike | null): Best {
+  const won = read(storage, WINS_KEY);
   const raw = read(storage, BEST_KEY);
-  if (!raw || typeof raw !== 'object') return {};
-  const at = raw as Record<string, unknown>;
-  const kept = HOUSE_IDS.filter((id) => num(at[id]) && Number.isInteger(at[id]) && (at[id] as number) >= 1).map((id) => [id, Math.min(topLevel(id), at[id] as number)]);
-  return Object.fromEntries(kept) as Best;
+  const at = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const out: Best = {};
+  for (const id of HOUSE_IDS) {
+    const n = at[id];
+    if (typeof n === 'number' && Number.isInteger(n) && n >= 1) out[id] = Math.min(topLevel(id), n);
+    else if (Array.isArray(won) && won.includes(id)) out[id] = 1;
+  }
+  return out;
 }
 
-export function addBest(storage: StorageLike | null, house: HouseId, level: number): Best {
-  // Another tab may have won a harder level since this one looked.
-  const all = { ...loadBest(storage) };
-  const other = all[house] ?? 0;
-  if (level > other) all[house] = Math.min(topLevel(house), level);
-  write(storage, BEST_KEY, all);
-  return all;
+// `mine` is what this tab knew: another tab may have won more since it looked,
+// and storage may be refusing to remember anything.
+export function addBest(storage: StorageLike | null, mine: Best, house: HouseId, level: number): Best {
+  const kept = loadBest(storage);
+  const out: Best = {};
+  for (const id of HOUSE_IDS) {
+    const n = Math.max(mine[id] ?? 0, kept[id] ?? 0, id === house ? Math.min(topLevel(id), level) : 0);
+    if (n) out[id] = n;
+  }
+  write(storage, BEST_KEY, out);
+  write(storage, WINS_KEY, winsOf(out));
+  return out;
 }
+
+export const winsOf = (best: Best): HouseId[] => HOUSE_IDS.filter((id) => (best[id] ?? 0) > 0);
+export const isOpen = (house: HouseId, best: Best): boolean => winsOf(best).length >= HOUSES[house].needs;
+// The hardest level open to this player, and the one a glasshouse is offered
+// at: a win opens exactly one step more.
+export const levelFor = (house: HouseId, best: Best): number => levelToTry(house, best[house] ?? 0);
 
 // The slot as it is, so a tab can tell when another one has written to it.
 export function savedText(storage: StorageLike | null): string | null {
@@ -103,12 +108,13 @@ export function loadRun(storage: StorageLike | null): Run | null {
       && Object.entries(raw.strains).every(([crop, s]) => STRAINS[crop]?.some((x) => x.id === s))
       && REGULARS.every((r) => Array.isArray(raw.offers[r]) && raw.offers[r].every(order) && num(raw.stats.deliveredTo[r].count)) && raw.held.every((o) => order(o) && num(o.filledDay))
       && (raw.level === undefined || (num(raw.level) && Number.isInteger(raw.level) && raw.level >= 1))
+      && (raw.lastServed === undefined || raw.lastServed === null || REGULARS.includes(raw.lastServed))
       && raw.pending.every(choice) && Array.isArray(raw.notes) && raw.weather.length === RUN_DAYS && GOODS.every((g) => num(raw.larder[g])) && Object.values(raw.picked).every(num);
     if (!ok) return null;
     const { rngState, ...run } = raw;
     // A run saved before the harder settings existed is a level 1 run.
     // A level past this glasshouse's hardest (a ladder has changed since) is trimmed to it.
-    const back: Run = { ...run, level: Math.min(run.level ?? 1, topLevel(run.house)), rng: mulberry32(rngState) };
+    const back: Run = { ...run, lastServed: run.lastServed ?? null, level: Math.min(run.level ?? 1, topLevel(run.house)), rng: mulberry32(rngState) };
     if (!back.dealt) deal(back); // saved before hands were dealt ahead of the choices
     return back;
   } catch {

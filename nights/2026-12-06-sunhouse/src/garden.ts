@@ -5,9 +5,9 @@
 import { CARDS, cropAs, CROPS, DRAFT_SEEDS, DRAFT_TOOLS, PROCESS_MAX, PROCESS_MORE, PROCESSED_FROM, RAW, STRAIN_AT, STRAINS } from './cards.ts';
 import type { CardDef, Crop, Good, Strains } from './cards.ts';
 import { dayInfo, FORECAST_DAYS, isSeasonStart, isYearStart, LAST_DAY, makeWeather, YEAR_DAYS, YEARS } from './calendar.ts';
-import type { Weather } from './calendar.ts';
+import type { DayInfo, Weather } from './calendar.ts';
 import { HOUSES } from './houses.ts';
-import { settingOn } from './levels.ts';
+import { BARE_FROST, PANES_FROST, settingOn, TURNS_LOSS } from './levels.ts';
 import type { House, HouseId } from './houses.ts';
 import { canFill, emptyLarder, makeOffers, REGULARS } from './orders.ts';
 import type { Larder, Order, RegularId, Wants } from './orders.ts';
@@ -122,6 +122,7 @@ export interface Run {
   picked: Record<string, number>; // how often each crop has been picked
   walkedDay: number; // the last day you walked to the village
   stokedDay: number; // the last day you lit the stove
+  lastServed: RegularId | null; // the regular you delivered to last
   dealt: boolean; // today's hand is drawn
   weather: Weather[];
   pages: string[];
@@ -148,7 +149,7 @@ export function newRun(seed: number, house: HouseId = 'walled', level = 1): Run 
     planters: Array.from({ length: at.planters }, () => emptyPlanter()),
     clearedYear: 0, larder: emptyLarder(),
     offers: { baker: [], apothecary: [], florist: [] }, held: [],
-    years: [], strains: {}, picked: {}, walkedDay: -1, stokedDay: -1, dealt: false,
+    years: [], strains: {}, picked: {}, walkedDay: -1, stokedDay: -1, lastServed: null, dealt: false,
     weather: makeWeather(seed), pages: [], pending: [], phase: 'play', notes: [],
     stats: {
       delivered: 0, heldDeliveries: 0, cleared: 0, withered: 0, spoiled: 0, rotted: 0,
@@ -344,10 +345,8 @@ export function clearHedge(run: Run): boolean {
 // ---- orders: fill (and hold), then deliver
 
 // The basket holds BASKET_MAX filled orders; after that somebody has to walk.
-// One order at a time (a harder setting) leaves room for a single order.
 export const BASKET_MAX = 3;
-export const basketCap = (run: Run): number => (settingOn(run, 'onehold') ? 1 : BASKET_MAX);
-export const basketFull = (run: Run): boolean => run.held.length >= basketCap(run);
+export const basketFull = (run: Run): boolean => run.held.length >= BASKET_MAX;
 
 export function fillOrder(run: Run, id: number): boolean {
   if (!canTrade(run) || busy(run) || basketFull(run)) return false;
@@ -363,12 +362,18 @@ export function fillOrder(run: Run, id: number): boolean {
   return false;
 }
 
+// Fair shares (a harder setting): what the regular served last costs you.
+export const turnLoss = (run: Run, order: Order): number => (settingOn(run, 'turns') && run.lastServed === order.regular ? TURNS_LOSS : 0);
 export const deliveryBloom = (run: Run, order: Order & { filledDay: number }): number =>
-  order.bloom + (has(run, 'patience') && order.filledDay < run.day ? 2 : 0);
+  order.bloom + (has(run, 'patience') && order.filledDay < run.day ? 2 : 0) - turnLoss(run, order);
+
+// What an order on offer would pay if it were filled and delivered next.
+export const orderBloom = (run: Run, order: Order): number => deliveryBloom(run, { ...order, filledDay: run.day });
 
 // The walk to the village takes one of the day's plays. Once there, the rest
 // of the basket goes for nothing (unless the lanes are muddy).
-export const walkCost = (run: Run): number => (run.walkedDay === run.day && !yearRule(run, 'mud') && !settingOn(run, 'longwalk') ? 0 : 1);
+export const walkIsEach = (run: Run): boolean => yearRule(run, 'mud') || settingOn(run, 'longwalk');
+export const walkCost = (run: Run): number => (run.walkedDay === run.day && !walkIsEach(run) ? 0 : 1);
 export const canDeliver = (run: Run): boolean => canTrade(run) && !busy(run) && playsLeft(run) >= walkCost(run);
 
 export function deliver(run: Run, id: number): boolean {
@@ -384,14 +389,16 @@ export function deliver(run: Run, id: number): boolean {
   const tally = run.stats.deliveredTo[order.regular];
   tally.count += 1;
   for (const [g, n] of Object.entries(order.wants)) tally.goods[g as Good] = (tally.goods[g as Good] ?? 0) + (n ?? 0);
-  bank(run, deliveryBloom(run, order));
+  const bloom = deliveryBloom(run, order);
+  run.lastServed = order.regular;
+  bank(run, bloom);
   return true;
 }
 
 // ---- the stove: a play with nothing better to do still warms the glass
 
 export const STOVE_WARMTH = 2;
-export const canStoke = (run: Run): boolean => !settingOn(run, 'nofuel') && !busy(run) && playsLeft(run) > 0 && run.stokedDay !== run.day && run.frost > 0;
+export const canStoke = (run: Run): boolean => !busy(run) && playsLeft(run) > 0 && run.stokedDay !== run.day && run.frost > 0;
 
 export function stoke(run: Run): boolean {
   if (!canStoke(run)) return false;
@@ -485,7 +492,10 @@ export const RUIN_FLOOR = 1;
 // What a year's Gale adds before Blight: the year, the pages you hold, a sharp year.
 export const galeBase = (run: Run, year: number): number => (GALE_JUMP[year - 1] ?? 0) + (has(run, 'earlythaw') ? 2 : 0) + (has(run, 'manyhands') ? 3 : 0)
   + (run.years.find((y) => y.year === year)?.rule === 'sharp' ? SHARP_GALE : 0);
-export const galeJump = (run: Run): number => galeBase(run, today(run).year) + run.blight * GALE_JUMP_PER_BLIGHT;
+export const galePerBlight = (run: Run): number => (settingOn(run, 'panes') ? PANES_FROST : GALE_JUMP_PER_BLIGHT);
+// Bare beds (a harder setting): what the empty planters let in.
+export const bareFrost = (run: Run): number => (settingOn(run, 'bare') ? BARE_FROST * run.planters.filter((p) => !p.crop).length : 0);
+export const galeJump = (run: Run): number => galeBase(run, today(run).year) + run.blight * galePerBlight(run) + bareFrost(run);
 
 // The first morning is for looking round: the first draft waits a day and the
 // first occasion two. After that both come with their season.
@@ -494,22 +504,31 @@ const FIRST_OCCASION = 2;
 const draftToday = (run: Run): boolean => run.day === FIRST_DRAFT || (run.day > 0 && isSeasonStart(run.day) && today(run).season !== 'gale');
 const occasionToday = (run: Run): boolean => (run.day === FIRST_OCCASION || (run.day > 0 && isYearStart(run.day))) && !thisYear(run);
 
+// The rules a new year cannot bring: the ones it has had, and muddy lanes where
+// every delivery is its own walk already.
+const rulesHad = (run: Run): string[] => [...run.years.map((y) => y.rule), ...(settingOn(run, 'longwalk') ? ['mud'] : [])];
+
+// The mornings that find fresh goods spoiled by salt: the first of High summer,
+// and under the salt rule the one that begins its second half as well.
+const saltyMorning = (run: Run, d: Readonly<DayInfo>): boolean => d.season === 'summer'
+  && ((d.dayOfSeason === 0 && (run.house === 'sea' || settingOn(run, 'salt'))) || (d.dayOfSeason === d.seasonLength / 2 && settingOn(run, 'salt')));
+
 // The morning: the season turns, the hand is dealt, and then the day's choices.
 function beginDay(run: Run): void {
   const info = today(run);
+  if (saltyMorning(run, info)) spoil(run);
   if (isSeasonStart(run.day)) {
     if (run.day > 0 && info.season !== 'gale') setBlight(run, run.blight + (info.season === 'summer' && yearRule(run, 'close') ? 1 : -BLIGHT_SEASON_DROP));
-    if (info.season === 'summer' && (run.house === 'sea' || settingOn(run, 'salt'))) spoil(run);
     if (info.season === 'gale') galeArrives(run);
     else for (const r of REGULARS) { run.offers[r] = makeOffers(r, info.year, run.rng, run.nextId); run.nextId += 2; }
   }
-  if (occasionToday(run)) run.pending.push({ kind: 'occasion', options: offerOccasions(info.year, run.years.map((y) => y.id), run.pages, run.years.map((y) => y.rule), run.rng) });
+  if (occasionToday(run)) run.pending.push({ kind: 'occasion', options: offerOccasions(info.year, run.years.map((y) => y.id), run.pages, rulesHad(run), run.rng) });
   if (draftToday(run)) run.pending.push({ kind: 'draft', options: draftOptions(run.rng) });
   checkEnd(run);
   if (run.phase === 'play') deal(run);
 }
 
-// Fresh goods do not keep: at a Gale, and in the salt air at the Thaw's end.
+// Fresh goods do not keep: at a Gale, and in salt air sooner (saltyMorning).
 function spoil(run: Run): void {
   if (has(run, 'cellar')) return;
   let spoiled = 0;
@@ -521,7 +540,9 @@ function spoil(run: Run): void {
 // The Gale: Frost jumps, ripe crops left out rot, fresh goods spoil, the
 // regulars stop trading, and Blight withers one growing crop per level.
 function galeArrives(run: Run): void {
-  run.frost += galeJump(run);
+  const jump = galeJump(run);
+  const bare = bareFrost(run);
+  run.frost += jump;
   for (const r of REGULARS) run.offers[r] = [];
   const open = run.planters.filter((p) => p.crop && !p.cloche && !cropOf(run, p.crop).galeproof);
   const ripe = open.filter((p) => isRipe(run, p));
@@ -530,7 +551,7 @@ function galeArrives(run: Run): void {
   for (const p of [...ripe, ...exposed]) clear(p);
   run.stats.rotted += ripe.length;
   run.stats.withered += exposed.length;
-  run.notes.push(`The Gale arrives: Frost +${galeJump(run)}.`);
+  run.notes.push(`The Gale arrives: Frost +${jump}${bare ? `, ${bare} of it through empty planters` : ''}.`);
   const y = thisYear(run);
   if (y?.state === 'open') { y.state = 'missed'; run.notes.push(`${OCCASIONS[y.id].name}: not enough set aside.`); }
   if (ripe.length) run.notes.push(`${ripe.length} ripe crop${ripe.length > 1 ? 's' : ''} left out rotted.`);
@@ -577,9 +598,9 @@ export function frostAhead(run: Run): number | null {
 export function tonight(run: Run): { rots: number[]; spoils: number } {
   const next = dayInfo(run.day + 1);
   const none = { rots: [], spoils: 0 };
-  if (run.phase !== 'play' || run.day >= LAST_DAY || next.dayOfSeason !== 0) return none;
+  if (run.phase !== 'play' || run.day >= LAST_DAY || (next.dayOfSeason !== 0 && !saltyMorning(run, next))) return none;
   const spoils = has(run, 'cellar') ? 0 : RAW.reduce((s, g) => s + run.larder[g], 0);
-  if (next.season === 'summer') return run.house === 'sea' || settingOn(run, 'salt') ? { rots: [], spoils } : none;
+  if (next.season === 'summer') return saltyMorning(run, next) ? { rots: [], spoils } : none;
   if (next.season !== 'gale') return none;
   return {
     rots: run.planters.flatMap((p, i) => (p.crop && !p.cloche && !cropOf(run, p.crop).galeproof

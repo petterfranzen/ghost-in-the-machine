@@ -6,25 +6,26 @@ import type { Good } from './cards.ts';
 import { dayInfo } from './calendar.ts';
 import {
   basketFull, BASKET_MAX, blockedReason, choose, clearHedge, cropOf, deliver, deliveryBloom, endDay, fillOrder, frostRelief, give, giveable, harvest, harvestYield,
-  hedgeAvailable, HEDGE_FLOOR, HEDGE_GROWTH, HEDGE_POLLEN, HEDGE_YIELD, isRipe, needsTarget, newRun, playCard, playsLeft, processMax, showBloom, stoke, STOVE_WARMTH, targetsFor, thisYear, today, walkCost, yearRule,
+  hedgeAvailable, HEDGE_FLOOR, HEDGE_GROWTH, HEDGE_POLLEN, HEDGE_YIELD, isRipe, needsTarget, newRun, orderBloom, playCard, playsLeft, processMax, showBloom, stoke, STOVE_WARMTH, targetsFor, thisYear, today, walkCost, yearRule,
 } from './garden.ts';
 import type { Run } from './garden.ts';
 import {
-  barTip, cardTipById, cropTip, GOOD_TIP, goodsText, HEDGE_TIP, occasionTip, orderTip, pageTip, regularTip, SEASON_TIP, STOVE_TIP, weatherTip,
+  barTip, cardTipById, cropTip, GOOD_TIP, goodsText, HEDGE_TIP, occasionTip, orderTip, pageTip, regularTip, SEASON_TIP, STOVE_TIP, tipIn, weatherTip,
 } from './glossary.ts';
 import type { BarName, Tip } from './glossary.ts';
 import { getStorage, hiddenParts, INTRO_STEPS, loadSeen, newParts, saveSeen } from './intro.ts';
 import { missing } from './orders.ts';
 import type { RegularId } from './orders.ts';
 import { hashSeed } from './rng.ts';
+import { frostSays } from './forecast.ts';
+import { levelToTry } from './levels.ts';
 import { FxLayer } from './motion.ts';
 import { esc, plateSize, renderShell } from './render.ts';
 import type { Screen, View } from './render.ts';
 import type { Season } from './calendar.ts';
 import { HOUSES } from './houses.ts';
 import type { HouseId } from './houses.ts';
-import { addBest, addWin, isOpen, loadBest, loadRun, loadWins, RUN_KEY, savedText, saveRun } from './save.ts';
-import { levelToTry } from './levels.ts';
+import { addBest, isOpen, levelFor, loadBest, loadRun, RUN_KEY, savedText, saveRun } from './save.ts';
 import { OCCASIONS } from './year.ts';
 
 const root = document.getElementById('app') as HTMLElement;
@@ -48,19 +49,11 @@ let orderPage: Partial<Record<RegularId, number>> = {};
 // visit, and the game works the same.
 const storage = getStorage(() => window.localStorage);
 let seen = loadSeen(storage);
-let wins = loadWins(storage);
-let best = loadBest(storage); // the best hard setting won in each glasshouse
+let best = loadBest(storage); // the best level won in each glasshouse
 let saved = loadRun(storage);
 let slot = savedText(storage); // the saved run as this tab last saw it
 let house: HouseId = saved?.house ?? 'walled';
-// The best level won in a glasshouse, which a win before the harder settings
-// existed counts as level 1.
-const bestWon = (id: HouseId): number => (wins.includes(id) ? Math.max(1, best[id] ?? 1) : 0);
-// The setting a glasshouse is played at when it is picked: the one after the
-// best won so far, so a win opens exactly one harder step, and never past the
-// glasshouse's own hardest.
-const levelFor = (id: HouseId): number => levelToTry(id, bestWon(id));
-let picked = levelFor(house);
+let picked = levelFor(house, best); // the level the next run opens at
 
 const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
 // The glasshouse plate is drawn to fit the window; a resize re-lays it.
@@ -75,7 +68,7 @@ const seedFromUrl = (): number | null => {
   return raw ? hashSeed(raw) : null;
 };
 
-const view = (): View => ({ screen, run, sheet, toast, coach, selected, deckOpen, planOpen, rulesOpen, hidden: hiddenParts(run, seen), house, wins, saved, pulse, best, level: picked, orderPage, finePointer: finePointer.matches, wide: wideView.matches, plate: plate() });
+const view = (): View => ({ screen, run, sheet, toast, coach, selected, deckOpen, planOpen, rulesOpen, hidden: hiddenParts(run, seen), house, saved, pulse, best, level: picked, orderPage, finePointer: finePointer.matches, wide: wideView.matches, plate: plate() });
 
 // ---- rendering, keeping focus and scroll where they were
 
@@ -150,14 +143,23 @@ function setToast(message: string | null): void {
 
 // ---- explanations: hover or focus shows a tooltip, hold or tap a sheet
 
+// What the thing under the finger is, said as this run's level has it.
 function tipFor(key: string): Tip | null {
+  const tip = plainTip(key);
+  return tip && tipIn(tip, run);
+}
+function plainTip(key: string): Tip | null {
   const [kind, value] = key.split(':');
   const n = Number(value);
   switch (kind) {
     case 'card': return cardTipById(value, run.strains, run.pages);
     case 'stove': return STOVE_TIP;
     case 'occasion': { const y = thisYear(run); return y ? occasionTip(y) : null; }
-    case 'bar': return barTip(value as BarName);
+    case 'bar': {
+      const tip = barTip(value as BarName);
+      const says = value === 'frost' ? frostSays(run).how : '';
+      return says ? { ...tip, body: says, keywords: [[tip.title, tip.body], ...(tip.keywords ?? [])] } : tip;
+    }
     case 'season': return SEASON_TIP[value as Season];
     case 'weather': {
       const w = run.weather[n];
@@ -177,7 +179,7 @@ function tipFor(key: string): Tip | null {
     case 'hedge': return HEDGE_TIP;
     case 'order': {
       const o = Object.values(run.offers).flat().find((x) => x.id === n);
-      return o ? orderTip(o, false) : null;
+      return o ? orderTip({ ...o, bloom: orderBloom(run, o) }, false) : null;
     }
     case 'held': {
       const o = run.held.find((x) => x.id === n);
@@ -352,7 +354,6 @@ function caughtUp(): boolean {
   const now = savedText(storage);
   if (now === slot || now === null) return false; // null: storage was cleared or refused, so this run is the only copy
   slot = now;
-  wins = loadWins(storage);
   best = loadBest(storage);
   saved = loadRun(storage);
   if (screen === 'play' && saved) { enter(saved); setToast('Carried on from your other tab.'); } else screen = 'start';
@@ -369,7 +370,7 @@ function withPulse(action: () => void): void {
   action();
   pulse = (['bloom', 'frost', 'blight'] as const).filter((k) => run[k] !== before[k]);
   if (run.phase !== 'play') screen = run.phase;
-  if (run.phase === 'won') { wins = addWin(storage, wins, run.house); best = addBest(storage, run.house, run.level); }
+  if (run.phase === 'won') best = addBest(storage, best, run.house, run.level);
   render();
   keep(); // after the page is drawn, so a fault in drawing it never costs the run
 }
@@ -437,7 +438,7 @@ function tapFill(id: number): void {
     render();
     return;
   }
-  setToast(`In the basket. Deliver it for ${o.bloom} Bloom.`);
+  setToast(`In the basket. Deliver it for ${orderBloom(run, o)} Bloom.`);
   render();
   keep();
 }
@@ -566,11 +567,11 @@ function onClick(e: MouseEvent): void {
   }
   if (has('data-close')) return closeLayer();
   if (has('data-start')) return begin();
-  if (has('data-restart')) { picked = run.phase === 'won' ? levelFor(house) : run.level; return begin(); }
+  if (has('data-restart')) { house = run.house; picked = run.phase === 'won' ? levelToTry(house, run.level) : run.level; return begin(); }
   if (has('data-carry-on')) { if (saved) enter(saved); return; }
-  if (has('data-houses')) { screen = 'start'; saved = null; picked = levelFor(house); orderPage = {}; render(); return; }
-  if (has('data-house')) { const id = el.getAttribute('data-house') as HouseId; if (HOUSES[id] && isOpen(id, wins)) { house = id; picked = levelFor(id); orderPage = {}; render(); } return; }
-  if (has('data-level')) { picked = Math.min(Math.max(1, num('data-level')), levelFor(house)); render(); return; }
+  if (has('data-houses')) { screen = 'start'; saved = null; picked = levelFor(house, best); orderPage = {}; render(); return; }
+  if (has('data-house')) { const id = el.getAttribute('data-house') as HouseId; if (HOUSES[id] && isOpen(id, best)) { house = id; picked = levelFor(id, best); orderPage = {}; render(); } return; }
+  if (has('data-level')) { picked = Math.min(Math.max(1, num('data-level')), levelFor(house, best)); render(); return; }
   // The orders run sideways on a phone: the arrows walk the list, one at a time.
   if (has('data-onward') || has('data-back')) {
     const id = (el.getAttribute('data-onward') ?? el.getAttribute('data-back')) as RegularId;

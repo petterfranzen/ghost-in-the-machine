@@ -7,14 +7,15 @@ import type { CardDef, Good, Strains } from './cards.ts';
 import { SEASON_DAYS, SEASON_NAME, WEATHER_NAME } from './calendar.ts';
 import type { Season, Weather } from './calendar.ts';
 import {
-  BASKET_MAX, basketCap, BLIGHT_MAX, BLIGHT_SAFE, BLIGHT_SEASON_DROP, BLOOM_GOAL, FROST_MAX, FROST_PER_DAY, GALE_JUMP,
+  BASKET_MAX, BLIGHT_MAX, BLIGHT_SAFE, BLIGHT_SEASON_DROP, BLOOM_GOAL, FROST_MAX, FROST_PER_DAY, GALE_JUMP,
   GALE_JUMP_PER_BLIGHT, HEDGE_FLOOR, HEDGE_GROWTH, HEDGE_POLLEN, HEDGE_YIELD, PACE, STOVE_WARMTH,
 } from './garden.ts';
 import { REGULAR_INFO } from './orders.ts';
 import type { Order, RegularId } from './orders.ts';
 import { OCCASIONS, YEAR_RULES } from './year.ts';
 import type { OccasionOffer } from './year.ts';
-import { settingOn } from './levels.ts';
+import { BARE_FROST, PANES_FROST, settingOn, TURNS_LOSS } from './levels.ts';
+import type { HouseId } from './houses.ts';
 import type { SettingId } from './levels.ts';
 import type { Run } from './garden.ts';
 
@@ -26,7 +27,7 @@ export interface Tip {
 
 export const KEYWORDS: Record<string, string> = {
   Bloom: `The village’s goodwill. Deliveries and occasions fill it. Fill it to ${BLOOM_GOAL} before the third Gale arrives and the run is won. The marks show where a winning run stands as the first two Gales arrive: ${PACE[0]} and ${PACE[1]}.`,
-  Frost: `The clock. It rises ${FROST_PER_DAY} a day (${FROST_PER_DAY + 1} on the North slope) and jumps when a Gale arrives. Every Bloom pushes it back 1 (never below 0), and the stove takes off ${STOVE_WARMTH}. From High summer on, the striped part shows where it will stand when the year’s Gale has passed, if you do nothing more. At ${FROST_MAX} the run is lost.`,
+  Frost: `The clock. It rises ${FROST_PER_DAY} a day (${FROST_PER_DAY + 1} on the North slope) and jumps when a Gale arrives. Every Bloom pushes it back 1 (never below 0), and the stove takes off ${STOVE_WARMTH}. From High summer on, the striped part shows where it will stand when the year’s Gale has passed, with the basket delivered where that keeps the run alive. At ${FROST_MAX} the run is lost.`,
   Blight: `Rises 1 with every delivery and with the hedge. Above ${BLIGHT_SAFE}, every harvest yields 1 less of each good per level. When a Gale comes, each level withers one growing crop and adds ${GALE_JUMP_PER_BLIGHT} Frost.`,
   Gale: `Three hard days at the end of each year. On arrival Frost jumps ${GALE_JUMP[0]} in year 1 and ${GALE_JUMP[1]} in year 2, plus ${GALE_JUMP_PER_BLIGHT} per Blight. Ripe crops left out rot, fresh goods spoil, and Blight withers growing crops. Nothing grows but Winter rye, and nobody trades. The third Gale ends the run.`,
   Hold: `A filled order waits in your basket, which has room for ${BASKET_MAX}, until you carry it to the village. It keeps through a Gale.`,
@@ -71,22 +72,31 @@ export const RULES: [string, string][] = [
   ['The Gale', `Frost jumps ${GALE_JUMP[0]} in year 1 and ${GALE_JUMP[1]} in year 2. Ripe crops left out rot. For ${SEASON_DAYS.gale} days nothing grows and nobody trades.`],
 ];
 
-// The same rules, said for the level the run in hand is played at: the level
-// change a rule, so the page has to change with it.
-const RULE_EXTRAS: Record<string, [SettingId, string][]> = {
-  'A day': [['nofuel', 'Here the stove will not light.'], ['longwalk', 'Here every delivery is its own walk.']],
-  Goods: [['salt', 'Here fresh goods spoil at every turn of the season too.']],
-  Orders: [['onehold', 'Here the basket takes a single order.']],
-};
+// A level changes what is true, so nothing on the page may go on saying what
+// was true before it. Each rule lists the words it replaces, wherever they are.
+const SAID: [SettingId, string, string][] = [
+  ['longwalk', 'The first delivery of a day takes one of your plays. The rest of the basket can go with it for nothing, unless the lanes are muddy.', 'Every delivery is a walk of its own and takes one of your plays.'],
+  ['longwalk', 'a card, the walk to the village or the stove', 'a card, a walk to the village (one for every delivery) or the stove'],
+  ['longwalk', 'The walk to deliver takes a play, however many you carry.', 'Every delivery takes a play.'],
+  ['salt', 'They spoil when a Gale comes, and at the Sea wall when the Thaw ends too.', 'They spoil when the Thaw ends, halfway through High summer and when a Gale comes.'],
+  ['salt', 'cut blooms spoil when a Gale comes.', 'cut blooms spoil when the Thaw ends, halfway through High summer and when a Gale comes.'],
+  ['turns', 'Delivering earns Bloom, takes off as much Frost and adds 1 Blight.', `Delivering earns Bloom, takes off as much Frost and adds 1 Blight. Serve the same regular twice in a row and the second order earns ${TURNS_LOSS} less.`],
+  ['turns', 'the rest are gone when the season ends.', `the rest are gone when the season ends. Deliver to the same regular twice in a row and the second order earns ${TURNS_LOSS} less Bloom.`],
+  ['panes', `adds ${GALE_JUMP_PER_BLIGHT} Frost`, `adds ${PANES_FROST} Frost`],
+  ['panes', `plus ${GALE_JUMP_PER_BLIGHT} per Blight`, `plus ${PANES_FROST} per Blight`],
+  ['panes', `Every level adds ${GALE_JUMP_PER_BLIGHT} to`, `Every level adds ${PANES_FROST} to`],
+  ['bare', ' Ripe crops left out rot', ` Every empty planter adds ${BARE_FROST} more. Ripe crops left out rot`],
+  ['bare', 'Empty. Play a seed card', `Empty: it adds ${BARE_FROST} Frost if it stands so when a Gale comes. Play a seed card`],
+];
 
-export function ruleLines(run: Run): [string, string][] {
-  const cap = basketCap(run);
-  return RULES.map(([k, d]) => {
-    const said = k === 'Orders' ? d.replace(`room for ${BASKET_MAX}`, `room for ${cap}`) : d;
-    const extra = (RULE_EXTRAS[k] ?? []).filter(([id]) => settingOn(run, id)).map(([, text]) => text).join(' ');
-    return [k, extra ? `${said} ${extra}` : said];
-  });
-}
+export const inRun = (text: string, run: { house: HouseId; level: number }): string =>
+  SAID.reduce((s, [id, was, is]) => (settingOn(run, id) ? s.replace(was, is) : s), text);
+
+export const tipIn = (tip: Tip, run: { house: HouseId; level: number }): Tip => ({
+  ...tip, body: inRun(tip.body, run), ...(tip.keywords ? { keywords: tip.keywords.map(([k, d]): [string, string] => [k, inRun(d, run)]) } : {}),
+});
+
+export const ruleLines = (run: Run): [string, string][] => RULES.map(([k, d]) => [k, inRun(d, run)]);
 
 export type BarName = 'bloom' | 'frost' | 'blight';
 
