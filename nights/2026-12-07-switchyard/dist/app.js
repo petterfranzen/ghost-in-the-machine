@@ -932,7 +932,7 @@
   var HOW_CLICK = "Click a square to place one. Shift keeps it, Esc cancels.";
   var NARROW = "(max-width: 340px)";
   function placeHint(state2, spec, touch, cost) {
-    const narrow = touch && window.matchMedia(NARROW).matches;
+    const narrow = touch && typeof window !== "undefined" && window.matchMedia(NARROW).matches;
     const how = !touch ? HOW_CLICK : narrow ? HOW_TAP_NARROW : HOW_TAP;
     const purse = narrow || state2.brass >= cost ? "" : `${spec.name} costs ${cost}, you have ${state2.brass}. `;
     return `${purse}${how} ${spec.brief}`;

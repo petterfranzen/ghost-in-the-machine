@@ -48,7 +48,7 @@ const NARROW = '(max-width: 340px)';
  *  The smallest phones drop the cost note - the card already carries it - so the
  *  brief still shows in full under the shorter wording. */
 function placeHint(state: GameState, spec: MachineSpec, touch: boolean, cost: number): string {
-  const narrow = touch && window.matchMedia(NARROW).matches;
+  const narrow = touch && typeof window !== 'undefined' && window.matchMedia(NARROW).matches;
   const how = !touch ? HOW_CLICK : narrow ? HOW_TAP_NARROW : HOW_TAP;
   const purse = narrow || state.brass >= cost ? '' : `${spec.name} costs ${cost}, you have ${state.brass}. `;
   return `${purse}${how} ${spec.brief}`;
