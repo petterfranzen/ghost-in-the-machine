@@ -311,7 +311,7 @@ svg.house { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 }
 .sheet h1 { margin: 0 0 6px; font-size: 24px; line-height: 1.2; letter-spacing: -0.01em; }
 .sheet p { margin: 0 0 10px; }
-.sheet > p, .start p { text-wrap: balance; }
+.sheet > p, .sheet__body > p, .start p { text-wrap: balance; }
 .sheet__note { padding: 8px 12px; background: var(--panel); border-left: 4px solid var(--frost); }
 .rules { margin: 6px 0 8px; }
 .rules div { margin-bottom: 6px; line-height: 1.25; }
@@ -408,13 +408,19 @@ svg.house { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .tip[hidden] { display: none; }
 
 /* ---- the end page: the run's record ---- */
-.last { position: relative; height: 116px; margin: -20px -16px 14px; overflow: hidden; }
+.last { position: relative; height: 116px; margin: 0 0 14px; overflow: hidden; }
 .last svg.house { height: 132px; top: auto; }
 .last__bench { position: absolute; left: 16px; right: 16px; bottom: 11px; display: flex; justify-content: space-around; }
 .last__bench span { flex: 0 1 52px; height: 78px; }
 .last__bench .plant { width: 100%; height: 100%; }
 .end__score { font-size: 18px; }
-.sheet--end { max-height: 92vh; max-height: 92dvh; }
+/* The end page is a column: the record above the buttons scrolls when it is
+   too long, and the two buttons stay at the bottom of the sheet, whatever the
+   window. The sheet itself never scrolls, so a button can never slip under the
+   fold. */
+.sheet.sheet--end { display: flex; flex-direction: column; padding: 0 16px; max-height: 92vh; max-height: 92dvh; overflow: hidden; }
+.sheet--end .sheet__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.sheet--end .sheet__btns { flex: 0 0 auto; padding: 12px 0 calc(16px + env(safe-area-inset-bottom)); }
 .summary { margin: 4px 0 14px; }
 .summary__head { font-size: 19px; margin: 14px 0 4px; }
 .tally-rows { list-style: none; margin: 0; padding: 0; }
@@ -433,6 +439,21 @@ svg.house { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .year__label { margin-top: 6px; font-size: 14px; color: var(--soft); }
 .year__value { font-size: 15px; font-weight: 700; }
 .summary__key { margin: 8px 0 0; font-size: 15px; color: var(--soft); }
+
+/* On a phone the end page fills the screen — so it never slices the Bloom,
+   Frost and Blight row behind it — and the record is drawn tighter: a shorter
+   picture and smaller gaps, never smaller text, so a loss fits 390x844 whole. */
+@media (max-width: 899px) {
+  .sheet.sheet--end { height: 100dvh; max-height: 100dvh; }
+  .last { height: 92px; margin-bottom: 10px; }
+  .last svg.house { height: 108px; }
+  .last__bench span { height: 66px; }
+  .sheet--end h1 { margin-bottom: 4px; }
+  .sheet--end p { margin-bottom: 8px; }
+  .summary { margin: 2px 0 10px; }
+  .summary__head { margin: 10px 0 4px; }
+  .sheet--end .kw { margin-bottom: 10px; }
+}
 
 /* ---- the start page: the plate, every crop ripe ---- */
 .start { height: 100%; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; padding-bottom: 16px; text-align: center; }
@@ -699,14 +720,15 @@ svg.house { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
   .sheet--plan { max-width: 620px; }
   .sheet--tin { max-width: 720px; }
   .tin { grid-template-columns: repeat(auto-fill, 100px); gap: 16px 12px; }
-  .sheet--end { max-width: 860px; display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; grid-template-rows: repeat(5, auto) 1fr; }
-  .sheet--end > * { grid-column: 1; }
-  .sheet--end .last { grid-column: 1 / -1; height: 150px; margin: -28px -28px 20px; }
+  .sheet.sheet--end { max-width: 860px; padding: 0 28px; }
+  .sheet--end .sheet__body { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; grid-template-rows: repeat(5, auto) 1fr; }
+  .sheet--end .sheet__body > * { grid-column: 1; }
+  .sheet--end .last { grid-column: 1 / -1; height: 150px; margin: 0 0 20px; }
   .last svg.house { height: 170px; }
   .last__bench span { flex-basis: 66px; height: 100px; }
   .sheet--end .summary { grid-column: 2; grid-row: 2 / 7; margin: 0; }
   .sheet--end .summary__head:first-child { margin-top: 4px; }
-  .sheet--end .sheet__btns { justify-content: flex-start; align-self: start; margin-top: 8px; }
+  .sheet--end .sheet__btns { justify-content: flex-start; align-self: start; margin-top: 8px; padding: 8px 0 24px; }
   .coach { padding: 18px 20px; }
   .coach--low { bottom: 220px; }
   .coach--village { left: 24px; right: auto; top: auto; bottom: 24px; }

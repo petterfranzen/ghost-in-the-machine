@@ -554,6 +554,45 @@ for (const [frost, win, says] of [[5, false, 'The third Gale came'], [29, false,
   await context.close();
 }
 
+// --------------------------------------------------- the end page on a phone
+
+// The end page's two buttons are always on the screen — a loss and a win, at
+// 390x844 and 320x568 — whatever the record above them does: it scrolls when
+// it is too long, they do not. The panel also never slices the Bloom, Frost
+// and Blight row behind it, and a loss at 390x844 needs no scrolling at all.
+const endSheetFit = (page) => page.evaluate(() => {
+  const sheet = document.querySelector('.sheet--end');
+  const body = sheet.querySelector('.sheet__body') ?? sheet;
+  body.scrollTop = 1e5; // how far it has to scroll to reach the bottom
+  const scrolls = Math.round(body.scrollTop);
+  body.scrollTop = 0;
+  const box = (el) => {
+    const r = el.getBoundingClientRect();
+    return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right) };
+  };
+  const ribbons = document.querySelector('.ribbons');
+  return {
+    scrolls,
+    top: Math.round(sheet.getBoundingClientRect().top),
+    ribbons: ribbons ? Math.round(ribbons.getBoundingClientRect().bottom) : 0,
+    buttons: [...sheet.querySelectorAll('.sheet__btns button')].map((b) => ({ label: b.textContent.trim(), ...box(b) })),
+  };
+});
+
+for (const [width, height] of [[390, 844], [320, 568]]) for (const [frost, win] of [[29, false], [5, true]]) {
+  const { context, page: p } = await open({ viewport: { width, height }, hasTouch: true, isMobile: true }, `${KNOWS}; window.__frost = ${frost}; ${saver}`);
+  await p.click('[data-carry-on]');
+  await click(p, win ? '[data-deliver]' : '[data-end]');
+  const fit = await endSheetFit(p);
+  check(fit.buttons.length === 2, `the end page at ${width}x${height} has ${fit.buttons.length} buttons`);
+  for (const b of fit.buttons) check(b.top >= -1 && b.bottom <= height + 1 && b.left >= -1 && b.right <= width + 1,
+    `at ${width}x${height}, the end page's "${b.label}" is off the screen: ${b.top}-${b.bottom}`);
+  check(fit.top <= 1 || fit.top >= fit.ribbons,
+    `at ${width}x${height}, the panel cuts the Bloom, Frost and Blight row: panel top ${fit.top}, row ends ${fit.ribbons}`);
+  if (!win && height === 844) check(fit.scrolls === 0, `the loss page at 390x844 needs ${fit.scrolls}px of scrolling`);
+  await context.close();
+}
+
 // Two tabs share one run: what is done in one shows in the other, neither saves
 // over the other, and a win or a loss in one does not come back from the other.
 {

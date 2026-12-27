@@ -627,13 +627,14 @@ function endLayer(v: View): string {
     `${plural(r.stats.withered + r.stats.rotted, 'crop')} lost to Gales, ${plural(r.stats.spoiled, 'fresh good')} spoiled`,
   ].map((l) => `<li>${esc(l)}</li>`).join('');
   return `<div class="layer"><div class="sheet sheet--end" role="dialog" aria-modal="true" aria-labelledby="end-title">
-    ${lastPlate(r)}<h1 id="end-title">${won ? 'The village is in flower' : 'The sunhouse sleeps'}</h1>
+    <div class="sheet__body">${lastPlate(r)}<h1 id="end-title">${won ? 'The village is in flower' : 'The sunhouse sleeps'}</h1>
     <p>${won ? `Bloom reached ${BLOOM_GOAL} in year${NB}${info.year}, ${SEASON_NAME[info.season]}.` : esc(r.notes[r.notes.length - 1] ?? 'Frost reached the glass.')}</p>
     ${won ? '' : `<p class="end__score">Bloom reached <b>${r.bloom}</b> of ${BLOOM_GOAL}: ${BLOOM_GOAL - r.bloom}${NB}short.</p>`}
     ${endSummary(r)}
     <ul class="kw">${lines}</ul>
     ${won ? `<p class="end__next">${esc(nextHouse(r, v.best ?? {}))}</p>` : ''}
     ${won && r.level < topLevel(r.house) ? `<p class="end__next">${levelName(r.level + 1)} adds one rule: ${esc(levelNews(r.house, r.level + 1))}</p>` : ''}
+    </div>
     <div class="sheet__btns"><button class="quiet" type="button" data-houses>The glasshouses</button><button class="primary" type="button" data-restart>${won ? (r.level < topLevel(r.house) ? `Try level ${r.level + 1}` : 'Play it again') : 'Try again'}</button></div></div></div>`;
 }
 
