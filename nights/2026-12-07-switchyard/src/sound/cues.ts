@@ -15,6 +15,8 @@ const LANDING: Record<Mark['kind'], string | null> = {
   // went in, and whether it was a build, a mark better or a change of kind.
   build: null,
   set: 'set',
+  stop: 'clank',
+  halt: 'early',
 };
 
 export interface Cue {

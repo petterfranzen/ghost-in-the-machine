@@ -2,20 +2,25 @@
 // ledger, the walkthrough and the end of a run. The world itself lives in state.ts
 // and update.ts; nothing here decides rules.
 
-import { AIMS, EARLY_SECONDS, EVOLUTIONS, MACHINE_ORDER, MACHINES, MAX_LEVEL, WAGONS } from './config.ts';
+import { AIMS, EVOLUTIONS, MACHINE_ORDER, MACHINES, MAX_LEVEL, WAGONS } from './config.ts';
 import { cellAt, choose, letGo, setRanges, nextCell, tapCell } from './input.ts';
 import type { View } from './input.ts';
-import { fieldOf } from './field.ts';
-import { paintYard, render } from './render.ts';
+import { render } from './render.ts';
 import type { Frame } from './render.ts';
 import { nextStats, outlook, preview, record } from './page.ts';
-import { drawAim, drawMachine, drawWagon } from './sprites.ts';
-import { BLEED, isWide } from './view.ts';
+import { EDGE, aimPicture, logical, machinePicture, wagonPicture, yardMap } from './pictures.ts';
+import { CAREER_KEY, SHIFT_KEY, readCareer, readShift, writeCareer, writeShift } from './save.ts';
+import { crewList, el, kitList, leverList, leversSay, paintChoices, paintDepot, paintEnd, paintFrame } from './screens.ts';
+import { earned } from './levers.ts';
+import { LEGS, closeLeg, isClean, newShift, openLeg, promote, reroll, take } from './shift.ts';
+import { RANKS, rankOf } from './crews.ts';
+import { isWide } from './view.ts';
 import {
-  canEvolve, canSend, costOf, earlyBonus, evolve, machineById, newGame, nextRun, nextWave, openYard, scrap, scrapValue, sendWave, setAim, upgrade,
+  canEvolve, canSend, costOf, earlyBonus, evolve, evolveCost, machineById, newGame, nextRun, nextWave, noRoom, openYard, scrap, scrapValue, sendWave, setAim, upgrade,
   upgradeCostFor, wagonsLeft, wordsOf,
 } from './state.ts';
 import type { GameState } from './state.ts';
+import type { Shift } from './shift.ts';
 import { step } from './update.ts';
 import { YARDS, YARD_ORDER } from './yards.ts';
 import type { Aim, Cell, MachineKey, SpecKey, WagonKey, YardKey } from './types.ts';
@@ -25,12 +30,10 @@ import { RECIPES } from './sound/kit.ts';
 import { Mixer } from './sound/mixer.ts';
 import { SOUND_KEY, soundPref, soundValue } from './sound/preference.ts';
 
-const el = <T extends HTMLElement>(sel: string): T => document.querySelector(sel) as T;
-
 const canvas = el<HTMLCanvasElement>('#stage');
 const yard = el('.yard');
 const ctx = canvas.getContext('2d', { alpha: false }) as CanvasRenderingContext2D;
-const hud = { best: el('#hud-best'), wave: el('#hud-wave'), brass: el('#hud-brass'), sheds: el('#hud-sheds') };
+const hud = { best: el('#hud-best'), bestLabel: el('#hud-best-label'), wave: el('#hud-wave'), brass: el('#hud-brass'), sheds: el('#hud-sheds') };
 const hint = el('#hint');
 const palette = el('#palette');
 const panel = el('#inspect');
@@ -56,7 +59,10 @@ const sendSub = el('#send-sub');
 const sendFill = el('#send-fill');
 const ledger = el('#ledger');
 const over = el('#over');
-const yards = el('#yards');
+const depot = el('#depot');
+const between = el('#between');
+const end = el('#end');
+const frames = el('#frame');
 const tour = el('#tour');
 const tourText = el('#tour-text');
 const tourNext = el<HTMLButtonElement>('#tour-next');
@@ -102,6 +108,20 @@ function savedHabits(): GameState['habits'] {
 }
 
 const state: GameState = newGame(seed, 0, { yard: lastYard, best, habits: savedHabits() });
+/** The shift under way, or the last one while its page is up. */
+let shift: Shift | null = readShift(readStore(SHIFT_KEY, ''));
+let career = readCareer(readStore(CAREER_KEY, ''));
+/** The yard of it on the board, and whether that yard has been taken into the shift. */
+let shiftLeg = 0;
+let settled = false;
+let behind: { sheds: number; clean: boolean } | null = null;
+let furthestYet = false;
+/** Levers the shift that just ended earned. */
+let newLevers = 0;
+/** The page the lever frame was opened from, and goes back to. */
+let frameFrom: HTMLElement | null = null;
+/** Has anything been opened yet? Until then there is no yard to go back to. */
+let begun = false;
 let fast = readStore('switchyard.fast', '') === '1';
 let wantsSound = soundPref(readStore(SOUND_KEY, ''));
 let engine: Engine | null = null;
@@ -116,9 +136,6 @@ let holdTimer = 0;
 let pick: { id: number; spec: SpecKey } | null = null;
 /** The step under the mouse or the keyboard, whose reach the board shows. */
 let eyed: SpecKey | 'up' | null = null;
-
-/** The logical canvas: the yard plus a bleed all round, turned on its side when wide. */
-const logical = (wide: boolean): { w: number; h: number } => ({ w: (wide ? 660 : 420) + 2 * BLEED, h: (wide ? 420 : 660) + 2 * BLEED });
 
 function view(): View {
   const rect = canvas.getBoundingClientRect();
@@ -138,8 +155,9 @@ function flag(node: HTMLElement, name: string, on: boolean): void {
 }
 
 function paintHud(): void {
-  say(hud.best, String(state.best));
-  say(hud.wave, String(state.wave));
+  say(hud.bestLabel, state.leg ? 'Yard' : 'Best');
+  say(hud.best, state.leg && shift ? `${Math.min(shiftLeg + 1, LEGS.length)}/${LEGS.length}` : String(state.best));
+  say(hud.wave, state.leg ? `${Math.min(state.wave, state.leg.waves)}/${state.leg.waves}` : String(state.wave));
   say(hud.brass, String(state.brass));
   say(hud.sheds, String(state.condition));
   flag(hud.sheds, 'is-low', state.condition <= 35);
@@ -152,15 +170,17 @@ function able(node: HTMLElement, on: boolean): void {
 }
 
 function paintPalette(): void {
-  for (const [key, { button, tag }] of cards) {
+  for (const [key, { button, tag, rank }] of cards) {
     const cost = costOf(state, key);
-    const short = state.brass < cost;
+    const at = state.leg ? rankOf(learnedNow(key)) : -1;
+    if (rank.dataset.rank !== String(at)) rank.dataset.rank = String(at);
+    const short = state.brass < cost || noRoom(state) !== null;
     say(tag, String(cost));
     flag(button, 'card--arms', state.placing === key);
     if (button.getAttribute('aria-pressed') !== String(state.placing === key)) button.setAttribute('aria-pressed', String(state.placing === key));
     flag(button, 'card--short', short);
     able(button, !short);
-    const label = `${MACHINES[key].name}, ${cost} brass. ${MACHINES[key].role}`;
+    const label = `${MACHINES[key].name}, ${cost} brass${at > 0 ? `, crew of ${RANKS[at].toLowerCase()}` : ''}. ${MACHINES[key].role}`;
     if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
   }
 }
@@ -189,7 +209,7 @@ function paintPanel(): void {
   say(panelName, wordsOf(m).name);
   say(panelMark, `Mark ${m.level}`);
   say(panelRecord, record(m));
-  say(panelText, outlook(m, pick?.spec ?? null));
+  say(panelText, outlook(m, pick?.spec ?? null, state.rules));
   aimRow.hidden = wordsOf(m).aims.length === 0;
   for (const [aim, button] of aimButtons) {
     button.hidden = !wordsOf(m).aims.includes(aim);
@@ -197,7 +217,7 @@ function paintPanel(): void {
   }
 
   upgradeBtn.hidden = choosing;
-  const cost = upgradeCostFor(m);
+  const cost = upgradeCostFor(m, state.rules);
   say(upgradeBtn, cost === null ? 'Top mark' : `Mark ${m.level + 1} \u00b7 ${cost}`);
   const off = cost === null || state.brass < cost;
   if (upgradeBtn.disabled !== off) upgradeBtn.disabled = off;
@@ -205,18 +225,19 @@ function paintPanel(): void {
     const c = choices[i];
     c.button.hidden = !choosing;
     if (!choosing) return;
-    const { name, brief, costs } = EVOLUTIONS[spec];
+    const { name, brief } = EVOLUTIONS[spec];
+    const price = evolveCost(spec, state.rules);
     const picked = pick?.spec === spec;
     c.button.dataset.spec = spec;
     show(c.pic, spec, () => machinePicture(m.key, 56, spec, 3));
     say(c.name, name);
     say(c.brief, brief);
-    say(c.cost, picked ? (state.brass < costs[0] ? `Need ${costs[0] - state.brass} more` : `Buy \u00b7 ${costs[0]}`) : String(costs[0]));
+    say(c.cost, picked ? (state.brass < price ? `Need ${price - state.brass} more` : `Buy \u00b7 ${price}`) : String(price));
     flag(c.button, 'choice--picked', picked);
-    flag(c.button, 'choice--short', state.brass < costs[0]);
+    flag(c.button, 'choice--short', state.brass < price);
     if (c.button.getAttribute('aria-pressed') !== String(picked)) c.button.setAttribute('aria-pressed', String(picked));
   });
-  say(scrapBtn, `Scrap +${scrapValue(m)}`);
+  say(scrapBtn, `Scrap +${scrapValue(m, state.rules)}`);
 }
 
 /** The button sends a wave when it may, says what sending early pays, and while the
@@ -230,7 +251,7 @@ function paintSend(): void {
   const early = bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ''}` : `${left} left`;
   say(sendSub, state.paused ? 'Resume to send' : state.phase === 'rest' ? 'When ready' : ready ? early : `${left} left`);
   flag(sendBtn, 'send--early', state.phase === 'wave' && ready);
-  const share = state.phase === 'rest' || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / EARLY_SECONDS);
+  const share = state.phase === 'rest' || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / state.rules.earlySeconds);
   const fill = `scaleX(${share.toFixed(3)})`;
   if (sendFill.style.transform !== fill) sendFill.style.transform = fill;
 }
@@ -252,24 +273,26 @@ function paintPause(): void {
 /** The yard is only held because a sheet lies over it, and rolls on when that closes. */
 let heldBySheet = false;
 
-/** The Ledger or Yards is opened: nothing should reach the sheds behind it. */
+/** The Ledger is opened: nothing should reach the sheds behind it. */
 function openSheet(sheet: HTMLElement): void {
   if (!state.paused && state.phase !== 'over') {
     setPaused(true);
     heldBySheet = true;
   }
   sheet.hidden = false;
+  seal();
   paint();
 }
 
 function closeSheet(sheet: HTMLElement): void {
   sheet.hidden = true;
+  seal();
   if (heldBySheet) setPaused(false);
 }
 
 /** The player's own pause. With a sheet open it settles whether the yard waits after it too. */
 function togglePause(): void {
-  if (ledger.hidden && yards.hidden) return setPaused(!state.paused);
+  if (ledger.hidden) return setPaused(!state.paused);
   if (state.phase === 'over') return;
   heldBySheet = !heldBySheet;
   paint();
@@ -311,9 +334,10 @@ function paintNext(): void {
 
 /** The end of a run: how far it got, what got through and what worked hardest. */
 function paintOver(): void {
-  const done = state.phase === 'over';
+  const done = state.phase === 'over' && !state.leg;
   if (over.hidden !== done) return;
   over.hidden = !done;
+  seal();
   if (!done) return;
   const { cleared, through, wrecked, early, top, record: isRecord } = state.tally;
   say(el('#over-waves'), cleared === 1 ? '1 wave cleared' : `${cleared} waves cleared`);
@@ -341,7 +365,7 @@ function nextRange(): number | null {
   const m = state.inspecting === null ? undefined : machineById(state, state.inspecting);
   if (!m) return null;
   const spec = eyed && eyed !== 'up' ? eyed : pick?.spec ?? null;
-  return canEvolve(m) ? nextStats(m, spec)?.range ?? null : eyed === 'up' ? nextStats(m, null)?.range ?? null : null;
+  return canEvolve(m) ? nextStats(m, spec, state.rules)?.range ?? null : eyed === 'up' ? nextStats(m, null, state.rules)?.range ?? null : null;
 }
 
 function paint(): void {
@@ -352,41 +376,19 @@ function paint(): void {
   paintPause();
   paintNext();
   paintOver();
+  settle();
   if (state.best > best) {
     best = state.best;
     writeStore(bestKey(state.yard), String(best));
   }
 }
 
-// ---- the printed margin: pictures of the things themselves
-
-/** A small canvas holding one drawing, `units` rule units across at `css` pixels. */
-function picture(css: number, units: number, paint: (c: CanvasRenderingContext2D) => void): HTMLCanvasElement {
-  const pic = document.createElement('canvas');
-  // Twice the pixels at least, so the phone's smaller size and a sharp screen both look crisp.
-  const px = Math.round(css * Math.max(2, Math.min(3, window.devicePixelRatio || 1)));
-  pic.width = pic.height = px;
-  pic.className = 'pic';
-  pic.setAttribute('aria-hidden', 'true');
-  const c = pic.getContext('2d') as CanvasRenderingContext2D;
-  c.scale(px / units, px / units);
-  paint(c);
-  return pic;
-}
-
-const machinePicture = (key: MachineKey, css: number, spec: SpecKey | null = null, level = 1): HTMLCanvasElement =>
-  picture(css, 62, (c) => drawMachine(c, { key, spec, level }, { x: 24, y: 33 }));
-
-const wagonPicture = (key: WagonKey, css: number, golden = false): HTMLCanvasElement =>
-  picture(css, key === 'loco' ? 80 : 60, (c) => drawWagon(c, key, key === 'loco' ? { x: 38, y: 38 } : { x: 28, y: 28 }, 0, golden));
-
-/** The colour each machine wears on the board, for the edge of its card. */
-const EDGE: Record<MachineKey, string> = { shoe: '#F2B632', crane: '#4C8FC9', brake: '#DE7A35', caps: '#D2452F' };
+// ---- the printed margin
 
 /** From this row down, a machine may be under the panel on a short phone. */
 const LOW_ROW = 9;
 
-const cards = new Map<MachineKey, { button: HTMLButtonElement; tag: HTMLElement }>();
+const cards = new Map<MachineKey, { button: HTMLButtonElement; tag: HTMLElement; rank: HTMLElement }>();
 const aimButtons = new Map<Aim, HTMLButtonElement>();
 
 function buildPalette(): void {
@@ -397,13 +399,13 @@ function buildPalette(): void {
     button.className = 'card';
     button.dataset.key = key;
     button.style.setProperty('--edge', EDGE[key]);
-    button.innerHTML = `<span class="card__label">${spec.name}</span><span class="card__tag"></span><span class="card__brief">${spec.brief}</span>`;
+    button.innerHTML = `<span class="card__label">${spec.name}<i class="card__rank" aria-hidden="true"></i></span><span class="card__tag"></span><span class="card__brief">${spec.brief}</span>`;
     button.prepend(machinePicture(key, 80));
     button.addEventListener('click', () => {
       choose(state, key, window.matchMedia('(pointer: coarse)').matches);
       paint();
     });
-    cards.set(key, { button, tag: button.querySelector('.card__tag') as HTMLElement });
+    cards.set(key, { button, tag: button.querySelector('.card__tag') as HTMLElement, rank: button.querySelector('.card__rank') as HTMLElement });
     palette.append(button);
   }
 }
@@ -413,7 +415,7 @@ function buildAims(): void {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'aim';
-    button.append(picture(14, 12, (c) => drawAim(c, aim, 6, 6)), AIMS[aim].label);
+    button.append(aimPicture(aim), AIMS[aim].label);
     button.setAttribute('aria-label', `Go for ${AIMS[aim].says}`);
     button.addEventListener('click', () => {
       if (state.inspecting !== null && setAim(state, state.inspecting, aim)) writeStore('switchyard.aims', JSON.stringify(state.habits));
@@ -490,7 +492,9 @@ function buildLedger(): void {
     return { pic: wagonPicture(key, 56), name: spec.name, tag: `${spec.hp} hp${plate}`, role: spec.role };
   });
   const old = oldBest > 0 ? [heading('Before the rework'), text(`Your best was ${oldBest} waves. The rules are new, so Best counts from the start again.`)] : [];
-  el('#ledger-body').append(
+  const mine = document.createElement('div');
+  mine.id = 'ledger-shift';
+  el('#ledger-body').append(mine,
     heading('How the yard works'),
     text(`Every machine improves to mark 2. At mark 3 it becomes one of two things, for good. Mark ${MAX_LEVEL} is the last. Each machine of a kind makes the next one of that kind dearer.`),
     text('Wagons cannot pass each other, so quick ones bunch up behind slow ones. Two brakes on the same rail work no harder than one.'),
@@ -505,61 +509,271 @@ const TOUR: { text: string; target: string | null }[] = [
   { text: 'Brass pays for machines. You get it for wrecking wagons and clearing waves. Tap a machine to improve it. At mark 3 you choose what it becomes.', target: '#hud-brass' },
   { text: 'A picked machine can also be told what to go for: the first wagon, the heaviest, the weakest. It matters more each wave.', target: '.yard' },
   { text: 'Send a wave when you are ready. Send the next one before this one is done and it pays extra, if you can hold both.', target: '#send' },
-  { text: 'There are five yards, each with its own trick and its own best. Start wherever you like.', target: '#yards-btn' },
+  { text: 'The depot is where a shift starts and where you can pick a single yard. A shift waits for you there between yards.', target: '#yards-btn' },
 ];
-// ---- choosing a yard
+// ---- the shift, and the pages between its yards
 
-/** A yard's own ground, rails and sheds, painted small, lying as the board lies. */
-function map(yard: YardKey): HTMLCanvasElement {
-  const wide = isWide();
-  const { w, h } = logical(wide);
-  const pic = document.createElement('canvas');
-  const k = 0.55;
-  pic.width = Math.round(w * k);
-  pic.height = Math.round(h * k);
-  pic.className = 'map';
-  pic.setAttribute('aria-hidden', 'true');
-  const c = pic.getContext('2d') as CanvasRenderingContext2D;
-  c.scale(k, k);
-  paintYard(c, fieldOf(yard), wide, w, h);
-  return pic;
+/** Is one of the full pages up? */
+const pageUp = (): boolean => !depot.hidden || !between.hidden || !end.hidden || !frames.hidden;
+let pausedBefore = false;
+/** Counts down to the page that follows a yard; 0 when nothing is on its way. */
+let turnTimer = 0;
+/** When the board last came out from under a page, and how long Send then waits: the
+ *  second tap of a double tap on that page must not send a wave. */
+let opened = -Infinity;
+const DOUBLE_TAP = 600;
+
+/** Only what lies on top can be reached, with a key as much as with a finger. */
+function seal(): void {
+  const top = pageUp() ? 'page' : !ledger.hidden ? ledger : !over.hidden ? over : null;
+  document.querySelectorAll<HTMLElement>('.hud, .yard, .hint, .side, .tour, .over, .ledger').forEach((n) => {
+    // The walkthrough lies over the end of a run, and must still close there.
+    n.inert = top !== null && n !== top && !(top === over && n === tour);
+  });
 }
 
-function openYards(): void {
+/** Put up one of the full pages, or none. What lies behind it cannot be reached. */
+function turnTo(page: HTMLElement | null): void {
+  window.clearTimeout(turnTimer);
+  turnTimer = 0;
+  if (page && !pageUp()) {
+    pausedBefore = state.paused;
+    if (state.phase === 'wave') setPaused(true);
+  }
+  for (const p of [depot, between, end, frames]) p.hidden = p !== page;
+  seal();
+  document.body.classList.toggle('is-paged', page !== null);
+  if (page) page.scrollTop = 0;
+  else {
+    opened = performance.now();
+    if (!pausedBefore) setPaused(false);
+  }
+}
+
+function keepShift(): void {
+  const going = shift && (shift.stage === 'yard' || shift.stage === 'choose') ? shift : null;
+  writeStore(SHIFT_KEY, going ? writeShift(going) : '');
+}
+
+/** What a crew knows now, this yard included. */
+const learnedNow = (key: MachineKey): number =>
+  (shift?.learned[key] ?? 0) + (settled ? 0 : state.tally.learned[key]);
+
+function startShift(): void {
+  const given = new URLSearchParams(location.search).get('seed');
+  shift = newShift(given ? `${given}|${career.shifts}` : Date.now().toString(36), career.shifts === 0, career.levers);
+  enterYard();
+}
+
+/** Hear the yard now on the board from its beginning. */
+function listen(): void {
+  mixer.clear();
+  if (!wantsSound || !engine) return;
+  watch = new Watch();
+  engine.open();
+}
+
+/** Open the yard the shift is at. */
+function enterYard(): void {
+  if (!shift) return;
+  shiftLeg = shift.leg;
+  settled = false;
+  Object.assign(state, openLeg(shift, { seen: state.seen, habits: state.habits, run: state.run + 1 }));
+  state.hint = `${YARDS[state.yard].name}. ${YARDS[state.yard].idea}`;
+  pausedBefore = false;
+  listen();
+  keepShift();
+  turnTo(null);
+  paint();
+  sendBtn.focus({ preventScroll: true });
+  welcome();
+}
+
+/** When a yard of the shift is over, take it into the shift and turn the page, once
+ *  the last wreck has had its moment. */
+function settle(): void {
+  if (!state.leg || !shift || settled || state.phase !== 'over') return;
+  settled = true;
+  behind = { sheds: state.condition, clean: isClean(state) };
+  closeLeg(shift, state);
+  if (shift.stage !== 'choose') endShift();
+  keepShift();
+  // Any page turned meanwhile stops this. An open Ledger is let finish: closing it turns the page.
+  turnTimer = window.setTimeout(() => {
+    turnTimer = 0;
+    if (ledger.hidden) showShift();
+  }, 1200);
+}
+
+/** Write a finished shift into the career. */
+function endShift(): void {
+  if (!shift) return;
+  furthestYet = shift.waves > career.furthest;
+  const yards = career.yards + (shift.stage === 'won' ? LEGS.length : shift.leg);
+  newLevers = earned(yards) - earned(career.yards);
+  career = { ...career, yards, shifts: career.shifts + 1, wins: career.wins + Number(shift.stage === 'won'), furthest: Math.max(career.furthest, shift.waves) };
+  writeStore(CAREER_KEY, writeCareer(career));
+}
+
+/** The page the shift is on: tickets to choose from, or how it ended. */
+function showShift(): void {
+  if (!shift || !state.leg || !settled || !depot.hidden) return;
+  if (shift.stage === 'choose') return showChoices();
+  const { top } = state.tally;
+  paintEnd({
+    shift, record: furthestYet,
+    levers: `${newLevers > 0 ? `You earned ${newLevers === 1 ? 'a lever' : `${newLevers} levers`}. ` : ''}${leversSay(career.yards, career.levers.length)}`,
+    worker: top && top.work > 0 ? { name: `${wordsOf(top).name}, mark ${top.level}`, text: record(top), pic: machinePicture(top.key, 72, top.spec, top.level) } : null,
+  });
+  turnTo(end);
+  el('#end-again').focus();
+}
+
+function showChoices(): void {
+  if (!shift) return;
+  const going = shift;
+  turnTo(between);
+  paintChoices(going, behind, {
+    promote: (key) => {
+      if (!promote(going, key)) return;
+      chime('evolve');
+      keepShift();
+      showChoices();
+    },
+    take: (key) => {
+      if (!take(going, key)) return;
+      chime('upgrade');
+      enterYard();
+    },
+    reroll: () => {
+      if (!reroll(going)) return;
+      chime('clank');
+      keepShift();
+      showChoices();
+    },
+  });
+}
+
+/** One sound for something done on a page rather than in the yard. */
+function chime(key: string): void {
+  if (!wantsSound || !engine) return;
+  engine.open();
+  const play = mixer.ask(engine.now(), key, RECIPES[key].span, 'key');
+  if (play) engine.play(key, play, 1);
+}
+
+// ---- the depot
+
+function openDepot(): void {
+  const going = shift && (shift.stage === 'yard' || shift.stage === 'choose') ? shift : null;
   const busy = state.phase !== 'over' && (state.wave > 1 || state.phase === 'wave' || state.machines.length > 0);
-  el('#yards-note').textContent = busy ? 'Going to another yard ends the run you are in.' : 'Each yard keeps its own best.';
+  paintDepot({ shift: going, ...career, busy: busy && begun });
   el('#yards-list').replaceChildren(...YARD_ORDER.map((key) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'plan';
-    const here = key === state.yard;
-    button.innerHTML = `<span class="plan__name">${YARDS[key].name}</span><span class="plan__best">${here ? 'You are here \u00b7 ' : ''}Best ${here ? state.best : bestOf(key)}</span><span class="plan__idea">${YARDS[key].idea}</span>`;
+    const here = begun && !state.leg && key === state.yard;
+    button.innerHTML = `<span class="plan__name">${YARDS[key].name}</span><span class="plan__best">${here ? 'You are here \u00b7 ' : ''}Best ${key === state.yard && !state.leg ? state.best : bestOf(key)}</span><span class="plan__idea">${YARDS[key].idea}</span>`;
     if (here) button.setAttribute('aria-current', 'true');
-    button.prepend(map(key));
+    button.prepend(yardMap(key));
     button.addEventListener('click', () => goTo(key));
     return button;
   }));
-  openSheet(yards);
-  el('#yards-close').focus();
+  el('#depot-close').hidden = !begun;
+  el('#depot-drop').textContent = 'Give it up';
+  turnTo(depot);
+  el('#depot-go').focus({ preventScroll: true });
 }
 
-function closeYards(): void {
-  if (yards.hidden) return;
-  closeSheet(yards);
-  el('#yards-btn').focus();
+function closeDepot(): void {
+  if (depot.hidden || !begun) return;
+  turnTo(null);
+  // A yard of the shift that ended behind this page still has its page to show.
+  if (state.leg && settled) showShift();
+  else el('#yards-btn').focus();
 }
 
+/** Carry on with the shift there is, or start one. */
+function goShift(): void {
+  begun = true;
+  if (!shift || (shift.stage !== 'yard' && shift.stage !== 'choose')) return startShift();
+  if (shift.stage === 'choose') return showChoices();
+  // Still standing in it: nothing to start again.
+  if (state.leg && !settled) return closeDepot();
+  enterYard();
+}
+
+/** The lever frame, from the depot or the end of a shift. */
+function openFrame(from: HTMLElement): void {
+  frameFrom = from;
+  paintLevers();
+  turnTo(frames);
+  el('#frame-close').focus({ preventScroll: true });
+}
+
+function paintLevers(): void {
+  const going = shift !== null && (shift.stage === 'yard' || shift.stage === 'choose');
+  paintFrame({ yards: career.yards, levers: career.levers, going }, (levers) => {
+    chime(levers.length > career.levers.length ? 'upgrade' : 'clank');
+    career = { ...career, levers };
+    writeStore(CAREER_KEY, writeCareer(career));
+    paintLevers();
+  });
+}
+
+function closeFrame(): void {
+  if (frames.hidden) return;
+  if (frameFrom === end) {
+    showShift();
+    el('#end-frame').focus({ preventScroll: true });
+  } else {
+    openDepot();
+    el('#depot-frame').focus({ preventScroll: true });
+  }
+}
+
+/** The first tap asks, the second gives the shift up. */
+function dropShift(): void {
+  const button = el('#depot-drop');
+  if (button.textContent === 'Give it up') {
+    button.textContent = 'Really? Tap again';
+    return;
+  }
+  if (!shift) return;
+  shift.stage = 'lost';
+  endShift();
+  shift = null;
+  keepShift();
+  if (state.leg) {
+    // The yard behind the depot went with it.
+    begun = false;
+    settled = true;
+  }
+  openDepot();
+}
+
+/** Play one yard by itself. */
 function goTo(key: YardKey): void {
-  if (key !== state.yard) {
+  const same = begun && !state.leg && key === state.yard;
+  begun = true;
+  if (!same) {
     best = bestOf(key);
-    // Through `setPaused`, not just the new run's flag: the sound has to come back too.
-    setPaused(false);
+    state.seed = seed;
     openYard(state, key, best);
     writeStore('switchyard.yard', key);
     state.hint = YARDS[key].idea;
+    pausedBefore = false;
+    listen();
   } else if (state.phase === 'over') nextRun(state);
-  closeYards();
+  turnTo(null);
   paint();
+  el('#yards-btn').focus({ preventScroll: true });
+  welcome();
+}
+
+/** The walkthrough, the first time a yard is opened. */
+function welcome(): void {
+  if (readStore('switchyard.toured', '') === '' && tour.hidden) openTour();
 }
 
 let tourAt = -1;
@@ -586,6 +800,14 @@ function openTour(): void {
 }
 
 function openLedger(): void {
+  const mine = el('#ledger-shift');
+  mine.hidden = !state.leg || !shift;
+  if (state.leg && shift) {
+    const now = Object.fromEntries(MACHINE_ORDER.map((k) => [k, learnedNow(k)])) as Record<MachineKey, number>;
+    const h = (text: string): HTMLElement => Object.assign(document.createElement('h2'), { className: 'panel__h', textContent: text });
+    mine.replaceChildren(h('Your crews'), crewList(shift, now), ...(shift.picks.length + shift.habits.length > 0 ? [h('What you carry'), kitList(shift)] : []),
+      ...(shift.levers.length > 0 ? [h('Levers thrown'), leverList(shift.levers)] : []));
+  }
   openSheet(ledger);
   el('#ledger-close').focus();
 }
@@ -593,7 +815,8 @@ function openLedger(): void {
 function closeLedger(): void {
   if (ledger.hidden) return;
   closeSheet(ledger);
-  el('#ledger-btn').focus();
+  if (state.leg && settled && turnTimer === 0) showShift();
+  else el('#ledger-btn').focus();
 }
 
 /** Sound is made here and nowhere else, and only ever from a tap or a key:
@@ -650,9 +873,9 @@ function wire(): void {
   ledger.addEventListener('click', (event) => { if (event.target === ledger) closeLedger(); });
   pauseBtn.addEventListener('click', togglePause);
   document.addEventListener('keydown', (event) => {
-    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-    // Space presses a focused button and scrolls an open sheet, so it only pauses from the board or nowhere.
-    const space = event.key === ' ' && ledger.hidden && yards.hidden && (event.target === canvas || event.target === document.body);
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || pageUp()) return;
+    // Space presses a focused button, and scrolls an open sheet, so it only pauses from the board or nowhere.
+    const space = event.key === ' ' && ledger.hidden && (event.target === canvas || event.target === document.body);
     if (!space && event.key.toLowerCase() !== 'p') return;
     event.preventDefault();
     togglePause();
@@ -665,20 +888,28 @@ function wire(): void {
   });
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
-    if (ledger.hidden && yards.hidden) letGo(state);
+    if (ledger.hidden && !pageUp()) letGo(state);
     closeLedger();
-    closeYards();
+    if (!frames.hidden) closeFrame();
+    else closeDepot();
   });
-  el('#yards-btn').addEventListener('click', openYards);
-  el('#over-yards').addEventListener('click', openYards);
-  el('#yards-close').addEventListener('click', closeYards);
-  yards.addEventListener('click', (event) => { if (event.target === yards) closeYards(); });
+  el('#yards-btn').addEventListener('click', openDepot);
+  el('#over-yards').addEventListener('click', openDepot);
+  el('#depot-close').addEventListener('click', closeDepot);
+  el('#depot-go').addEventListener('click', goShift);
+  el('#depot-frame').addEventListener('click', () => openFrame(depot));
+  el('#end-frame').addEventListener('click', () => openFrame(end));
+  el('#frame-close').addEventListener('click', closeFrame);
+  el('#depot-drop').addEventListener('click', dropShift);
+  el('#end-depot').addEventListener('click', openDepot);
+  el('#end-again').addEventListener('click', startShift);
   el('#inspect-back').addEventListener('click', () => {
     letGo(state);
     paint();
   });
   el('#again').addEventListener('click', () => {
     nextRun(state);
+    opened = performance.now();
     paint();
     sendBtn.focus();
   });
@@ -691,7 +922,10 @@ function wire(): void {
   soundBtn.addEventListener('click', () => setSound(!wantsSound));
   paintSound();
   if (wantsSound) armSound();
+  // Enter held down since the page before would press Send over and over.
+  sendBtn.addEventListener('keydown', (event) => { if (event.repeat) event.preventDefault(); });
   sendBtn.addEventListener('click', () => {
+    if (performance.now() - opened < DOUBLE_TAP) return;
     sendWave(state);
     paint();
   });
@@ -797,6 +1031,11 @@ function frame(now: number, last = { t: now }): void {
 
 let board = fit();
 new ResizeObserver(() => { board = fit(); }).observe(yard);
+// A button reached with Tab stops above the foot of its page, not under it.
+const feet = new ResizeObserver((all) => {
+  for (const { target } of all) (target.closest('.page') as HTMLElement).style.scrollPaddingBottom = `${(target as HTMLElement).offsetHeight + 8}px`;
+});
+document.querySelectorAll('.page__foot').forEach((foot) => feet.observe(foot));
 window.addEventListener('resize', () => { board = fit(); });
 // The yard is quiet while the tab is away, and picks up where it left off.
 document.addEventListener('visibilitychange', () => {
@@ -807,6 +1046,7 @@ document.addEventListener('visibilitychange', () => {
     // A wave under way waits, and still waits when the player comes back.
     if (state.phase === 'wave') {
       heldBySheet = false;
+      if (pageUp()) pausedBefore = true;
       setPaused(true);
     }
   } else if (state.paused) return;
@@ -819,5 +1059,5 @@ buildAims();
 buildLedger();
 wire();
 paint();
-if (readStore('switchyard.toured', '') === '') openTour();
+openDepot();
 requestAnimationFrame((t) => frame(t));

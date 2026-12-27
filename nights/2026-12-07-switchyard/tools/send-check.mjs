@@ -29,6 +29,7 @@ let failed = 0;
 for (const [width, height] of SIZES) {
   const tab = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
   await tab.goto(page);
+  await tab.click('#depot-go');
   await tab.click('#tour-skip');
   const bad = await tab.evaluate((says) => {
     // Hold the page's own frame loop off the button while it is measured.

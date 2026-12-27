@@ -44,6 +44,7 @@ await tab.addInitScript(() => {
 const open = async () => {
   await tab.goto(page);
   await tab.waitForTimeout(400);
+  await tab.click('#depot-go');
   if (await tab.isVisible('#tour')) await tab.click('#tour-skip');
 };
 const notes = () => tab.evaluate(() => window.__notes);
@@ -99,7 +100,7 @@ await play();
 await tab.locator('#pause').tap();
 await tab.locator('#yards-btn').tap();
 await tab.locator('.plan:not([aria-current])').first().tap();
-await tab.waitForTimeout(300);
+await tab.waitForTimeout(700); // Send is deaf for a moment after a page closes
 const moved = await notes();
 await play();
 const after = (await notes()) - moved;

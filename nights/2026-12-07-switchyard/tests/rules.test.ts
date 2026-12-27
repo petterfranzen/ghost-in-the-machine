@@ -14,7 +14,7 @@ import {
   upgradeCostFor, wagonsLeft, wordsOf,
 } from '../src/state.ts';
 import { pickTargets, step } from '../src/update.ts';
-import { planWave, sideFor, themeFor, waveCounts } from '../src/waves.ts';
+import { ordinary, planWave, sideFor, themeFor, waveCounts } from '../src/waves.ts';
 import { YARDS, YARD_ORDER } from '../src/yards.ts';
 import { spend } from '../tools/players.ts';
 import { HABITS } from '../tools/simulate.ts';
@@ -48,7 +48,8 @@ function wagon(key: WagonKey, dist: number, hp = WAGONS[key].hp, more: Partial<W
   ids += 1;
   return {
     id: ids, key, route: 0, dist, wave: 1, hp, maxHp: Math.max(hp, WAGONS[key].hp), armor: WAGONS[key].armor, slow: 1, golden: false,
-    oiled: false, heldUntil: 0, heldBy: [], lifts: 0, lift: null, by: 0, ...more,
+    oiled: false, heldUntil: 0, heldBy: [], lifts: 0, lift: null, by: 0, dealt: {}, heat: 0, pressed: false, dragUntil: 0, shoved: 0, last: null,
+    bounty: 1, squeezed: false, stops: 0, ...more,
   };
 }
 
@@ -148,15 +149,15 @@ test('the same seed deals the same run, a different run another one', () => {
     run(state, 20);
   }
   assert.deepEqual(a, b);
-  const waves = (seed: string): string => JSON.stringify([4, 5, 6, 7].map((n) => planWave(seed, n)));
+  const waves = (seed: string): string => JSON.stringify([4, 5, 6, 7].map((n) => planWave(ordinary(seed, n))));
   assert.equal(waves('x|0'), waves('x|0'));
   assert.notEqual(waves('x|0'), waves('x|1'));
 });
 
 test('a wave can be shown before it is sent, and holds just what was shown', () => {
   for (let n = 1; n <= 20; n += 1) {
-    const plan = planWave('yard|0', n);
-    for (const { key, count } of waveCounts('yard|0', n)) {
+    const plan = planWave(ordinary('yard|0', n));
+    for (const { key, count } of waveCounts(ordinary('yard|0', n))) {
       assert.equal(plan.filter((s) => s.key === key && !s.golden).length, count, `wave ${n}: ${key}`);
     }
     if (n > 4) assert.notEqual(themeFor('yard|0', n).name, themeFor('yard|0', n - 1).name, 'no theme follows itself');
@@ -164,7 +165,7 @@ test('a wave can be shown before it is sent, and holds just what was shown', () 
 });
 
 test('a wave rolls on in bunches, the slowest wagon of each in front, with a lull between', () => {
-  const plan = planWave('yard|0', 11).filter((s) => !s.golden);
+  const plan = planWave(ordinary('yard|0', 11)).filter((s) => !s.golden);
   const gaps = plan.slice(1).map((s, i) => s.at - plan[i].at);
   assert.ok(gaps.some((g) => g > 2), 'there is a lull');
   assert.ok(gaps.filter((g) => g < 1).length > gaps.length / 2, 'most come close together');
@@ -177,7 +178,7 @@ test('a late wave brings two kinds of trouble, and its bunches come in pairs', (
   assert.equal(sideFor('yard|0', MIX_FROM - 1), null);
   for (let n = MIX_FROM; n < 24; n += 1) assert.notEqual(sideFor('yard|0', n)?.name, themeFor('yard|0', n).name);
   const lulls = (n: number, routes = 1): number => {
-    const plan = planWave('yard|0', n, routes).filter((s) => !s.golden);
+    const plan = planWave(ordinary('yard|0', n), routes).filter((s) => !s.golden);
     return plan.slice(1).filter((s, i) => s.at - plan[i].at > 1).length;
   };
   assert.equal(lulls(PAIRS_FROM - 1), bunchesForWave(PAIRS_FROM - 1) - 1);
@@ -459,7 +460,7 @@ test('where two ways meet, wagons take turns and never overlap', () => {
 });
 
 test('bunches take the ways in turn, and nothing can touch a wagon inside a hill', () => {
-  const routes = [...new Set(planWave('yard|0', 9, 2).map((s) => s.route))].sort();
+  const routes = [...new Set(planWave(ordinary('yard|0', 9), 2).map((s) => s.route))].sort();
   assert.deepEqual(routes, [0, 1]);
   const field = fieldOf('tunnel');
   for (const cell of field.plots()) {

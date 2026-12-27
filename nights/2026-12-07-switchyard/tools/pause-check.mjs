@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// pause-check: does the yard hold while the Ledger or Yards lies over it, does P
-// work there, and does the hint let go of a card when the player does?
+// pause-check: does the yard hold while the Ledger or the Depot lies over it, does
+// P work in the Ledger, and does the hint let go of a card when the player does?
 //
 //   node tools/pause-check.mjs            # against dist/
 
@@ -23,6 +23,7 @@ for (const [width, height] of [[390, 844], [1280, 800]]) {
   const errors = [];
   tab.on('pageerror', (e) => errors.push(e.message));
   await tab.goto(page);
+  await tab.click('.plan');
   await tab.click('#tour-skip');
   const at = `${width}x${height}: `;
   const read = () => tab.locator('#stage').evaluate((c) => c.toDataURL());
@@ -39,11 +40,13 @@ for (const [width, height] of [[390, 844], [1280, 800]]) {
   await tab.mouse.click(5, 5, { button: 'right' });
   check((await hint()).includes('Nothing in hand'), `${at}a right click clears the hint`);
 
+  await tab.waitForTimeout(700); // Send is deaf for a moment after a page closes
   await tab.click('#send');
   await tab.waitForTimeout(1500);
   check(await rolls(), `${at}the wave rolls`);
-  for (const name of ['ledger', 'yards']) {
-    const note = () => tab.locator(`#${name} .panel__wait`).textContent();
+  {
+    const name = 'ledger';
+    const note = () => tab.locator('#ledger .panel__wait').textContent();
     await tab.click(`#${name}-btn`);
     await tab.waitForTimeout(50);
     check(!(await rolls()) && (await note()).includes('waits'), `${at}${name} holds the yard and says so`);
@@ -60,6 +63,12 @@ for (const [width, height] of [[390, 844], [1280, 800]]) {
     await tab.keyboard.press('p');
     check((await paused()) === '' && await rolls(), `${at}P resumes`);
   }
+  await tab.click('#yards-btn');
+  await tab.waitForTimeout(50);
+  check(!(await rolls()), `${at}the Depot holds the yard`);
+  await tab.keyboard.press('p');
+  await tab.keyboard.press('Escape');
+  check((await paused()) === '' && await rolls(), `${at}closing the Depot lets it roll, P or no P`);
   await tab.click('#yards-btn');
   await tab.click('.plan:not([aria-current])');
   check((await paused()) === '', `${at}a new yard starts unpaused`);

@@ -9,7 +9,7 @@ import type { Mark, Vec } from './types.ts';
 type Ctx = CanvasRenderingContext2D;
 
 /** How far from its middle a mark may draw, in rule units. */
-export const spread = (m: Mark): number => (m.kind === 'bang' ? m.r + 8 : m.kind === 'wreck' ? 78 : 46);
+export const spread = (m: Mark): number => (m.kind === 'bang' ? m.r + 8 : m.kind === 'halt' ? 190 : m.kind === 'wreck' ? 78 : 46);
 
 /** 0 to 1 over `len` seconds, fast at first. */
 const out = (age: number, len: number): number => 1 - (1 - Math.min(1, age / len)) ** 2.4;
@@ -85,9 +85,47 @@ function stillMark(c: Ctx, at: Vec, m: Mark): void {
   c.fill();
 }
 
+/** Heat in a wagon's wheels: the board and the tickets draw it the same way. */
+export function drawHeat(c: Ctx, at: Vec, half: number, ang: number, flicker: number): void {
+  c.save();
+  c.translate(at.x, at.y);
+  c.rotate(ang);
+  for (const [x, y, k] of [[-half * 0.6, -13, 0], [half * 0.6, -13, 1], [-half * 0.6, 13, 2], [half * 0.6, 13, 3]]) {
+    const r = 4.4 + 1.6 * Math.sin(flicker * 13 + k * 1.9);
+    c.fillStyle = '#D2452F';
+    c.beginPath();
+    c.arc(x, y, r, 0, 7);
+    c.fill();
+    c.fillStyle = '#FFD36B';
+    c.beginPath();
+    c.arc(x, y, r * 0.5, 0, 7);
+    c.fill();
+  }
+  c.restore();
+}
+
+/** A stop board: this wagon stands still. */
+export function drawStop(c: Ctx, at: Vec, alpha: number): void {
+  c.globalAlpha = alpha;
+  c.fillStyle = C.red;
+  c.beginPath();
+  for (let i = 0; i < 8; i += 1) c.lineTo(at.x + 13 * Math.cos(Math.PI / 8 + (i * Math.PI) / 4), at.y + 13 * Math.sin(Math.PI / 8 + (i * Math.PI) / 4));
+  c.fill();
+  c.fillStyle = C.cream;
+  c.fillRect(at.x - 7.5, at.y - 2.5, 15, 5);
+  c.globalAlpha = 1;
+}
+
 export function drawMark(c: Ctx, at: Vec, m: Mark, reduced: boolean): void {
   if (reduced) return stillMark(c, at, m);
   const { age } = m;
+  if (m.kind === 'stop') return drawStop(c, { x: at.x, y: at.y - 24 - 6 * out(age, 0.2) }, age < 0.45 ? 1 : Math.max(0, 1 - (age - 0.45) / 0.25));
+  if (m.kind === 'halt') {
+    c.globalAlpha = Math.max(0, 1 - age / 0.7);
+    ring(c, at, 30 + 150 * out(age, 0.7), 6, C.red);
+    c.globalAlpha = 1;
+    return;
+  }
   const seed = Math.round(m.x * 3 + m.y * 7);
   if (m.kind === 'spark') sparks(c, at, age, 7, 24, 0.22, '#FFE7A3', seed);
   if (m.kind === 'derail') {

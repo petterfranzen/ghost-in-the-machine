@@ -1,0 +1,143 @@
+#!/usr/bin/env node
+// page-check: what happens where the yard and its pages meet. A double tap on a page
+// must not send a wave, a tab that was away must not let the yard roll, the page after a
+// yard must not turn up over the next one, and Tab must stay on what lies on top.
+//
+//   node tools/page-check.mjs            # against dist/, or another folder given after it
+
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { dirname, join, resolve } from 'node:path';
+
+import { YARD_ORDER } from '../src/yards.ts';
+
+async function loadPlaywright() {
+  try { return await import('playwright'); } catch { return createRequire(import.meta.url)('playwright'); }
+}
+const { chromium } = await loadPlaywright();
+const dist = process.argv[2] ? resolve(process.argv[2]) : join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
+const page = `file://${join(dist, 'index.html')}?seed=check`;
+let failed = 0;
+const pass = (ok, what) => { failed += Number(!ok); console.log((ok ? 'ok   ' : 'FAIL ') + what); };
+
+/** A shift with a ticket to take before its second yard. */
+const CHOOSING = {
+  v: 1, seed: 'x', levers: [], order: YARD_ORDER, leg: 1, stage: 'choose', picks: [],
+  learned: { shoe: 0, crane: 0, brake: 0, caps: 0 }, habits: [], used: ['shoe'], offer: ['skip', 'racks', 'longbeams'], rerolls: 1, waves: 5, clean: 0,
+};
+
+const browser = await chromium.launch();
+async function check(width, height) {
+  const at = `${width}x${height}: `;
+  const context = await browser.newContext({ viewport: { width, height } });
+  const tab = await context.newPage();
+  const errors = [];
+  tab.on('pageerror', (e) => errors.push(e.message));
+  await tab.clock.install();
+  await tab.goto(page);
+  const text = (sel) => tab.locator(sel).textContent();
+  const store = (key, value) => tab.evaluate(([k, v]) => localStorage.setItem(k, v), [key, typeof value === 'string' ? value : JSON.stringify(value)]);
+  const order = await tab.evaluate(() => [...document.querySelectorAll('.plan__name')].length);
+  pass(order === 6, `${at}six yards at the depot`);
+  await store('switchyard.toured', '1');
+
+  // A double tap on the page before must not send the first wave.
+  await store('switchyard.shift', CHOOSING);
+  await tab.reload();
+  await tab.click('#depot-go');
+  await tab.click('.ticket >> nth=0');
+  const take = await tab.locator('#between-take').boundingBox();
+  // Where Send will be: measured on the yard, then the page is opened anew.
+  await tab.click('#between-take');
+  const send = await tab.locator('#send').boundingBox();
+  const x = (Math.max(take.x, send.x) + Math.min(take.x + take.width, send.x + send.width)) / 2;
+  const y = (Math.max(take.y, send.y) + Math.min(take.y + take.height, send.y + send.height)) / 2;
+  await store('switchyard.shift', CHOOSING);
+  await tab.reload();
+  await tab.click('#depot-go');
+  await tab.click('.ticket >> nth=0');
+  await tab.mouse.dblclick(x, y, { delay: 20 });
+  await tab.waitForTimeout(100);
+  pass(await tab.isHidden('#between') && (await text('#send-sub')) === 'When ready', `${at}a double tap on Take leaves the first wave unsent`);
+  await tab.clock.runFor(700);
+  await tab.mouse.click(x, y);
+  await tab.waitForTimeout(50);
+  pass((await text('#send-sub')) !== 'When ready', `${at}and a tap after that sends it`);
+
+  // The tab goes away while the Depot lies over a rolling wave.
+  const away = (hidden) => tab.evaluate((h) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+  await tab.click('#yards-btn');
+  await tab.click('#depot-close');
+  pass((await text('#paused')) === '', `${at}the yard rolls on after the Depot`);
+  await tab.click('#yards-btn');
+  await away(true);
+  await away(false);
+  await tab.click('#depot-close');
+  pass((await text('#paused')) === 'Paused', `${at}but not when the tab was away meanwhile`);
+  if ((await text('#paused')) !== '') await tab.click('#pause');
+
+  /** Lose the yard, and stop just as its last page is on the way. */
+  const lose = async () => {
+    for (let i = 0; i < 4000 && await tab.isEnabled('#pause'); i += 1) {
+      if (await tab.isEnabled('#send')) await tab.click('#send');
+      await tab.clock.runFor(300);
+    }
+    return tab.isHidden('#end');
+  };
+  pass(await lose(), `${at}the yard is lost, and its page not up yet`);
+  await tab.click('#ledger-btn');
+  await tab.clock.runFor(2000);
+  pass(await tab.isVisible('#ledger') && await tab.isHidden('#end'), `${at}an open Ledger is not covered by the end of the shift`);
+  if (await tab.isHidden('#end')) await tab.click('#ledger-close');
+  pass(await tab.isVisible('#end') && await tab.isHidden('#ledger'), `${at}closing it turns to the end of the shift`);
+  await tab.click('#end-again');
+  await tab.clock.runFor(700);
+  pass(await lose(), `${at}lost again`);
+  await tab.click('#yards-btn');
+  await tab.click('#depot-go');
+  await tab.clock.runFor(2000);
+  pass(await tab.isHidden('#end') && (await text('#hud-best')) === '1/6', `${at}a new shift is not covered by the end of the old one`);
+
+  // Tab and Shift+Tab stay on what lies on top.
+  const inside = async (sel, key, times) => {
+    for (let i = 0; i < times; i += 1) {
+      await tab.keyboard.press(key);
+      if (!await tab.evaluate((s) => document.activeElement === document.body || Boolean(document.activeElement?.closest(s)), sel)) return false;
+    }
+    return true;
+  };
+  await tab.click('#ledger-btn');
+  pass(await inside('#ledger', 'Shift+Tab', 6) && await inside('#ledger', 'Tab', 6), `${at}Tab stays in the Ledger`);
+  await tab.keyboard.press('Escape');
+  pass(await tab.evaluate(() => document.activeElement?.id === 'ledger-btn'), `${at}and goes back to its button`);
+
+  // Going back through the lever frame, no lever may sit under the foot of the page.
+  await tab.click('#yards-btn');
+  await tab.click('#depot-frame');
+  await tab.waitForTimeout(100);
+  await tab.focus('#frame-throw').catch(() => {});
+  await tab.evaluate(() => { document.querySelector('#frame').scrollTop = 0; });
+  let hid = '';
+  let met = 0;
+  for (const key of ['Shift+Tab', 'Tab']) {
+    for (let i = 0; i < 26; i += 1) {
+      await tab.keyboard.press(key);
+      const [name, under] = await tab.evaluate(() => {
+        const a = document.activeElement;
+        return a?.matches('.lever') ? [a.dataset.key, a.getBoundingClientRect().bottom > document.querySelector('.frame__foot').getBoundingClientRect().top + 1] : ['', false];
+      });
+      met += Number(name !== '');
+      if (under) hid += ` ${name}`;
+    }
+  }
+  pass(met >= 20 && hid === '', `${at}every lever reached with Tab is in sight${hid && `, but not${hid}`}`);
+  pass(errors.length === 0, `${at}no errors${errors.length ? `: ${errors[0]}` : ''}`);
+  await context.close();
+}
+
+await Promise.all([[390, 844], [1280, 800]].map(([w, h]) => check(w, h)));
+await browser.close();
+process.exit(failed ? 1 : 0);

@@ -2,7 +2,7 @@
 
 import { MACHINES } from './config.ts';
 import { TILE, fieldOf } from './field.ts';
-import { build, costOf, machineAt, wordsOf } from './state.ts';
+import { build, costOf, machineAt, noRoom, wordsOf } from './state.ts';
 import type { GameState } from './state.ts';
 import { BLEED } from './view.ts';
 import type { Cell, MachineKey, Vec } from './types.ts';
@@ -80,15 +80,19 @@ export function tapCell(state: GameState, cell: Cell, wide: boolean, keep = fals
 
 /** A card in hand builds once, unless `keep` (Shift) asks to hold on to it. */
 function pickCell(state: GameState, cell: Cell, wide: boolean, keep: boolean): void {
+  const full = noRoom(state);
   if (state.placing) {
-    if (!build(state, cell, state.placing)) {
+    if (full) {
+      state.placing = null;
+      state.hint = full;
+    } else if (!build(state, cell, state.placing)) {
       state.hint = `${MACHINES[state.placing].name} costs ${costOf(state, state.placing)} brass now. You have ${state.brass}.`;
     } else if (keep) state.hint = `${MACHINES[state.placing].name} in place, and still in hand. Esc or right-click to stop.`;
     else state.placing = null;
     return;
   }
   state.selected = cell;
-  state.hint = wide ? 'Now choose a machine on the right.' : 'Now choose a machine below.';
+  state.hint = full ?? (wide ? 'Now choose a machine on the right.' : 'Now choose a machine below.');
 }
 
 /** A tap on a machine card: build on the picked square, or arm the card. */
@@ -106,6 +110,12 @@ export function choose(state: GameState, key: MachineKey, touch = false): void {
   state.inspecting = null;
   if (!state.placing) {
     state.hint = putAway(key);
+    return;
+  }
+  const full = noRoom(state);
+  if (full) {
+    state.placing = null;
+    state.hint = full;
     return;
   }
   // How to use it comes first: a short phone shows only the start of the line.

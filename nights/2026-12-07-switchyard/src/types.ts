@@ -6,7 +6,7 @@ export type SpecKey = 'twin' | 'derail' | 'ball' | 'grab' | 'sand' | 'clasp' | '
 export type WagonKey = 'skate' | 'box' | 'plate' | 'well' | 'oil' | 'shop' | 'loco';
 /** Which wagon in reach a machine goes for. */
 export type Aim = 'first' | 'last' | 'heavy' | 'weak' | 'fast' | 'crowd' | 'helper';
-export type YardKey = 'hairpin' | 'flyover' | 'tunnel' | 'points' | 'corners';
+export type YardKey = 'hairpin' | 'flyover' | 'tunnel' | 'points' | 'corners' | 'roads';
 export type Phase = 'rest' | 'wave' | 'over';
 
 /** A grid cell, integer column and row. */
@@ -130,6 +130,22 @@ export interface Wagon extends Place {
   lift: Lift | null;
   /** Who struck it last, so the wreck is counted to the right machine. */
   by: number;
+  /** Damage done to it by each kind of machine, for what the crews learn. */
+  dealt: Partial<Record<MachineKey, number>>;
+  /** Heat left in its wheels: damage still to come, whatever its plate. */
+  heat: number;
+  /** Pressed against another wagon's buffers. */
+  pressed: boolean;
+  /** Still slow from brakes or smoke it has left, until then. */
+  dragUntil: number;
+  /** How far back it has been shoved so far, in tiles. */
+  shoved: number;
+  /** The last blow was a bang; a crane's; or worth more brass than usual. */
+  last: 'bang' | 'crane' | null;
+  bounty: number;
+  /** Brakes have had hold of it, and how often a shoe has stopped it dead. */
+  squeezed: boolean;
+  stops: number;
 }
 
 export interface Lift {
@@ -151,6 +167,10 @@ export interface Machine {
   /** Damage done and wagons wrecked this run. */
   work: number;
   wrecks: number;
+  /** Turns taken, for what happens every fourth time. */
+  turns: number;
+  /** Seconds until a brake's bell rings again. */
+  bell: number;
 }
 
 /** Something thrown, slid or dropped at a wagon. */
@@ -166,6 +186,18 @@ export interface Shot {
   stats: Stats;
   /** Seconds until a crane's load lands; everything else flies. */
   fall: number;
+  /** Set on a shoe that has already skipped, and on every fourth one. */
+  skipped?: boolean;
+  fourth?: boolean;
+}
+
+/** A bang that will go off again. */
+export interface Echo {
+  at: number;
+  x: number;
+  y: number;
+  by: number;
+  stats: Stats;
 }
 
 /** A cap lying on the rail, waiting for a wheel. */
@@ -177,7 +209,7 @@ export interface Cap extends Place {
 
 /** Something that just happened at a place, for the drawing to show. */
 export interface Mark {
-  kind: 'spark' | 'thud' | 'bang' | 'derail' | 'wreck' | 'leak' | 'build' | 'set';
+  kind: 'spark' | 'thud' | 'bang' | 'derail' | 'wreck' | 'leak' | 'build' | 'set' | 'stop' | 'halt';
   x: number;
   y: number;
   /** Radius of a bang, in yard pixels. */
