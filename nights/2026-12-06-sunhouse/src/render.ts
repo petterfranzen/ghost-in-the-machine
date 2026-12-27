@@ -328,7 +328,7 @@ function village(v: View): string {
     const list = r.offers[id].slice(0, hides(v, 'second') ? 1 : 2);
     const page = list.length ? Math.abs(v.orderPage?.[id] ?? 0) % list.length : 0;
     const orders = v.wide ? list.map((o) => orderHtml(r, o)) : list.length ? [orderHtml(r, list[page])] : [];
-    // The orders run sideways, an arrow either side: a phone shows one at a time.
+    // A phone shows one order at a time, with a count and two arrows under it.
     const pager = v.wide || list.length < 2 ? '' : `<div class="orders__steps"><button class="orders__step" type="button" data-back="${id}" aria-label="The previous order">&#8249;</button><span class="orders__count">${page + 1} of ${list.length}</span><button class="orders__step" type="button" data-onward="${id}" aria-label="The next order">&#8250;</button></div>`;
     const waiting = v.wide ? [] : r.held.filter((o) => o.regular === id).map((o) => heldHtml(r, o, false));
     const note = gale ? (waiting.length ? '' : 'Shut in by the Gale.') : orders.length || waiting.length ? '' : 'Nothing more this season.';
@@ -652,7 +652,7 @@ function startScreen(v: View): string {
   const rules = settingsAt(at, level);
   const news = rules[rules.length - 1];
   const crops = ['wheat', 'chamomile', 'poppy', 'lavender', 'sweetpea', 'marigold', 'sage', 'rye'];
-  const cols = w < 760 ? 4 : 8;
+  const cols = w < 760 ? 4 : 8; // no planters where the plate is only a strip of sky
   const row = h - 30;
   const art = Math.round(Math.min(row - 60, (w / cols) * 1.6));
   const beds = crops.slice(0, cols).map((id) => `<span class="bed is-ripe"><span class="bed__art">${plantSvg(id, 99, true)}</span><span class="bed__box"><span class="bed__name">${CROPS[id].name}</span></span></span>`).join('');
@@ -664,16 +664,17 @@ function startScreen(v: View): string {
   }).join('');
   const s = v.saved;
   const carry = s ? `<button class="primary" type="button" data-carry-on>Carry on: ${HOUSES[s.house].name}, year ${dayInfo(s.day).year}</button>` : '';
-  return `<main class="start${wins.length ? ' start--levels' : ''}">
-    <div class="start__art" style="height:${h}px;--art:${art}px;--row:${row}px;--cols:${cols}">${glasshouse(w, h, 'sun', 0, 'sky', cols === 8 ? 58 : 13, 0, at)}<div class="start__bench" aria-hidden="true">${beds}</div></div>
+  // The rules sheet over this page is a dialog, so the page behind it is inert.
+  return `<main class="start${wins.length ? ' start--levels' : ''}"${v.sheet ? ' inert' : ''}>
+    <div class="start__art" style="height:${h}px;--art:${art}px;--row:${row}px;--cols:${cols}">${glasshouse(w, Math.max(h, 120), 'sun', 0, 'sky', cols === 8 ? 58 : 13, 0, at)}${h >= 120 ? `<div class="start__bench" aria-hidden="true">${beds}</div>` : ''}</div>
     <h1 class="start__title">Sunhouse</h1>
     <p class="start__lede">Three years in a glasshouse. Grow for the village and keep the Frost off the glass.</p>
     <div class="picks" role="group" aria-label="Which glasshouse?">${picks}</div>
-    ${opens > 1 ? `<div class="levels" role="group" aria-label="Which level?">${levelsOpen(at, best[at] ?? 0).map((n) => `<button class="level${n === level ? ' is-picked' : ''}" type="button" data-level="${n}" aria-pressed="${n === level}">Level ${n}</button>`).join('')}</div>` : ''}
+    ${opens > 1 ? `<div class="levels" role="group" aria-label="Which level?"><span class="levels__word" aria-hidden="true">Level</span>${levelsOpen(at, best[at] ?? 0).map((n) => `<button class="level${n === level ? ' is-picked' : ''}" type="button" data-level="${n}" aria-pressed="${n === level}" aria-label="Level ${n}"><span class="level__word">Level&nbsp;</span>${n}</button>`).join('')}</div>` : ''}
     <p class="start__rule">${esc(house.line)}${at !== 'walled' || level === 1 ? ` <b>${esc(house.rule)}</b>` : ''}</p>
     ${news ? `<p class="start__new"><b>${esc(news.name)}.</b> ${esc(news.text)}</p>` : ''}
     ${rules.length > 1 ? `<button class="quiet start__all" type="button" data-level-rules>Read all ${rules.length} rules of level ${level}</button>` : ''}
-    <div class="start__btns">${carry}<button class="${carry ? 'quiet' : 'primary'}" type="button" data-start>${carry ? 'Start afresh here' : 'Open the journal'}</button></div>
+    <div class="start__btns${carry ? ' start__btns--two' : ''}">${carry}<button class="${carry ? 'quiet' : 'primary'}" type="button" data-start>${carry ? 'Start afresh here' : 'Open the journal'}</button></div>
   </main>`;
 }
 

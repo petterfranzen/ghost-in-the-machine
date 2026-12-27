@@ -65,7 +65,14 @@ const startShare = (): number => {
   if (window.innerHeight < 480) return 0.36;
   return wideView.matches ? (won ? 0.4 : 0.45) : won ? 0.25 : 0.35;
 };
-const startPlate = (): [number, number] => [window.innerWidth, Math.round(Math.max(120, Math.min(420, window.innerHeight * startShare())))];
+// What the words and buttons below the plate need at most, so that on a short
+// screen the plate gives way and nothing lies behind the buttons.
+const startWords = (): number => {
+  if (wideView.matches) return 0;
+  if (window.innerHeight < 480) return 350;
+  return window.innerWidth < 360 ? 470 : 460;
+};
+const startPlate = (): [number, number] => [window.innerWidth, Math.round(Math.max(36, Math.min(420, window.innerHeight * startShare(), window.innerHeight - startWords())))];
 const plate = (): [number, number] => (screen === 'start' ? startPlate() : plateSize(window.innerWidth, window.innerHeight));
 let laidOut = '';
 window.addEventListener('resize', () => { if (`${wideView.matches}|${plate()}` !== laidOut) render(); });

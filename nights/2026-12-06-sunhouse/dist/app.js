@@ -859,6 +859,7 @@
     ["longwalk", "The walk to deliver takes a play, however many you carry.", "Every delivery takes a play."],
     ["salt", "They spoil when a Gale comes, and at the Sea wall when the Thaw ends too.", "They spoil when the Thaw ends, halfway through High summer and when a Gale comes."],
     ["salt", "cut blooms spoil when a Gale comes.", "cut blooms spoil when the Thaw ends, halfway through High summer and when a Gale comes."],
+    ["salt", "Fresh goods spoil when a Gale comes; filled", "Fresh goods spoil when the Thaw ends, halfway through High summer and when a Gale comes; filled"],
     ["turns", "Delivering earns Bloom, takes off as much Frost and adds 1 Blight.", `Delivering earns Bloom, takes off as much Frost and adds 1 Blight. Serve the same regular twice in a row and the second order earns ${TURNS_LOSS} less.`],
     ["turns", "the rest are gone when the season ends.", `the rest are gone when the season ends. Deliver to the same regular twice in a row and the second order earns ${TURNS_LOSS} less Bloom.`],
     ["panes", `adds ${GALE_JUMP_PER_BLIGHT} Frost`, `adds ${PANES_FROST} Frost`],
@@ -867,7 +868,14 @@
     ["bare", " Ripe crops left out rot", ` Every empty planter adds ${BARE_FROST} more. Ripe crops left out rot`],
     ["bare", "Empty. Play a seed card", `Empty: it adds ${BARE_FROST} Frost if it stands so when a Gale comes. Play a seed card`]
   ];
-  var inRun = (text, run2) => SAID.reduce((s, [id, was, is]) => settingOn(run2, id) ? s.replace(was, is) : s, text);
+  var SEA_SAID = [
+    ["Fresh goods spoil when a Gale comes; filled", "Fresh goods spoil when the Thaw ends and when a Gale comes; filled"],
+    ["cut blooms spoil when a Gale comes.", "cut blooms spoil when the Thaw ends and when a Gale comes."]
+  ];
+  var inRun = (text, run2) => (run2.house === "sea" ? SEA_SAID : []).reduce(
+    (s, [was, is]) => s.replace(was, is),
+    SAID.reduce((s, [id, was, is]) => settingOn(run2, id) ? s.replace(was, is) : s, text)
+  );
   var tipIn = (tip, run2) => ({
     ...tip,
     body: inRun(tip.body, run2),
@@ -1057,6 +1065,17 @@
     }
     return best2;
   }
+  function losing(run2) {
+    for (let k = 1; k <= run2.held.length; k += 1) {
+      const bad = sequences(run2.held, k).map((orders) => ({ orders, end: carry(run2, orders) })).filter((t) => t.end.lost);
+      if (bad.length) {
+        const most = bad.reduce((a, b) => b.end.frost > a.end.frost ? b : a);
+        return { orders: most.orders, frost: most.end.frost };
+      }
+    }
+    return null;
+  }
+  var named = (orders) => orders.map((o) => `${REGULAR_INFO[o.regular].name}\u2019s order for ${goodsText(o.wants)}`).join(", then ");
   function frostSays(run2) {
     const info = today(run2);
     const last = info.year === YEARS;
@@ -1074,6 +1093,11 @@
     if (ahead < FROST_MAX) {
       const now = held && !gale ? carry(run2, run2.held) : null;
       if (now?.lost) return { ahead, end: ahead, fatal: false, text: `${ahead}, but ${now.frost} if you deliver`, how: `${stands} Delivering the whole basket would make it ${now.frost}, and ${FROST_MAX} loses the run: each delivery adds a Blight, and there is little Frost to take off.` };
+      const part = held && !gale ? losing(run2) : null;
+      if (part) {
+        const some = part.orders.length === 1 ? "one order" : "some orders";
+        return { ahead, end: ahead, fatal: false, text: `${ahead}, but ${part.frost} after ${some}`, how: `${stands} Delivering only ${named(part.orders)} would make it ${part.frost}, and ${FROST_MAX} loses the run: each delivery adds a Blight, and there is little Frost to take off.` };
+      }
       return { ahead, end: ahead, fatal: false, text: `${ahead} ${when}`, how: stands };
     }
     if (!plan) {
@@ -1081,7 +1105,7 @@
       return { ahead, end: ahead, fatal: true, text: text2, how: `${stands} At ${FROST_MAX} the run is lost${held && !gale ? ", and the basket alone does not save it" : ""}.` };
     }
     const n = plan.orders.length;
-    const names = plan.orders.map((o) => `${REGULAR_INFO[o.regular].name}\u2019s order for ${goodsText(o.wants)}`).join(", then ");
+    const names = named(plan.orders);
     const what = plan.any ? n === held ? n === 1 ? "the basket" : `all ${n} orders in the basket` : `any ${n} of the ${held} orders in the basket` : names;
     const day = plan.day === run2.day ? "today" : `on day ${plan.day + 1}`;
     const end = plan.won ? "wins the run" : `makes it ${plan.frost}`;
@@ -2208,16 +2232,16 @@
     }).join("");
     const s = v.saved;
     const carry2 = s ? `<button class="primary" type="button" data-carry-on>Carry on: ${HOUSES[s.house].name}, year ${dayInfo(s.day).year}</button>` : "";
-    return `<main class="start${wins.length ? " start--levels" : ""}">
-    <div class="start__art" style="height:${h}px;--art:${art}px;--row:${row}px;--cols:${cols}">${glasshouse(w, h, "sun", 0, "sky", cols === 8 ? 58 : 13, 0, at)}<div class="start__bench" aria-hidden="true">${beds}</div></div>
+    return `<main class="start${wins.length ? " start--levels" : ""}"${v.sheet ? " inert" : ""}>
+    <div class="start__art" style="height:${h}px;--art:${art}px;--row:${row}px;--cols:${cols}">${glasshouse(w, Math.max(h, 120), "sun", 0, "sky", cols === 8 ? 58 : 13, 0, at)}${h >= 120 ? `<div class="start__bench" aria-hidden="true">${beds}</div>` : ""}</div>
     <h1 class="start__title">Sunhouse</h1>
     <p class="start__lede">Three years in a glasshouse. Grow for the village and keep the Frost off the glass.</p>
     <div class="picks" role="group" aria-label="Which glasshouse?">${picks}</div>
-    ${opens > 1 ? `<div class="levels" role="group" aria-label="Which level?">${levelsOpen(at, best2[at] ?? 0).map((n) => `<button class="level${n === level ? " is-picked" : ""}" type="button" data-level="${n}" aria-pressed="${n === level}">Level ${n}</button>`).join("")}</div>` : ""}
+    ${opens > 1 ? `<div class="levels" role="group" aria-label="Which level?"><span class="levels__word" aria-hidden="true">Level</span>${levelsOpen(at, best2[at] ?? 0).map((n) => `<button class="level${n === level ? " is-picked" : ""}" type="button" data-level="${n}" aria-pressed="${n === level}" aria-label="Level ${n}"><span class="level__word">Level&nbsp;</span>${n}</button>`).join("")}</div>` : ""}
     <p class="start__rule">${esc(house2.line)}${at !== "walled" || level === 1 ? ` <b>${esc(house2.rule)}</b>` : ""}</p>
     ${news ? `<p class="start__new"><b>${esc(news.name)}.</b> ${esc(news.text)}</p>` : ""}
     ${rules.length > 1 ? `<button class="quiet start__all" type="button" data-level-rules>Read all ${rules.length} rules of level ${level}</button>` : ""}
-    <div class="start__btns">${carry2}<button class="${carry2 ? "quiet" : "primary"}" type="button" data-start>${carry2 ? "Start afresh here" : "Open the journal"}</button></div>
+    <div class="start__btns${carry2 ? " start__btns--two" : ""}">${carry2}<button class="${carry2 ? "quiet" : "primary"}" type="button" data-start>${carry2 ? "Start afresh here" : "Open the journal"}</button></div>
   </main>`;
   }
   function renderShell(v) {
@@ -2257,7 +2281,12 @@
     if (window.innerHeight < 480) return 0.36;
     return wideView.matches ? won ? 0.4 : 0.45 : won ? 0.25 : 0.35;
   };
-  var startPlate = () => [window.innerWidth, Math.round(Math.max(120, Math.min(420, window.innerHeight * startShare())))];
+  var startWords = () => {
+    if (wideView.matches) return 0;
+    if (window.innerHeight < 480) return 350;
+    return window.innerWidth < 360 ? 470 : 460;
+  };
+  var startPlate = () => [window.innerWidth, Math.round(Math.max(36, Math.min(420, window.innerHeight * startShare(), window.innerHeight - startWords())))];
   var plate = () => screen === "start" ? startPlate() : plateSize(window.innerWidth, window.innerHeight);
   var laidOut = "";
   window.addEventListener("resize", () => {

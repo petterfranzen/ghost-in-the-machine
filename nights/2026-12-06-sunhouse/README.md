@@ -22,7 +22,7 @@ focus it, and **?** has the rules on one page.
   and during it. What has been won is kept in one place, so the level shown is
   the level played, for old saves too. The Frost gauge tries the basket out
   before it says anything about it, and never names a delivery that loses the
-  run. On a phone a regular's orders have an arrow either side. Level 1 plays
+  run. On a phone two arrows turn a regular's orders. Level 1 plays
   exactly as before.
 - **23 December, after QA.** Fixed: ending the last day short of the goal crashed
   the page and lost the run. The third Gale's arrival is now the end, as the texts
@@ -130,6 +130,7 @@ run is still alive afterwards even if every sky past the almanac is bad.
 | 33, or 24 if you deliver | Deliver the whole basket today, in any sequence. |
 | 34, or 29: see how | Only some of the orders, or one sequence, or another day. Tap the gauge: it names them. |
 | 24, but 33 if you deliver | Safe as things are, and the basket would end that. |
+| 27, but 30 after one order | The whole basket is safe, and one order on its own would end the run. Tap the gauge: it names it. |
 | 41, basket or not | Nothing in the basket saves it. |
 | Deliver the basket to win | It is worth the last of the Bloom. |
 
@@ -137,8 +138,8 @@ A phone has no room for the line, so there the gauge says it when tapped. A test
 plays more than a thousand positions on from the named deliveries and nothing
 else, and none may lose.
 
-On a phone a regular's orders are walked one at a time, with an arrow either
-side and a count between them ("1 of 2").
+On a phone a regular's orders are walked one at a time, with two arrows
+under the order and a count above them ("1 of 2").
 
 ## Iteration 4: a run you steer
 
@@ -347,7 +348,7 @@ reproduces it byte for byte.
   says what the next step would add. The rules page and the three-year plan read
   out the level in force. Level 1 is the house as it has always been: no rule of
   its own.
-- **Walk a regular's orders** on a phone with the arrows either side of them
+- **Walk a regular's orders** on a phone with the two arrows under them
   ("1 of 2"). On a desktop they are all in the column at once.
 - **Light the stove** for one play, once a day.
 - **Cut back the hedge** from its bed. A sheet asks you to confirm.
@@ -409,7 +410,7 @@ There is **no sound**. The house decided on quiet nights for now.
 
 ## Tests and checks
 
-- `node --test tests/*.test.ts` runs 84 tests: the rules (calendar, crops,
+- `node --test tests/*.test.ts` runs 85 tests: the rules (calendar, crops,
   orders, the Gale, the hedge, strains, occasions, year rules, the walk, the
   stove, the glasshouses), saves (carried on exactly, old and damaged ones
   ignored), whole runs to every ending with each day drawn, the words, the page's
@@ -418,8 +419,12 @@ There is **no sound**. The house decided on quiet nights for now.
   that the page never repeats what a level has changed, and that the Frost gauge
   never names a losing delivery), and the balance promises on a small sample. The skilled player makes it take a minute or two.
 - `node tools/start-check.mjs` (after `./build.sh`) opens the glasshouses page at
-  every level of every glasshouse, with and without a run to carry on, at 390x844
-  and 1280x800: all of it fits, and every rule can be read.
+  every level of every glasshouse, with and without a run to carry on, on seven
+  phone sizes from 320x568 up (one on its side) and at 1280x800: all of it fits,
+  nothing lies behind the buttons, every rule can be read, and Tab stays in the
+  open rules.
+- `node tools/orders-check.mjs` looks at the arrows under a regular's orders at
+  320 to 430 px wide: the count on one line, the arrows centred and big enough.
 - `npm run sim` prints the full balance table (about half an hour, nearly all of it
   the skilled player).
 - `NODE_PATH=/opt/node-tools/node_modules PW_CHROMIUM_PATH=/opt/pw-browsers/chromium node check.mjs`

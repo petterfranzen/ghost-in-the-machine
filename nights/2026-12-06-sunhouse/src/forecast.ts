@@ -91,6 +91,21 @@ export function rescue(run: Run): Plan | null {
   return best;
 }
 
+// The fewest orders from the basket that lose the run if they go now and the
+// rest stay: of those, the ones that leave most Frost.
+export function losing(run: Run): { orders: Held[]; frost: number } | null {
+  for (let k = 1; k <= run.held.length; k += 1) {
+    const bad = sequences(run.held, k).map((orders) => ({ orders, end: carry(run, orders) })).filter((t) => t.end.lost);
+    if (bad.length) {
+      const most = bad.reduce((a, b) => (b.end.frost > a.end.frost ? b : a));
+      return { orders: most.orders, frost: most.end.frost };
+    }
+  }
+  return null;
+}
+
+const named = (orders: Held[]): string => orders.map((o) => `${REGULAR_INFO[o.regular].name}’s order for ${goodsText(o.wants)}`).join(', then ');
+
 export interface FrostSays {
   ahead: number | null; // where Frost stands after the Gale if nothing more is done; null in the Thaw
   end: number; // what the gauge draws: with the delivery the text names, if it names one
@@ -117,6 +132,13 @@ export function frostSays(run: Run): FrostSays {
     // Safe as it is. Say so if carrying the basket over would end that.
     const now = held && !gale ? carry(run, run.held) : null;
     if (now?.lost) return { ahead, end: ahead, fatal: false, text: `${ahead}, but ${now.frost} if you deliver`, how: `${stands} Delivering the whole basket would make it ${now.frost}, and ${FROST_MAX} loses the run: each delivery adds a Blight, and there is little Frost to take off.` };
+    // The whole basket is safe, yet part of it can still end the run: the one
+    // order that pays nothing takes no Frost off and brings its Blight.
+    const part = held && !gale ? losing(run) : null;
+    if (part) {
+      const some = part.orders.length === 1 ? 'one order' : 'some orders';
+      return { ahead, end: ahead, fatal: false, text: `${ahead}, but ${part.frost} after ${some}`, how: `${stands} Delivering only ${named(part.orders)} would make it ${part.frost}, and ${FROST_MAX} loses the run: each delivery adds a Blight, and there is little Frost to take off.` };
+    }
     return { ahead, end: ahead, fatal: false, text: `${ahead} ${when}`, how: stands };
   }
   if (!plan) {
@@ -124,7 +146,7 @@ export function frostSays(run: Run): FrostSays {
     return { ahead, end: ahead, fatal: true, text, how: `${stands} At ${FROST_MAX} the run is lost${held && !gale ? ', and the basket alone does not save it' : ''}.` };
   }
   const n = plan.orders.length;
-  const names = plan.orders.map((o) => `${REGULAR_INFO[o.regular].name}’s order for ${goodsText(o.wants)}`).join(', then ');
+  const names = named(plan.orders);
   const what = plan.any ? (n === held ? (n === 1 ? 'the basket' : `all ${n} orders in the basket`) : `any ${n} of the ${held} orders in the basket`) : names;
   const day = plan.day === run.day ? 'today' : `on day ${plan.day + 1}`;
   const end = plan.won ? 'wins the run' : `makes it ${plan.frost}`;

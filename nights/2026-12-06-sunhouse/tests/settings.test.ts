@@ -6,14 +6,16 @@ import assert from 'node:assert/strict';
 import { SEASON_DAYS } from '../src/calendar.ts';
 import { bareFrost, BLOOM_GOAL, choose, deliver, deliveryBloom, endDay, fillOrder, frostAhead, FROST_MAX, GALE_JUMP_PER_BLIGHT, galeJump, newRun, orderBloom, playsLeft, today, tonight, walkCost } from '../src/garden.ts';
 import type { Run } from '../src/garden.ts';
+import { PARTS } from '../src/intro.ts';
 import type { StorageLike } from '../src/intro.ts';
 import type { SettingId } from '../src/levels.ts';
 import { BARE_FROST, LADDERS, PANES_FROST, TURNS_LOSS, levelName, levelNews, levelToTry, levelsOpen, SETTINGS, settingOn, settingsAt, topLevel } from '../src/levels.ts';
 import { HOUSE_IDS, HOUSES } from '../src/houses.ts';
+import type { HouseId } from '../src/houses.ts';
 import { plateSize, renderShell } from '../src/render.ts';
 import type { View } from '../src/render.ts';
 import { addBest, BEST_KEY, levelFor, loadBest, loadRun, RUN_KEY, saveRun, winsOf, WINS_KEY } from '../src/save.ts';
-import { frostSays, rescue } from '../src/forecast.ts';
+import { carry, frostSays, losing, rescue } from '../src/forecast.ts';
 import { inRun, KEYWORDS, levelSheet, orderTip, regularTip, RULES, ruleLines, tipIn } from '../src/glossary.ts';
 import { offerOccasions } from '../src/year.ts';
 import { makeOffers, REGULARS } from '../src/orders.ts';
@@ -298,6 +300,14 @@ test('a level in force can be read during the run, from the rules page and the p
   assert.ok(!plain.includes('in the walled garden'), 'level 1 has no level page');
 });
 
+test('the first-time notes tell the spoiling of the house and level being played', () => {
+  const note = PARTS.find((p) => p.id === 'village')?.step?.body as string;
+  const at = (house: HouseId, level: number): string => inRun(note, { house, level });
+  assert.equal(at('walled', 1), note);
+  assert.ok(at('walled', topLevel('walled')).includes('spoil when the Thaw ends, halfway through High summer and when a Gale comes'));
+  assert.ok(at('sea', 1).includes('spoil when the Thaw ends and when a Gale comes'));
+});
+
 test('nothing on the page goes on saying what a level has changed', () => {
   const top = { house: 'walled', level: topLevel('walled') } as const;
   const run = newRun(1, top.house, top.level);
@@ -333,6 +343,13 @@ test('the Frost gauge: what it says about the basket, case by case', () => {
   // Safe as it is, and lost if the basket goes: nothing to take off, three more Blight.
   assert.equal(says(0, 1, [3, 3, 3]), '24, but 33 if you deliver');
   assert.equal(frostSays(summer(0, 1, [3, 3, 3])).fatal, false);
+  // The whole basket is safe and one order out of it is not: say so.
+  const lean = summer(0, 0, [0, 14]);
+  lean.frost = 28 - (frostSays(summer(0, 0, [])).ahead as number);
+  const part = frostSays(lean);
+  assert.equal(part.text, `28, but ${28 + GALE_JUMP_PER_BLIGHT} after one order`);
+  assert.match(part.how, /Delivering only .+’s order for 3 grain would make it \d+, and 30 loses the run/);
+  assert.equal(carry(lean, lean.held).lost, false);
   // A basket that saves the run, and the number it really gives.
   const save = summer(12, 0, [12]);
   assert.equal(frostSays(save).text, `33, or ${33 - 12 + GALE_JUMP_PER_BLIGHT} if you deliver`);
@@ -354,8 +371,8 @@ test('the Frost gauge: what it says about the basket, case by case', () => {
 // The promise itself: play on from thousands of positions, do exactly what the
 // gauge names and nothing else, and the run has to be alive on the other side.
 test('the Frost gauge never recommends a losing move', () => {
-  let named = 0, warned = 0;
-  for (let seed = 1; seed <= 1500; seed += 1) {
+  let named = 0, warned = 0, inPart = 0;
+  for (let seed = 1; seed <= 3000; seed += 1) {
     const rng = mulberry32(seed);
     const pick = (n: number): number => Math.floor(rng() * n);
     const house = HOUSE_IDS[pick(4)];
@@ -365,7 +382,7 @@ test('the Frost gauge never recommends a losing move', () => {
     if (run.phase !== 'play' || today(run).season !== 'summer') continue;
     Object.assign(run, { frost: pick(FROST_MAX), blight: Math.max(run.blightFloor, pick(7)), bloom: pick(BLOOM_GOAL), lastServed: [null, 'baker', 'florist'][pick(3)] });
     const all = Object.values(run.offers).flat();
-    run.held = all.slice(0, 1 + pick(3)).map((o) => ({ ...o, bloom: 2 + pick(14), filledDay: run.day - pick(2) }));
+    run.held = all.slice(0, 1 + pick(3)).map((o) => ({ ...o, bloom: seed > 1500 ? pick(3) * 5 : 2 + pick(14), filledDay: run.day - pick(2) }));
     for (const r of Object.keys(run.offers) as (keyof Run['offers'])[]) run.offers[r] = [];
     const says = frostSays(run);
     const plan = rescue(run);
@@ -390,10 +407,18 @@ test('the Frost gauge never recommends a losing move', () => {
     } else if (says.text.includes('but')) {
       warned += 1;
       assert.ok(says.ahead !== null && says.ahead < FROST_MAX);
+      if (/ after (one order|some orders)$/.test(says.text)) {
+        inPart += 1;
+        const end = on(copy(), losing(run)?.orders.map((o) => o.id) ?? [], run.day);
+        assert.equal(end.phase, 'lost', `seed ${seed}: "${says.text}" and the run lived at ${end.frost}`);
+      }
+    } else if (says.ahead !== null && says.ahead < FROST_MAX && !says.text.endsWith('to win')) {
+      assert.equal(losing(run), null, `seed ${seed}: part of the basket loses the run and "${says.text}" keeps quiet`);
     }
   }
   assert.ok(named > 100, `the gauge named a delivery in ${named} positions`);
   assert.ok(warned > 10, `and warned against one in ${warned}`);
+  assert.ok(inPart > 0, 'and at least once against a part of the basket');
 });
 
 test('fair shares never makes an order pay less than nothing', () => {

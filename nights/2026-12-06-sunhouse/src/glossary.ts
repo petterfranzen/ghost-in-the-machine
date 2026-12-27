@@ -81,6 +81,7 @@ const SAID: [SettingId, string, string][] = [
   ['longwalk', 'The walk to deliver takes a play, however many you carry.', 'Every delivery takes a play.'],
   ['salt', 'They spoil when a Gale comes, and at the Sea wall when the Thaw ends too.', 'They spoil when the Thaw ends, halfway through High summer and when a Gale comes.'],
   ['salt', 'cut blooms spoil when a Gale comes.', 'cut blooms spoil when the Thaw ends, halfway through High summer and when a Gale comes.'],
+  ['salt', 'Fresh goods spoil when a Gale comes; filled', 'Fresh goods spoil when the Thaw ends, halfway through High summer and when a Gale comes; filled'],
   ['turns', 'Delivering earns Bloom, takes off as much Frost and adds 1 Blight.', `Delivering earns Bloom, takes off as much Frost and adds 1 Blight. Serve the same regular twice in a row and the second order earns ${TURNS_LOSS} less.`],
   ['turns', 'the rest are gone when the season ends.', `the rest are gone when the season ends. Deliver to the same regular twice in a row and the second order earns ${TURNS_LOSS} less Bloom.`],
   ['panes', `adds ${GALE_JUMP_PER_BLIGHT} Frost`, `adds ${PANES_FROST} Frost`],
@@ -90,8 +91,16 @@ const SAID: [SettingId, string, string][] = [
   ['bare', 'Empty. Play a seed card', `Empty: it adds ${BARE_FROST} Frost if it stands so when a Gale comes. Play a seed card`],
 ];
 
+// The Sea wall's own salt does the same at every level: it takes fresh goods as
+// the Thaw ends.
+const SEA_SAID: [string, string][] = [
+  ['Fresh goods spoil when a Gale comes; filled', 'Fresh goods spoil when the Thaw ends and when a Gale comes; filled'],
+  ['cut blooms spoil when a Gale comes.', 'cut blooms spoil when the Thaw ends and when a Gale comes.'],
+];
+
 export const inRun = (text: string, run: { house: HouseId; level: number }): string =>
-  SAID.reduce((s, [id, was, is]) => (settingOn(run, id) ? s.replace(was, is) : s), text);
+  (run.house === 'sea' ? SEA_SAID : []).reduce((s, [was, is]) => s.replace(was, is),
+    SAID.reduce((s, [id, was, is]) => (settingOn(run, id) ? s.replace(was, is) : s), text));
 
 export const tipIn = (tip: Tip, run: { house: HouseId; level: number }): Tip => ({
   ...tip, body: inRun(tip.body, run), ...(tip.keywords ? { keywords: tip.keywords.map(([k, d]): [string, string] => [k, inRun(d, run)]) } : {}),
