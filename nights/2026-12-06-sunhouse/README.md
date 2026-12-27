@@ -266,7 +266,12 @@ carries `deliveredTo` (a count and a goods tally per regular) and
 `bloomByYear`/`frostByYear`, filled as you deliver and as each day turns, so
 the summary is drawn from what actually happened and not from a re-run. The
 layout is a two-column grid of ruler lines and a small flex row of columns, so
-it holds at 390x844 and 1280x800 without scrolling.
+it holds at 390x844 and 1280x800 without scrolling. The end page is a column of
+its own: the plate, the tally and the bars scroll inside it when the run's
+record is long, and the two buttons under them hold still at the foot of the
+panel, so a button is never below the fold. On a phone the panel fills the
+screen, so it never slices the Bloom, Frost and Blight row behind it, and a loss
+fits 390x844 whole: a shorter plate and smaller gaps, never smaller text.
 
 ## The sunprints (21 December)
 
@@ -433,7 +438,10 @@ There is **no sound**. The house decided on quiet nights for now.
   storage blocked), the glasshouses, the occasion, a changing crop, the draft, a
   reload that carries the run on, explanations by tap, hold,
   hover and focus, sowing by touch and keyboard, an order filled and delivered,
-  a Gale, a run to its end, and a new run started by touch. It fails on any
+  a Gale, a run to its end, and a new run started by touch. It measures the end
+  page at 390x844 and 320x568, for a loss and a win: both buttons on the screen,
+  the record above them free to scroll, the panel never slicing the Bloom, Frost
+  and Blight row, and no scrolling at all on a loss at 390x844. It fails on any
   text that spills, any control that cannot be reached, a walkthrough box that
   covers its target, the bars out of view after the walkthrough, and any card
   or packet name that wraps inside a word (in hands of 5 and 6 at both sizes).
