@@ -1,0 +1,183 @@
+// Three small faults in what a finger does to this page, checked on the built
+// page with real taps. Run against dist/ (open the browser as the README says):
+//
+//   node tools/taps-check.mjs
+//
+// 1. A double tap on Take must not leave its second tap on Sound, Pause or 2x
+//    once the page has closed under the finger, nor on Ledger or Depot, while a
+//    press meant for one of them goes through at once.
+// 2. Closing the Depot over a finished single yard must leave keyboard focus on
+//    a visible button, not the page body.
+// 3. Send pressed within a moment of a page closing must be shown as not ready,
+//    not just dropped.
+// 4. Take pressed by keyboard must leave focus on Send, at once and once the page
+//    has settled, and Enter there must then send the wave.
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { YARD_ORDER } from '../src/yards.ts';
+
+const require = createRequire(import.meta.url);
+const { chromium } = await import('playwright').catch(() => require('playwright'));
+const site = `file://${join(dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'index.html')}?seed=check`;
+// A shift just past its first yard, at the Depot, with a ticket to take.
+const SHIFT = { v: 1, seed: 'x', levers: [], order: YARD_ORDER, leg: 1, stage: 'choose', picks: [], learned: { shoe: 0, crane: 0, brake: 0, caps: 0 }, habits: [], used: ['shoe'], offer: ['skip', 'racks', 'longbeams'], rerolls: 1, waves: 5, clean: 0 };
+
+let failed = 0;
+const ok = (good, what) => { if (!good) failed += 1; console.log(`${good ? 'ok  ' : 'FAIL'} ${what}`); };
+const text = (tab, sel) => tab.locator(sel).textContent();
+
+const browser = await chromium.launch();
+async function open(w, h) {
+  const tab = await browser.newPage({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true });
+  tab.on('pageerror', (e) => { console.log('  page error:', e.message); failed += 1; });
+  await tab.clock.install();
+  await tab.goto(site);
+  await tab.evaluate(() => localStorage.setItem('switchyard.toured', '1'));
+  return tab;
+}
+/** Put a shift at the Depot, open it and pick the first ticket, so Take is live. */
+async function atDepot(tab) {
+  await tab.evaluate((s) => localStorage.setItem('switchyard.shift', JSON.stringify(s)), SHIFT);
+  await tab.reload();
+  await tab.click('#depot-go');
+  await tab.click('.ticket >> nth=0');
+}
+const aria = (tab) => tab.evaluate(() => ({
+  paused: document.querySelector('#paused').textContent,
+  sound: document.querySelector('#sound').getAttribute('aria-pressed'),
+  speed: document.querySelector('#speed').getAttribute('aria-checked'),
+}));
+
+// 1. A second tap left over from a double tap on Take (phone).
+{
+  const at = '390x844 double tap: ';
+  const tab = await open(390, 844);
+  await atDepot(tab);
+  const take = await tab.locator('#between-take').boundingBox();
+  const pause = await tab.locator('#pause').boundingBox();
+  const x = (Math.max(take.x, pause.x) + Math.min(take.x + take.width, pause.x + pause.width)) / 2;
+  const y = (Math.max(take.y, pause.y) + Math.min(take.y + take.height, pause.y + pause.height)) / 2;
+  const before = await aria(tab);
+  await tab.mouse.dblclick(x, y, { delay: 30 });
+  await tab.waitForTimeout(80);
+  ok(await tab.isHidden('#between'), `${at}the page closes under the second tap`);
+  const after = await aria(tab);
+  ok(JSON.stringify(before) === JSON.stringify(after), `${at}Sound, Pause and 2x are untouched (${JSON.stringify(before)} -> ${JSON.stringify(after)})`);
+  await tab.close();
+}
+
+// A single yard picked with a double tap, where Ledger or Depot lies under it.
+for (const button of ['#ledger-btn', '#yards-btn']) {
+  const at = `390x844 double tap over ${button}: `;
+  const tab = await open(390, 844);
+  await tab.reload();
+  const spot = await tab.evaluate((sel) => {
+    const b = document.querySelector(sel).getBoundingClientRect();
+    const x = b.x + b.width / 2;
+    const y = b.y + b.height / 2;
+    const depot = document.querySelector('#depot');
+    for (const plan of document.querySelectorAll('.plan')) {
+      const p = plan.getBoundingClientRect();
+      depot.scrollTop += p.y + p.height / 2 - y;
+      if (document.elementFromPoint(x, y)?.closest('.plan')) return { x, y };
+      depot.scrollTop = 0;
+    }
+    return null;
+  }, button);
+  ok(spot !== null, `${at}a yard can lie over it`);
+  if (spot) {
+    await tab.mouse.dblclick(spot.x, spot.y, { delay: 30 });
+    await tab.waitForTimeout(80);
+    ok(await tab.isHidden('#depot') && await tab.isHidden('#ledger'), `${at}the yard opens and nothing opens over it`);
+    await tab.clock.runFor(700);
+    await tab.mouse.click(spot.x, spot.y);
+    ok(await tab.isVisible('#depot') || await tab.isVisible('#ledger'), `${at}a tap there a moment later opens it`);
+  }
+  await tab.close();
+}
+
+// A press that is meant, right after a page closes, is not lost.
+for (const [sel, name] of [['#sound', 'sound'], ['#pause', 'paused'], ['#speed', 'speed']]) {
+  const tab = await open(390, 844);
+  await atDepot(tab);
+  const { x, y, width, height } = await tab.locator('#between-take').boundingBox();
+  await tab.mouse.click(x + width - 10, y + height / 2);
+  const before = await aria(tab);
+  await tab.click(sel);
+  const soon = await tab.locator('#send').getAttribute('aria-disabled') === 'true' || sel === '#pause';
+  await tab.waitForTimeout(80);
+  const after = await aria(tab);
+  ok(soon && before[name] !== after[name], `390x844 ${sel} pressed at once after Take still works (${before[name]} -> ${after[name]})`);
+  await tab.close();
+}
+
+// 2. Send right after a page closes is shown as not ready (phone). It is only
+// aria-disabled, never really disabled, so it can still take and keep focus.
+{
+  const at = '390x844 Send: ';
+  const tab = await open(390, 844);
+  await atDepot(tab);
+  await tab.click('#between-take');
+  const label = await tab.locator('#send').innerText();
+  ok(/send wave/i.test(label), `${at}still reads Send wave (${label.replace(/\s+/g, ' ')})`);
+  const deaf = await tab.locator('#send').getAttribute('aria-disabled');
+  ok(deaf === 'true', `${at}is shown as not ready in the moment after the page closes`);
+  const really = await tab.evaluate(() => document.querySelector('#send').disabled);
+  ok(really === false, `${at}is not really disabled, so it can take focus`);
+  await tab.clock.runFor(700);
+  const ready = await tab.locator('#send').getAttribute('aria-disabled');
+  ok(ready === 'false', `${at}is ready again a moment later`);
+  await tab.close();
+}
+
+// 3. Take pressed by keyboard leaves focus on Send at once and once it settles,
+// and Enter then sends the wave (a wave on the rails, not just a ready button).
+{
+  const at = '1280x800 keyboard Take: ';
+  const tab = await open(1280, 800);
+  await atDepot(tab);
+  await tab.locator('#between-take').focus();
+  await tab.keyboard.press('Enter');
+  const atOnce = await tab.evaluate(() => document.activeElement?.id || '-');
+  ok(atOnce === 'send', `${at}focus lands on Send at once (got ${atOnce})`);
+  await tab.clock.runFor(700);
+  const settled = await tab.evaluate(() => document.activeElement?.id || '-');
+  ok(settled === 'send', `${at}focus stays on Send once it settles (got ${settled})`);
+  const before = await tab.locator('#send-sub').textContent();
+  await tab.keyboard.press('Enter');
+  const after = await tab.locator('#send-sub').textContent();
+  ok(before !== after && /left$/.test(after), `${at}Enter then sends the wave (${before} -> ${after})`);
+  await tab.close();
+}
+
+// 4. The Depot closed over a finished single yard (phone).
+{
+  const at = '390x844 depot close: ';
+  const tab = await open(390, 844);
+  await tab.reload();
+  await tab.click('.plan');
+  await tab.clock.runFor(700); // let the board settle before reaching for a control
+  await tab.click('#speed');
+  const t0 = Date.now();
+  for (let i = 0; i < 5000 && await tab.isHidden('#over'); i += 1) {
+    // Press Send in the page itself: a frozen clock makes Playwright's own
+    // actionability wait for an enabled button that will never come.
+    await tab.evaluate(() => { const b = document.querySelector('#send'); if (b && !b.disabled) b.click(); });
+    await tab.clock.runFor(2000);
+  }
+  ok(await tab.isVisible('#over'), `${at}a single yard is finished (${Math.round((Date.now() - t0) / 1000)}s)`);
+  await tab.click('#over-yards');
+  ok(await tab.isVisible('#depot'), `${at}the Depot opens over it`);
+  await tab.click('#depot-close');
+  const focus = await tab.evaluate(() => {
+    const a = document.activeElement;
+    return { tag: a?.tagName || '', id: a?.id || '', visible: !!(a && a.getClientRects().length > 0) };
+  });
+  ok(focus.tag === 'BUTTON' && focus.visible, `${at}focus lands on a visible button (got ${focus.tag}#${focus.id || '-'})`);
+  await tab.close();
+}
+
+await browser.close();
+console.log(failed ? `FAILED ${failed}` : 'all ok');
+process.exit(failed ? 1 : 0);

@@ -610,7 +610,8 @@ button:focus-visible,
   background: var(--red-down);
 }
 
-.send:disabled {
+.send:disabled,
+.send[aria-disabled='true'] {
   color: var(--cream);
   background: var(--panel);
   cursor: default;
@@ -662,7 +663,7 @@ button:focus-visible,
     background: #315767;
   }
 
-  .send:hover:not(:disabled):not(:active) {
+  .send:hover:not(:disabled):not([aria-disabled='true']):not(:active) {
     background: #d2452f;
   }
 }

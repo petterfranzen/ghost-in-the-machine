@@ -5184,13 +5184,15 @@
     say(scrapBtn, `Scrap +${scrapValue(m, state.rules)}`);
   }
   function paintSend() {
-    const ready = canSend(state) && !state.paused;
+    const can = canSend(state) && !state.paused;
+    const ready = can && !settling();
     const left = wagonsLeft(state);
     const bonus = earlyBonus(state);
-    if (sendBtn.disabled !== !ready) sendBtn.disabled = !ready;
-    say(sendText, state.paused ? "Paused" : ready ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
+    if (sendBtn.disabled !== !can) sendBtn.disabled = !can;
+    able(sendBtn, ready);
+    say(sendText, state.paused ? "Paused" : can ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
     const early = bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ""}` : `${left} left`;
-    say(sendSub, state.paused ? "Resume to send" : state.phase === "rest" ? "When ready" : ready ? early : `${left} left`);
+    say(sendSub, state.paused ? "Resume to send" : state.phase === "rest" ? "When ready" : can ? early : `${left} left`);
     flag(sendBtn, "send--early", state.phase === "wave" && ready);
     const share = state.phase === "rest" || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / state.rules.earlySeconds);
     const fill = `scaleX(${share.toFixed(3)})`;
@@ -5439,6 +5441,19 @@
   var turnTimer = 0;
   var opened = -Infinity;
   var DOUBLE_TAP = 600;
+  var settling = () => performance.now() - opened < DOUBLE_TAP;
+  var tap = { x: 0, y: 0, at: -Infinity };
+  var TAP_REACH = 48;
+  function dropSecondTap(event) {
+    if (event.detail === 0) return;
+    const now = performance.now();
+    if (settling() && now - tap.at < DOUBLE_TAP && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) <= TAP_REACH) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    tap = { x: event.clientX, y: event.clientY, at: now };
+  }
   function seal() {
     const top = pageUp() ? "page" : !ledger.hidden ? ledger : !over.hidden ? over : null;
     document.querySelectorAll(".hud, .yard, .hint, .side, .tour, .over, .ledger").forEach((n) => {
@@ -5578,6 +5593,7 @@
     if (depot.hidden || !begun) return;
     turnTo(null);
     if (state.leg && settled) showShift();
+    else if (!over.hidden) el("#over-yards").focus({ preventScroll: true });
     else el("#yards-btn").focus();
   }
   function goShift() {
@@ -5727,6 +5743,7 @@
     }
   }
   function wire() {
+    document.addEventListener("click", dropSecondTap, true);
     tourNext.addEventListener("click", () => tourStep(tourAt + 1));
     el("#tour-skip").addEventListener("click", closeTour);
     el("#ledger-btn").addEventListener("click", openLedger);
@@ -5787,7 +5804,7 @@
       if (event.repeat) event.preventDefault();
     });
     sendBtn.addEventListener("click", () => {
-      if (performance.now() - opened < DOUBLE_TAP) return;
+      if (settling()) return;
       sendWave(state);
       paint();
     });

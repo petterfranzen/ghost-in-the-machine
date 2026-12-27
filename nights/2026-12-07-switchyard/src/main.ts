@@ -243,13 +243,21 @@ function paintPanel(): void {
 /** The button sends a wave when it may, says what sending early pays, and while the
  *  last wave is still rolling on it counts the wagons down. */
 function paintSend(): void {
-  const ready = canSend(state) && !state.paused;
+  // Send goes deaf, and shows it, for a moment after a page closes: the second tap
+  // of the double tap that closed it must not send a wave. It must still take and
+  // keep focus over that moment, so it is only marked not-ready (aria-disabled),
+  // never really disabled: a disabled button drops focus, so a keyboard that pressed
+  // Take would land on the body. The click handler guards with settling(); a real
+  // "cannot send" (no wave, paused) still disables it as before.
+  const can = canSend(state) && !state.paused;
+  const ready = can && !settling();
   const left = wagonsLeft(state);
   const bonus = earlyBonus(state);
-  if (sendBtn.disabled !== !ready) sendBtn.disabled = !ready;
-  say(sendText, state.paused ? 'Paused' : ready ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
+  if (sendBtn.disabled !== !can) sendBtn.disabled = !can;
+  able(sendBtn, ready);
+  say(sendText, state.paused ? 'Paused' : can ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
   const early = bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ''}` : `${left} left`;
-  say(sendSub, state.paused ? 'Resume to send' : state.phase === 'rest' ? 'When ready' : ready ? early : `${left} left`);
+  say(sendSub, state.paused ? 'Resume to send' : state.phase === 'rest' ? 'When ready' : can ? early : `${left} left`);
   flag(sendBtn, 'send--early', state.phase === 'wave' && ready);
   const share = state.phase === 'rest' || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / state.rules.earlySeconds);
   const fill = `scaleX(${share.toFixed(3)})`;
@@ -518,10 +526,28 @@ const pageUp = (): boolean => !depot.hidden || !between.hidden || !end.hidden ||
 let pausedBefore = false;
 /** Counts down to the page that follows a yard; 0 when nothing is on its way. */
 let turnTimer = 0;
-/** When the board last came out from under a page, and how long Send then waits: the
- *  second tap of a double tap on that page must not send a wave. */
+/** When the board last came out from under a page, and how long it then settles: the
+ *  second tap of a double tap that closed the page must do nothing. */
 let opened = -Infinity;
 const DOUBLE_TAP = 600;
+/** Is the board still settling from a page that just closed? Send waits it out. */
+const settling = (): boolean => performance.now() - opened < DOUBLE_TAP;
+/** The last tap that counted, and how far from it, in px, its second tap may land. */
+let tap = { x: 0, y: 0, at: -Infinity };
+const TAP_REACH = 48;
+
+/** Let go of the second tap of a double tap that closed a page, whatever button it
+ *  lands on. A press anywhere else, or from the keyboard, is meant and goes through. */
+function dropSecondTap(event: MouseEvent): void {
+  if (event.detail === 0) return; // a key, not a finger
+  const now = performance.now();
+  if (settling() && now - tap.at < DOUBLE_TAP && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) <= TAP_REACH) {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
+  tap = { x: event.clientX, y: event.clientY, at: now };
+}
 
 /** Only what lies on top can be reached, with a key as much as with a finger. */
 function seal(): void {
@@ -690,6 +716,8 @@ function closeDepot(): void {
   turnTo(null);
   // A yard of the shift that ended behind this page still has its page to show.
   if (state.leg && settled) showShift();
+  // A finished single yard leaves its own page up; its button, not the covered one.
+  else if (!over.hidden) el('#over-yards').focus({ preventScroll: true });
   else el('#yards-btn').focus();
 }
 
@@ -866,6 +894,7 @@ function hear(step: number): void {
 }
 
 function wire(): void {
+  document.addEventListener('click', dropSecondTap, true);
   tourNext.addEventListener('click', () => tourStep(tourAt + 1));
   el('#tour-skip').addEventListener('click', closeTour);
   el('#ledger-btn').addEventListener('click', openLedger);
@@ -925,7 +954,7 @@ function wire(): void {
   // Enter held down since the page before would press Send over and over.
   sendBtn.addEventListener('keydown', (event) => { if (event.repeat) event.preventDefault(); });
   sendBtn.addEventListener('click', () => {
-    if (performance.now() - opened < DOUBLE_TAP) return;
+    if (settling()) return;
     sendWave(state);
     paint();
   });
