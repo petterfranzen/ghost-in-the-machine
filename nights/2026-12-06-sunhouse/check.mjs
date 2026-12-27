@@ -516,7 +516,9 @@ check(still === slow, 'playing without motion gives another page');
 {
   const { context, page: p } = await open(PHONE);
   await p.click('[data-start]');
+  await p.waitForTimeout(200); // the first morning is drawn before the presses
   const day = await p.evaluate(() => { for (let i = 0; i < 4; i += 1) { document.querySelector('[data-end]').click(); document.querySelector('[data-choose]')?.click(); } return document.querySelector('.when__season').textContent; });
+  await p.waitForTimeout(100); // the packets are drawn by now, and were not taken
   check(/2\/5/.test(day) && (await count(p, '[data-choose]')) === 3, `quick presses of End the day led to "${day}"`);
   await tap(p, '[data-choose="0"]');
   await click(p, '[data-end]');
@@ -629,14 +631,43 @@ for (const [width, height] of [[390, 844], [320, 568]]) for (const [frost, win] 
 }
 
 // Every card fits its box, in the hand and in a draft, at phone and desktop size.
+// A narrow phone lays six or seven cards out in two rows (render.ts: handRows),
+// so the rows to stress are the ones the game really gives them.
 const bundle = await esbuild.build({
   stdin: { contents: `
-    import { cardHtml, plateSize, renderShell } from './src/render.ts';
+    import { cardHtml, handRows, plateSize, renderShell, rowHtml } from './src/render.ts';
     import { cardAs, CARDS, PAGES, STRAINS } from './src/cards.ts';
     import { newRun } from './src/garden.ts';
     const plain = Object.values(CARDS).map((c) => [c, {}]);
-    const grown = Object.entries(STRAINS).flatMap(([crop, two]) => two.map((x) => [cardAs(crop, { [crop]: x.id }), { [crop]: x.id }]));
-    window.__allCards = (draft) => [...plain, ...grown].map(([c, strains], i) => cardHtml(c, draft ? { choice: i, strains } : { index: i, strains })).join('');
+    const grown = Object.entries(STRAINS).flatMap(([crop, two]) => two.map((x) => [cardAs(crop, { [crop]: x.id }), { [crop]: x.id }, crop]));
+    const everyCard = [...plain, ...grown];
+    // A narrow phone held upright lays a hand of six or seven out in two rows
+    // (main.ts holds the same query, so the check sees what the game sees).
+    const narrow = () => matchMedia('(max-width: 599px) and (min-height: 480px)').matches;
+    window.__cardList = (draft) => everyCard.map(([c, strains], i) => cardHtml(c, draft ? { choice: i, strains } : { index: i, strains }));
+    window.__allCards = (draft) => window.__cardList(draft).join('');
+    window.__rows = rowHtml;
+    window.__handRows = (n) => handRows(n, narrow());
+    // The n cards with the longest names, one to a crop, to stress a narrow box.
+    window.__longest = (n) => {
+      const taken = new Set(), strains = {}, ids = [];
+      for (const [c, st, crop = c.id] of everyCard.slice().sort((a, b) => b[0].name.length - a[0].name.length)) {
+        if (taken.has(crop) || ids.length >= n) continue;
+        taken.add(crop); ids.push(c.id); Object.assign(strains, st);
+      }
+      return { ids, strains };
+    };
+    // A whole play screen, so the game itself lays the hand out.
+    window.__play = (hand) => {
+      const run = newRun(5);
+      run.pending = [];
+      run.strains = hand.strains;
+      run.hand = hand.ids;
+      const wide = innerWidth >= 900;
+      const view = { screen: 'play', run, sheet: null, toast: null, coach: null, selected: null, deckOpen: false, pulse: [],
+        finePointer: wide, wide, narrow: narrow(), plate: plateSize(innerWidth, innerHeight) };
+      document.getElementById('app').innerHTML = renderShell(view);
+    };
     // Every two almanac pages a third year can hold (one a year, earned), in each season: which names are cut short?
     window.__cutPages = () => {
       const cut = new Set();
@@ -659,38 +690,67 @@ for (const options of [PHONE, DESKTOP, { ...PHONE, viewport: { width: 844, heigh
   const { context, page: p } = await open(options);
   await p.addScriptTag({ content: bundle.outputFiles[0].text });
   const cut = await p.evaluate(() => window.__cutPages());
-  check(cut.length === 0, `almanac page names cut short at ${options.viewport.width}px: ${cut.join(', ')}`);
-  for (const perRow of [5, 6, 7]) {
-  const spill = await p.evaluate((perRow) => {
-    const rows = [];
-    document.getElementById('app').innerHTML = `<footer class="hand-area"><div class="hand">${window.__allCards(false)}</div></footer><div class="sheet sheet--choice"><div class="choices">${window.__allCards(true)}</div></div>`;
-    // Lay them out five to a row, as in a real hand.
-    const hand = document.querySelector('.hand');
-    const cards = [...hand.children];
-    hand.innerHTML = '';
-    for (let i = 0; i < cards.length; i += perRow) {
-      const row = document.createElement('div');
-      row.className = perRow > 6 ? 'hand hand--full' : 'hand';
-      row.style.setProperty('--n', perRow);
-      cards.slice(i, i + perRow).forEach((c) => row.appendChild(c));
-      rows.push(row);
+  const width = options.viewport.width;
+  check(cut.length === 0, `almanac page names cut short at ${width}px: ${cut.join(', ')}`);
+  const narrow = await p.evaluate(() => window.__handRows(7).length > 1);
+  // The rows a hand here really gets: five to a row where it is one row, and
+  // each of the two rows where a phone splits a hand of six or seven.
+  const perRows = await p.evaluate(() => [...new Set([5, 6, 7].flatMap((n) => window.__handRows(n)))]);
+  for (const perRow of perRows) {
+    const split = perRow < 5; // a phone splits a hand into rows of four and three
+    const spill = await p.evaluate(([perRow, split]) => {
+      const cards = window.__cardList(false);
+      const bars = [];
+      for (let i = 0; i < cards.length; i += perRow) bars.push(Math.min(perRow, cards.length - i));
+      const hand = split
+        ? `<div class="hand hand--split" data-hand>${window.__rows(cards, bars)}</div>`
+        : bars.map((size, k) => `<div class="hand" data-hand style="--n:${size}">${cards.slice(k * perRow, k * perRow + size).join('')}</div>`).join('');
+      document.getElementById('app').innerHTML = `<footer class="hand-area">${hand}</footer><div class="sheet sheet--choice"><div class="choices">${window.__allCards(true)}</div></div>`;
+      // And the packets three to a row, as in a real draft.
+      const choices = document.querySelector('.choices');
+      const packets = [...choices.children];
+      choices.replaceWith(...Array.from({ length: Math.ceil(packets.length / 3) }, (_, i) => {
+        const row = document.createElement('div');
+        row.className = 'choices';
+        packets.slice(i * 3, i * 3 + 3).forEach((c) => row.appendChild(c));
+        return row;
+      }));
+      return [...document.querySelectorAll('.card')].filter((c) => [...c.children].some((k) => k.scrollWidth > k.clientWidth + 1 || k.getBoundingClientRect().bottom > c.getBoundingClientRect().bottom + 1))
+        .map((c) => c.querySelector('.card__name').textContent);
+    }, [perRow, split]);
+    check(spill.length === 0, `cards spill at ${width}px, ${perRow} to a row: ${[...new Set(spill)].join(', ')}`);
+    const broken = await brokenWords(p);
+    check(broken.length === 0, `card names break inside a word at ${width}px, ${perRow} to a row: ${broken.join(' | ')} [${await nameSizes(p)}]`);
+  }
+  // A whole hand of five, six and seven, laid out by the game itself: it fits
+  // the screen, keeps its names whole, and on a phone six or seven take two
+  // rows with a card of 44px and a name of 14px apiece.
+  for (const size of [5, 6, 7]) {
+    const fit = await p.evaluate((size) => {
+      window.__play(window.__longest(size));
+      const cards = [...document.querySelectorAll('[data-hand] .card')];
+      const box = (el) => el.getBoundingClientRect();
+      const rects = cards.map(box);
+      const names = cards.map((c) => parseFloat(getComputedStyle(c.querySelector('.card__name')).fontSize));
+      return {
+        cards: cards.length,
+        rows: new Set(rects.map((r) => r.top.toFixed(0))).size,
+        width: Math.min(...rects.map((r) => r.width)), height: Math.min(...rects.map((r) => r.height)),
+        name: Math.min(...names),
+        spill: cards.filter((c) => [...c.children].some((k) => k.scrollWidth > k.clientWidth + 1)).map((c) => c.querySelector('.card__name').textContent.replace(/\u00ad/g, '')),
+        sideways: document.documentElement.scrollWidth - innerWidth,
+      };
+    }, size);
+    check(fit.cards === size, `a hand of ${size} at ${width}px draws ${fit.cards} cards`);
+    check(fit.spill.length === 0, `a hand of ${size} at ${width}px spills: ${[...new Set(fit.spill)].join(', ')}`);
+    check(fit.sideways <= 0, `a hand of ${size} at ${width}px scrolls sideways by ${fit.sideways}px`);
+    if (narrow) check(fit.rows === (size > 5 ? 2 : 1), `a hand of ${size} at ${width}px is drawn in ${fit.rows} rows`);
+    if (narrow && size > 5) {
+      check(fit.width >= 44 && fit.height >= 44, `a hand of ${size} at ${width}px leaves a card ${fit.width.toFixed(0)}x${fit.height.toFixed(0)}px`);
+      check(fit.name >= 14, `a hand of ${size} at ${width}px sets a name at ${fit.name}px`);
     }
-    hand.replaceWith(...rows);
-    // And the packets three to a row, as in a real draft.
-    const choices = document.querySelector('.choices');
-    const packets = [...choices.children];
-    choices.replaceWith(...Array.from({ length: Math.ceil(packets.length / 3) }, (_, i) => {
-      const row = document.createElement('div');
-      row.className = 'choices';
-      packets.slice(i * 3, i * 3 + 3).forEach((c) => row.appendChild(c));
-      return row;
-    }));
-    return [...document.querySelectorAll('.card')].filter((c) => [...c.children].some((k) => k.scrollWidth > k.clientWidth + 1 || k.getBoundingClientRect().bottom > c.getBoundingClientRect().bottom + 1))
-      .map((c) => c.querySelector('.card__name').textContent);
-  }, perRow);
-  check(spill.length === 0, `cards spill at ${options.viewport.width}px, ${perRow} to a row: ${[...new Set(spill)].join(', ')}`);
-  const broken = await brokenWords(p);
-  check(broken.length === 0, `card names break inside a word at ${options.viewport.width}px, ${perRow} to a row: ${broken.join(' | ')} [${await nameSizes(p)}]`);
+    const broken = await brokenWords(p);
+    check(broken.length === 0, `a hand of ${size} at ${width}px breaks a name: ${broken.join(' | ')} [${await nameSizes(p)}]`);
   }
   await context.close();
 }
@@ -699,4 +759,4 @@ server.close();
 
 if (errors.length) { console.log('console errors:\n  ' + errors.join('\n  ')); process.exit(1); }
 if (fail.length) { console.log('FAILED:\n  ' + fail.join('\n  ')); process.exit(1); }
-console.log('smoke check passed: walkthrough (never covering its target, remembered, and fine without storage), the phone tally, news in the hint line, no name broken inside a word, glasshouses, occasions, strains, the plan and the draft, a saved run carried on, explanations by tap, hold, hover and focus, sowing by touch and keyboard, an order filled and delivered, a Gale, a run to its end and a new one by touch, every text fits, at both sizes every planter, card, good and order in plain sight without scrolling, and motion that changes nothing, leaves nothing behind, never blocks and stays off when asked');
+console.log('smoke check passed: walkthrough (never covering its target, remembered, and fine without storage), the phone tally, news in the hint line, no name broken inside a word, glasshouses, occasions, strains, the plan and the draft, a saved run carried on, explanations by tap, hold, hover and focus, sowing by touch and keyboard, an order filled and delivered, a Gale, a run to its end and a new one by touch, every text fits, six and seven cards in two rows on a phone, at both sizes every planter, card, good and order in plain sight without scrolling, and motion that changes nothing, leaves nothing behind, never blocks and stays off when asked');

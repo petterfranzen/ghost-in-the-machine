@@ -337,7 +337,10 @@ reproduces it byte for byte.
 
 - **Tap a card** to pick it, then tap a glowing planter (seeds and practices).
   Prune plays at once. Compost asks for a card from your hand to remove.
-  **Hold** a card to read it.
+  **Hold** a card to read it. A hand of six or seven (a `Long light` year, or a
+  `Scented pea` that drew two into a hand of four) takes two rows on a narrow
+  phone: four and three, or three and three. Every card keeps its print, its
+  whole name and a tap target of its own.
 - **Tap a ripe planter** to harvest it into the larder. What just happened is
   told in the line above your hand, so it never covers the page.
 - On a phone, the three gauges stay in sight in a row under the header.
@@ -411,6 +414,21 @@ Estimated minutes count 10 s a day, 6 s a card play, 3 s for each quick tap and
 20 s for each choice. Median days are for the whole run, won or lost; a lost run
 is shorter.
 
+The hand is the one part of the page that holds a number of things nobody chose
+in advance, and five in a row is the rule of the house. At 320px a row of seven
+gives each card 38px, inside the 44px a finger needs, and its name breaks inside
+a word. So on a narrow phone held upright — `max-width: 599px and min-height:
+480px`, one query, written the same way in `main.ts` and the stylesheet —
+`handRows` splits a hand of six or seven into two rows, four and three or three
+and three, and `rowHtml` lays the cards out in them. Each card keeps a 20px
+print of its plant, its name at 14px or more and a tap target of its own. The
+hand ends up 4px taller than the old single row at 320x568, so the board and the
+day's end stay where they were. Cards are containers (`container-type:
+inline-size`), so a name is sized from the width of its own card, not the
+window's. A name breaks only at a soft hyphen (`Chamo-mile`), and `check.mjs`
+asks the game's own `handRows` which rows a hand gets, so the widths it tests are
+the widths a player meets.
+
 There is **no sound**. The house decided on quiet nights for now.
 
 ## Tests and checks
@@ -444,7 +462,12 @@ There is **no sound**. The house decided on quiet nights for now.
   and Blight row, and no scrolling at all on a loss at 390x844. It fails on any
   text that spills, any control that cannot be reached, a walkthrough box that
   covers its target, the bars out of view after the walkthrough, and any card
-  or packet name that wraps inside a word (in hands of 5 and 6 at both sizes).
+  or packet name that wraps inside a word, at the widths a hand really gives a
+  card: the single row of five, four or three a phone lays a hand out in. It then
+  draws a whole hand of five, six and seven with the game's own renderer, the
+  longest-named cards to a crop, and checks that it fits, that nothing scrolls
+  sideways, and that on a phone six or seven take two rows with a card of 44px
+  and a name of 14px apiece.
   Long names may break only at a soft hyphen between syllables (Chamo-mile).
   On fourteen turns at 390x844 and twelve days at 1280x800 it also checks, before
   anything scrolls, that every planter label, card and larder cell is on the

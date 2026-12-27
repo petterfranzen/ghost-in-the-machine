@@ -1965,6 +1965,16 @@
     const lost = [bare && `empty planters add ${bare}${NB}Frost`, rots.length && `${plural(rots.length, "crop")} ${rots.length === 1 ? "rots" : "rot"}`, spoils && `${plural(spoils, "fresh good")} ${spoils === 1 ? "spoils" : "spoil"}`].filter(Boolean).join(", ");
     return lost && `${gale ? "Gale" : "Salt air"} tonight: ${lost}.`;
   }
+  var handRows = (n, narrow) => narrow && n > 5 ? [Math.ceil(n / 2), Math.floor(n / 2)] : [Math.max(5, n)];
+  function rowHtml(cards, rows) {
+    if (rows.length === 1) return cards.join("");
+    let at = 0;
+    return rows.map((size) => {
+      const row = cards.slice(at, at + size);
+      at += size;
+      return `<div class="hand__row" style="--n:${size}">${row.join("")}</div>`;
+    }).join("");
+  }
   function handArea(v) {
     const r = v.run;
     const left = playsLeft(r);
@@ -1976,7 +1986,8 @@
       selected: v.selected === i,
       target: compostPick && i !== v.selected,
       dim: v.selected === null && left < playCost(r, id)
-    })).join("");
+    }));
+    const rows = handRows(cards.length, Boolean(v.narrow));
     const tap = v.finePointer ? "Click" : "Tap";
     let hint;
     if (sel) hint = compostPick ? `${tap} a card to compost it for good${v.wide ? ", or Compost again to cancel" : ""}.` : `${tap} a glowing planter for ${cardAs(sel.id, r.strains).name}${v.wide ? ", or the card again to cancel" : ""}.`;
@@ -1988,7 +1999,7 @@
     const dots = Array.from({ length: playsPerDay(r) }, (_, k) => `<i class="${k < left ? "on" : ""}"></i>`).join("");
     return `<footer class="hand-area${away ? " is-away" : ""}" data-coach="hand">
     <p class="hint${news ? " hint--news" : !sel && warning(r) ? " hint--warn" : ""}" aria-live="polite">${esc(news ? v.toast ?? "" : hint)}</p>
-    <div class="hand${r.hand.length > 6 ? " hand--full" : ""}" data-hand style="--n:${Math.max(5, r.hand.length)}">${cards || `<p class="hand__empty">${r.pending.length ? "" : "No cards left in hand."}</p>`}</div>
+    <div class="hand${rows.length > 1 ? " hand--split" : r.hand.length > 6 ? " hand--full" : ""}" data-hand style="--n:${rows[0]}">${cards.length ? rowHtml(cards, rows) : `<p class="hand__empty">${r.pending.length ? "" : "No cards left in hand."}</p>`}</div>
     <div class="actions">
       <span class="plays" aria-label="${plural(left, "play")} left today"><span class="plays__dots" aria-hidden="true">${dots}</span><span class="plays__text">${plural(left, "play")}<span class="plays__left"> left</span></span></span>
       ${hides(v, "stove") ? "" : `<button class="stove${canStoke(r) ? "" : " is-out"}" type="button" data-stoke data-tip="stove" aria-label="Light the stove: takes one play, Frost minus ${STOVE_WARMTH}. Once a day.">${flameSvg()}<span class="stove__words"><b>Stove</b><span>Frost${NB}\u2212${STOVE_WARMTH}</span></span></button>`}
@@ -2277,6 +2288,7 @@
   var picked = levelFor(house, best);
   var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
   var wideView = window.matchMedia("(min-width: 900px)");
+  var narrowView = window.matchMedia("(max-width: 599px) and (min-height: 480px)");
   var startShare = () => {
     const won = winsOf(best).length > 0;
     if (window.innerHeight < 480) return 0.36;
@@ -2297,7 +2309,7 @@
     const raw = new URLSearchParams(location.search).get("seed");
     return raw ? hashSeed(raw) : null;
   };
-  var view = () => ({ screen, run, sheet, toast, coach, selected, deckOpen, planOpen, rulesOpen, hidden: hiddenParts(run, seen), house, saved, pulse, best, level: picked, orderPage, finePointer: finePointer.matches, wide: wideView.matches, plate: plate() });
+  var view = () => ({ screen, run, sheet, toast, coach, selected, deckOpen, planOpen, rulesOpen, hidden: hiddenParts(run, seen), house, saved, pulse, best, level: picked, orderPage, finePointer: finePointer.matches, wide: wideView.matches, narrow: narrowView.matches, plate: plate() });
   var lastDialog = "";
   var returnTo = null;
   function focusSelector(el) {
@@ -2315,7 +2327,7 @@
     const scroller = root.querySelector("[data-scroll]");
     const scrollTop = scroller ? scroller.scrollTop : 0;
     const strips = [...root.querySelectorAll(".regular__orders")].map((el) => el.scrollLeft);
-    laidOut = `${wideView.matches}|${plate()}`;
+    laidOut = `${wideView.matches}|${narrowView.matches}|${plate()}`;
     fx.before();
     root.innerHTML = renderShell(view());
     hideTip();

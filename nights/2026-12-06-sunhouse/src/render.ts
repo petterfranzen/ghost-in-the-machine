@@ -46,6 +46,7 @@ export interface View {
   pulse: string[]; // bars that just moved
   finePointer: boolean; // a mouse: say "click", not "tap"
   wide?: boolean; // a desktop-width viewport: village beside the garden, one row of planters
+  narrow?: boolean; // a narrow phone in portrait: a hand of six or seven takes two rows
   plate?: [number, number]; // the glasshouse plate in px, as the window allows (plateSize)
   level?: number; // the level picked on the first page
   orderPage?: Partial<Record<RegularId, number>>; // a phone: which order each regular's arrow-list is showing
@@ -357,6 +358,23 @@ function warning(r: Run): string {
   return lost && `${gale ? 'Gale' : 'Salt air'} tonight: ${lost}.`;
 }
 
+// The rows a hand is laid out in. On a narrow phone six or seven cards take
+// two rows, so every card keeps its print, its name and a tap target of its
+// own; five or fewer stay the one row they have always been.
+export const handRows = (n: number, narrow: boolean): number[] =>
+  (narrow && n > 5 ? [Math.ceil(n / 2), Math.floor(n / 2)] : [Math.max(5, n)]);
+
+// The cards of a hand, in the rows handRows gives, or one row as they came.
+export function rowHtml(cards: string[], rows: number[]): string {
+  if (rows.length === 1) return cards.join('');
+  let at = 0;
+  return rows.map((size) => {
+    const row = cards.slice(at, at + size);
+    at += size;
+    return `<div class="hand__row" style="--n:${size}">${row.join('')}</div>`;
+  }).join('');
+}
+
 function handArea(v: View): string {
   const r = v.run;
   const left = playsLeft(r);
@@ -365,7 +383,8 @@ function handArea(v: View): string {
   const cards = r.hand.map((id, i) => cardHtml(cardAs(id, r.strains, r.pages), {
     strains: r.strains, index: i, selected: v.selected === i, target: compostPick && i !== v.selected,
     dim: v.selected === null && left < playCost(r, id),
-  })).join('');
+  }));
+  const rows = handRows(cards.length, Boolean(v.narrow));
   const tap = v.finePointer ? 'Click' : 'Tap';
   let hint: string;
   if (sel) hint = compostPick ? `${tap} a card to compost it for good${v.wide ? ', or Compost again to cancel' : ''}.` : `${tap} a glowing planter for ${cardAs(sel.id, r.strains).name}${v.wide ? ', or the card again to cancel' : ''}.`;
@@ -378,7 +397,7 @@ function handArea(v: View): string {
   const dots = Array.from({ length: playsPerDay(r) }, (_, k) => `<i class="${k < left ? 'on' : ''}"></i>`).join('');
   return `<footer class="hand-area${away ? ' is-away' : ''}" data-coach="hand">
     <p class="hint${news ? ' hint--news' : !sel && warning(r) ? ' hint--warn' : ''}" aria-live="polite">${esc(news ? v.toast ?? '' : hint)}</p>
-    <div class="hand${r.hand.length > 6 ? ' hand--full' : ''}" data-hand style="--n:${Math.max(5, r.hand.length)}">${cards || `<p class="hand__empty">${r.pending.length ? '' : 'No cards left in hand.'}</p>`}</div>
+    <div class="hand${rows.length > 1 ? ' hand--split' : r.hand.length > 6 ? ' hand--full' : ''}" data-hand style="--n:${rows[0]}">${cards.length ? rowHtml(cards, rows) : `<p class="hand__empty">${r.pending.length ? '' : 'No cards left in hand.'}</p>`}</div>
     <div class="actions">
       <span class="plays" aria-label="${plural(left, 'play')} left today"><span class="plays__dots" aria-hidden="true">${dots}</span><span class="plays__text">${plural(left, 'play')}<span class="plays__left"> left</span></span></span>
       ${hides(v, 'stove') ? '' : `<button class="stove${canStoke(r) ? '' : ' is-out'}" type="button" data-stoke data-tip="stove" aria-label="Light the stove: takes one play, Frost minus ${STOVE_WARMTH}. Once a day.">${flameSvg()}<span class="stove__words"><b>Stove</b><span>Frost${NB}−${STOVE_WARMTH}</span></span></button>`}
