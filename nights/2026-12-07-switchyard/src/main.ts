@@ -255,9 +255,9 @@ function paintSend(): void {
   const bonus = earlyBonus(state);
   if (sendBtn.disabled !== !can) sendBtn.disabled = !can;
   able(sendBtn, ready);
-  say(sendText, state.paused ? 'Paused' : ready ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
+  say(sendText, state.paused ? 'Paused' : can ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
   const early = bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ''}` : `${left} left`;
-  say(sendSub, state.paused ? 'Resume to send' : state.phase === 'rest' ? 'When ready' : ready ? early : `${left} left`);
+  say(sendSub, state.paused ? 'Resume to send' : state.phase === 'rest' ? 'When ready' : can ? early : `${left} left`);
   flag(sendBtn, 'send--early', state.phase === 'wave' && ready);
   const share = state.phase === 'rest' || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / state.rules.earlySeconds);
   const fill = `scaleX(${share.toFixed(3)})`;
@@ -526,14 +526,28 @@ const pageUp = (): boolean => !depot.hidden || !between.hidden || !end.hidden ||
 let pausedBefore = false;
 /** Counts down to the page that follows a yard; 0 when nothing is on its way. */
 let turnTimer = 0;
-/** When the board last came out from under a page, and how long a control the page
- *  lay over stays deaf: the second tap of a double tap that closed it must do
- *  nothing, whether it lands on Send or on Sound, Pause or 2x. */
+/** When the board last came out from under a page, and how long it then settles: the
+ *  second tap of a double tap that closed the page must do nothing. */
 let opened = -Infinity;
 const DOUBLE_TAP = 600;
-/** Is the board still settling from a page that just closed, so a tap left over
- *  from the gesture that closed it must be let go? */
+/** Is the board still settling from a page that just closed? Send waits it out. */
 const settling = (): boolean => performance.now() - opened < DOUBLE_TAP;
+/** The last tap that counted, and how far from it, in px, its second tap may land. */
+let tap = { x: 0, y: 0, at: -Infinity };
+const TAP_REACH = 48;
+
+/** Let go of the second tap of a double tap that closed a page, whatever button it
+ *  lands on. A press anywhere else, or from the keyboard, is meant and goes through. */
+function dropSecondTap(event: MouseEvent): void {
+  if (event.detail === 0) return; // a key, not a finger
+  const now = performance.now();
+  if (settling() && now - tap.at < DOUBLE_TAP && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) <= TAP_REACH) {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
+  tap = { x: event.clientX, y: event.clientY, at: now };
+}
 
 /** Only what lies on top can be reached, with a key as much as with a finger. */
 function seal(): void {
@@ -880,12 +894,13 @@ function hear(step: number): void {
 }
 
 function wire(): void {
+  document.addEventListener('click', dropSecondTap, true);
   tourNext.addEventListener('click', () => tourStep(tourAt + 1));
   el('#tour-skip').addEventListener('click', closeTour);
   el('#ledger-btn').addEventListener('click', openLedger);
   el('#ledger-close').addEventListener('click', closeLedger);
   ledger.addEventListener('click', (event) => { if (event.target === ledger) closeLedger(); });
-  pauseBtn.addEventListener('click', () => { if (!settling()) togglePause(); });
+  pauseBtn.addEventListener('click', togglePause);
   document.addEventListener('keydown', (event) => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || pageUp()) return;
     // Space presses a focused button, and scrolls an open sheet, so it only pauses from the board or nowhere.
@@ -928,13 +943,12 @@ function wire(): void {
     sendBtn.focus();
   });
   speedBtn.addEventListener('click', () => {
-    if (settling()) return;
     fast = !fast;
     writeStore('switchyard.fast', fast ? '1' : '');
     speedBtn.setAttribute('aria-checked', String(fast));
   });
   speedBtn.setAttribute('aria-checked', String(fast));
-  soundBtn.addEventListener('click', () => { if (!settling()) setSound(!wantsSound); });
+  soundBtn.addEventListener('click', () => setSound(!wantsSound));
   paintSound();
   if (wantsSound) armSound();
   // Enter held down since the page before would press Send over and over.

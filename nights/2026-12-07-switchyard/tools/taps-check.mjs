@@ -4,7 +4,8 @@
 //   node tools/taps-check.mjs
 //
 // 1. A double tap on Take must not leave its second tap on Sound, Pause or 2x
-//    once the page has closed under the finger.
+//    once the page has closed under the finger, nor on Ledger or Depot, while a
+//    press meant for one of them goes through at once.
 // 2. Closing the Depot over a finished single yard must leave keyboard focus on
 //    a visible button, not the page body.
 // 3. Send pressed within a moment of a page closing must be shown as not ready,
@@ -66,6 +67,51 @@ const aria = (tab) => tab.evaluate(() => ({
   await tab.close();
 }
 
+// A single yard picked with a double tap, where Ledger or Depot lies under it.
+for (const button of ['#ledger-btn', '#yards-btn']) {
+  const at = `390x844 double tap over ${button}: `;
+  const tab = await open(390, 844);
+  await tab.reload();
+  const spot = await tab.evaluate((sel) => {
+    const b = document.querySelector(sel).getBoundingClientRect();
+    const x = b.x + b.width / 2;
+    const y = b.y + b.height / 2;
+    const depot = document.querySelector('#depot');
+    for (const plan of document.querySelectorAll('.plan')) {
+      const p = plan.getBoundingClientRect();
+      depot.scrollTop += p.y + p.height / 2 - y;
+      if (document.elementFromPoint(x, y)?.closest('.plan')) return { x, y };
+      depot.scrollTop = 0;
+    }
+    return null;
+  }, button);
+  ok(spot !== null, `${at}a yard can lie over it`);
+  if (spot) {
+    await tab.mouse.dblclick(spot.x, spot.y, { delay: 30 });
+    await tab.waitForTimeout(80);
+    ok(await tab.isHidden('#depot') && await tab.isHidden('#ledger'), `${at}the yard opens and nothing opens over it`);
+    await tab.clock.runFor(700);
+    await tab.mouse.click(spot.x, spot.y);
+    ok(await tab.isVisible('#depot') || await tab.isVisible('#ledger'), `${at}a tap there a moment later opens it`);
+  }
+  await tab.close();
+}
+
+// A press that is meant, right after a page closes, is not lost.
+for (const [sel, name] of [['#sound', 'sound'], ['#pause', 'paused'], ['#speed', 'speed']]) {
+  const tab = await open(390, 844);
+  await atDepot(tab);
+  const { x, y, width, height } = await tab.locator('#between-take').boundingBox();
+  await tab.mouse.click(x + width - 10, y + height / 2);
+  const before = await aria(tab);
+  await tab.click(sel);
+  const soon = await tab.locator('#send').getAttribute('aria-disabled') === 'true' || sel === '#pause';
+  await tab.waitForTimeout(80);
+  const after = await aria(tab);
+  ok(soon && before[name] !== after[name], `390x844 ${sel} pressed at once after Take still works (${before[name]} -> ${after[name]})`);
+  await tab.close();
+}
+
 // 2. Send right after a page closes is shown as not ready (phone). It is only
 // aria-disabled, never really disabled, so it can still take and keep focus.
 {
@@ -73,6 +119,8 @@ const aria = (tab) => tab.evaluate(() => ({
   const tab = await open(390, 844);
   await atDepot(tab);
   await tab.click('#between-take');
+  const label = await tab.locator('#send').innerText();
+  ok(/send wave/i.test(label), `${at}still reads Send wave (${label.replace(/\s+/g, ' ')})`);
   const deaf = await tab.locator('#send').getAttribute('aria-disabled');
   ok(deaf === 'true', `${at}is shown as not ready in the moment after the page closes`);
   const really = await tab.evaluate(() => document.querySelector('#send').disabled);

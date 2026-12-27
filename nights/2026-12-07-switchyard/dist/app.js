@@ -5190,9 +5190,9 @@
     const bonus = earlyBonus(state);
     if (sendBtn.disabled !== !can) sendBtn.disabled = !can;
     able(sendBtn, ready);
-    say(sendText, state.paused ? "Paused" : ready ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
+    say(sendText, state.paused ? "Paused" : can ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
     const early = bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ""}` : `${left} left`;
-    say(sendSub, state.paused ? "Resume to send" : state.phase === "rest" ? "When ready" : ready ? early : `${left} left`);
+    say(sendSub, state.paused ? "Resume to send" : state.phase === "rest" ? "When ready" : can ? early : `${left} left`);
     flag(sendBtn, "send--early", state.phase === "wave" && ready);
     const share = state.phase === "rest" || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / state.rules.earlySeconds);
     const fill = `scaleX(${share.toFixed(3)})`;
@@ -5442,6 +5442,18 @@
   var opened = -Infinity;
   var DOUBLE_TAP = 600;
   var settling = () => performance.now() - opened < DOUBLE_TAP;
+  var tap = { x: 0, y: 0, at: -Infinity };
+  var TAP_REACH = 48;
+  function dropSecondTap(event) {
+    if (event.detail === 0) return;
+    const now = performance.now();
+    if (settling() && now - tap.at < DOUBLE_TAP && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) <= TAP_REACH) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    tap = { x: event.clientX, y: event.clientY, at: now };
+  }
   function seal() {
     const top = pageUp() ? "page" : !ledger.hidden ? ledger : !over.hidden ? over : null;
     document.querySelectorAll(".hud, .yard, .hint, .side, .tour, .over, .ledger").forEach((n) => {
@@ -5731,6 +5743,7 @@
     }
   }
   function wire() {
+    document.addEventListener("click", dropSecondTap, true);
     tourNext.addEventListener("click", () => tourStep(tourAt + 1));
     el("#tour-skip").addEventListener("click", closeTour);
     el("#ledger-btn").addEventListener("click", openLedger);
@@ -5738,9 +5751,7 @@
     ledger.addEventListener("click", (event) => {
       if (event.target === ledger) closeLedger();
     });
-    pauseBtn.addEventListener("click", () => {
-      if (!settling()) togglePause();
-    });
+    pauseBtn.addEventListener("click", togglePause);
     document.addEventListener("keydown", (event) => {
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || pageUp()) return;
       const space = event.key === " " && ledger.hidden && (event.target === canvas || event.target === document.body);
@@ -5781,15 +5792,12 @@
       sendBtn.focus();
     });
     speedBtn.addEventListener("click", () => {
-      if (settling()) return;
       fast = !fast;
       writeStore("switchyard.fast", fast ? "1" : "");
       speedBtn.setAttribute("aria-checked", String(fast));
     });
     speedBtn.setAttribute("aria-checked", String(fast));
-    soundBtn.addEventListener("click", () => {
-      if (!settling()) setSound(!wantsSound);
-    });
+    soundBtn.addEventListener("click", () => setSound(!wantsSound));
     paintSound();
     if (wantsSound) armSound();
     sendBtn.addEventListener("keydown", (event) => {
