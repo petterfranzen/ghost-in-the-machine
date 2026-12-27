@@ -243,7 +243,9 @@ function paintPanel(): void {
 /** The button sends a wave when it may, says what sending early pays, and while the
  *  last wave is still rolling on it counts the wagons down. */
 function paintSend(): void {
-  const ready = canSend(state) && !state.paused;
+  // Send is deaf, and shown so, for a moment after a page closes: the second tap
+  // of the double tap that closed it must not send a wave.
+  const ready = canSend(state) && !state.paused && !settling();
   const left = wagonsLeft(state);
   const bonus = earlyBonus(state);
   if (sendBtn.disabled !== !ready) sendBtn.disabled = !ready;
@@ -518,10 +520,14 @@ const pageUp = (): boolean => !depot.hidden || !between.hidden || !end.hidden ||
 let pausedBefore = false;
 /** Counts down to the page that follows a yard; 0 when nothing is on its way. */
 let turnTimer = 0;
-/** When the board last came out from under a page, and how long Send then waits: the
- *  second tap of a double tap on that page must not send a wave. */
+/** When the board last came out from under a page, and how long a control the page
+ *  lay over stays deaf: the second tap of a double tap that closed it must do
+ *  nothing, whether it lands on Send or on Sound, Pause or 2x. */
 let opened = -Infinity;
 const DOUBLE_TAP = 600;
+/** Is the board still settling from a page that just closed, so a tap left over
+ *  from the gesture that closed it must be let go? */
+const settling = (): boolean => performance.now() - opened < DOUBLE_TAP;
 
 /** Only what lies on top can be reached, with a key as much as with a finger. */
 function seal(): void {
@@ -690,6 +696,8 @@ function closeDepot(): void {
   turnTo(null);
   // A yard of the shift that ended behind this page still has its page to show.
   if (state.leg && settled) showShift();
+  // A finished single yard leaves its own page up; its button, not the covered one.
+  else if (!over.hidden) el('#over-yards').focus({ preventScroll: true });
   else el('#yards-btn').focus();
 }
 
@@ -871,7 +879,7 @@ function wire(): void {
   el('#ledger-btn').addEventListener('click', openLedger);
   el('#ledger-close').addEventListener('click', closeLedger);
   ledger.addEventListener('click', (event) => { if (event.target === ledger) closeLedger(); });
-  pauseBtn.addEventListener('click', togglePause);
+  pauseBtn.addEventListener('click', () => { if (!settling()) togglePause(); });
   document.addEventListener('keydown', (event) => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || pageUp()) return;
     // Space presses a focused button, and scrolls an open sheet, so it only pauses from the board or nowhere.
@@ -914,18 +922,19 @@ function wire(): void {
     sendBtn.focus();
   });
   speedBtn.addEventListener('click', () => {
+    if (settling()) return;
     fast = !fast;
     writeStore('switchyard.fast', fast ? '1' : '');
     speedBtn.setAttribute('aria-checked', String(fast));
   });
   speedBtn.setAttribute('aria-checked', String(fast));
-  soundBtn.addEventListener('click', () => setSound(!wantsSound));
+  soundBtn.addEventListener('click', () => { if (!settling()) setSound(!wantsSound); });
   paintSound();
   if (wantsSound) armSound();
   // Enter held down since the page before would press Send over and over.
   sendBtn.addEventListener('keydown', (event) => { if (event.repeat) event.preventDefault(); });
   sendBtn.addEventListener('click', () => {
-    if (performance.now() - opened < DOUBLE_TAP) return;
+    if (settling()) return;
     sendWave(state);
     paint();
   });

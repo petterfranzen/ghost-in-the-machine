@@ -5184,7 +5184,7 @@
     say(scrapBtn, `Scrap +${scrapValue(m, state.rules)}`);
   }
   function paintSend() {
-    const ready = canSend(state) && !state.paused;
+    const ready = canSend(state) && !state.paused && !settling();
     const left = wagonsLeft(state);
     const bonus = earlyBonus(state);
     if (sendBtn.disabled !== !ready) sendBtn.disabled = !ready;
@@ -5439,6 +5439,7 @@
   var turnTimer = 0;
   var opened = -Infinity;
   var DOUBLE_TAP = 600;
+  var settling = () => performance.now() - opened < DOUBLE_TAP;
   function seal() {
     const top = pageUp() ? "page" : !ledger.hidden ? ledger : !over.hidden ? over : null;
     document.querySelectorAll(".hud, .yard, .hint, .side, .tour, .over, .ledger").forEach((n) => {
@@ -5578,6 +5579,7 @@
     if (depot.hidden || !begun) return;
     turnTo(null);
     if (state.leg && settled) showShift();
+    else if (!over.hidden) el("#over-yards").focus({ preventScroll: true });
     else el("#yards-btn").focus();
   }
   function goShift() {
@@ -5734,7 +5736,9 @@
     ledger.addEventListener("click", (event) => {
       if (event.target === ledger) closeLedger();
     });
-    pauseBtn.addEventListener("click", togglePause);
+    pauseBtn.addEventListener("click", () => {
+      if (!settling()) togglePause();
+    });
     document.addEventListener("keydown", (event) => {
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || pageUp()) return;
       const space = event.key === " " && ledger.hidden && (event.target === canvas || event.target === document.body);
@@ -5775,19 +5779,22 @@
       sendBtn.focus();
     });
     speedBtn.addEventListener("click", () => {
+      if (settling()) return;
       fast = !fast;
       writeStore("switchyard.fast", fast ? "1" : "");
       speedBtn.setAttribute("aria-checked", String(fast));
     });
     speedBtn.setAttribute("aria-checked", String(fast));
-    soundBtn.addEventListener("click", () => setSound(!wantsSound));
+    soundBtn.addEventListener("click", () => {
+      if (!settling()) setSound(!wantsSound);
+    });
     paintSound();
     if (wantsSound) armSound();
     sendBtn.addEventListener("keydown", (event) => {
       if (event.repeat) event.preventDefault();
     });
     sendBtn.addEventListener("click", () => {
-      if (performance.now() - opened < DOUBLE_TAP) return;
+      if (settling()) return;
       sendWave(state);
       paint();
     });
