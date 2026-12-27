@@ -243,12 +243,18 @@ function paintPanel(): void {
 /** The button sends a wave when it may, says what sending early pays, and while the
  *  last wave is still rolling on it counts the wagons down. */
 function paintSend(): void {
-  // Send is deaf, and shown so, for a moment after a page closes: the second tap
-  // of the double tap that closed it must not send a wave.
-  const ready = canSend(state) && !state.paused && !settling();
+  // Send goes deaf, and shows it, for a moment after a page closes: the second tap
+  // of the double tap that closed it must not send a wave. It must still take and
+  // keep focus over that moment, so it is only marked not-ready (aria-disabled),
+  // never really disabled: a disabled button drops focus, so a keyboard that pressed
+  // Take would land on the body. The click handler guards with settling(); a real
+  // "cannot send" (no wave, paused) still disables it as before.
+  const can = canSend(state) && !state.paused;
+  const ready = can && !settling();
   const left = wagonsLeft(state);
   const bonus = earlyBonus(state);
-  if (sendBtn.disabled !== !ready) sendBtn.disabled = !ready;
+  if (sendBtn.disabled !== !can) sendBtn.disabled = !can;
+  able(sendBtn, ready);
   say(sendText, state.paused ? 'Paused' : ready ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
   const early = bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ''}` : `${left} left`;
   say(sendSub, state.paused ? 'Resume to send' : state.phase === 'rest' ? 'When ready' : ready ? early : `${left} left`);

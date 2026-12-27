@@ -5184,10 +5184,12 @@
     say(scrapBtn, `Scrap +${scrapValue(m, state.rules)}`);
   }
   function paintSend() {
-    const ready = canSend(state) && !state.paused && !settling();
+    const can = canSend(state) && !state.paused;
+    const ready = can && !settling();
     const left = wagonsLeft(state);
     const bonus = earlyBonus(state);
-    if (sendBtn.disabled !== !ready) sendBtn.disabled = !ready;
+    if (sendBtn.disabled !== !can) sendBtn.disabled = !can;
+    able(sendBtn, ready);
     say(sendText, state.paused ? "Paused" : ready ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
     const early = bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ""}` : `${left} left`;
     say(sendSub, state.paused ? "Resume to send" : state.phase === "rest" ? "When ready" : ready ? early : `${left} left`);

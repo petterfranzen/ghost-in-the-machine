@@ -9,6 +9,8 @@
 //    a visible button, not the page body.
 // 3. Send pressed within a moment of a page closing must be shown as not ready,
 //    not just dropped.
+// 4. Take pressed by keyboard must leave focus on Send, at once and once the page
+//    has settled, and Enter there must then send the wave.
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -64,21 +66,44 @@ const aria = (tab) => tab.evaluate(() => ({
   await tab.close();
 }
 
-// 2. Send right after a page closes is shown as not ready (phone).
+// 2. Send right after a page closes is shown as not ready (phone). It is only
+// aria-disabled, never really disabled, so it can still take and keep focus.
 {
   const at = '390x844 Send: ';
   const tab = await open(390, 844);
   await atDepot(tab);
   await tab.click('#between-take');
-  const deaf = await tab.locator('#send').isDisabled();
-  ok(deaf, `${at}is shown as not ready in the moment after the page closes`);
+  const deaf = await tab.locator('#send').getAttribute('aria-disabled');
+  ok(deaf === 'true', `${at}is shown as not ready in the moment after the page closes`);
+  const really = await tab.evaluate(() => document.querySelector('#send').disabled);
+  ok(really === false, `${at}is not really disabled, so it can take focus`);
   await tab.clock.runFor(700);
-  const ready = !(await tab.locator('#send').isDisabled());
-  ok(ready, `${at}is ready again a moment later`);
+  const ready = await tab.locator('#send').getAttribute('aria-disabled');
+  ok(ready === 'false', `${at}is ready again a moment later`);
   await tab.close();
 }
 
-// 3. The Depot closed over a finished single yard (phone).
+// 3. Take pressed by keyboard leaves focus on Send at once and once it settles,
+// and Enter then sends the wave (a wave on the rails, not just a ready button).
+{
+  const at = '1280x800 keyboard Take: ';
+  const tab = await open(1280, 800);
+  await atDepot(tab);
+  await tab.locator('#between-take').focus();
+  await tab.keyboard.press('Enter');
+  const atOnce = await tab.evaluate(() => document.activeElement?.id || '-');
+  ok(atOnce === 'send', `${at}focus lands on Send at once (got ${atOnce})`);
+  await tab.clock.runFor(700);
+  const settled = await tab.evaluate(() => document.activeElement?.id || '-');
+  ok(settled === 'send', `${at}focus stays on Send once it settles (got ${settled})`);
+  const before = await tab.locator('#send-sub').textContent();
+  await tab.keyboard.press('Enter');
+  const after = await tab.locator('#send-sub').textContent();
+  ok(before !== after && /left$/.test(after), `${at}Enter then sends the wave (${before} -> ${after})`);
+  await tab.close();
+}
+
+// 4. The Depot closed over a finished single yard (phone).
 {
   const at = '390x844 depot close: ';
   const tab = await open(390, 844);
