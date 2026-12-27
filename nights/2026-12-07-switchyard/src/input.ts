@@ -5,7 +5,7 @@ import { TILE, fieldOf } from './field.ts';
 import { build, costOf, machineAt, noRoom, wordsOf } from './state.ts';
 import type { GameState } from './state.ts';
 import { BLEED } from './view.ts';
-import type { Cell, MachineKey, Vec } from './types.ts';
+import type { Cell, MachineKey, MachineSpec, Vec } from './types.ts';
 
 /** How the yard is drawn into the canvas: rule pixels to CSS pixels. */
 export interface View {
@@ -34,6 +34,25 @@ export function cellAt(view: View, x: number, y: number): Cell {
 }
 
 const putAway = (key: MachineKey): string => `${MACHINES[key].name} put away. Nothing in hand.`;
+
+/** How to place by hand. The narrow wording keeps a machine's brief on two lines
+ *  on the smallest phones, where the full sentence would run to three. */
+const HOW_TAP = 'Tap a square to place one; tap the card to cancel.';
+const HOW_TAP_NARROW = 'Tap a square to place it; the card cancels.';
+const HOW_CLICK = 'Click a square to place one. Shift keeps it, Esc cancels.';
+/** The smallest phones. styles.css wraps the hint there, and it turns on the
+ *  shorter wording above. */
+const NARROW = '(max-width: 340px)';
+
+/** What the board says with a card in hand: how to place it, then its brief.
+ *  The smallest phones drop the cost note - the card already carries it - so the
+ *  brief still shows in full under the shorter wording. */
+function placeHint(state: GameState, spec: MachineSpec, touch: boolean, cost: number): string {
+  const narrow = touch && window.matchMedia(NARROW).matches;
+  const how = !touch ? HOW_CLICK : narrow ? HOW_TAP_NARROW : HOW_TAP;
+  const purse = narrow || state.brass >= cost ? '' : `${spec.name} costs ${cost}, you have ${state.brass}. `;
+  return `${purse}${how} ${spec.brief}`;
+}
 
 export function setRanges(state: GameState, on: boolean): void {
   state.showRanges = on;
@@ -118,8 +137,6 @@ export function choose(state: GameState, key: MachineKey, touch = false): void {
     state.hint = full;
     return;
   }
-  // How to use it comes first: a short phone shows only the start of the line.
-  const how = touch ? 'Tap a square to place one; tap the card to cancel.' : 'Click a square to place one. Shift keeps it, Esc cancels.';
-  const purse = state.brass < cost ? `${spec.name} costs ${cost}, you have ${state.brass}. ` : '';
-  state.hint = `${purse}${how} ${spec.brief}`;
+  // How to use it comes first, and the whole brief must still show.
+  state.hint = placeHint(state, spec, touch, cost);
 }
