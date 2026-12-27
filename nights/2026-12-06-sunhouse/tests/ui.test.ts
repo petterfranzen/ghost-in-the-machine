@@ -244,8 +244,8 @@ test('the first page offers four glasshouses, locks the later ones until enough 
   assert.equal((fresh.match(/data-house="/g) ?? []).length, 4);
   assert.equal((fresh.match(/ disabled/g) ?? []).length, 2);
   assert.ok(!fresh.includes('data-carry-on'));
-  assert.equal((start({ wins: ['walled', 'sea'] }).match(/ disabled/g) ?? []).length, 0);
-  for (const id of HOUSE_IDS) assert.ok(start({ house: id, wins: [...HOUSE_IDS] }).includes(HOUSES[id].rule), id);
+  assert.equal((start({ best: { walled: 1, sea: 1 } }).match(/ disabled/g) ?? []).length, 0);
+  for (const id of HOUSE_IDS) assert.ok(start({ house: id, level: 1, best: { walled: 1, sea: 1, north: 1, ruin: 1 } }).includes(HOUSES[id].rule), id);
   assert.match(start({ saved: newRun(3, 'sea') }), /data-carry-on>Carry on: Sea wall, year 1</);
 });
 

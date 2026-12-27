@@ -6,24 +6,26 @@ import type { Good } from './cards.ts';
 import { dayInfo } from './calendar.ts';
 import {
   basketFull, BASKET_MAX, blockedReason, choose, clearHedge, cropOf, deliver, deliveryBloom, endDay, fillOrder, frostRelief, give, giveable, harvest, harvestYield,
-  hedgeAvailable, HEDGE_FLOOR, HEDGE_GROWTH, HEDGE_POLLEN, HEDGE_YIELD, isRipe, needsTarget, newRun, playCard, playsLeft, processMax, showBloom, stoke, STOVE_WARMTH, targetsFor, thisYear, today, walkCost, yearRule,
+  hedgeAvailable, HEDGE_FLOOR, HEDGE_GROWTH, HEDGE_POLLEN, HEDGE_YIELD, isRipe, needsTarget, newRun, orderBloom, playCard, playsLeft, processMax, showBloom, stoke, STOVE_WARMTH, targetsFor, thisYear, today, walkCost, yearRule,
 } from './garden.ts';
 import type { Run } from './garden.ts';
 import {
-  barTip, cardTipById, cropTip, GOOD_TIP, goodsText, HEDGE_TIP, occasionTip, orderTip, pageTip, regularTip, SEASON_TIP, STOVE_TIP, weatherTip,
+  barTip, cardTipById, cropTip, GOOD_TIP, goodsText, HEDGE_TIP, levelSheet, occasionTip, orderTip, pageTip, regularTip, SEASON_TIP, STOVE_TIP, tipIn, weatherTip,
 } from './glossary.ts';
 import type { BarName, Tip } from './glossary.ts';
 import { getStorage, hiddenParts, INTRO_STEPS, loadSeen, newParts, saveSeen } from './intro.ts';
 import { missing } from './orders.ts';
 import type { RegularId } from './orders.ts';
 import { hashSeed } from './rng.ts';
+import { frostSays } from './forecast.ts';
+import { levelToTry } from './levels.ts';
 import { FxLayer } from './motion.ts';
 import { esc, plateSize, renderShell } from './render.ts';
 import type { Screen, View } from './render.ts';
 import type { Season } from './calendar.ts';
 import { HOUSES } from './houses.ts';
 import type { HouseId } from './houses.ts';
-import { addWin, isOpen, loadRun, loadWins, RUN_KEY, savedText, saveRun } from './save.ts';
+import { addBest, isOpen, levelFor, loadBest, loadRun, RUN_KEY, savedText, saveRun, winsOf } from './save.ts';
 import { OCCASIONS } from './year.ts';
 
 const root = document.getElementById('app') as HTMLElement;
@@ -39,20 +41,38 @@ let deckOpen = false;
 let planOpen = false;
 let rulesOpen = false;
 let pulse: string[] = [];
+// The level picked on the glasshouses page, and which order each regular's list
+// is showing on a phone.
+let orderPage: Partial<Record<RegularId, number>> = {};
 
 // The walkthrough is remembered when storage allows; otherwise only for this
 // visit, and the game works the same.
 const storage = getStorage(() => window.localStorage);
 let seen = loadSeen(storage);
-let wins = loadWins(storage);
+let best = loadBest(storage); // the best level won in each glasshouse
 let saved = loadRun(storage);
 let slot = savedText(storage); // the saved run as this tab last saw it
 let house: HouseId = saved?.house ?? 'walled';
+let picked = levelFor(house, best); // the level the next run opens at
 
 const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
 // The glasshouse plate is drawn to fit the window; a resize re-lays it.
 const wideView = window.matchMedia('(min-width: 900px)');
-const startPlate = (): [number, number] => [window.innerWidth, Math.round(Math.max(120, Math.min(420, window.innerHeight * (window.innerHeight < 480 ? 0.36 : wideView.matches ? 0.45 : 0.36))))];
+// The first page's plate. After a win the page has levels and rules to tell, so
+// the plate gives them room (tools/start-check.mjs measures that all of it fits).
+const startShare = (): number => {
+  const won = winsOf(best).length > 0;
+  if (window.innerHeight < 480) return 0.36;
+  return wideView.matches ? (won ? 0.4 : 0.45) : won ? 0.25 : 0.35;
+};
+// What the words and buttons below the plate need at most, so that on a short
+// screen the plate gives way and nothing lies behind the buttons.
+const startWords = (): number => {
+  if (wideView.matches) return 0;
+  if (window.innerHeight < 480) return 350;
+  return window.innerWidth < 360 ? 470 : 460;
+};
+const startPlate = (): [number, number] => [window.innerWidth, Math.round(Math.max(36, Math.min(420, window.innerHeight * startShare(), window.innerHeight - startWords())))];
 const plate = (): [number, number] => (screen === 'start' ? startPlate() : plateSize(window.innerWidth, window.innerHeight));
 let laidOut = '';
 window.addEventListener('resize', () => { if (`${wideView.matches}|${plate()}` !== laidOut) render(); });
@@ -62,7 +82,7 @@ const seedFromUrl = (): number | null => {
   return raw ? hashSeed(raw) : null;
 };
 
-const view = (): View => ({ screen, run, sheet, toast, coach, selected, deckOpen, planOpen, rulesOpen, hidden: hiddenParts(run, seen), house, wins, saved, pulse, finePointer: finePointer.matches, wide: wideView.matches, plate: plate() });
+const view = (): View => ({ screen, run, sheet, toast, coach, selected, deckOpen, planOpen, rulesOpen, hidden: hiddenParts(run, seen), house, saved, pulse, best, level: picked, orderPage, finePointer: finePointer.matches, wide: wideView.matches, plate: plate() });
 
 // ---- rendering, keeping focus and scroll where they were
 
@@ -71,11 +91,11 @@ let returnTo: string | null = null; // where the focus was when a dialog opened
 
 function focusSelector(el: Element | null): string | null {
   if (!el || !root.contains(el)) return null;
-  for (const attr of ['data-card', 'data-planter', 'data-fill', 'data-deliver', 'data-choose', 'data-house', 'data-tip']) {
+  for (const attr of ['data-card', 'data-planter', 'data-fill', 'data-deliver', 'data-choose', 'data-house', 'data-level', 'data-onward', 'data-back', 'data-tip']) {
     const v = el.getAttribute(attr);
     if (v !== null) return `[${attr}="${CSS.escape(v)}"]`;
   }
-  for (const attr of ['data-end', 'data-stoke', 'data-hedge', 'data-help', 'data-deck-list', 'data-plan', 'data-give']) if (el.hasAttribute(attr)) return `[${attr}]`;
+  for (const attr of ['data-end', 'data-stoke', 'data-hedge', 'data-help', 'data-deck-list', 'data-plan', 'data-give', 'data-level-rules']) if (el.hasAttribute(attr)) return `[${attr}]`;
   return null;
 }
 
@@ -84,12 +104,14 @@ function render(): void {
   const focusSel = focusSelector(document.activeElement);
   const scroller = root.querySelector('[data-scroll]') as HTMLElement | null;
   const scrollTop = scroller ? scroller.scrollTop : 0;
+  const strips = [...root.querySelectorAll('.regular__orders')].map((el) => el.scrollLeft);
   laidOut = `${wideView.matches}|${plate()}`;
   fx.before();
   root.innerHTML = renderShell(view());
   hideTip();
   const newScroller = root.querySelector('[data-scroll]') as HTMLElement | null;
   if (newScroller) newScroller.scrollTop = backToTop ? 0 : scrollTop;
+  root.querySelectorAll('.regular__orders').forEach((el, i) => { el.scrollLeft = strips[i] ?? 0; });
   backToTop = false;
   if (coach !== null && screen === 'play') {
     const target = root.querySelector(`[data-coach="${coach.step.target}"]`) as HTMLElement | null;
@@ -135,14 +157,23 @@ function setToast(message: string | null): void {
 
 // ---- explanations: hover or focus shows a tooltip, hold or tap a sheet
 
+// What the thing under the finger is, said as this run's level has it.
 function tipFor(key: string): Tip | null {
+  const tip = plainTip(key);
+  return tip && tipIn(tip, run);
+}
+function plainTip(key: string): Tip | null {
   const [kind, value] = key.split(':');
   const n = Number(value);
   switch (kind) {
     case 'card': return cardTipById(value, run.strains, run.pages);
     case 'stove': return STOVE_TIP;
     case 'occasion': { const y = thisYear(run); return y ? occasionTip(y) : null; }
-    case 'bar': return barTip(value as BarName);
+    case 'bar': {
+      const tip = barTip(value as BarName);
+      const says = value === 'frost' ? frostSays(run).how : '';
+      return says ? { ...tip, body: says, keywords: [[tip.title, tip.body], ...(tip.keywords ?? [])] } : tip;
+    }
     case 'season': return SEASON_TIP[value as Season];
     case 'weather': {
       const w = run.weather[n];
@@ -162,7 +193,7 @@ function tipFor(key: string): Tip | null {
     case 'hedge': return HEDGE_TIP;
     case 'order': {
       const o = Object.values(run.offers).flat().find((x) => x.id === n);
-      return o ? orderTip(o, false) : null;
+      return o ? orderTip({ ...o, bloom: orderBloom(run, o) }, false) : null;
     }
     case 'held': {
       const o = run.held.find((x) => x.id === n);
@@ -304,7 +335,7 @@ function openSheet(key: string): void {
 
 function begin(): void {
   const seed = seedFromUrl() ?? (Date.now() & 0xffffffff);
-  enter(newRun(seed >>> 0, house));
+  enter(newRun(seed >>> 0, house, picked));
   keep();
 }
 
@@ -337,7 +368,7 @@ function caughtUp(): boolean {
   const now = savedText(storage);
   if (now === slot || now === null) return false; // null: storage was cleared or refused, so this run is the only copy
   slot = now;
-  wins = loadWins(storage);
+  best = loadBest(storage);
   saved = loadRun(storage);
   if (screen === 'play' && saved) { enter(saved); setToast('Carried on from your other tab.'); } else screen = 'start';
   sheet = null;
@@ -353,7 +384,7 @@ function withPulse(action: () => void): void {
   action();
   pulse = (['bloom', 'frost', 'blight'] as const).filter((k) => run[k] !== before[k]);
   if (run.phase !== 'play') screen = run.phase;
-  if (run.phase === 'won') wins = addWin(storage, wins, run.house);
+  if (run.phase === 'won') best = addBest(storage, best, run.house, run.level);
   render();
   keep(); // after the page is drawn, so a fault in drawing it never costs the run
 }
@@ -421,7 +452,7 @@ function tapFill(id: number): void {
     render();
     return;
   }
-  setToast(`In the basket. Deliver it for ${o.bloom} Bloom.`);
+  setToast(`In the basket. Deliver it for ${orderBloom(run, o)} Bloom.`);
   render();
   keep();
 }
@@ -549,10 +580,20 @@ function onClick(e: MouseEvent): void {
     if (again) return;
   }
   if (has('data-close')) return closeLayer();
-  if (has('data-start') || has('data-restart')) return begin();
+  if (has('data-start')) return begin();
+  if (has('data-restart')) { house = run.house; picked = run.phase === 'won' ? levelToTry(house, run.level) : run.level; return begin(); }
   if (has('data-carry-on')) { if (saved) enter(saved); return; }
-  if (has('data-houses')) { screen = 'start'; saved = null; render(); return; }
-  if (has('data-house')) { const id = el.getAttribute('data-house') as HouseId; if (HOUSES[id] && isOpen(id, wins)) { house = id; render(); } return; }
+  if (has('data-houses')) { screen = 'start'; saved = null; picked = levelFor(house, best); orderPage = {}; render(); return; }
+  if (has('data-house')) { const id = el.getAttribute('data-house') as HouseId; if (HOUSES[id] && isOpen(id, best)) { house = id; picked = levelFor(id, best); orderPage = {}; render(); } return; }
+  if (has('data-level')) { picked = Math.min(Math.max(1, num('data-level')), levelFor(house, best)); render(); return; }
+  if (has('data-level-rules')) { sheet = levelSheet(house, picked); render(); return; }
+  // The orders run sideways on a phone: the arrows walk the list, one at a time.
+  if (has('data-onward') || has('data-back')) {
+    const id = (el.getAttribute('data-onward') ?? el.getAttribute('data-back')) as RegularId;
+    orderPage[id] = (orderPage[id] ?? 0) + (has('data-onward') ? 1 : -1);
+    render();
+    return;
+  }
   if (has('data-coach-next')) { if (coach?.at != null && coach.at < INTRO_STEPS.length - 1) step(coach.at + 1); else finishCoach(); return; }
   if (has('data-coach-back')) { if (coach?.at) step(coach.at - 1); return; }
   if (has('data-coach-skip')) return finishCoach(true);

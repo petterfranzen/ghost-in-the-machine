@@ -25,7 +25,7 @@ const shelf = (): StorageLike => {
 function draw(run: Run, over: Partial<View> = {}): string {
   let html = '';
   for (const [w, h] of [[390, 844], [1280, 800]]) {
-    html = renderShell({ screen: run.phase, run, sheet: null, toast: null, coach: null, selected: null, deckOpen: false, pulse: [], finePointer: true, wide: w > 900, plate: plateSize(w, h), wins: [], ...over });
+    html = renderShell({ screen: run.phase, run, sheet: null, toast: null, coach: null, selected: null, deckOpen: false, pulse: [], finePointer: true, wide: w > 900, plate: plateSize(w, h), ...over });
     for (const odd of ['undefined', 'NaN', '[object', 'null']) { const at = html.indexOf(odd); assert.ok(at < 0, `day ${run.day + 1}: ${html.slice(at - 60, at + 30)}`); }
   }
   return html;

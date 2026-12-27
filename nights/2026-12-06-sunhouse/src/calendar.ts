@@ -30,8 +30,7 @@ export interface DayInfo {
   seasonLength: number;
 }
 
-export function dayInfo(day: number): DayInfo {
-  const d = Math.min(Math.max(day, 0), RUN_DAYS - 1);
+function readDay(d: number): DayInfo {
   const year = Math.floor(d / YEAR_DAYS) + 1;
   let rest = d % YEAR_DAYS;
   for (const season of SEASONS) {
@@ -40,6 +39,9 @@ export function dayInfo(day: number): DayInfo {
   }
   throw new Error('unreachable');
 }
+// The calendar never changes, so it is written out once.
+const DAYS: readonly Readonly<DayInfo>[] = Array.from({ length: RUN_DAYS }, (_, d) => Object.freeze(readDay(d)));
+export const dayInfo = (day: number): Readonly<DayInfo> => DAYS[Math.min(Math.max(day, 0), RUN_DAYS - 1)];
 
 export const isSeasonStart = (day: number): boolean => day < RUN_DAYS && dayInfo(day).dayOfSeason === 0;
 export const isYearStart = (day: number): boolean => day < RUN_DAYS && day % YEAR_DAYS === 0;

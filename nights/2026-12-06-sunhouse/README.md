@@ -15,6 +15,15 @@ focus it, and **?** has the rules on one page.
 
 ## Iterations
 
+- **26 December, iteration 5.** Harder levels for each glasshouse: win one and
+  the next opens. Every glasshouse climbs a ladder of its own, one new rule a
+  step, and the rules ask for a different plan instead of taking something away.
+  Every level won can be picked again, and its rules can be read before the run
+  and during it. What has been won is kept in one place, so the level shown is
+  the level played, for old saves too. The Frost gauge tries the basket out
+  before it says anything about it, and never names a delivery that loses the
+  run. On a phone two arrows turn a regular's orders. Level 1 plays
+  exactly as before.
 - **23 December, after QA.** Fixed: ending the last day short of the goal crashed
   the page and lost the run. The third Gale's arrival is now the end, as the texts
   say. The Frost forecast covers the whole Gale, crops that will rot say so the
@@ -30,6 +39,107 @@ focus it, and **?** has the rules on one page.
 - 21 December: the sunprint art direction. Rules unchanged.
 - 6 December, iterations 1 to 3: walkthrough and explanations, then the move
   from a card duel to a race of Bloom against Frost, then the run summary.
+
+## Iteration 5: a harder setting
+
+The playtest verdict said skilled play nearly always won, and the owner wanted a
+real challenge. Every glasshouse now climbs a ladder of its own. Each level adds
+exactly one rule to the level below it. A ladder never repeats the glasshouse's
+own rule (the sea wall already has salt air, if only once a year).
+
+| Glasshouse | Level 2 | Level 3 | Level 4 | Level 5 | Level 6 |
+|---|---|---|---|---|---|
+| Walled garden | Fair shares | The long walk | Salt in the air | Bare beds | Loose panes |
+| Sea wall | Fair shares | The long walk | Loose panes | – | – |
+| North slope | Fair shares | The long walk | Salt in the air | Bare beds | – |
+| Old ruin | The long walk | Fair shares | Salt in the air | Bare beds | – |
+
+| Rule | What it says | What it asks for |
+|---|---|---|
+| Fair shares | Deliver to the same regular twice in a row and the second order earns 5 less Bloom. | Grow for more than one regular, and mind the sequence. |
+| The long walk | Every delivery is its own walk to the village. | Fewer, bigger orders; a full basket no longer goes for one play. |
+| Bare beds | Every planter standing empty when a Gale comes adds 3 Frost. | Sow for the Gale, not only for the harvest. |
+| Salt in the air | Fresh goods spoil when the Thaw ends and halfway through High summer too, not only when a Gale comes. | Dry, mill and press as you go, or have an order ready for the harvest. |
+| Loose panes | When a Gale comes, every Blight adds 6 Frost, not 3. | Fewer deliveries late in summer, or compost first. |
+
+An earlier version had "No fuel" (the stove never lights) and "One order at a
+time". Both took a tool away without giving a decision back, and between them
+they made the top levels of two houses unwinnable, so they are gone. The stove
+works at every level.
+
+**What the levels do.** `node tools/levels.ts 96 1500 all 5000`: the look-ahead
+player, who simulates a week ahead and sees only what a player sees, over 96
+runs a row; and the plain player, who follows sensible habits and never plans
+for the rules, over 1500.
+
+| Glasshouse | Level | New rule | Look-ahead | Plain |
+|---|---|---|---|---|
+| Walled garden | 1 | none | 98% | 45% |
+| Walled garden | 2 | Fair shares | 95% | 31% |
+| Walled garden | 3 | The long walk | 96% | 24% |
+| Walled garden | 4 | Salt in the air | 90% | 15% |
+| Walled garden | 5 | Bare beds | 75% | 7% |
+| Walled garden | 6 | Loose panes | 40% | 1% |
+| Sea wall | 1 | none | 96% | 35% |
+| Sea wall | 2 | Fair shares | 94% | 19% |
+| Sea wall | 3 | The long walk | 88% | 17% |
+| Sea wall | 4 | Loose panes | 48% | 2% |
+| North slope | 1 | none | 93% | 16% |
+| North slope | 2 | Fair shares | 86% | 7% |
+| North slope | 3 | The long walk | 84% | 4% |
+| North slope | 4 | Salt in the air | 72% | 3% |
+| North slope | 5 | Bare beds | 46% | 1% |
+| Old ruin | 1 | none | 90% | 15% |
+| Old ruin | 2 | The long walk | 88% | 10% |
+| Old ruin | 3 | Fair shares | 79% | 8% |
+| Old ruin | 4 | Salt in the air | 73% | 4% |
+| Old ruin | 5 | Bare beds | 48% | 2% |
+
+**One target does fit all four glasshouses.** The aim was that the look-ahead
+player wins the top level 35 to 60% of the time, and it holds in each: 40, 48, 46
+and 48%. A second set of 96 seeds (from 1000) gave 50, 48 and 67% for the Walled
+garden, the North slope and the Old ruin, so 45, 47 and 57% over both. A row is
+good to about ten points either way, which is why the 95 and 96% of the Walled
+garden's levels 2 and 3 are the same number; the plain player's column, with
+1500 runs behind it, falls at every step.
+
+**What it does not do** is give the plain player a chance at the top: that player
+wins 1 to 2% there. The top levels want planning for their rules, and the levels
+below are there to learn it on. Most of the climb is in the last two steps.
+
+### One account of what is won
+
+The best level won in each glasshouse is the only record (`loadBest` in
+`src/save.ts`): whether a glasshouse is won, what the next one needs, the level
+shown and the level the button starts are all read from it. A win from before
+the levels existed counts as level 1. A saved run without a level is a level 1
+run.
+
+### What the Frost gauge says
+
+It used to add the whole basket up and could recommend a delivery that lost the
+run. Now `src/forecast.ts` carries the orders to the village on paper: every
+choice and sequence of them, on each day left before the Gale, with the plays,
+walks, Blight and rules the run would meet. It names a delivery only where the
+run is still alive afterwards even if every sky past the almanac is bad.
+
+| Under the gauge | It means |
+|---|---|
+| 25 after the Gale | Safe as things are. |
+| 33 without more deliveries | Lost as things are, and nothing in the basket. |
+| 33, or 24 if you deliver | Deliver the whole basket today, in any sequence. |
+| 34, or 29: see how | Only some of the orders, or one sequence, or another day. Tap the gauge: it names them. |
+| 24, but 33 if you deliver | Safe as things are, and the basket would end that. |
+| 27, but 30 after one order | The whole basket is safe, and one order on its own would end the run. Tap the gauge: it names it. |
+| 41, basket or not | Nothing in the basket saves it. |
+| Deliver the basket to win | It is worth the last of the Bloom. |
+
+A phone has no room for the line, so there the gauge says it when tapped. A test
+plays more than a thousand positions on from the named deliveries and nothing
+else, and none may lose.
+
+On a phone a regular's orders are walked one at a time, with two arrows
+under the order and a count above them ("1 of 2").
 
 ## Iteration 4: a run you steer
 
@@ -230,6 +340,16 @@ reproduces it byte for byte.
   deliver it. The dot on Deliver is the play it takes.
 - **Tap the year's occasion** to set aside what you have of what it wants. With
   nothing to give, it opens the plan. So does the date.
+- **A win opens the next step** of that glasshouse's ladder. The glasshouses page
+  says where each one stands ("Level 3 · best 2") and shows a chip for every
+  level won, so any of them can be played again. Under the chips stands the
+  picked level's newest rule, and a button that reads out all of them. A harder run says so by the
+  date ("Year 1 of 3, Walled garden, level 3"); the page at the end of a won run
+  says what the next step would add. The rules page and the three-year plan read
+  out the level in force. Level 1 is the house as it has always been: no rule of
+  its own.
+- **Walk a regular's orders** on a phone with the two arrows under them
+  ("1 of 2"). On a desktop they are all in the column at once.
 - **Light the stove** for one play, once a day.
 - **Cut back the hedge** from its bed. A sheet asks you to confirm.
 - **Tap a gauge, a day, a regular or a page** to read what it means. On a
@@ -247,8 +367,14 @@ reproduces it byte for byte.
 The rules are pure functions over one run state (`src/garden.ts`, with
 `calendar.ts`, `orders.ts` and `cards.ts` for the tables). `render.ts` turns
 the state into HTML, `art.ts`, `plants.ts` and `house.ts` draw the SVGs, and `main.ts` turns gestures
-into calls. That split let `tools/simulate.ts` play whole runs over the real
-rules (`npm run sim`):
+into calls. `levels.ts` holds the rules as one small table, and
+a ladder per glasshouse over it — one rule each, read through `settingOn(run,
+id)` — so level 1 is a house with nothing on, every level above adds exactly one
+thing, and no ladder repeats a house's own rule. That split let
+`tools/simulate.ts` play whole runs over the real rules, at any level
+(`npm run sim`, or `node tools/simulate.ts 150 24 walled 4` for one house at one
+level; `node tools/levels.ts [skilled] [sensible] [house|all] [first seed]` for the
+table of levels above). `forecast.ts` is what the Frost gauge says:
 
 | Glasshouse | Player | Win rate | Median days | Est. minutes |
 |---|---|---|---|---|
@@ -284,11 +410,21 @@ There is **no sound**. The house decided on quiet nights for now.
 
 ## Tests and checks
 
-- `node --test tests/*.test.ts` runs 69 tests: the rules (calendar, crops,
+- `node --test tests/*.test.ts` runs 85 tests: the rules (calendar, crops,
   orders, the Gale, the hedge, strains, occasions, year rules, the walk, the
   stove, the glasshouses), saves (carried on exactly, old and damaged ones
-  ignored), whole runs to every ending with each day drawn, the words, the page's HTML, and the balance promises on a small
-  sample. The skilled player makes it take a minute or two.
+  ignored), whole runs to every ending with each day drawn, the words, the page's
+  HTML, the harder levels (each rule on its own, that level 1 holds none of
+  them, the ladders, that the level shown is the level played for every record,
+  that the page never repeats what a level has changed, and that the Frost gauge
+  never names a losing delivery), and the balance promises on a small sample. The skilled player makes it take a minute or two.
+- `node tools/start-check.mjs` (after `./build.sh`) opens the glasshouses page at
+  every level of every glasshouse, with and without a run to carry on, on seven
+  phone sizes from 320x568 up (one on its side) and at 1280x800: all of it fits,
+  nothing lies behind the buttons, every rule can be read, and Tab stays in the
+  open rules.
+- `node tools/orders-check.mjs` looks at the arrows under a regular's orders at
+  320 to 430 px wide: the count on one line, the arrows centred and big enough.
 - `npm run sim` prints the full balance table (about half an hour, nearly all of it
   the skilled player).
 - `NODE_PATH=/opt/node-tools/node_modules PW_CHROMIUM_PATH=/opt/pw-browsers/chromium node check.mjs`

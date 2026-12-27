@@ -17,7 +17,7 @@ import { canFill, makeOffers, missing, orderBloom, REGULARS } from '../src/order
 import { mulberry32 } from '../src/rng.ts';
 import { HOUSE_IDS, HOUSES } from '../src/houses.ts';
 import type { StorageLike } from '../src/intro.ts';
-import { addWin, isOpen, loadRun, loadWins, RUN_KEY, saveRun, WINS_KEY } from '../src/save.ts';
+import { addBest, isOpen, loadBest, loadRun, RUN_KEY, saveRun, winsOf, WINS_KEY } from '../src/save.ts';
 import { offerOccasions, OCCASIONS, YEAR_RULES } from '../src/year.ts';
 
 // A run on its first morning with the year's occasion already taken on, without
@@ -636,9 +636,9 @@ test('the stove takes a play and melts a little Frost, once a day', () => {
 
 test('four glasshouses, each with its own tin and its own rule; the later ones open with wins', () => {
   assert.equal(new Set(HOUSE_IDS.map((h) => HOUSES[h].deck.join())).size, 4);
-  assert.deepEqual(HOUSE_IDS.map((h) => isOpen(h, [])), [true, true, false, false]);
-  assert.deepEqual(HOUSE_IDS.map((h) => isOpen(h, ['sea'])), [true, true, true, false]);
-  assert.ok(isOpen('ruin', ['walled', 'north']));
+  assert.deepEqual(HOUSE_IDS.map((h) => isOpen(h, {})), [true, true, false, false]);
+  assert.deepEqual(HOUSE_IDS.map((h) => isOpen(h, { sea: 1 })), [true, true, true, false]);
+  assert.ok(isOpen('ruin', { walled: 1, north: 1 }));
   const sea = fresh(3, 'sea');
   sea.larder.grain = 4;
   advanceTo(sea, SEASON_DAYS.thaw);
@@ -693,12 +693,13 @@ test('an old, damaged or finished save starts you afresh, and nothing throws', (
   assert.equal(loadRun(store), null);
   assert.equal(loadRun(null), null);
   store.data.set(WINS_KEY, '{"walled":true}');
-  assert.deepEqual(loadWins(store), []);
-  assert.deepEqual(addWin(store, ['walled'], 'sea'), ['walled', 'sea']);
-  assert.deepEqual(loadWins(store), ['walled', 'sea']);
-  assert.deepEqual(addWin(store, [], 'north'), ['walled', 'sea', 'north'], 'a win from another tab is kept');
+  assert.deepEqual(winsOf(loadBest(store)), []);
+  assert.deepEqual(winsOf(addBest(store, { walled: 1 }, 'sea', 1)), ['walled', 'sea']);
+  assert.deepEqual(winsOf(loadBest(store)), ['walled', 'sea']);
+  assert.deepEqual(winsOf(addBest(store, {}, 'north', 1)), ['walled', 'sea', 'north'], 'a win from another tab is kept');
+  store.data.clear();
   store.data.set(WINS_KEY, '["sea","attic"]');
-  assert.deepEqual(loadWins(store), ['sea']);
+  assert.deepEqual(winsOf(loadBest(store)), ['sea']);
 });
 
 // ---- the hedge
