@@ -291,6 +291,21 @@ svg.house { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
   .hand--full .card__name { letter-spacing: -0.055em; }
   .hand--full .card__short { display: none; }
 }
+/* Six or seven cards on a narrow phone: two rows, so every card keeps its
+   print, a name at 14px or more and a tap target of its own. */
+@media (max-width: 599px) and (min-height: 480px) {
+  .hand--split { flex-direction: column; gap: 4px; margin-top: 2px; }
+  .hand--split ~ .actions { margin-top: 4px; }
+  .hand--split .hand__row { display: flex; gap: 4px; }
+  .hand--split .card {
+    flex: 0 0 calc((100% - (var(--n) - 1) * 4px) / var(--n));
+    min-height: 54px; padding: 2px; display: grid; grid-template-rows: 20px 1fr; gap: 1px;
+  }
+  .hand--split .card__art { height: 20px; margin: 0; }
+  .hand--split .card__art .tool { height: 18px; }
+  .hand--split .card__name { font-size: clamp(14px, 20cqi, 17px); line-height: 1.03; letter-spacing: -0.045em; }
+  .hand--split .card__short { display: none; }
+}
 .card.is-selected { transform: translateY(-3px); outline: 3px solid var(--ink); }
 .card.is-target { outline: 3px solid var(--main); }
 .card.is-dim .card__art { opacity: 0.45; }

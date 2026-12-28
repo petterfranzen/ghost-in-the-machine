@@ -58,6 +58,9 @@ let picked = levelFor(house, best); // the level the next run opens at
 const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
 // The glasshouse plate is drawn to fit the window; a resize re-lays it.
 const wideView = window.matchMedia('(min-width: 900px)');
+// A narrow phone held upright: six or seven cards take two rows, so each keeps
+// its name and a tap target of its own (render.ts: handRows).
+const narrowView = window.matchMedia('(max-width: 599px) and (min-height: 480px)');
 // The first page's plate. After a win the page has levels and rules to tell, so
 // the plate gives them room (tools/start-check.mjs measures that all of it fits).
 const startShare = (): number => {
@@ -82,7 +85,7 @@ const seedFromUrl = (): number | null => {
   return raw ? hashSeed(raw) : null;
 };
 
-const view = (): View => ({ screen, run, sheet, toast, coach, selected, deckOpen, planOpen, rulesOpen, hidden: hiddenParts(run, seen), house, saved, pulse, best, level: picked, orderPage, finePointer: finePointer.matches, wide: wideView.matches, plate: plate() });
+const view = (): View => ({ screen, run, sheet, toast, coach, selected, deckOpen, planOpen, rulesOpen, hidden: hiddenParts(run, seen), house, saved, pulse, best, level: picked, orderPage, finePointer: finePointer.matches, wide: wideView.matches, narrow: narrowView.matches, plate: plate() });
 
 // ---- rendering, keeping focus and scroll where they were
 
@@ -105,7 +108,7 @@ function render(): void {
   const scroller = root.querySelector('[data-scroll]') as HTMLElement | null;
   const scrollTop = scroller ? scroller.scrollTop : 0;
   const strips = [...root.querySelectorAll('.regular__orders')].map((el) => el.scrollLeft);
-  laidOut = `${wideView.matches}|${plate()}`;
+  laidOut = `${wideView.matches}|${narrowView.matches}|${plate()}`;
   fx.before();
   root.innerHTML = renderShell(view());
   hideTip();
