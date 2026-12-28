@@ -2737,3 +2737,20 @@ button:focus-visible,
     height: 96px;
   }
 }
+
+/* The smallest phones: the board's message needs two lines to hold a machine's
+   brief in full, so the second line is paid for out of the board. The row is a
+   fixed two lines, whatever the message says, so the board never shifts under
+   it, and the cards and Send below it stay clear. */
+@media (orientation: portrait) and (max-width: 340px) and (max-height: 720px) {
+  body {
+    --rest: 258px;
+
+    grid-template-rows: 32px calc(var(--bw) * 692 / 452) 36px 70px 24px 48px;
+  }
+
+  .hint {
+    white-space: normal;
+    text-overflow: clip;
+  }
+}

@@ -927,6 +927,16 @@
     return { col: Math.floor(p.x / TILE), row: Math.floor(p.y / TILE) };
   }
   var putAway = (key) => `${MACHINES[key].name} put away. Nothing in hand.`;
+  var HOW_TAP = "Tap a square to place one; tap the card to cancel.";
+  var HOW_TAP_NARROW = "Tap a square to place it; the card cancels.";
+  var HOW_CLICK = "Click a square to place one. Shift keeps it, Esc cancels.";
+  var NARROW = "(max-width: 340px)";
+  function placeHint(state2, spec, touch, cost) {
+    const narrow = touch && typeof window !== "undefined" && window.matchMedia(NARROW).matches;
+    const how = !touch ? HOW_CLICK : narrow ? HOW_TAP_NARROW : HOW_TAP;
+    const purse = narrow || state2.brass >= cost ? "" : `${spec.name} costs ${cost}, you have ${state2.brass}. `;
+    return `${purse}${how} ${spec.brief}`;
+  }
   function setRanges(state2, on) {
     state2.showRanges = on;
   }
@@ -1000,9 +1010,7 @@
       state2.hint = full;
       return;
     }
-    const how = touch ? "Tap a square to place one; tap the card to cancel." : "Click a square to place one. Shift keeps it, Esc cancels.";
-    const purse = state2.brass < cost ? `${spec.name} costs ${cost}, you have ${state2.brass}. ` : "";
-    state2.hint = `${purse}${how} ${spec.brief}`;
+    state2.hint = placeHint(state2, spec, touch, cost);
   }
 
   // src/paint.ts

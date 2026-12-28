@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-// send-check: does the longest thing the Send button can say fit on a phone?
-// Writes the highest wave and its early bonus into the built page and measures.
+// send-check: does the longest thing the Send button can say fit on a phone, and
+// does the machine's message under the board fit on the smallest one? Writes the
+// highest wave and its early bonus into the built page and measures; then picks
+// each machine card in turn at 320x568 and reads the hint.
 //
 //   node tools/send-check.mjs            # against dist/
 
@@ -50,6 +52,51 @@ for (const [width, height] of SIZES) {
   }, SAYS);
   console.log((bad.length ? 'FAIL ' : 'ok   ') + `${width}x${height}` + (bad.length ? `: ${bad.join(', ')}` : ''));
   failed += bad.length;
+  await tab.close();
+}
+
+// The message under the board on the smallest phone: with each machine in turn
+// its brief must show in full, in two lines at 16px, and the board, the cards
+// and Send must not move under it.
+{
+  const tab = await browser.newPage({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true });
+  const errors = [];
+  tab.on('pageerror', (e) => errors.push(e.message));
+  await tab.goto(page);
+  await tab.click('.plan');
+  await tab.click('#tour-skip');
+  const pass = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); failed += Number(!ok); };
+  const box = (sel) => tab.locator(sel).boundingBox();
+  const same = (a, b) => Math.round(a.x) === Math.round(b.x) && Math.round(a.y) === Math.round(b.y)
+    && Math.round(a.width) === Math.round(b.width) && Math.round(a.height) === Math.round(b.height);
+  const held = { yard: await box('.yard'), palette: await box('#palette'), send: await box('#send') };
+  const keys = await tab.locator('#palette .card').evaluateAll((nodes) => nodes.map((n) => n.dataset.key));
+  for (const key of keys) {
+    await tab.click(`.card[data-key="${key}"]`);
+    const seen = await tab.evaluate((key) => {
+      const hint = document.querySelector('#hint');
+      const brief = document.querySelector(`.card[data-key="${key}"] .card__brief`).textContent;
+      const frame = hint.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(hint);
+      const rows = [...range.getClientRects()];
+      return {
+        whole: hint.textContent.includes(brief),
+        font: parseFloat(getComputedStyle(hint).fontSize),
+        lines: new Set(rows.map((r) => Math.round(r.top))).size,
+        inside: rows.every((r) => r.left >= frame.left - 2 && r.right <= frame.right + 2
+          && r.top >= frame.top - 2 && r.bottom <= frame.bottom + 2),
+        clipped: hint.scrollWidth > hint.clientWidth + 1 || hint.scrollHeight > hint.clientHeight + 1,
+      };
+    }, key);
+    const still = same(await box('.yard'), held.yard) && same(await box('#palette'), held.palette) && same(await box('#send'), held.send);
+    pass(seen.whole, `320x568 ${key}: the hint carries the machine's brief`);
+    pass(seen.inside && !seen.clipped && seen.lines <= 2, `320x568 ${key}: the brief shows whole, in ${seen.lines} line${seen.lines === 1 ? '' : 's'}`);
+    pass(seen.font >= 14, `320x568 ${key}: the hint type is ${seen.font}px`);
+    pass(still, `320x568 ${key}: board, cards and Send hold still`);
+    await tab.click(`.card[data-key="${key}"]`);
+  }
+  pass(errors.length === 0, `320x568: no page errors ${errors.join(' | ')}`);
   await tab.close();
 }
 await browser.close();
