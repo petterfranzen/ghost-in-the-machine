@@ -5,12 +5,13 @@
 // the other side of it.
 import { dayInfo, FORECAST_DAYS, LAST_DAY, YEAR_DAYS, YEARS } from './calendar.ts';
 import {
-  bareFrost, BLIGHT_MAX, BLOOM_GOAL, deliveryBloom, FROST_MAX, frostAhead, frostRelief, frostToday, galeBase, galeJump, galePerBlight,
-  playsLeft, playsPerDay, today, walkIsEach,
+  bareFrost, blockedReason, BLIGHT_MAX, BLOOM_GOAL, canStoke, deliver, deliveryBloom, fillOrder, FROST_MAX, frostAhead, frostRelief, frostToday,
+  galeBase, galeJump, galePerBlight, give, playCard, playsLeft, playsPerDay, stoke, STOVE_WARMTH, today, walkIsEach,
 } from './garden.ts';
 import type { Run } from './garden.ts';
 import { goodsText } from './glossary.ts';
-import { REGULAR_INFO } from './orders.ts';
+import { REGULARS, REGULAR_INFO } from './orders.ts';
+import { mulberry32 } from './rng.ts';
 
 export interface Carried {
   frost: number; // when the year's Gale has passed (or on the last evening)
@@ -104,6 +105,70 @@ export function losing(run: Run): { orders: Held[]; frost: number } | null {
   return null;
 }
 
+// ---- tonight
+
+// How much Frost rises before tomorrow's first card: the day's own creep and,
+// on the evening before a Gale, its landing.
+export function tonightAdds(run: Run): number {
+  const lands = run.day < LAST_DAY && dayInfo(run.day + 1).season === 'gale' && today(run).season !== 'gale';
+  return frostToday(run, run.weather[run.day]) + (lands ? galeJump(run) : 0);
+}
+
+export const freezesTonight = (run: Run): boolean => run.phase === 'play' && run.frost + tonightAdds(run) >= FROST_MAX;
+export const endsTonight = (run: Run): boolean => freezesTonight(run) || (run.phase === 'play' && run.day >= LAST_DAY);
+
+export interface Way { what: string; to: number; won: boolean } // `to`: where Frost stands tomorrow
+
+// What one move today would still do about tonight. Each is tried out on a copy
+// of the run, so the walk, the Blight and the Gale it feeds are all counted.
+// On the last day nothing helps but winning.
+export function waysToday(run: Run): Way[] {
+  const { rng: _, ...plain } = run;
+  const attempt = (what: string, move: (r: Run) => boolean): Way[] => {
+    const r: Run = { ...structuredClone(plain), rng: mulberry32(1) };
+    if (!move(r)) return [];
+    if (r.phase !== 'won' && (run.day >= LAST_DAY || r.frost + tonightAdds(r) >= run.frost + tonightAdds(run))) return [];
+    return [{ what, to: r.frost + tonightAdds(r), won: r.phase === 'won' }];
+  };
+  const best = (ways: Way[]): Way[] => ways.sort((a, b) => Number(b.won) - Number(a.won) || a.to - b.to).slice(0, 1);
+  return [
+    ...best([
+      ...run.held.flatMap((o) => attempt(`deliver ${REGULAR_INFO[o.regular].name}’s order`, (r) => deliver(r, o.id))),
+      ...REGULARS.flatMap((id) => run.offers[id]).flatMap((o) => attempt(`fill and deliver ${REGULAR_INFO[o.regular].name}’s order`, (r) => fillOrder(r, o.id) && deliver(r, o.id))),
+    ]),
+    ...attempt('finish the occasion', (r) => give(r)),
+    ...attempt('light the stove', (r) => stoke(r)),
+    ...best(run.hand.flatMap((id, i) => (id === 'prune' && !blockedReason(run, i) ? attempt('prune the Blight', (r) => playCard(r, i)) : []))),
+  ];
+}
+
+// What stands between today and a lost run, for the gauge's page and for the
+// sheet that asks before such a day is ended.
+export function lastChance(run: Run): string {
+  const ways = waysToday(run).map((w) => `${w.what} (${w.won ? 'it wins the run' : w.to < FROST_MAX ? `Frost ${w.to} tomorrow` : `Frost ${w.to}: not enough alone`})`);
+  const now = run.day >= LAST_DAY ? `This is the last day, and Bloom is at ${run.bloom} of ${BLOOM_GOAL}. End it and the run is lost.` : `Frost is at ${run.frost} and tonight adds ${tonightAdds(run)}. At ${FROST_MAX} the run is lost.`;
+  return ways.length ? `${now} Today you can still ${ways.length > 1 ? `${ways.slice(0, -1).join(', ')} or ${ways[ways.length - 1]}` : ways[0]}.` : now;
+}
+
+// Where Frost ends up with the stove lit every day from here on, the Gale's
+// days too, and nothing else done; null when that does not keep the run alive.
+export function stoveAlone(run: Run): number | null {
+  const info = today(run);
+  const last = info.year === YEARS;
+  const end = last ? LAST_DAY + 1 : info.year * YEAR_DAYS;
+  let { frost } = run;
+  for (let d = run.day; d < end; d += 1) {
+    const at = dayInfo(d);
+    if (!last && d > run.day && at.season === 'gale' && at.dayOfSeason === 0) frost += galeJump(run);
+    if (frost >= FROST_MAX) return null;
+    if (d > run.day || canStoke(run)) frost = Math.max(0, frost - STOVE_WARMTH);
+    // Beyond the almanac, count on a bad sky.
+    frost += frostToday(run, d < run.day + FORECAST_DAYS || at.season === 'gale' ? run.weather[d] : 'drought');
+    if (frost >= FROST_MAX) return null;
+  }
+  return frost;
+}
+
 const named = (orders: Held[]): string => orders.map((o) => `${REGULAR_INFO[o.regular].name}’s order for ${goodsText(o.wants)}`).join(', then ');
 
 export interface FrostSays {
@@ -121,6 +186,8 @@ export function frostSays(run: Run): FrostSays {
   const when = last ? 'on the last evening' : 'after the Gale';
   const tonight = `+${frostToday(run, run.weather[run.day])} tonight`;
   const ahead = frostAhead(run);
+  const doomed = (at: number | null): FrostSays => ({ ahead: at, end: at ?? run.frost + tonightAdds(run), fatal: true, text: `+${tonightAdds(run)} tonight ends the run`, how: lastChance(run) });
+  if (ahead === null && freezesTonight(run)) return doomed(null);
   if (ahead === null) return { ahead, end: run.frost, fatal: false, text: last ? tonight : `${tonight}, +${galeJump(run)} as the Gale lands`, how: '' };
   const held = run.held.length;
   const plan = rescue(run);
@@ -142,8 +209,16 @@ export function frostSays(run: Run): FrostSays {
     return { ahead, end: ahead, fatal: false, text: `${ahead} ${when}`, how: stands };
   }
   if (!plan) {
-    const text = gale ? `${ahead} ${when}` : held ? `${ahead}, basket or not` : `${ahead} without more deliveries`;
-    return { ahead, end: ahead, fatal: true, text, how: `${stands} At ${FROST_MAX} the run is lost${held && !gale ? ', and the basket alone does not save it' : ''}.` };
+    if (run.day < LAST_DAY && freezesTonight(run)) return doomed(ahead);
+    const lost = `${stands} At ${FROST_MAX} the run is lost.`;
+    const warm = stoveAlone(run);
+    if (warm !== null) return { ahead, end: warm, fatal: false, text: `${ahead}, or ${warm} with the stove`, how: `${lost} The stove lit every day from now on${gale || last ? '' : ', the Gale’s days too,'} makes it ${warm}.` };
+    // Nothing in hand does it alone: say how long there is, and what helps.
+    const days = gale || last ? 0 : info.seasonLength - info.dayOfSeason;
+    const text = gale ? `${ahead} ${when}` : `${ahead} unless you do more`;
+    const time = days ? ` ${days === 1 ? 'Today is the last day' : `There are ${days} days, today included,`} before the Gale lands.` : '';
+    const helps = gale ? ` The stove takes off ${STOVE_WARMTH} a day, also in the Gale.` : ` ${held ? 'The basket alone does not save it: it takes' : 'It takes'} new deliveries, the stove (${STOVE_WARMTH} a day${last ? '' : ', also in the Gale'})${last ? '' : ' and less Blight'}.`;
+    return { ahead, end: ahead, fatal: true, text, how: `${lost}${time}${helps}` };
   }
   const n = plan.orders.length;
   const names = named(plan.orders);

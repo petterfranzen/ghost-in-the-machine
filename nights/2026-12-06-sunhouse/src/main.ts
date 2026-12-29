@@ -5,10 +5,10 @@ import { cardAs, CARDS, PAGES, STRAINS } from './cards.ts';
 import type { Good } from './cards.ts';
 import { dayInfo } from './calendar.ts';
 import {
-  basketFull, BASKET_MAX, blockedReason, choose, clearHedge, cropOf, deliver, deliveryBloom, endDay, fillOrder, frostRelief, give, giveable, harvest, harvestYield,
+  basketFull, BASKET_MAX, blockedReason, choose, clearHedge, cropOf, deliver, deliveryBloom, digging, endDay, fillOrder, frostRelief, give, giveable, harvest, harvestYield,
   hedgeAvailable, HEDGE_FLOOR, HEDGE_GROWTH, HEDGE_POLLEN, HEDGE_YIELD, isRipe, needsTarget, newRun, orderBloom, playCard, playsLeft, processMax, showBloom, stoke, STOVE_WARMTH, targetsFor, thisYear, today, walkCost, yearRule,
 } from './garden.ts';
-import type { Run } from './garden.ts';
+import type { Choice, Run } from './garden.ts';
 import {
   barTip, cardTipById, cropTip, GOOD_TIP, goodsText, HEDGE_TIP, levelSheet, occasionTip, orderTip, pageTip, regularTip, SEASON_TIP, STOVE_TIP, tipIn, weatherTip,
 } from './glossary.ts';
@@ -17,7 +17,7 @@ import { getStorage, hiddenParts, INTRO_STEPS, loadSeen, newParts, saveSeen } fr
 import { missing } from './orders.ts';
 import type { RegularId } from './orders.ts';
 import { hashSeed } from './rng.ts';
-import { frostSays } from './forecast.ts';
+import { endsTonight, frostSays, lastChance, waysToday } from './forecast.ts';
 import { levelToTry } from './levels.ts';
 import { FxLayer } from './motion.ts';
 import { esc, plateSize, renderShell } from './render.ts';
@@ -37,6 +37,8 @@ let sheet: View['sheet'] = null;
 let toast: string | null = null;
 let coach: View['coach'] = null;
 let selected: number | null = null;
+let pick: number | null = null; // the option picked, not yet taken, in the choice `offered`
+let offered: Choice | null = null;
 let deckOpen = false;
 let planOpen = false;
 let rulesOpen = false;
@@ -85,7 +87,7 @@ const seedFromUrl = (): number | null => {
   return raw ? hashSeed(raw) : null;
 };
 
-const view = (): View => ({ screen, run, sheet, toast, coach, selected, deckOpen, planOpen, rulesOpen, hidden: hiddenParts(run, seen), house, saved, pulse, best, level: picked, orderPage, finePointer: finePointer.matches, wide: wideView.matches, narrow: narrowView.matches, plate: plate() });
+const view = (): View => ({ screen, run, sheet, toast, coach, selected, picked: pick !== null && run.pending[0] === offered ? pick : null, deckOpen, planOpen, rulesOpen, hidden: hiddenParts(run, seen), house, saved, pulse, best, level: picked, orderPage, finePointer: finePointer.matches, wide: wideView.matches, narrow: narrowView.matches, plate: plate() });
 
 // ---- rendering, keeping focus and scroll where they were
 
@@ -94,7 +96,7 @@ let returnTo: string | null = null; // where the focus was when a dialog opened
 
 function focusSelector(el: Element | null): string | null {
   if (!el || !root.contains(el)) return null;
-  for (const attr of ['data-card', 'data-planter', 'data-fill', 'data-deliver', 'data-choose', 'data-house', 'data-level', 'data-onward', 'data-back', 'data-tip']) {
+  for (const attr of ['data-card', 'data-planter', 'data-fill', 'data-deliver', 'data-pick', 'data-choose', 'data-house', 'data-level', 'data-onward', 'data-back', 'data-tip']) {
     const v = el.getAttribute(attr);
     if (v !== null) return `[${attr}="${CSS.escape(v)}"]`;
   }
@@ -135,9 +137,9 @@ function render(): void {
     const back = returnTo && returnTo !== '[data-end]' ? root.querySelector<HTMLElement>(returnTo) : null;
     (back ?? root.querySelector<HTMLElement>('[data-card="0"]') ?? root.querySelector<HTMLElement>('[data-end]'))?.focus({ preventScroll: true });
   } else if (dialog && dialogKey !== lastDialog) {
-    (dialog.querySelector<HTMLElement>('.primary') ?? dialog.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true });
-  } else if (focusSel && !dialog) {
-    (root.querySelector(focusSel) as HTMLElement | null)?.focus({ preventScroll: true });
+    (dialog.querySelector<HTMLElement>('.primary:not(:disabled)') ?? dialog.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true });
+  } else if (focusSel) {
+    ((dialog ?? root).querySelector(focusSel) as HTMLElement | null)?.focus({ preventScroll: true });
   }
   lastDialog = dialogKey;
   fx.after();
@@ -208,7 +210,7 @@ function plainTip(key: string): Tip | null {
       const where = p.hedge ? ' Hedge ground: grows faster and yields more.' : '';
       if (!p.crop) return { title: `Planter ${n + 1}`, body: `Empty. Play a seed card, then tap this planter to sow it.${where}` };
       const tip = cropTip(p.crop, run.strains);
-      const flags = [p.mulch && 'Mulched.', p.cloche && 'Under a cloche.', p.fed && `Fed: +${p.fed} of each good.`, p.tired && yearRule(run, 'tired') && 'Tired soil: 1 less of each good.'].filter(Boolean).join(' ');
+      const flags = [p.mulch && 'Mulched.', p.cloche && 'Under a cloche.', p.fed && `Fed: +${p.fed} of each good.`, p.dug && 'A seed is dug in.', p.tired && yearRule(run, 'tired') && 'Tired soil: 1 less of each good.'].filter(Boolean).join(' ');
       return { ...tip, body: `${tip.body} ${flags}${where}`.trim() };
     }
   }
@@ -422,15 +424,17 @@ function tapPlanter(i: number): void {
     const card = CARDS[run.hand[selected]];
     if (card.target === 'hand') { setToast('Pick a card in your hand to compost.'); render(); return; }
     if (!targetsFor(run, selected).includes(i)) {
-      setToast(card.target === 'empty' ? 'Seeds go in an empty planter.' : `${card.name} goes on a growing crop.`);
+      setToast(card.target === 'empty' ? digging(run, selected) ? (p.dug ? 'This crop has had its seed.' : 'Dig it in beside a growing crop.') : 'Seeds go in an empty planter.' : `${card.name} goes on a growing crop.`);
       render();
       return;
     }
     const sel = selected;
+    const dig = digging(run, sel);
     selected = null;
     withPulse(() => {
       playCard(run, sel, i);
-      setToast(card.crop ? `${cardAs(card.id, run.strains).name} sown.` : `${card.name}: ${cropOf(run, p.crop as string).name}.`);
+      const grown = dig ? cropOf(run, p.crop as string) : null;
+      setToast(grown ? `${cardAs(card.id, run.strains).name} dug in: ${grown.name} ${isRipe(run, p) ? 'is ripe' : 'grows 1'}.` : card.crop ? `${cardAs(card.id, run.strains).name} sown.` : `${card.name}: ${cropOf(run, p.crop as string).name}.`);
     });
     return;
   }
@@ -444,6 +448,9 @@ function tapPlanter(i: number): void {
   openSheet(`planter:${i}`);
 }
 
+// Its Deliver button lands where Fill was: a second tap there must not start the walk.
+const SETTLE = 900; // ms
+let filledAt = -SETTLE;
 function tapFill(id: number): void {
   if (run.pending.length || coach !== null) return;
   const o = Object.values(run.offers).flat().find((x) => x.id === id);
@@ -455,6 +462,7 @@ function tapFill(id: number): void {
     render();
     return;
   }
+  filledAt = performance.now();
   setToast(`In the basket. Deliver it for ${orderBloom(run, o)} Bloom.`);
   render();
   keep();
@@ -463,7 +471,7 @@ function tapFill(id: number): void {
 function tapDeliver(id: number): void {
   if (run.pending.length || coach !== null) return;
   const o = run.held.find((x) => x.id === id);
-  if (!o) return;
+  if (!o || performance.now() - filledAt < SETTLE) return;
   if (today(run).season === 'gale') { setToast('Nobody trades in a Gale. Deliver it in the Thaw.'); render(); return; }
   if (playsLeft(run) < walkCost(run)) { setToast('No plays left. The walk takes one.'); render(); return; }
   const bloom = deliveryBloom(run, o);
@@ -503,6 +511,16 @@ function askHedge(): void {
     body: `You gain a planter where crops grow ${HEDGE_GROWTH} faster a day and yield ${HEDGE_YIELD} more of each good. Blight rises 1 now, and its floor rises ${floor} for the rest of the run.${run.stats.cleared === 0 ? ` The hedge’s wildlife leaves for good: harvests lose their +${HEDGE_POLLEN}.` : ''} Once a year.`,
     action: 'data-hedge-confirm', actionLabel: 'Clear it',
   };
+  render();
+}
+
+// The last evening of a run is never a surprise: if something could still be done
+// about it, say what, and ask.
+function askEndDay(): void {
+  if (run.pending.length || coach !== null) return;
+  if (!endsTonight(run) || !waysToday(run).length) { doEndDay(); return; }
+  selected = null;
+  sheet = { title: 'Tonight ends the run', body: lastChance(run), action: 'data-end-confirm', actionLabel: 'End it anyway', back: 'Back to today' };
   render();
 }
 
@@ -603,12 +621,14 @@ function onClick(e: MouseEvent): void {
   if (has('data-coach-start')) { rulesOpen = false; step(0); return; }
   if (coach !== null) return;
   if (has('data-hedge-confirm')) { sheet = null; withPulse(() => { if (clearHedge(run)) setToast('Hedge cut back: a new planter on rich ground.'); }); return; }
+  if (has('data-end-confirm')) { sheet = null; return doEndDay(); }
   if (sheet) return;
   if (has('data-give')) return tapGive();
   if (has('data-stoke')) return tapStove();
   if (has('data-plan')) { planOpen = true; render(); return; }
   if (has('data-help')) { rulesOpen = true; selected = null; render(); return; }
   if (has('data-deck-list')) { deckOpen = true; render(); return; }
+  if (has('data-pick')) { offered = run.pending[0] ?? null; pick = num('data-pick'); render(); return; }
   if (has('data-choose')) {
     const i = num('data-choose');
     const choice = run.pending[0];
@@ -623,7 +643,7 @@ function onClick(e: MouseEvent): void {
   if (has('data-fill')) return tapFill(num('data-fill'));
   if (has('data-deliver')) return tapDeliver(num('data-deliver'));
   if (has('data-hedge')) return askHedge();
-  if (has('data-end')) return doEndDay();
+  if (has('data-end')) return askEndDay();
   // Anything else with an explanation opens it on a tap.
   if (el.dataset.tip) openSheet(el.dataset.tip);
 }

@@ -373,7 +373,8 @@
     hedge,
     last: null,
     tired: false,
-    straw: false
+    straw: false,
+    dug: false
   });
   var clear = (p, straw = false) => {
     Object.assign(p, emptyPlanter(p.hedge), { last: p.crop ?? p.last, straw });
@@ -483,11 +484,16 @@
     const crop = CARDS[id]?.crop;
     return crop && cropOf(run2, crop).free ? 0 : 1;
   }
+  var DIG_GROWTH = 1;
+  var canDigIn = (run2, p) => isGrowing(run2, p) && !p.dug;
+  var digging = (run2, index) => CARDS[run2.hand[index]]?.target === "empty" && !run2.planters.some((p) => p.crop === null);
   function blockedReason(run2, index) {
     const card = CARDS[run2.hand[index]];
     if (!card || busy(run2)) return "Not now.";
     if (playsLeft(run2) < playCost(run2, card.id)) return "No plays left today. End the day.";
-    if (card.target === "empty" && !run2.planters.some((p) => p.crop === null)) return "Every planter is full. Harvest one first.";
+    if (digging(run2, index) && !run2.planters.some((p) => canDigIn(run2, p))) {
+      return run2.planters.some((p) => isRipe(run2, p)) ? "Every planter is full. Harvest one first." : "Every planter is full, and each crop has had its seed dug in.";
+    }
     if (card.target === "crop" && !run2.planters.some((p) => isGrowing(run2, p))) return "Nothing is growing to tend.";
     if (card.process && run2.larder[card.process] === 0) return `You have no ${card.process === "herbs" ? "fresh herbs" : card.process === "blooms" ? "cut blooms" : "grain"} to ${card.name.toLowerCase()}.`;
     if (card.id === "prune" && run2.blight <= run2.blightFloor) return "There is no blight to cut out.";
@@ -496,7 +502,8 @@
   function targetsFor(run2, index) {
     const card = CARDS[run2.hand[index]];
     if (!card) return [];
-    if (card.target === "empty") return run2.planters.flatMap((p, i) => p.crop === null ? [i] : []);
+    const dig = digging(run2, index);
+    if (card.target === "empty") return run2.planters.flatMap((p, i) => (dig ? canDigIn(run2, p) : p.crop === null) ? [i] : []);
     if (card.target === "crop") return run2.planters.flatMap((p, i) => isGrowing(run2, p) ? [i] : []);
     if (card.target === "hand") return run2.hand.flatMap((_, i) => i !== index ? [i] : []);
     return [];
@@ -535,7 +542,10 @@
         break;
       }
       default:
-        if (card.kind === "seed") {
+        if (card.kind === "seed" && planter.crop) {
+          planter.growth += DIG_GROWTH;
+          planter.dug = true;
+        } else if (card.kind === "seed") {
           Object.assign(planter, emptyPlanter(planter.hedge), { crop: card.crop, last: planter.last, tired: planter.last === card.crop, mulch: planter.straw });
         }
         if (card.process) {
@@ -838,14 +848,15 @@
     let body = card.text;
     if (card.crop) body += ` ${cropAs(card.crop, strains).uses}`;
     const kind = card.kind === "seed" ? "Seed packet." : card.kind === "process" ? "Processing." : "Practice.";
+    const spare = card.crop ? " With every planter taken, dig it in beside a growing crop: that crop grows 1, once a crop." : "";
     const strain = card.crop && !strains[card.crop] ? strainText(card.crop) : "";
-    return { title: card.name, body: `${kind} ${body}${strain}`, keywords: keywordsIn(`${body} ${card.crop ? "growth" : ""}`) };
+    return { title: card.name, body: `${kind} ${body}${spare}${strain}`, keywords: keywordsIn(`${body} ${card.crop ? "growth" : ""}`) };
   }
   var strainText = (crop) => ` Pick it ${STRAIN_AT} times and it becomes ${STRAINS[crop].map((s) => s.name).join(" or ")}, as you choose.`;
   var cardTipById = (id, strains = {}, pages = []) => cardTip(cardAs(id, strains, pages), strains);
   var RULES = [
     ["The goal", `${BLOOM_GOAL} Bloom before the third Gale arrives. If Frost reaches ${FROST_MAX} first, the run is lost.`],
-    ["A day", "Two plays: a card, the walk to the village or the stove. Picking crops, filling orders and setting goods aside are free. In the evening crops grow with the weather, and unplayed cards make way for five new ones."],
+    ["A day", "Two plays: a card, the walk to the village or the stove. Picking crops, filling orders and setting goods aside are free. In the evening crops grow with the weather and you get five new cards. With every planter taken, a seed can be dug in once beside each crop: it grows 1."],
     ["Goods", "Grain, fresh herbs and cut blooms spoil when a Gale comes. Mill, Dry and Press cards make goods that keep and pay double."],
     ["Orders", `Filled ones wait in your basket (room for ${BASKET_MAX}), also through a Gale. Delivering earns Bloom, takes off as much Frost and adds 1 Blight.`],
     ["Strains", `Pick the same crop ${STRAIN_AT} times and you choose what all of it becomes.`],
@@ -1059,8 +1070,8 @@
       const good = tried.filter((t) => t.ok);
       if (!good.length) continue;
       const any = good.length === tried.length;
-      const pick = good.reduce((a, b) => (any ? b.end.frost > a.end.frost : b.end.frost < a.end.frost) ? b : a);
-      const plan = { orders: pick.orders, any, day, frost: pick.end.frost, won: good.every((t) => t.sure.won) };
+      const pick2 = good.reduce((a, b) => (any ? b.end.frost > a.end.frost : b.end.frost < a.end.frost) ? b : a);
+      const plan = { orders: pick2.orders, any, day, frost: pick2.end.frost, won: good.every((t) => t.sure.won) };
       if (!best2 || plan.won && !best2.won || plan.won === best2.won && plan.frost < best2.frost) best2 = plan;
     }
     return best2;
@@ -1075,6 +1086,51 @@
     }
     return null;
   }
+  function tonightAdds(run2) {
+    const lands = run2.day < LAST_DAY && dayInfo(run2.day + 1).season === "gale" && today(run2).season !== "gale";
+    return frostToday(run2, run2.weather[run2.day]) + (lands ? galeJump(run2) : 0);
+  }
+  var freezesTonight = (run2) => run2.phase === "play" && run2.frost + tonightAdds(run2) >= FROST_MAX;
+  var endsTonight = (run2) => freezesTonight(run2) || run2.phase === "play" && run2.day >= LAST_DAY;
+  function waysToday(run2) {
+    const { rng: _, ...plain } = run2;
+    const attempt = (what, move) => {
+      const r = { ...structuredClone(plain), rng: mulberry32(1) };
+      if (!move(r)) return [];
+      if (r.phase !== "won" && (run2.day >= LAST_DAY || r.frost + tonightAdds(r) >= run2.frost + tonightAdds(run2))) return [];
+      return [{ what, to: r.frost + tonightAdds(r), won: r.phase === "won" }];
+    };
+    const best2 = (ways) => ways.sort((a, b) => Number(b.won) - Number(a.won) || a.to - b.to).slice(0, 1);
+    return [
+      ...best2([
+        ...run2.held.flatMap((o) => attempt(`deliver ${REGULAR_INFO[o.regular].name}\u2019s order`, (r) => deliver(r, o.id))),
+        ...REGULARS.flatMap((id) => run2.offers[id]).flatMap((o) => attempt(`fill and deliver ${REGULAR_INFO[o.regular].name}\u2019s order`, (r) => fillOrder(r, o.id) && deliver(r, o.id)))
+      ]),
+      ...attempt("finish the occasion", (r) => give(r)),
+      ...attempt("light the stove", (r) => stoke(r)),
+      ...best2(run2.hand.flatMap((id, i) => id === "prune" && !blockedReason(run2, i) ? attempt("prune the Blight", (r) => playCard(r, i)) : []))
+    ];
+  }
+  function lastChance(run2) {
+    const ways = waysToday(run2).map((w) => `${w.what} (${w.won ? "it wins the run" : w.to < FROST_MAX ? `Frost ${w.to} tomorrow` : `Frost ${w.to}: not enough alone`})`);
+    const now = run2.day >= LAST_DAY ? `This is the last day, and Bloom is at ${run2.bloom} of ${BLOOM_GOAL}. End it and the run is lost.` : `Frost is at ${run2.frost} and tonight adds ${tonightAdds(run2)}. At ${FROST_MAX} the run is lost.`;
+    return ways.length ? `${now} Today you can still ${ways.length > 1 ? `${ways.slice(0, -1).join(", ")} or ${ways[ways.length - 1]}` : ways[0]}.` : now;
+  }
+  function stoveAlone(run2) {
+    const info = today(run2);
+    const last = info.year === YEARS;
+    const end = last ? LAST_DAY + 1 : info.year * YEAR_DAYS;
+    let { frost } = run2;
+    for (let d = run2.day; d < end; d += 1) {
+      const at = dayInfo(d);
+      if (!last && d > run2.day && at.season === "gale" && at.dayOfSeason === 0) frost += galeJump(run2);
+      if (frost >= FROST_MAX) return null;
+      if (d > run2.day || canStoke(run2)) frost = Math.max(0, frost - STOVE_WARMTH);
+      frost += frostToday(run2, d < run2.day + FORECAST_DAYS || at.season === "gale" ? run2.weather[d] : "drought");
+      if (frost >= FROST_MAX) return null;
+    }
+    return frost;
+  }
   var named = (orders) => orders.map((o) => `${REGULAR_INFO[o.regular].name}\u2019s order for ${goodsText(o.wants)}`).join(", then ");
   function frostSays(run2) {
     const info = today(run2);
@@ -1083,6 +1139,8 @@
     const when = last ? "on the last evening" : "after the Gale";
     const tonight2 = `+${frostToday(run2, run2.weather[run2.day])} tonight`;
     const ahead = frostAhead(run2);
+    const doomed = (at) => ({ ahead: at, end: at ?? run2.frost + tonightAdds(run2), fatal: true, text: `+${tonightAdds(run2)} tonight ends the run`, how: lastChance(run2) });
+    if (ahead === null && freezesTonight(run2)) return doomed(null);
     if (ahead === null) return { ahead, end: run2.frost, fatal: false, text: last ? tonight2 : `${tonight2}, +${galeJump(run2)} as the Gale lands`, how: "" };
     const held = run2.held.length;
     const plan = rescue(run2);
@@ -1101,8 +1159,15 @@
       return { ahead, end: ahead, fatal: false, text: `${ahead} ${when}`, how: stands };
     }
     if (!plan) {
-      const text2 = gale ? `${ahead} ${when}` : held ? `${ahead}, basket or not` : `${ahead} without more deliveries`;
-      return { ahead, end: ahead, fatal: true, text: text2, how: `${stands} At ${FROST_MAX} the run is lost${held && !gale ? ", and the basket alone does not save it" : ""}.` };
+      if (run2.day < LAST_DAY && freezesTonight(run2)) return doomed(ahead);
+      const lost = `${stands} At ${FROST_MAX} the run is lost.`;
+      const warm = stoveAlone(run2);
+      if (warm !== null) return { ahead, end: warm, fatal: false, text: `${ahead}, or ${warm} with the stove`, how: `${lost} The stove lit every day from now on${gale || last ? "" : ", the Gale\u2019s days too,"} makes it ${warm}.` };
+      const days = gale || last ? 0 : info.seasonLength - info.dayOfSeason;
+      const text2 = gale ? `${ahead} ${when}` : `${ahead} unless you do more`;
+      const time = days ? ` ${days === 1 ? "Today is the last day" : `There are ${days} days, today included,`} before the Gale lands.` : "";
+      const helps = gale ? ` The stove takes off ${STOVE_WARMTH} a day, also in the Gale.` : ` ${held ? "The basket alone does not save it: it takes" : "It takes"} new deliveries, the stove (${STOVE_WARMTH} a day${last ? "" : ", also in the Gale"})${last ? "" : " and less Blight"}.`;
+      return { ahead, end: ahead, fatal: true, text: text2, how: `${lost}${time}${helps}` };
     }
     const n = plan.orders.length;
     const names = named(plan.orders);
@@ -1760,9 +1825,10 @@
     const strains = opts.strains ?? {};
     let data = "";
     if (opts.index !== void 0) data = ` data-card="${opts.index}"`;
-    if (opts.choice !== void 0) data = ` data-choose="${opts.choice}"`;
+    if (opts.choice !== void 0) data = ` data-pick="${opts.choice}" aria-pressed="${Boolean(opts.picked)}"`;
     const classes = ["card", `card--${card.kind}`];
     if (opts.selected) classes.push("is-selected");
+    if (opts.picked) classes.push("is-picked");
     if (opts.dim) classes.push("is-dim");
     if (opts.target) classes.push("is-target");
     const art = card.crop ? plantSvg(card.crop, 99, true, strains) : toolSvg(card.id);
@@ -1819,7 +1885,7 @@
     if (!r.pages.length) return "";
     return `<div class="pages" role="group" aria-label="Your almanac pages">${r.pages.map((p) => `<button class="page-chip" type="button" data-tip="page:${p}">${esc(PAGES[p].name)}</button>`).join("")}</div>`;
   }
-  function planterHtml(r, p, i, targets, rots) {
+  function planterHtml(r, p, i, targets, rots, dig = false) {
     const target = targets.includes(i);
     const ripe = isRipe(r, p);
     const classes = ["bed"];
@@ -1844,7 +1910,10 @@
       if (ripe && show) stateHtml = `${yields.replace(" ", NB)}, +${show}${NB}Bloom`;
       state = ripe ? `Harvest ${yields}${show ? ` and ${show} Bloom` : ""}` : `${Math.min(p.growth, crop.days)} of ${crop.days} growth`;
       if (ripe && crop.cleans && !Object.values(harvestYield(r, p)).some(Boolean)) stateHtml = `Pick it: Blight${NB}\u2212${crop.cleans}`;
-      if (rots) {
+      if (target && dig) {
+        stateHtml = "Dig in: +1";
+        state += ", dig the seed in here: it grows 1";
+      } else if (rots) {
         stateHtml = "Rots tonight";
         state += ", rots tonight when the Gale lands";
       }
@@ -1861,7 +1930,8 @@
     const [w, h] = v.plate ?? (v.wide ? [824, 416] : [358, 288]);
     const targets = v.selected !== null && CARDS[r.hand[v.selected]]?.target !== "hand" ? targetsFor(r, v.selected) : [];
     const { rots } = tonight(r);
-    const beds = r.planters.map((p, i) => planterHtml(r, p, i, targets, rots.includes(i))).join("");
+    const dig = v.selected !== null && digging(r, v.selected);
+    const beds = r.planters.map((p, i) => planterHtml(r, p, i, targets, rots.includes(i), dig)).join("");
     let hedge = "";
     if (hedgeLeft(r) && !hides(v, "hedge")) {
       const open = r.clearedYear < today(r).year;
@@ -1915,7 +1985,7 @@
   var YEAR_STATE = { open: "", done: "Done", missed: "Missed" };
   function occasionHtml(r, wide) {
     const y = thisYear(r);
-    if (!y) return `<button class="occasion" type="button" data-plan data-coach="year"><span class="occasion__name">The year\u2019s occasion</span><span class="occasion__wants">You choose one on day 3</span></button>`;
+    if (!y) return `<button class="occasion" type="button" data-plan data-coach="year"><span class="occasion__name">The year\u2019s occasion</span><span class="occasion__wants">${r.pending.some((c) => c.kind === "occasion") ? "You choose one now" : "You choose one on day 3"}</span></button>`;
     const can = Object.keys(giveable(r)).length > 0;
     const name = OCCASIONS[y.id].name;
     const prize = y.prize ? PAGES[y.prize].name : "";
@@ -1959,6 +2029,7 @@
   }
   function warning(r) {
     if (r.day >= LAST_DAY && today(r).season !== "gale") return `The last day: ${BLOOM_GOAL} Bloom before you end it.`;
+    if (freezesTonight(r)) return `Tonight adds ${tonightAdds(r)} Frost: at ${FROST_MAX} the run is lost.`;
     const { rots, spoils } = tonight(r);
     const gale = daysToGale(r.day) === 1;
     const bare = gale ? bareFrost(r) : 0;
@@ -1990,9 +2061,13 @@
     const rows = handRows(cards.length, Boolean(v.narrow));
     const tap = v.finePointer ? "Click" : "Tap";
     let hint;
-    if (sel) hint = compostPick ? `${tap} a card to compost it for good${v.wide ? ", or Compost again to cancel" : ""}.` : `${tap} a glowing planter for ${cardAs(sel.id, r.strains).name}${v.wide ? ", or the card again to cancel" : ""}.`;
+    const dig = v.selected !== null && digging(r, v.selected);
+    const spare = left > 0 && r.hand.some((_, i) => digging(r, i) && !blockedReason(r, i));
+    if (sel && dig) hint = `${tap} a glowing planter to dig the seed in: its crop grows 1.`;
+    else if (sel) hint = compostPick ? `${tap} a card to compost it for good${v.wide ? ", or Compost again to cancel" : ""}.` : `${tap} a glowing planter for ${cardAs(sel.id, r.strains).name}${v.wide ? ", or the card again to cancel" : ""}.`;
     else if (warning(r)) hint = warning(r);
     else if (left === 0) hint = "No plays left. End the day when ready.";
+    else if (spare) hint = "Planters full: dig a seed in, and a crop grows 1.";
     else hint = `${tap} a card to play it, hold it to read it.`;
     const news = Boolean(v.toast) && !r.pending.length && v.coach === null && v.screen === "play";
     const away = v.coach !== null && v.coach.step.target !== "hand";
@@ -2040,7 +2115,8 @@
     <span class="fact"><b>The year</b><span><strong>${esc(rule.name)}.</strong> ${esc(rule.text)}</span></span>
     <span class="fact"><b>${"state" in o && o.state === "done" ? "Earned" : "Earns"}</b><span><strong>${o.bloom}${NB}Bloom.</strong>${o.prize ? ` <strong>${esc(PAGES[o.prize].name)}:</strong> ${esc(PAGES[o.prize].text)}` : ""}</span></span>`;
   }
-  function choiceLayer(r) {
+  var takeButton = (picked2, name, ask) => picked2 === null ? `<button class="primary" type="button" disabled>${esc(ask)}</button>` : `<button class="primary" type="button" data-choose="${picked2}">Take ${esc(name(picked2))}</button>`;
+  function choiceLayer(r, picked2) {
     const choice2 = r.pending[0];
     if (!choice2) return "";
     const year = dayInfo(r.day).year;
@@ -2048,8 +2124,9 @@
       return `<div class="layer"><div class="sheet sheet--choice sheet--occasion" role="dialog" aria-modal="true" aria-labelledby="choice-title">
       ${notes(r)}<h1 id="choice-title">Year ${year}: which occasion?</h1>
       <p>Take one on. Set its goods aside before the Gale to earn it.</p>
-      <div class="invites">${choice2.options.map((o, i) => `<button class="invite" type="button" data-choose="${i}">
-        <span class="invite__art">${occasionArt(o)}</span><span class="invite__name">${esc(OCCASIONS[o.id].name)}</span><span class="invite__facts">${occasionFacts(o)}</span></button>`).join("")}</div></div></div>`;
+      <div class="invites">${choice2.options.map((o, i) => `<button class="invite${picked2 === i ? " is-picked" : ""}" type="button" data-pick="${i}" aria-pressed="${picked2 === i}">
+        <span class="invite__art">${occasionArt(o)}</span><span class="invite__name">${esc(OCCASIONS[o.id].name)}</span><span class="invite__facts">${occasionFacts(o)}</span></button>`).join("")}</div>
+      <div class="sheet__btns">${takeButton(picked2, (i) => OCCASIONS[choice2.options[i].id].name, "Tap one to pick it")}</div></div></div>`;
     }
     if (choice2.kind === "strain") {
       const base = CROPS[choice2.crop];
@@ -2059,17 +2136,18 @@
       <div class="choices choices--two">${choice2.options.map((id, i) => {
         const as = { [choice2.crop]: id };
         const strain = STRAINS[choice2.crop].find((x) => x.id === id);
-        return `<button class="card card--seed" type="button" data-choose="${i}"><span class="card__art">${plantSvg(choice2.crop, 99, true)}<span class="becomes" aria-hidden="true">\u2192</span>${plantSvg(choice2.crop, 99, true, as)}</span>
+        return `<button class="card card--seed${picked2 === i ? " is-picked" : ""}" type="button" data-pick="${i}" aria-pressed="${picked2 === i}"><span class="card__art">${plantSvg(choice2.crop, 99, true)}<span class="becomes" aria-hidden="true">\u2192</span>${plantSvg(choice2.crop, 99, true, as)}</span>
         <span class="card__name">${esc(strain.name)}</span><span class="card__text">${esc(strain.text)}<small>${cardShort(CARDS[choice2.crop], as)}</small></span></button>`;
-      }).join("")}</div></div></div>`;
+      }).join("")}</div>
+      <div class="sheet__btns">${takeButton(picked2, (i) => STRAINS[choice2.crop].find((x) => x.id === choice2.options[i]).name, "Tap one to pick it")}</div></div></div>`;
     }
     const info = dayInfo(r.day);
-    const packets = choice2.options.map((id, i) => cardHtml(cardAs(id, r.strains, r.pages), { choice: i, strains: r.strains })).join("");
+    const packets = choice2.options.map((id, i) => cardHtml(cardAs(id, r.strains, r.pages), { choice: i, picked: picked2 === i, strains: r.strains })).join("");
     return `<div class="layer"><div class="sheet sheet--choice" role="dialog" aria-modal="true" aria-labelledby="choice-title">
     ${notes(r)}<h1 id="choice-title">${SEASON_NAME[info.season]} seed draft</h1>
     <p>Pick one packet for your tin. It goes straight into your hand.</p>
     <div class="choices">${packets}</div>
-    <button class="quiet" type="button" data-skip-draft>Leave them</button></div></div>`;
+    <div class="sheet__btns"><button class="quiet" type="button" data-skip-draft>Leave them</button>${takeButton(picked2, (i) => cardAs(choice2.options[i], r.strains, r.pages).name, "Tap one to pick it")}</div></div></div>`;
   }
   var cardPrint = (id, strains = {}) => `<span class="print print--${CARDS[id].kind}">${CARDS[id].crop ? plantSvg(CARDS[id].crop, 99, true, strains) : toolSvg(id)}</span>`;
   function sheetArt(key, r) {
@@ -2089,10 +2167,10 @@
     const s = v.sheet;
     if (!s) return "";
     const kws = (s.keywords ?? []).map(([k, d]) => `<li><strong>${esc(k)}</strong>: ${esc(d)}</li>`).join("");
-    const action = s.action ? `<button class="primary" type="button" ${s.action}>${esc(s.actionLabel ?? "OK")}</button>` : "";
+    const action = s.action ? `<button class="${s.back ? "quiet" : "primary"}" type="button" ${s.action}>${esc(s.actionLabel ?? "OK")}</button>` : "";
     return `<div class="layer" data-close-backdrop><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" data-sheet>
     <div class="sheet__head">${s.art ? sheetArt(s.art, v.run) : ""}<div><h1 id="sheet-title">${esc(s.title)}</h1><p>${esc(s.body)}</p></div></div>${kws ? `<ul class="kw">${kws}</ul>` : ""}
-    <div class="sheet__btns">${action}<button class="${action ? "quiet" : "primary"}" type="button" data-close>${action ? "Not now" : "Close"}</button></div></div></div>`;
+    <div class="sheet__btns">${action}<button class="${action && !s.back ? "quiet" : "primary"}" type="button" data-close>${esc(s.back ?? (action ? "Not now" : "Close"))}</button></div></div></div>`;
   }
   function rulesLayer(v) {
     const r = v.run;
@@ -2259,7 +2337,7 @@
   function renderShell(v) {
     if (v.screen === "start") return startScreen(v) + sheetLayer(v);
     const r = v.run;
-    const layers = v.screen === "won" || v.screen === "lost" ? endLayer(v) : v.coach !== null ? coachLayer(v) : r.pending.length ? choiceLayer(r) : v.rulesOpen ? rulesLayer(v) : v.deckOpen ? deckLayer(r) : v.planOpen ? planLayer(r) : "";
+    const layers = v.screen === "won" || v.screen === "lost" ? endLayer(v) : v.coach !== null ? coachLayer(v) : r.pending.length ? choiceLayer(r, v.picked) : v.rulesOpen ? rulesLayer(v) : v.deckOpen ? deckLayer(r) : v.planOpen ? planLayer(r) : "";
     const table = v.wide ? `${header(v)}<main class="page" data-scroll><div class="page__col">${almanacStrip(v)}${garden(v)}${handArea(v)}</div>${village(v)}</main>` : `${header(v)}<main class="page" data-scroll>${ribbons(v)}${almanacStrip(v)}${garden(v)}${village(v)}</main>${handArea(v)}`;
     const over = sheetLayer(v);
     return `<div class="table${v.wide ? " table--wide" : ""}"${layers || over ? " inert" : ""}>${table}</div>${over && layers ? `<div inert>${layers}</div>` : layers}${over}`;
@@ -2274,6 +2352,8 @@
   var toast = null;
   var coach = null;
   var selected = null;
+  var pick = null;
+  var offered = null;
   var deckOpen = false;
   var planOpen = false;
   var rulesOpen = false;
@@ -2309,12 +2389,12 @@
     const raw = new URLSearchParams(location.search).get("seed");
     return raw ? hashSeed(raw) : null;
   };
-  var view = () => ({ screen, run, sheet, toast, coach, selected, deckOpen, planOpen, rulesOpen, hidden: hiddenParts(run, seen), house, saved, pulse, best, level: picked, orderPage, finePointer: finePointer.matches, wide: wideView.matches, narrow: narrowView.matches, plate: plate() });
+  var view = () => ({ screen, run, sheet, toast, coach, selected, picked: pick !== null && run.pending[0] === offered ? pick : null, deckOpen, planOpen, rulesOpen, hidden: hiddenParts(run, seen), house, saved, pulse, best, level: picked, orderPage, finePointer: finePointer.matches, wide: wideView.matches, narrow: narrowView.matches, plate: plate() });
   var lastDialog = "";
   var returnTo = null;
   function focusSelector(el) {
     if (!el || !root.contains(el)) return null;
-    for (const attr of ["data-card", "data-planter", "data-fill", "data-deliver", "data-choose", "data-house", "data-level", "data-onward", "data-back", "data-tip"]) {
+    for (const attr of ["data-card", "data-planter", "data-fill", "data-deliver", "data-pick", "data-choose", "data-house", "data-level", "data-onward", "data-back", "data-tip"]) {
       const v = el.getAttribute(attr);
       if (v !== null) return `[${attr}="${CSS.escape(v)}"]`;
     }
@@ -2353,9 +2433,9 @@
       const back = returnTo && returnTo !== "[data-end]" ? root.querySelector(returnTo) : null;
       (back ?? root.querySelector('[data-card="0"]') ?? root.querySelector("[data-end]"))?.focus({ preventScroll: true });
     } else if (dialog && dialogKey !== lastDialog) {
-      (dialog.querySelector(".primary") ?? dialog.querySelector("button"))?.focus({ preventScroll: true });
-    } else if (focusSel && !dialog) {
-      root.querySelector(focusSel)?.focus({ preventScroll: true });
+      (dialog.querySelector(".primary:not(:disabled)") ?? dialog.querySelector("button"))?.focus({ preventScroll: true });
+    } else if (focusSel) {
+      (dialog ?? root).querySelector(focusSel)?.focus({ preventScroll: true });
     }
     lastDialog = dialogKey;
     fx.after();
@@ -2436,7 +2516,7 @@
         const where = p.hedge ? " Hedge ground: grows faster and yields more." : "";
         if (!p.crop) return { title: `Planter ${n + 1}`, body: `Empty. Play a seed card, then tap this planter to sow it.${where}` };
         const tip = cropTip(p.crop, run.strains);
-        const flags = [p.mulch && "Mulched.", p.cloche && "Under a cloche.", p.fed && `Fed: +${p.fed} of each good.`, p.tired && yearRule(run, "tired") && "Tired soil: 1 less of each good."].filter(Boolean).join(" ");
+        const flags = [p.mulch && "Mulched.", p.cloche && "Under a cloche.", p.fed && `Fed: +${p.fed} of each good.`, p.dug && "A seed is dug in.", p.tired && yearRule(run, "tired") && "Tired soil: 1 less of each good."].filter(Boolean).join(" ");
         return { ...tip, body: `${tip.body} ${flags}${where}`.trim() };
       }
     }
@@ -2649,15 +2729,17 @@
         return;
       }
       if (!targetsFor(run, selected).includes(i)) {
-        setToast(card.target === "empty" ? "Seeds go in an empty planter." : `${card.name} goes on a growing crop.`);
+        setToast(card.target === "empty" ? digging(run, selected) ? p.dug ? "This crop has had its seed." : "Dig it in beside a growing crop." : "Seeds go in an empty planter." : `${card.name} goes on a growing crop.`);
         render();
         return;
       }
       const sel = selected;
+      const dig = digging(run, sel);
       selected = null;
       withPulse(() => {
         playCard(run, sel, i);
-        setToast(card.crop ? `${cardAs(card.id, run.strains).name} sown.` : `${card.name}: ${cropOf(run, p.crop).name}.`);
+        const grown = dig ? cropOf(run, p.crop) : null;
+        setToast(grown ? `${cardAs(card.id, run.strains).name} dug in: ${grown.name} ${isRipe(run, p) ? "is ripe" : "grows 1"}.` : card.crop ? `${cardAs(card.id, run.strains).name} sown.` : `${card.name}: ${cropOf(run, p.crop).name}.`);
       });
       return;
     }
@@ -2672,6 +2754,8 @@
     }
     openSheet(`planter:${i}`);
   }
+  var SETTLE = 900;
+  var filledAt = -SETTLE;
   function tapFill(id) {
     if (run.pending.length || coach !== null) return;
     const o = Object.values(run.offers).flat().find((x) => x.id === id);
@@ -2687,6 +2771,7 @@
       render();
       return;
     }
+    filledAt = performance.now();
     setToast(`In the basket. Deliver it for ${orderBloom2(run, o)} Bloom.`);
     render();
     keep();
@@ -2694,7 +2779,7 @@
   function tapDeliver(id) {
     if (run.pending.length || coach !== null) return;
     const o = run.held.find((x) => x.id === id);
-    if (!o) return;
+    if (!o || performance.now() - filledAt < SETTLE) return;
     if (today(run).season === "gale") {
       setToast("Nobody trades in a Gale. Deliver it in the Thaw.");
       render();
@@ -2749,6 +2834,16 @@
       action: "data-hedge-confirm",
       actionLabel: "Clear it"
     };
+    render();
+  }
+  function askEndDay() {
+    if (run.pending.length || coach !== null) return;
+    if (!endsTonight(run) || !waysToday(run).length) {
+      doEndDay();
+      return;
+    }
+    selected = null;
+    sheet = { title: "Tonight ends the run", body: lastChance(run), action: "data-end-confirm", actionLabel: "End it anyway", back: "Back to today" };
     render();
   }
   function doEndDay() {
@@ -2886,6 +2981,10 @@
       });
       return;
     }
+    if (has2("data-end-confirm")) {
+      sheet = null;
+      return doEndDay();
+    }
     if (sheet) return;
     if (has2("data-give")) return tapGive();
     if (has2("data-stoke")) return tapStove();
@@ -2902,6 +3001,12 @@
     }
     if (has2("data-deck-list")) {
       deckOpen = true;
+      render();
+      return;
+    }
+    if (has2("data-pick")) {
+      offered = run.pending[0] ?? null;
+      pick = num2("data-pick");
       render();
       return;
     }
@@ -2925,7 +3030,7 @@
     if (has2("data-fill")) return tapFill(num2("data-fill"));
     if (has2("data-deliver")) return tapDeliver(num2("data-deliver"));
     if (has2("data-hedge")) return askHedge();
-    if (has2("data-end")) return doEndDay();
+    if (has2("data-end")) return askEndDay();
     if (el.dataset.tip) openSheet(el.dataset.tip);
   }
   root.addEventListener("click", onClick);
