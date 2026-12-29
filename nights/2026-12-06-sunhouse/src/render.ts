@@ -359,7 +359,7 @@ function village(v: View): string {
     const waiting = up ? [] : theirs.map((o) => heldHtml(r, o, false));
     const note = gale ? (waiting.length || orders.length ? '' : r.day < LAST_DAY ? 'Shut in. Orders come on the Gale’s last day.' : 'Shut in by the Gale.') : orders.length || waiting.length ? '' : 'Nothing more this season.';
     return `<article class="regular">
-      ${up ? upTop(r, id, theirs) : `<button class="regular__who" type="button" data-tip="regular:${id}" aria-label="${esc(`${info.name}, ${info.title}. Likes ${info.likes}`)}">${portraitSvg(id)}<span class="regular__words"><span class="regular__name">${esc(info.name)}</span><span class="regular__title">${settingOn(r, 'turns') && r.lastServed === id ? 'served last' : esc(info.title.replace('the ', ''))}</span></span></button>`}
+      ${up ? upTop(r, id, theirs) : `<button class="regular__who" type="button" data-tip="regular:${id}" aria-label="${esc(`${info.name}, ${info.title}. Likes ${info.likes}${orders.length && ordersGo(r) ? '. Last day for these orders' : ''}`)}">${portraitSvg(id)}<span class="regular__words"><span class="regular__name">${esc(info.name)}</span><span class="regular__title">${settingOn(r, 'turns') && r.lastServed === id ? 'served last' : orders.length && ordersGo(r) ? '<b>last day</b>' : esc(info.title.replace('the ', ''))}</span></span></button>`}
       <div class="regular__orders">${note ? `<p class="regular__note">${note}</p>` : ''}${waiting.join('')}${orders.join('')}</div>
     </article>`;
   }).join('');
@@ -372,6 +372,9 @@ function village(v: View): string {
   const basket = `<div class="basket"><h2 class="heading">Basket <span class="heading__count">${r.held.length} of ${BASKET_MAX}</span></h2><div class="basket__list">${held || `<p class="basket__empty">Filled orders wait here. ${walkIsEach(r) ? 'Each delivery' : 'The walk to deliver them'} takes a play.</p>`}</div></div>`;
   return `<section class="village" data-coach="village" aria-label="The village">${hides(v, 'year') ? '' : occasionHtml(r, true)}${regulars}${larder}${tagsInHeader(v) ? '' : pageTags(r)}${report}${basket}</section>`;
 }
+
+// The last day of a season: what is still on offer tomorrow is something else.
+const ordersGo = (r: Run): boolean => canTrade(r) && today(r).dayOfSeason === today(r).seasonLength - 1 && REGULARS.some((id) => r.offers[id].length > 0);
 
 // What this evening will cost, said in time to do something about it.
 function warning(r: Run): string {
@@ -388,6 +391,7 @@ function warning(r: Run): string {
     withers && (few ? `Blight withers ${plural(withers, 'crop')}` : `${withers} ${withers === 1 ? 'withers' : 'wither'}`),
     spoils && (few ? `${plural(spoils, 'fresh good')} ${spoils === 1 ? 'spoils' : 'spoil'}` : `${plural(spoils, 'good')} ${spoils === 1 ? 'spoils' : 'spoil'}`),
   ].filter(Boolean).join(', ');
+  if (!lost && ordersGo(r)) return `Unfilled orders go tonight, with ${gale ? 'High summer' : 'the Thaw'}.`;
   return lost && `${gale ? 'Gale' : 'Salt air'} tonight: ${lost}.`;
 }
 

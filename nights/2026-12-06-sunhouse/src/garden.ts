@@ -337,7 +337,7 @@ export function harvest(run: Run, index: number): boolean {
   if (crop.cleans) setBlight(run, run.blight - crop.cleans);
   if (crop.warms) run.frost = Math.max(0, run.frost - crop.warms);
   const show = showBloom(run, p);
-  if (crop.back !== undefined) Object.assign(p, { growth: crop.back, fed: 0, tired: true, last: id });
+  if (crop.back !== undefined) Object.assign(p, { growth: crop.back, fed: 0, dug: false, tired: true, last: id });
   else clear(p, crop.straw);
   if (crop.draws) drawCards(run, crop.draws);
   run.picked[id] = (run.picked[id] ?? 0) + 1;

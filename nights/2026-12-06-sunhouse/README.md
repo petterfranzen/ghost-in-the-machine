@@ -25,8 +25,11 @@ focus it, and **?** has the rules on one page.
   goods lost from every harvest and the Frost at the next Gale, and the second cut
   puts that first; a strain says which good it ends; an occasion says which of its
   goods nothing you grow gives. The sheet before a Gale tries each thing it names
-  on a copy of the run, and names only what saves something; picking a crop that
-  pays is one of them now.
+  on a copy of the run and plays the night: a move helps if you then own or have
+  earned more than without it, and nothing else is worse. A test follows every
+  suggestion on thousands of such evenings, and tries every move the sheet did
+  not name. On a season's last day the orders say "last day", because what is
+  unfilled goes with the season.
 - **29 December, the Gale post.** The Gale was three days with nothing to decide.
   Now next year comes by post while the lanes are shut: a seed catalogue on its
   first day, next year's occasion on the second, the Thaw's first orders on the

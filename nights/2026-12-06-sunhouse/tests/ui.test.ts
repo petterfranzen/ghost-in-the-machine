@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CARDS, PAGES, STRAINS } from '../src/cards.ts';
+import { dayInfo, daysToGale } from '../src/calendar.ts';
 import { choose, deliver, endDay, fillOrder, newRun, PACE, thisYear } from '../src/garden.ts';
 import { HOUSE_IDS, HOUSES } from '../src/houses.ts';
 import type { Choice } from '../src/garden.ts';
@@ -285,4 +286,19 @@ test('a delivery wears the mark of a play until you have walked today', () => {
   assert.equal(dots(), 2);
   deliver(v.run, 1);
   assert.equal(dots(), 0);
+});
+
+test('the last day of the Thaw and of High summer says that unfilled orders go', () => {
+  const run = newRun(4, 'walled');
+  const last = [5, 10]; // evenings before High summer and before the Gale
+  const orders = structuredClone(run.offers);
+  for (let day = 0; day < 13; day += 1) {
+    const at = { ...run, day, pending: [], larder: emptyLarder(), blight: 0, frost: 0, planters: run.planters.map((p) => ({ ...p, crop: null })), offers: dayInfo(day).season === 'gale' ? { baker: [], apothecary: [], florist: [] } : orders };
+    const html = renderShell({ ...viewOf(), run: at, hidden: [] });
+    const tells = daysToGale(day) === 1 || (dayInfo(day).season === 'thaw' && dayInfo(day + 1).season === 'summer');
+    if (tells) last.pop();
+    assert.equal(/Unfilled orders go tonight/.test(html), tells, `day ${day + 1}`);
+    assert.equal(/last day<\/b>/.test(html), tells, `day ${day + 1}`);
+  }
+  assert.deepEqual(last, [], 'both evenings came');
 });

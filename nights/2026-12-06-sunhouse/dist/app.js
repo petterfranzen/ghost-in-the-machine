@@ -585,7 +585,7 @@
     if (crop.cleans) setBlight(run2, run2.blight - crop.cleans);
     if (crop.warms) run2.frost = Math.max(0, run2.frost - crop.warms);
     const show = showBloom(run2, p);
-    if (crop.back !== void 0) Object.assign(p, { growth: crop.back, fed: 0, tired: true, last: id });
+    if (crop.back !== void 0) Object.assign(p, { growth: crop.back, fed: 0, dug: false, tired: true, last: id });
     else clear(p, crop.straw);
     if (crop.draws) drawCards(run2, crop.draws);
     run2.picked[id] = (run2.picked[id] ?? 0) + 1;
@@ -1167,66 +1167,98 @@
     const now = run2.day >= LAST_DAY ? `This is the last day, and Bloom is at ${run2.bloom} of ${BLOOM_GOAL}. End it and the run is lost.` : `Frost is at ${run2.frost} and tonight adds ${tonightAdds(run2)}. At ${FROST_MAX} the run is lost.`;
     return ways.length ? `${now} Today you can still ${ways.length > 1 ? `${ways.slice(0, -1).join(", ")} or ${ways[ways.length - 1]}` : ways[0]}.` : now;
   }
-  function galeCost(run2) {
-    const { rots, spoils, withers } = tonight(run2);
-    return spoils + withers + rots.reduce((s, i) => s + Math.max(1, Object.values(harvestYield(run2, run2.planters[i])).reduce((a, b) => a + b, 0)), 0);
+  function morning(was, run2) {
+    const { rots, withers } = tonight(run2);
+    const goods = { ...run2.larder };
+    if (!has(run2, "cellar")) for (const g of RAW) goods[g] = 0;
+    const over = [...run2.held.map((o) => o.wants), ...REGULARS.map((r) => run2.stats.deliveredTo[r].goods), ...run2.years.filter((y) => y.state === "done").map((y) => y.given)];
+    for (const wants2 of over) for (const [g, n] of Object.entries(wants2)) goods[g] += n ?? 0;
+    const sown = run2.planters.filter((p, i) => p.crop && !was.planters[i]?.crop).length;
+    return {
+      goods,
+      crops: run2.planters.filter((p) => p.crop).length - rots.length - withers - sown,
+      basket: run2.held.length,
+      bloom: run2.bloom,
+      frost: run2.frost + tonightAdds(run2),
+      blight: run2.blight
+    };
+  }
+  function better(a, b, picked2) {
+    const more = [...GOODS.map((g) => a.goods[g] - b.goods[g]), a.crops - b.crops, a.bloom - b.bloom];
+    const cold = [b.frost - a.frost, b.blight - a.blight];
+    return [...more, ...cold, a.basket - b.basket].every((d) => d >= 0) && [...more, ...picked2 ? cold : []].some((d) => d > 0);
+  }
+  var evePicks = (run2) => run2.planters.flatMap((p, i) => p.crop && isRipe(run2, p) ? [{ what: `pick the ${cropOf(run2, p.crop).name}`, exact: `pick the ${cropOf(run2, p.crop).name} in planter ${i + 1}`, pick: true, go: (r) => harvest(r, i) }] : []);
+  var eveCards = (run2) => run2.hand.flatMap((id, i) => {
+    if (blockedReason(run2, i)) return [];
+    if (!needsTarget(CARDS[id], run2, i)) return [{ ...play(run2, i), exact: play(run2, i).what }];
+    return targetsFor(run2, i).map((t) => {
+      const move = play(run2, i, t);
+      const crop = run2.planters[t]?.crop;
+      if (CARDS[id].target === "hand" || !crop) return { ...move, exact: move.what };
+      const at = `the ${cropOf(run2, crop).name} in planter ${t + 1}`;
+      return digging(run2, i) ? { ...move, what: `dig in ${CARDS[id].name}`, exact: `dig ${CARDS[id].name} in beside ${at}` } : { ...move, exact: `${move.what} on ${at}` };
+    });
+  });
+  var eveOrders = (run2) => [
+    ...REGULARS.flatMap((id) => run2.offers[id]).map((o) => ({ what: "fill an order", exact: `fill ${REGULAR_INFO[o.regular].name}\u2019s order for ${goodsText(o.wants)}`, go: (r) => fillOrder(r, o.id) })),
+    { what: "finish the occasion", exact: "finish the occasion", go: (r) => give(r) }
+  ];
+  function nameThem(all, helps) {
+    const seen2 = all.map((m) => ({ m, ok: helps(m) })).filter((x) => x.ok !== null);
+    const clear2 = (what) => seen2.every((x) => x.m.what !== what || x.ok);
+    return [...new Set(seen2.filter((x) => x.ok).map(({ m }) => clear2(m.what) ? m.what : m.exact))];
   }
   function galeWays(run2) {
-    const cost = galeCost(run2);
-    const cards = run2.hand.flatMap((_, i) => blockedReason(run2, i) ? [] : needsTarget(CARDS[run2.hand[i]], run2, i) ? targetsFor(run2, i).map((t) => play(run2, i, t)) : [play(run2, i)]);
-    const rest = [
-      ...REGULARS.flatMap((id) => run2.offers[id]).map((o) => ({ what: "fill an order", go: (r) => fillOrder(r, o.id) })),
-      { what: "set goods aside for the occasion", go: (r) => give(r) }
-    ];
-    const alone = /* @__PURE__ */ new Map();
-    const see = (moves, key) => {
+    const idle = morning(run2, run2);
+    const after = (...moves) => {
       const r = tried(run2, ...moves);
-      const left = r ? galeCost(r) : Infinity;
-      alone.set(key, Math.min(left, alone.get(key) ?? Infinity));
-      return left;
+      return r && (r.phase === "won" ? "won" : morning(run2, r));
     };
-    const first = picks(run2);
-    for (const m of [...first, ...rest, ...cards]) see([m], m.what);
-    const ways = [...alone].filter(([, left]) => left < cost).map(([what]) => what);
-    for (const m of first) {
+    const beats = (a, b, picked2) => a !== null && b !== "won" && (a === "won" || b === null || better(a, b, picked2));
+    const ready = evePicks(run2);
+    const all = [...ready, ...eveOrders(run2), ...eveCards(run2)];
+    const alone = new Map(all.map((m) => [m.exact, after(m)]));
+    const helps = (m) => alone.get(m.exact) === null ? null : beats(alone.get(m.exact) ?? null, idle, Boolean(m.pick));
+    const ways = nameThem(all, helps);
+    const tends = (m) => m.what === `play ${CARDS.water.name}` || m.what.startsWith("dig in ");
+    const firsts = all.filter((m) => (m.pick || tends(m)) && helps(m) === false);
+    const chains = firsts.map((m) => {
       const r = tried(run2, m);
-      if (r && !ways.includes(m.what) && (r.bloom > run2.bloom || r.frost + tonightAdds(r) < run2.frost + tonightAdds(run2))) ways.push(m.what);
-    }
-    const water = cards.filter((m) => m.what === `play ${CARDS.water.name}`);
-    for (const what of new Set([...first, ...water].map((m) => m.what))) {
-      if (ways.includes(what)) continue;
-      let best2 = null;
-      for (const m of [...first, ...water].filter((x) => x.what === what)) {
-        const r = tried(run2, m);
-        if (!r) continue;
-        r.pending = [];
-        const then = [
-          ...water.includes(m) ? picks(r).filter((p) => !first.some((f) => f.what === p.what)) : [],
-          ...rest,
-          ...r.hand.flatMap((id, i) => CARDS[id].process ? [play(r, i)] : [])
-        ];
-        for (const t of then) {
-          const left = tried(r, t);
-          const now = left ? galeCost(left) : Infinity;
-          if (now < Math.min(cost, alone.get(t.what) ?? Infinity) && (!best2 || now < best2.left)) best2 = { left: now, what: `${what}, then ${t.what}` };
-        }
-      }
-      if (best2) ways.push(best2.what);
+      r.pending = [];
+      const isProcess = (t) => Object.values(CARDS).some((c) => c.process && t.what === `play ${c.name}`);
+      const then = m.pick ? [...eveOrders(r), ...eveCards({ ...r, hand: r.hand.slice(0, run2.hand.length) }).filter(isProcess)] : evePicks(r);
+      return { m, then: nameThem(then, (t) => {
+        const both = after(m, t);
+        if (both === null) return null;
+        if (!m.pick && (alone.has(t.exact) || !m.exact.endsWith(t.exact.slice(5)))) return false;
+        return beats(both, idle, Boolean(t.pick)) && (!alone.has(t.exact) || beats(both, alone.get(t.exact) ?? null, Boolean(t.pick)));
+      }) };
+    });
+    let tended = false;
+    for (const { m, then } of chains) {
+      if (!then.length || !m.pick && tended) continue;
+      if (!m.pick) tended = true;
+      const every = chains.every((c) => c.m.what !== m.what || c.then.includes(then[0]));
+      const way = m.pick ? `${every ? m.what : m.exact}, then ${then[0]}` : `${m.exact}, then pick it`;
+      if (!ways.includes(way)) ways.push(way);
     }
     return ways;
   }
   function galeTakes(run2) {
+    if (daysToGale(run2.day) !== 1 || run2.day >= LAST_DAY) return null;
     const { rots, spoils, withers } = tonight(run2);
-    if (dayInfo(run2.day + 1).season !== "gale" || !(rots.length + spoils + withers)) return null;
     const all = galeWays(run2);
-    if (!all.length) return null;
+    const open = thisYear(run2)?.state === "open" && all.some((w) => w.endsWith("finish the occasion"));
+    if (!all.length || !(open || rots.length + spoils + withers)) return null;
     const single = all.filter((w) => w.startsWith("play ") && !w.includes(", then ")).map((w) => w.slice(5));
     const ways = [...all.filter((w) => !w.startsWith("play ") || w.includes(", then ")), ...single.length ? [`play ${list(single, "or")}`] : []];
     const n = (k, what) => `${k} ${what}${k === 1 ? "" : "s"}`;
     const takes = [
       rots.length && `${n(rots.length, "ripe crop")} will rot`,
       withers && `Blight will wither ${n(withers, "growing crop")}`,
-      spoils && `${n(spoils, "fresh good")} will spoil`
+      spoils && `${n(spoils, "fresh good")} will spoil`,
+      open && "the year\u2019s occasion will be missed"
     ].filter((t) => Boolean(t));
     return `The Gale lands tonight: ${list(takes, "and")}. Today you can still ${ways.some((w) => w.includes(", then ")) ? ways.join("; or ") : list(ways, "or")}.`;
   }
@@ -1240,7 +1272,7 @@
       const at = dayInfo(d);
       if (!last && d > run2.day && at.season === "gale" && at.dayOfSeason === 0) frost += galeJump(run2);
       if (frost >= FROST_MAX) return null;
-      if (d > run2.day || canStoke(run2)) frost = Math.max(0, frost - STOVE_WARMTH);
+      if (d > run2.day || canStoke({ ...run2, pending: [] })) frost = Math.max(0, frost - STOVE_WARMTH);
       frost += frostToday(run2, d < run2.day + FORECAST_DAYS || at.season === "gale" ? run2.weather[d] : "drought");
       if (frost >= FROST_MAX) return null;
     }
@@ -2146,7 +2178,7 @@
       const waiting2 = up ? [] : theirs.map((o) => heldHtml(r, o, false));
       const note = gale ? waiting2.length || orders.length ? "" : r.day < LAST_DAY ? "Shut in. Orders come on the Gale\u2019s last day." : "Shut in by the Gale." : orders.length || waiting2.length ? "" : "Nothing more this season.";
       return `<article class="regular">
-      ${up ? upTop(r, id, theirs) : `<button class="regular__who" type="button" data-tip="regular:${id}" aria-label="${esc(`${info.name}, ${info.title}. Likes ${info.likes}`)}">${portraitSvg(id)}<span class="regular__words"><span class="regular__name">${esc(info.name)}</span><span class="regular__title">${settingOn(r, "turns") && r.lastServed === id ? "served last" : esc(info.title.replace("the ", ""))}</span></span></button>`}
+      ${up ? upTop(r, id, theirs) : `<button class="regular__who" type="button" data-tip="regular:${id}" aria-label="${esc(`${info.name}, ${info.title}. Likes ${info.likes}${orders.length && ordersGo(r) ? ". Last day for these orders" : ""}`)}">${portraitSvg(id)}<span class="regular__words"><span class="regular__name">${esc(info.name)}</span><span class="regular__title">${settingOn(r, "turns") && r.lastServed === id ? "served last" : orders.length && ordersGo(r) ? "<b>last day</b>" : esc(info.title.replace("the ", ""))}</span></span></button>`}
       <div class="regular__orders">${note ? `<p class="regular__note">${note}</p>` : ""}${waiting2.join("")}${orders.join("")}</div>
     </article>`;
     }).join("");
@@ -2159,6 +2191,7 @@
     const basket = `<div class="basket"><h2 class="heading">Basket <span class="heading__count">${r.held.length} of ${BASKET_MAX}</span></h2><div class="basket__list">${held || `<p class="basket__empty">Filled orders wait here. ${walkIsEach(r) ? "Each delivery" : "The walk to deliver them"} takes a play.</p>`}</div></div>`;
     return `<section class="village" data-coach="village" aria-label="The village">${hides(v, "year") ? "" : occasionHtml(r, true)}${regulars}${larder}${tagsInHeader(v) ? "" : pageTags(r)}${report}${basket}</section>`;
   }
+  var ordersGo = (r) => canTrade(r) && today(r).dayOfSeason === today(r).seasonLength - 1 && REGULARS.some((id) => r.offers[id].length > 0);
   function warning(r) {
     if (r.day >= LAST_DAY && today(r).season !== "gale") return `The last day: ${BLOOM_GOAL} Bloom before you end it.`;
     if (freezesTonight(r)) return `Tonight adds ${tonightAdds(r)} Frost: at ${FROST_MAX} the run is lost.`;
@@ -2172,6 +2205,7 @@
       withers && (few ? `Blight withers ${plural(withers, "crop")}` : `${withers} ${withers === 1 ? "withers" : "wither"}`),
       spoils && (few ? `${plural(spoils, "fresh good")} ${spoils === 1 ? "spoils" : "spoil"}` : `${plural(spoils, "good")} ${spoils === 1 ? "spoils" : "spoil"}`)
     ].filter(Boolean).join(", ");
+    if (!lost && ordersGo(r)) return `Unfilled orders go tonight, with ${gale ? "High summer" : "the Thaw"}.`;
     return lost && `${gale ? "Gale" : "Salt air"} tonight: ${lost}.`;
   }
   var handRows = (n, narrow) => narrow && n > 5 ? [Math.ceil(n / 2), Math.floor(n / 2)] : [Math.max(5, n)];
