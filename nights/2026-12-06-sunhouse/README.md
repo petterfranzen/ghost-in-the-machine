@@ -15,6 +15,18 @@ focus it, and **?** has the rules on one page.
 
 ## Iterations
 
+- **29 December, the Gale post.** The Gale was three days with nothing to decide.
+  Now next year comes by post while the lanes are shut: a seed catalogue on its
+  first day, next year's occasion on the second, the Thaw's first orders on the
+  third. What you sow in a Gale is sown for something you can see, and the Thaw
+  opens on a plan instead of a stack of choices. A run saved before this gets what
+  it has not had yet. A run lost as the Gale arrives no longer asks for a choice
+  first. A second blind tester won on a phone and on a desktop, and asked for two
+  more things. The evening before a Gale now names everything the night will take
+  (bare beds, what Blight withers, goods that spoil), End the day asks once if
+  something can still be done, and pressing it with plays left says "Skip 2 plays?"
+  first. On a phone both of a regular's orders stand under each other, where
+  arrows used to hide one.
 - **29 December, after a blind play-test.** A tester who had only been sent the
   link won on a phone and lost a run on a desktop. Three changes. With every
   planter taken, a spare seed is dug in beside a growing crop, so the first
@@ -131,6 +143,24 @@ after it with 48 look-ahead and 600 plain runs each from seed 5000, still land i
 the target: 48 and 1% (Walled garden), 40 and 2% (Sea wall), 40 and 0% (North
 slope), 48 and 2% (Old ruin).
 
+**The Gale post** costs the player who follows a rule of thumb some runs outside
+the Walled garden, and leaves the one who looks ahead where it was. Level 1,
+1000 plain runs and 24 look-ahead:
+
+| Glasshouse | Rule of thumb | Look-ahead |
+|---|---|---|
+| Walled garden | 49.6% → 47.4% | 96% |
+| Sea wall | 36.2% → 28.0% | 100% |
+| North slope | 19.7% → 12.9% | 88% |
+| Old ruin | 15.7% → 9.3% | 92% |
+
+Dealing the three in another sequence did not win them back, so the sequence that
+reads best stayed. The likely reason, not proven: the rule of thumb takes its
+packets before it has seen the orders. Keeping the hedge got better (22 → 41%).
+The top levels, 48 look-ahead and 400 plain runs from seed 1000: 42 and 0% (Walled
+garden), 48 and 1% (Sea wall), 46 and 0% (North slope), 65 and 2% (Old ruin; 44%
+from seed 5000, so about 54% over both).
+
 ### One account of what is won
 
 The best level won in each glasshouse is the only record (`loadBest` in
@@ -164,8 +194,7 @@ plays more than a thousand positions on from the named deliveries and nothing
 else, and none may lose. The same test lights the stove every day where the gauge
 says that is enough, and checks what tonight adds against the night itself.
 
-On a phone a regular's orders are walked one at a time, with two arrows
-under the order and a count above them ("1 of 2").
+Every order a regular holds is in view, on a phone too.
 
 ## Iteration 4: a run you steer
 
@@ -185,7 +214,8 @@ move and looks ahead:
 1. **Strains.** Pick a crop twice and it becomes one of two, for good: Wheat
    turns to Millwheat (flour, no milling) or Longstraw (more grain, and straw
    that mulches the next crop). Sixteen strains, each with its own print.
-2. **The year's occasion.** Two are offered each year. Each wants certain
+2. **The year's occasion.** Two are offered each year (since 29 December in the
+   Gale before it). Each wants certain
    goods, gives the year one rule (muddy lanes, tired soil, a sharper Gale) and
    earns Bloom and an almanac page. Missing it costs what you set aside.
 3. **Plays are worth fighting over.** The first delivery of a day takes a play,
@@ -245,7 +275,8 @@ core loop and the look, and keeps only the deck-building and the garden:
   the larder and it waits in the basket. Deliver it now, or hold it for when
   the Frost presses. Every delivery adds a point of Blight, so timing matters.
   A Gale shuts the village, clears the offers, spoils raw goods and rots ripe
-  crops left uncovered.
+  crops left uncovered. (Since 29 December the next orders are posted on its last
+  day, to be filled from the Thaw.)
 - **Seed drafts and almanac pages.** Every season starts with a seed draft
   (two seeds and a tool, or pass). Every year starts with an almanac page, a
   rule for the rest of the run: longer light, many hands, the millwheel,
@@ -385,15 +416,15 @@ reproduces it byte for byte.
   says what the next step would add. The rules page and the three-year plan read
   out the level in force. Level 1 is the house as it has always been: no rule of
   its own.
-- **Walk a regular's orders** on a phone with the two arrows under them
-  ("1 of 2"). On a desktop they are all in the column at once.
 - **Light the stove** for one play, once a day.
 - **Cut back the hedge** from its bed. A sheet asks you to confirm.
 - **Tap a gauge, a day, a regular or a page** to read what it means. On a
   desktop, hover it. With a keyboard, Tab to it for the tooltip, then press
   Enter for the sheet.
 - **End the day** to grow everything by the day's weather. If the run would end
-  tonight and something can still be done, it asks first.
+  tonight and something can still be done, it asks first. It asks before a Gale
+  too, naming what the night takes and what still helps. With plays left it first
+  says "Skip 2 plays?"; a second press ends the day.
 - For a moment after an order is filled, its Deliver button does not answer: it lands
   under the finger that filled it.
 - **Tin** and **?** in the header list your cards and the rules, from where you
@@ -418,20 +449,21 @@ table of levels above). `forecast.ts` is what the Frost gauge says:
 
 | Glasshouse | Player | Win rate | Median days | Est. minutes |
 |---|---|---|---|---|
-| Walled garden | careless | 0.0% | 16 | 8.6 |
-| Walled garden | sensible | 50.9% | 37 | 19.7 |
-| Walled garden | skilled | 24 of 24 | 35 | 18.6 |
-| Sea wall | sensible | 38.1% | 27 | 15.1 |
-| Sea wall | skilled | 24 of 24 | 34 | 18.4 |
-| North slope | sensible | 20.6% | 26 | 15.9 |
-| North slope | skilled | 23 of 24 | 34 | 19.2 |
-| Old ruin | sensible | 18.2% | 26 | 14.3 |
-| Old ruin | skilled | 21 of 24 | 36 | 18.8 |
-| Walled garden | never-clear (keeps the hedge) | 23.1% | 39 | 18.9 |
-| Walled garden | deliver-now | 18.6% | 26 | 13.8 |
-| Walled garden | skip-occasions | 10.4% | 39 | 19.5 |
-| Walled garden | seeds-only | 8.7% | 39 | 18.4 |
-| Walled garden | never-deliver, always-clear | 0.0% | 26 | 13.4 to 14.0 |
+| Walled garden | careless | 0.0% | 16 | 8.9 |
+| Walled garden | sensible | 47.4% | 34 | 19.0 |
+| Walled garden | skilled | 23 of 24 | 34 | 19.3 |
+| Sea wall | sensible | 28.0% | 26 | 15.3 |
+| Sea wall | skilled | 24 of 24 | 34 | 18.9 |
+| North slope | sensible | 12.9% | 26 | 16.7 |
+| North slope | skilled | 21 of 24 | 32 | 19.4 |
+| Old ruin | sensible | 9.3% | 26 | 14.7 |
+| Old ruin | skilled | 22 of 24 | 36 | 19.4 |
+| Walled garden | never-clear (keeps the hedge) | 41.0% | 38 | 19.7 |
+| Walled garden | deliver-now | 17.1% | 26 | 14.0 |
+| Walled garden | skip-occasions | 12.9% | 28 | 15.8 |
+| Walled garden | seeds-only | 15.1% | 26 | 14.6 |
+| Walled garden | never-deliver | 0.0% | 22 | 12.3 |
+| Walled garden | always-clear | 0.0% | 26 | 14.3 |
 
 1000 runs a row, 24 for the skilled player.
 
@@ -465,7 +497,7 @@ There is **no sound**. The house decided on quiet nights for now.
 
 ## Tests and checks
 
-- `node --test tests/*.test.ts` runs 88 tests: the rules (calendar, crops,
+- `node --test tests/*.test.ts` runs 92 tests: the rules (calendar, crops,
   orders, the Gale, the hedge, strains, occasions, year rules, the walk, the
   stove, the glasshouses), saves (carried on exactly, old and damaged ones
   ignored), whole runs to every ending with each day drawn, the words, the page's
@@ -478,8 +510,8 @@ There is **no sound**. The house decided on quiet nights for now.
   phone sizes from 320x568 up (one on its side) and at 1280x800: all of it fits,
   nothing lies behind the buttons, every rule can be read, and Tab stays in the
   open rules.
-- `node tools/orders-check.mjs` looks at the arrows under a regular's orders at
-  320 to 430 px wide: the count on one line, the arrows centred and big enough.
+- `node tools/orders-check.mjs` looks at a regular with two orders at 320 to
+  430 px wide: both in view, their buttons big enough, the words inside the ticket.
 - `npm run sim` prints the full balance table (about half an hour, nearly all of it
   the skilled player).
 - `NODE_PATH=/opt/node-tools/node_modules PW_CHROMIUM_PATH=/opt/pw-browsers/chromium node check.mjs`

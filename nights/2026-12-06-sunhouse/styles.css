@@ -138,6 +138,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 600; }
 /* ---- the year's occasion ---- */
 .occasion { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 3px 6px 3px 8px; display: flex; flex-direction: column; justify-content: center; gap: 1px; background: var(--panel); border-left: 4px solid var(--bloom); line-height: 1.1; }
 .occasion__name { font-family: var(--display); font-weight: 600; font-size: 14px; letter-spacing: -0.02em; white-space: nowrap; }
+.occasion__name small { font: 400 13px var(--text); color: var(--soft); }
 .occasion__wants { display: flex; gap: 8px; font-size: 13px; color: var(--soft); white-space: nowrap; }
 .occasion .want { gap: 2px; }
 .occasion .want b { font-size: 14px; }
@@ -225,6 +226,7 @@ svg.house { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .order__foot { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
 .order__pay { font-size: 14px; color: var(--soft); white-space: nowrap; }
 .order__act { padding: 1px 7px; font-weight: 700; font-size: 14px; color: #fff; background: var(--can); }
+.order.is-shut { background: #E0D4B6; }
 .order.can-fill { background: var(--can-fill); border-left-color: var(--can); }
 /* Two goods in one order: a line each, a little smaller, and the pay beside. */
 .order:has(.want + .want) { flex-direction: row; justify-content: space-between; align-items: center; gap: 2px; }
@@ -503,11 +505,6 @@ svg.house { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 .levels { width: 100%; max-width: 760px; padding: 0 16px; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .level { min-height: 44px; padding: 0 14px; font-size: 16px; background: var(--panel); outline: 1px solid var(--edge); }
 .level.is-picked { outline: 3px solid var(--ink); font-weight: 700; }
-/* ---- a phone walks a regular's orders sideways with the arrows ---- */
-/* The count has a line of its own: beside two 44px arrows a phone's column has no room for it. */
-.orders__steps { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 4px; }
-.orders__step { min-width: 44px; min-height: 44px; font-size: 22px; line-height: 1; text-align: center; background: var(--panel); outline: 1px solid var(--edge); }
-.orders__count { grid-column: 1 / 3; grid-row: 1; font-size: 16px; line-height: 1.2; text-align: center; white-space: nowrap; color: var(--soft); }
 /* ---- the level in force, at the head of the rules page and the plan ---- */
 .rules__level { margin: 0 0 10px; padding: 8px 10px; background: var(--glow); outline: 1px solid var(--edge); }
 .rules__level h2 { margin: 0 0 4px; font-size: 18px; }

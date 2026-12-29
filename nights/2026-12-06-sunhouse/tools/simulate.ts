@@ -20,7 +20,7 @@ import type { Good } from '../src/cards.ts';
 import { dayInfo, daysToGale, FORECAST_DAYS, LAST_DAY, makeWeather, YEARS } from '../src/calendar.ts';
 import {
   basketFull, blockedReason, BLIGHT_SAFE, BLOOM_GOAL, canDeliver, canStoke, choose, clearHedge, cropOf, deliver, deliveryBloom, digging, endDay, fillOrder, FROST_MAX,
-  FROST_PER_DAY, galeJump, give, giveable, growthToday, harvest, hedgeAvailable, isRipe, newRun, playCard, playCost, playsLeft, stoke, STOVE_WARMTH, targetsFor, thisYear, today, turnLoss, walkCost,
+  FROST_PER_DAY, galeJump, give, giveable, growthToday, harvest, hedgeAvailable, isRipe, newRun, planAhead, playCard, playCost, playsLeft, stoke, STOVE_WARMTH, targetsFor, thisYear, today, turnLoss, walkCost,
 } from '../src/garden.ts';
 import type { Run } from '../src/garden.ts';
 import { HOUSE_IDS } from '../src/houses.ts';
@@ -82,7 +82,7 @@ function shortfall(run: Run, style: Style): Record<string, number> {
   const d: Record<string, number> = { grain: 0, herbs: 0, blooms: 0 };
   const add = (goods: Goods, times: number): void => { for (const g in goods) d[FAMILY[g as Good]] += (goods[g as Good] ?? 0) * times; };
   for (const r of REGULARS) for (const o of run.offers[r]) add(o.wants, 1);
-  const y = thisYear(run);
+  const y = planAhead(run);
   if (y?.state === 'open' && style !== 'skip-occasions') { add(y.wants, 1); add(y.given, -1); }
   add(run.larder, -1);
   for (const p of run.planters) if (p.crop) add(cropOf(run, p.crop).yields, -0.8);
@@ -92,7 +92,7 @@ function shortfall(run: Run, style: Style): Record<string, number> {
 function processedWanted(run: Run, into: Good, style: Style): number {
   let n = 0;
   for (const r of REGULARS) for (const o of run.offers[r]) n += o.wants[into] ?? 0;
-  const y = thisYear(run);
+  const y = planAhead(run);
   if (y?.state === 'open' && style !== 'skip-occasions') n += (y.wants[into] ?? 0) - (y.given[into] ?? 0);
   return n;
 }

@@ -125,6 +125,7 @@ export interface Run {
   stokedDay: number; // the last day you lit the stove
   lastServed: RegularId | null; // the regular you delivered to last
   dealt: boolean; // today's hand is drawn
+  catalogue?: number; // the year whose seeds the Gale's post last brought
   weather: Weather[];
   pages: string[];
   pending: Choice[];
@@ -168,6 +169,9 @@ export const houseOf = (run: Run): House => HOUSES[run.house];
 export const cropOf = (run: Run, id: string): Crop => cropAs(id, run.strains);
 // The occasion of the year in hand (null before the first is chosen).
 export const thisYear = (run: Run): YearPlan | null => run.years.find((y) => y.year === dayInfo(run.day).year) ?? null;
+// In a Gale the village already plans the year after it.
+export const planYear = (run: Run): number => today(run).year + (today(run).season === 'gale' ? 1 : 0);
+export const planAhead = (run: Run): YearPlan | null => run.years.find((y) => y.year === planYear(run)) ?? null;
 export const yearRule = (run: Run, id: string): boolean => thisYear(run)?.rule === id;
 
 export const has = (run: Run, page: string): boolean => run.pages.includes(page);
@@ -473,7 +477,7 @@ export function choose(run: Run, option: number | null): boolean {
   } else {
     const picked = choice.options[option];
     if (!picked) return false;
-    if (choice.kind === 'occasion') run.years.push({ ...(picked as OccasionOffer), year: today(run).year, given: {}, state: 'open' });
+    if (choice.kind === 'occasion') run.years.push({ ...(picked as OccasionOffer), year: planYear(run), given: {}, state: 'open' });
     else if (choice.kind === 'strain') run.strains[choice.crop] = picked as string;
     else {
       run.deck.push(picked as string);
@@ -512,11 +516,19 @@ export const bareFrost = (run: Run): number => (settingOn(run, 'bare') ? BARE_FR
 export const galeJump = (run: Run): number => galeBase(run, today(run).year) + run.blight * galePerBlight(run) + bareFrost(run);
 
 // The first morning is for looking round: the first draft waits a day and the
-// first occasion two. After that both come with their season.
+// first occasion two. After that they come with High summer and by post in a Gale:
+// a catalogue on its first day, the village's plans for next year on its second
+// and the first orders of the Thaw on its third.
 const FIRST_DRAFT = 1;
 const FIRST_OCCASION = 2;
-const draftToday = (run: Run): boolean => run.day === FIRST_DRAFT || (run.day > 0 && isSeasonStart(run.day) && today(run).season !== 'gale');
-const occasionToday = (run: Run): boolean => (run.day === FIRST_OCCASION || (run.day > 0 && isYearStart(run.day))) && !thisYear(run);
+const post = (run: Run, day: number): boolean => { const d = today(run); return d.season === 'gale' && d.dayOfSeason === day && d.year < YEARS; };
+// A run saved in a Gale before there was a post finds what it missed in the Thaw.
+const newYear = (run: Run): boolean => run.day > 0 && isYearStart(run.day);
+const draftToday = (run: Run): boolean => run.day === FIRST_DRAFT || post(run, 0) || (isSeasonStart(run.day) && today(run).season === 'summer')
+  || (newYear(run) && run.catalogue !== today(run).year);
+const occasionToday = (run: Run): boolean => (run.day === FIRST_OCCASION || post(run, 1) || newYear(run)) && !planAhead(run);
+const ordersToday = (run: Run): boolean => post(run, 2) || (isSeasonStart(run.day) && today(run).season !== 'gale'
+  && !(newYear(run) && REGULARS.some((r) => run.offers[r].length)));
 
 // The rules a new year cannot bring: the ones it has had, and muddy lanes where
 // every delivery is its own walk already.
@@ -534,12 +546,15 @@ function beginDay(run: Run): void {
   if (isSeasonStart(run.day)) {
     if (run.day > 0 && info.season !== 'gale') setBlight(run, run.blight + (info.season === 'summer' && yearRule(run, 'close') ? 1 : -BLIGHT_SEASON_DROP));
     if (info.season === 'gale') galeArrives(run);
-    else for (const r of REGULARS) { run.offers[r] = makeOffers(r, info.year, run.rng, run.nextId); run.nextId += 2; }
   }
-  if (occasionToday(run)) run.pending.push({ kind: 'occasion', options: offerOccasions(info.year, run.years.map((y) => y.id), run.pages, rulesHad(run), run.rng) });
-  if (draftToday(run)) run.pending.push({ kind: 'draft', options: draftOptions(run.rng) });
   checkEnd(run);
-  if (run.phase === 'play') deal(run);
+  if (run.phase !== 'play') return; // a lost run chooses nothing
+  if (ordersToday(run)) for (const r of REGULARS) { run.offers[r] = makeOffers(r, planYear(run), run.rng, run.nextId); run.nextId += 2; }
+  if (post(run, 2)) run.notes.push('The post: the Thaw’s first orders. Fill them from tomorrow.');
+  if (occasionToday(run)) run.pending.push({ kind: 'occasion', options: offerOccasions(planYear(run), run.years.map((y) => y.id), run.pages, rulesHad(run), run.rng) });
+  if (post(run, 0)) run.catalogue = planYear(run);
+  if (draftToday(run)) run.pending.push({ kind: 'draft', options: draftOptions(run.rng) });
+  deal(run);
 }
 
 // Fresh goods do not keep: at a Gale, and in salt air sooner (saltyMorning).
@@ -607,20 +622,24 @@ export function frostAhead(run: Run): number | null {
 }
 
 // What tonight would cost: the planters whose crop will stand ripe when the Gale
-// lands and rot, and the fresh goods that will not keep. Empty on other evenings,
-// and on the last, when there is no morning after.
-export function tonight(run: Run): { rots: number[]; spoils: number } {
+// lands and rot, the fresh goods that will not keep, and how many of the crops
+// still growing in the open (`growing`) Blight withers: which ones is chance.
+// Empty on other evenings, and on the last, when there is no morning after.
+export interface Tonight { rots: number[]; spoils: number; withers: number; growing: number[] }
+export function tonight(run: Run): Tonight {
   const next = dayInfo(run.day + 1);
-  const none = { rots: [], spoils: 0 };
+  const none: Tonight = { rots: [], spoils: 0, withers: 0, growing: [] };
   if (run.phase !== 'play' || run.day >= LAST_DAY || (next.dayOfSeason !== 0 && !saltyMorning(run, next))) return none;
   const spoils = has(run, 'cellar') ? 0 : RAW.reduce((s, g) => s + run.larder[g], 0);
-  if (next.season === 'summer') return saltyMorning(run, next) ? { rots: [], spoils } : none;
+  if (next.season === 'summer') return saltyMorning(run, next) ? { ...none, spoils } : none;
   if (next.season !== 'gale') return none;
-  return {
-    rots: run.planters.flatMap((p, i) => (p.crop && !p.cloche && !cropOf(run, p.crop).galeproof
-      && p.growth + growthToday(run, p, run.weather[run.day]) >= cropOf(run, p.crop).days ? [i] : [])),
-    spoils,
+  const open = run.planters.flatMap((p, i) => (p.crop && !p.cloche && !cropOf(run, p.crop).galeproof ? [i] : []));
+  const ripens = (i: number): boolean => {
+    const p = run.planters[i];
+    return p.growth + growthToday(run, p, run.weather[run.day]) >= cropOf(run, p.crop as string).days;
   };
+  const growing = open.filter((i) => !ripens(i));
+  return { rots: open.filter(ripens), spoils, withers: has(run, 'hardy') ? 0 : Math.min(run.blight, growing.length), growing };
 }
 
 // The evening: the day's weather grows the crops and Frost creeps up, then

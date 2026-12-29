@@ -6,11 +6,12 @@
 import { dayInfo, FORECAST_DAYS, LAST_DAY, YEAR_DAYS, YEARS } from './calendar.ts';
 import {
   bareFrost, blockedReason, BLIGHT_MAX, BLOOM_GOAL, canStoke, deliver, deliveryBloom, fillOrder, FROST_MAX, frostAhead, frostRelief, frostToday,
-  galeBase, galeJump, galePerBlight, give, playCard, playsLeft, playsPerDay, stoke, STOVE_WARMTH, today, walkIsEach,
+  basketFull, galeBase, galeJump, galePerBlight, give, giveable, playCard, playsLeft, playsPerDay, stoke, STOVE_WARMTH, today, tonight, walkIsEach,
 } from './garden.ts';
 import type { Run } from './garden.ts';
 import { goodsText } from './glossary.ts';
-import { REGULARS, REGULAR_INFO } from './orders.ts';
+import { CARDS } from './cards.ts';
+import { canFill, REGULARS, REGULAR_INFO } from './orders.ts';
 import { mulberry32 } from './rng.ts';
 
 export interface Carried {
@@ -149,6 +150,32 @@ export function lastChance(run: Run): string {
   const now = run.day >= LAST_DAY ? `This is the last day, and Bloom is at ${run.bloom} of ${BLOOM_GOAL}. End it and the run is lost.` : `Frost is at ${run.frost} and tonight adds ${tonightAdds(run)}. At ${FROST_MAX} the run is lost.`;
   return ways.length ? `${now} Today you can still ${ways.length > 1 ? `${ways.slice(0, -1).join(', ')} or ${ways[ways.length - 1]}` : ways[0]}.` : now;
 }
+
+// What the coming Gale takes tonight that a move today would still save: an order
+// or the occasion takes fresh goods, a card keeps them or spares a crop. Null
+// when nothing is lost or nothing would help.
+export function galeTakes(run: Run): string | null {
+  const { rots, spoils, withers } = tonight(run);
+  if (dayInfo(run.day + 1).season !== 'gale' || !(rots.length + spoils + withers)) return null;
+  const cards = [...new Set(run.hand.filter((id, i) => !blockedReason(run, i) && (
+    CARDS[id].process ? spoils > 0 : id === 'compost' || id === 'prune' ? withers > 0 && run.blight > run.blightFloor && run.blight <= withers
+      : id === 'cloche' && withers + rots.length > 0 && run.planters.some((p) => p.crop && !p.cloche))))].map((id) => CARDS[id].name);
+  const ways = [
+    !basketFull(run) && REGULARS.some((id) => run.offers[id].some((o) => canFill(run.larder, o.wants))) && 'fill an order',
+    Object.keys(giveable(run)).length > 0 && 'set goods aside for the occasion',
+    cards.length > 0 && `play ${list(cards, 'or')}`,
+  ].filter((w): w is string => Boolean(w));
+  if (!ways.length) return null;
+  const n = (k: number, what: string): string => `${k} ${what}${k === 1 ? '' : 's'}`;
+  const takes = [
+    rots.length && `${n(rots.length, 'ripe crop')} will rot`,
+    withers && `Blight will wither ${n(withers, 'growing crop')}`,
+    spoils && `${n(spoils, 'fresh good')} will spoil`,
+  ].filter((t): t is string => Boolean(t));
+  return `The Gale lands tonight: ${list(takes, 'and')}. Today you can still ${list(ways, 'or')}.`;
+}
+
+const list = (parts: string[], word: string): string => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} ${word} ${parts[parts.length - 1]}` : parts[0]);
 
 // Where Frost ends up with the stove lit every day from here on, the Gale's
 // days too, and nothing else done; null when that does not keep the run alive.
