@@ -1,16 +1,21 @@
 # ghost-in-the-machine
 
-A small app every night, in a language and idea that haven't been done here
-before, built by an AI agent while Petter sleeps. Most are calm, relaxing toys.
+Small calm games and toys, built by AI agents. It began as a new app every night
+while Petter slept. Now three games are taken further, one iteration at a time:
+**Sunhouse**, **Switchyard** and **Honeywatch**. The rest are finished and stay
+as they are.
 
 - **Try them:** https://petterfranzen.github.io/ghost-in-the-machine/
-- **History:** [LOG.md](LOG.md) for the wishes, backlog and lessons, and one
-  `nights/<folder>/night.json` per night with Petter's verdict.
-- **Layout:** `nights/YYYY-MM-DD-<slug>/` each hold a self-contained app with a
-  `README.md`, a `build.sh`, and the built static site in `dist/`.
-- **House rules:** every night is calm and one-handed — sound off until the
+- **What is next:** [PROJECTS.md](PROJECTS.md) says how the work goes and what
+  comes next for each game.
+- **History:** [LOG.md](LOG.md) has the wishes and lessons from the nightly
+  builds, and each `nights/<folder>/night.json` has Petter's verdict.
+- **Layout:** each `nights/YYYY-MM-DD-<slug>/`, dated by its first night, holds a
+  self-contained app with a `README.md`, a `build.sh`, and the built static site
+  in `dist/`.
+- **House rules:** every game is calm and one-handed — sound off until the
   user asks for it, 44 px tap targets, 16 px body/hint/footer text on a phone,
-  a `prefers-reduced-motion` variant. Check a built night against them before
+  a `prefers-reduced-motion` variant. Check a built game against them before
   opening a PR:
 
   ```sh
@@ -29,7 +34,7 @@ before, built by an AI agent while Petter sleeps. Most are calm, relaxing toys.
   that one guards the shape of a night folder, this one guards what the night
   does.
 
-Agents work through pull requests; Claude reviews and merges. The agent
-setup lives in [agent-manager](https://github.com/petterfranzen/agent-manager).
-Most nights are experiments and won't be kept long term; a keeper gets
-extracted into its own repo with its history (`git subtree split`).
+Agents work through pull requests, and whoever builds a change does not merge
+it. The agent setup lives in
+[agent-manager](https://github.com/petterfranzen/agent-manager). Most of the nightly apps were experiments and won't be kept long term; a
+keeper gets extracted into its own repo with its history (`git subtree split`).
