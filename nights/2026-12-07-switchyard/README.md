@@ -43,6 +43,7 @@ npm test           # node --test: rules, drawing sums, balance, no browser neede
 npm run sim        # headless balance runs, 40 seeds for each way of playing
 node tools/simulate.ts 40 points   # the same in another yard
 npm run shifts     # whole shifts on every core: how often three players win
+node tools/shifts.ts 60 grade 1    # a harder turn, 1 to 3; `grades` plays all four
 node tools/shifts.ts 16 upgrades   # what each ticket is worth, held from the first yard
 node tools/shifts.ts 60 levers 2,5 # each line of the lever frame, two levers deep and thrown to its end
 node tools/shifts.ts 60 lever      # what each lever does by itself
@@ -64,8 +65,8 @@ gesture turns it on, nothing in a hidden tab, and the choice is remembered.
 node tools/sound-check.mjs   # needs Playwright and a Chromium
 node tools/send-check.mjs    # the Send button on phones, same needs
 node tools/pause-check.mjs   # the yard holds behind the Ledger and the Depot, same needs
-node tools/shift-check.mjs   # a yard, a ticket, a reload and the lever frame, same needs
-node tools/taps-check.mjs    # a double tap that closes a page, Send as it settles, and keyboard focus, same needs
+node tools/shift-check.mjs   # a yard, a ticket, a reload, the lever frame and the harder turns, same needs
+node tools/taps-check.mjs    # a double tap that closes a page, Send as it settles, keyboard focus, and random taps that must never buy unasked, same needs
 node tools/page-check.mjs    # double taps, a hidden tab, and pages that turn at the wrong moment, same needs
 ```
 
@@ -76,7 +77,7 @@ yard, a different roll of it. The simulator uses the same seeds.
 
 | What | What happens |
 | --- | --- |
-| **Tap a ballast square** | Picks it out. Then tap a machine card to build there. |
+| **Tap a ballast square** | Picks it out. Then tap a machine card to build there. Where the cards are too small to say what a machine does, the first tap says it and shows its reach. Tap other squares to compare them for nothing; tap the same square or card again to build. |
 | **Tap a machine card** | Arms it for one placing: every free square lights up, and the one under the mouse shows the machine and its reach. Tap the card again to put it down. |
 | **Shift while placing** | Keeps the machine in hand to place another. **Escape** or a right click puts it away, and the hint says so. |
 | **Tap a machine in the yard** | Shows its reach and the rails it covers, and opens its panel in place of the cards. |
@@ -86,10 +87,10 @@ yard, a different roll of it. The simulator uses the same seeds.
 | **Long press the yard** | Shows every machine's reach at once, until you let go. |
 | **Send wave** | Sends the wave shown above it. Once the last wagon is on the rails you can send the next, for a bonus that runs out in 30 seconds. |
 | **Pause** or **P** (Space too, when no button has focus) | Holds everything still and quiet. You can still look, build, upgrade and aim; no wave can be sent until you resume. Leaving the tab during a wave pauses it. The Ledger and the Depot hold the yard while they are open; P in the Ledger keeps it paused after you close it. |
-| **2x** | Runs the same rules twice as fast. |
+| **2x** | Runs the same rules twice as fast. When only an engine is left and no machine can reach it, time runs quicker by itself until one can; any tap or key slows it again. |
 | **Sound** | The yard's sounds, made in the browser: each machine, each thing that happens. Off until you turn it on, and then remembered. |
 | **Arrow keys on the yard** | Move from square to square; Enter builds the machine in hand, Shift+Enter keeps it. |
-| **Depot** | Start a shift or carry on with one, or pick any of the six yards by itself, with a map and your best in each. |
+| **Depot** | Start a shift or carry on with one, or pick any of the six yards by itself, with a map and your best in each. Once a shift is won, choose here how hard the next one is. |
 | **The lever frame** | In the Depot, and at the end of a shift. Tap a lever to read it, then throw it or put it back. |
 | **A ticket** | One tap picks it, the red button (or Enter, or a second tap) takes it. Arrow keys go from one to the next. **Deal again** gives three others, once for each yard. |
 | **Ledger** | What this shift has changed, every machine, what it becomes, and every wagon. |
@@ -113,7 +114,7 @@ skippable, and it will not come back once skipped.
 Six yards, each once, Hairpin first and the rest in an order dealt from the seed. In a
 yard you start from bare ballast with more brass than the time before, and the fifth
 wave brings an engine (from the second yard; two in the last). Between two yards the
-sheds are made whole again and you choose:
+sheds are made whole again (on the day turn; see below) and you choose:
 
 - **Tickets.** One of three, from a pool of 43 in three classes. Third class is common,
   first class is rare and turns up more as the shift goes on. At most one of the three is for a machine you have not
@@ -131,6 +132,23 @@ The shift is written down in the browser at every yard, so it can be left and pi
 again; a yard left half played starts from its first wave. A shift that ends stays in
 the count of shifts, wins and furthest. A save that is damaged or from another version is
 dropped, never repaired by guessing, and your bests in the single yards are kept apart from it.
+
+### Harder turns
+
+The shift above is the **day turn**. Winning a shift opens the next turn, and the Depot offers
+the hardest one you have opened; any easier one can still be picked. Each keeps the rules of
+the ones before it and adds one:
+
+| Turn | The rule it adds | Beginner | Average | Strong |
+| --- | --- | --- | --- | --- |
+| **Day turn** | None. The sheds are whole again in every yard. | 16% | 59% | 93% |
+| **Late turn** | The menders go home early: between two yards the sheds get back only a third of what they lost. | 3% | 30% | 74% |
+| **Night turn** | Dew on the rails: every wagon rolls 6% faster. | 2% | 20% | 63% |
+| **Frost turn** | The pay office is shut: a cleared wave pays only what your tickets add. Wrecks and sending early still pay. | 1% | 8% | 52% |
+
+The figures are shifts won by the simulator's three players, 200 each and with no levers,
+`node tools/shifts.ts 200 grades`. A shift keeps its turn when you leave it and come back. A save
+from before there were turns is a day turn, and if it has a win in it the late turn is open.
 
 ## The lever frame
 
@@ -248,7 +266,7 @@ below, over a late wave, with the sound off and on.
 What a shift changes is one plain object, `Rules` in `src/rules.ts`: a ticket or a crew
 habit is a name, a line of words and a small edit to it, and the yard reads that object
 without knowing who edited it. More damage is added up, never multiplied, and a wagon can be
-shoved or stopped only so often, so no pile of tickets runs away. `src/shift.ts` is the shift itself, plain data that everything random
+shoved or stopped only so often, so no pile of tickets runs away. The harder turns are edits of the same kind, in `src/grades.ts`. `src/shift.ts` is the shift itself, plain data that everything random
 in comes from its seed, `src/save.ts` reads and checks what the browser kept, and `src/screens.ts` only shows
 them. The small scenes on the tickets are played by the same drawings as the board.
 
@@ -390,8 +408,20 @@ stays paused afterwards. The hint no longer talks about a card you have put away
 lasts longer. The rule for every lever: it changes what you do or it goes. A line that let
 two waves overlap for free was thrown out, because it made every simulated player worse.
 
+**29 Dec 2026 — harder turns.** A first-time player won the first shift without being in danger,
+and then found nothing harder to do. Now a win opens the next of three harder turns, and from the first
+of them what the sheds lose follows you down the line. The first try gave back half; the simulator's strong
+player hardly noticed, so it is a third. A phone now says what a machine does before it costs
+anything, and shows what a new wagon does even over an open panel. An engine rolling on alone
+no longer takes half a minute to watch: in one yard played both ways, 9 seconds instead of 26
+and the same sheds left. The steps are the same, only quicker, so the day turn's figures did not move.
+
 ## What I would do next
 
+- Plainer words on the **lever frame** and the tickets: a first-time player could not tell what
+  "Squeezing brakes gain nothing" or "Not dealt beside it" meant.
+- Something to *do* against the last **engine** once it has rolled past every machine. Now it is
+  only quicker to watch.
 - A **scrap yard**: some runs, a wagon you stop stays on the ballast as an
   obstacle, so the yard slowly fills with the things you beat.
 - A second reason to build a **sand drag** beyond slowing things: a sanded wagon

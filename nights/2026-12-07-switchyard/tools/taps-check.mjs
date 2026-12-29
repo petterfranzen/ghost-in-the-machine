@@ -1,4 +1,4 @@
-// Three small faults in what a finger does to this page, checked on the built
+// Small faults in what a finger does to this page, checked on the built
 // page with real taps. Run against dist/ (open the browser as the README says):
 //
 //   node tools/taps-check.mjs
@@ -12,9 +12,13 @@
 //    not just dropped.
 // 4. Take pressed by keyboard must leave focus on Send, at once and once the page
 //    has settled, and Enter there must then send the wave.
+// 5. Reading a machine must never spend brass: taps in random order on squares,
+//    rails, cards, panels, the Ledger and Escape, by finger and by mouse, buy only
+//    where a square or a card was asked for twice, or a card is in hand.
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { fieldOf } from '../src/field.ts';
 import { YARD_ORDER } from '../src/yards.ts';
 
 const require = createRequire(import.meta.url);
@@ -22,6 +26,11 @@ const { chromium } = await import('playwright').catch(() => require('playwright'
 const site = `file://${join(dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'index.html')}?seed=check`;
 // A shift just past its first yard, at the Depot, with a ticket to take.
 const SHIFT = { v: 1, seed: 'x', levers: [], order: YARD_ORDER, leg: 1, stage: 'choose', picks: [], learned: { shoe: 0, crane: 0, brake: 0, caps: 0 }, habits: [], used: ['shoe'], offer: ['skip', 'racks', 'longbeams'], rerolls: 1, waves: 5, clean: 0 };
+
+// Three free squares of the first single yard, and a square of its rails.
+const free = fieldOf(YARD_ORDER[0]);
+const SQUARES = free.plots().slice(0, 3).map((c) => [c.col, c.row]);
+const RAIL = [0, 1, 2, 3, 4, 5, 6].flatMap((col) => [2, 3, 4, 5].map((row) => [col, row])).find(([col, row]) => !free.canPlant(col, row));
 
 let failed = 0;
 const ok = (good, what) => { if (!good) failed += 1; console.log(`${good ? 'ok  ' : 'FAIL'} ${what}`); };
@@ -175,6 +184,87 @@ for (const [sel, name] of [['#sound', 'sound'], ['#pause', 'paused'], ['#speed',
     return { tag: a?.tagName || '', id: a?.id || '', visible: !!(a && a.getClientRects().length > 0) };
   });
   ok(focus.tag === 'BUTTON' && focus.visible, `${at}focus lands on a visible button (got ${focus.tag}#${focus.id || '-'})`);
+  await tab.close();
+}
+
+// 5. Random taps, held against what was tapped and never against the game's own state.
+let seed = 134;
+const rng = () => { seed = Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x6d2b79f5 | 0; return ((seed ^ (seed >>> 13)) >>> 0) / 4294967296; };
+const pick = (from) => from[Math.floor(rng() * from.length)];
+for (const [w, h, finger] of [[390, 844, true], [390, 844, false], [1280, 800, false]]) {
+  const at = `${w}x${h} ${finger ? 'finger' : 'mouse'} random taps: `;
+  const tab = finger ? await open(w, h) : await browser.newPage({ viewport: { width: w, height: h } });
+  if (!finger) {
+    tab.on('pageerror', (e) => { console.log('  page error:', e.message); failed += 1; });
+    await tab.goto(site);
+    await tab.evaluate(() => localStorage.setItem('switchyard.toured', '1'));
+  }
+  const press = (x, y) => (finger ? tab.touchscreen.tap(x, y) : tab.mouse.click(x, y));
+  const middle = async (sel) => { const b = await tab.locator(sel).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const brassNow = async () => Number((await text(tab, '#hud-brass')).replace(/\D/g, ''));
+  let taps = 0;
+  let bought = 0;
+  const wrong = [];
+  // The first round is the way in that a reviewer found: square, card, rail, square.
+  for (let round = 0; round < 12; round += 1) {
+    await tab.reload();
+    await tab.click('.plan');
+    if (finger) await tab.clock.runFor(700); else await tab.waitForTimeout(500);
+    const s = await tab.locator('#stage').boundingBox();
+    const wide = s.width > s.height;
+    const unit = s.width / (wide ? 692 : 452);
+    const spot = ([col, row]) => { const [p, q] = wide ? [row, col] : [col, row]; return [s.x + (46 + 60 * p) * unit, s.y + (46 + 60 * q) * unit]; };
+    const say = await tab.evaluate(() => getComputedStyle(document.querySelector('.card__brief')).display === 'none');
+    const taken = new Set();
+    let square = null; let read = null; let hand = null;
+    const down = () => { square = null; read = null; hand = null; };
+    const did = [];
+    const plan = round === 0 ? [['square', 0], ['card', 'shoe'], ['rail'], ['square', 1]] : Array.from({ length: 10 }, () => [pick(['square', 'square', 'square', 'card', 'card', 'card', 'rail', 'escape', 'ledger'])]);
+    for (const [what, which] of plan) {
+      const before = await brassNow();
+      let may = false;
+      if (what === 'square') {
+        const n = which ?? Math.floor(rng() * 3);
+        did.push(`square ${n}`);
+        if (taken.has(n)) down();
+        else if (hand || (read && square === n)) may = true;
+        else square = n;
+        await press(...spot(SQUARES[n]));
+        if (await brassNow() < before) { taken.add(n); down(); }
+      } else if (what === 'card') {
+        const key = which ?? pick(['shoe', 'crane', 'brake', 'caps']);
+        // An open panel lies over the cards.
+        if (!await tab.locator(`.card[data-key=${key}]`).isVisible()) continue;
+        did.push(`card ${key}`);
+        const on = square;
+        if (square !== null && (say || read)) { may = read === key; read = key; }
+        else if (square !== null) { may = true; square = null; hand = key; }
+        else hand = hand === key ? null : key;
+        await press(...await middle(`.card[data-key=${key}]`));
+        if (await brassNow() < before) { taken.add(on); down(); }
+      } else if (what === 'rail') {
+        did.push('rail');
+        await press(...spot(RAIL));
+        square = null; read = null;
+      } else if (what === 'escape') {
+        did.push('Escape');
+        await tab.keyboard.press('Escape');
+        down();
+      } else {
+        did.push('Ledger');
+        await tab.click('#ledger-btn');
+        await tab.click('#ledger-close');
+        if (finger) await tab.clock.runFor(700); else await tab.waitForTimeout(450);
+        // It holds the yard, and what was in hand or being read is still so after it.
+      }
+      taps += 1;
+      const spent = await brassNow() < before;
+      if (spent) bought += 1;
+      if (spent && !may) wrong.push(did.join(', '));
+    }
+  }
+  ok(wrong.length === 0, `${at}${taps} taps, ${bought} machines bought, none unasked${wrong.length ? `: ${wrong[0]}` : ''}`);
+  ok(bought >= 4, `${at}and a machine asked for is bought`);
   await tab.close();
 }
 

@@ -81,7 +81,11 @@ export interface GameState {
   habits: Partial<Record<MachineKey | SpecKey, Aim>>;
   nextId: number;
   selected: Cell | null;
+  /** The card in hand: the next free square tapped buys it. */
   placing: MachineKey | null;
+  /** The card that is only being read, for the picked square. It never buys by itself: only
+   *  that card or that square, tapped again, does. Never set together with `placing`. */
+  reading: MachineKey | null;
   inspecting: number | null;
   hint: string;
   showRanges: boolean;
@@ -102,7 +106,7 @@ export function newGame(seed: string, run = 0, carried: Partial<Carried> = {}): 
     trains: [], sinceOut: null, wagons: [], machines: [], shots: [], caps: [], marks: [], pops: [],
     echoes: [], built: [], buffers: rules.buffers, signal: rules.signal > 0, haltUntil: 0, rushUntil: 0,
     tally: { cleared: 0, through: {}, wrecked: 0, early: 0, top: null, record: false, held: false, learned: { shoe: 0, crane: 0, brake: 0, caps: 0 } },
-    nextId: 1, selected: null, placing: null, inspecting: null, hint: OPENING, showRanges: false,
+    nextId: 1, selected: null, placing: null, reading: null, inspecting: null, hint: OPENING, showRanges: false,
     ...carried,
   };
 }
@@ -254,6 +258,7 @@ export function scrap(state: GameState, id: number): boolean {
   state.caps = state.caps.filter((c) => c.by !== id);
   state.inspecting = null;
   state.selected = null;
+  state.reading = null;
   state.hint = `Scrapped for ${value} brass.`;
   return true;
 }
@@ -264,7 +269,7 @@ export function noteTop(state: GameState, m: Machine): void {
 }
 
 /** Has every wave this yard has been sent? */
-const allSent = (state: GameState): boolean => state.leg !== null && nextWave(state) > state.leg.waves;
+export const allSent = (state: GameState): boolean => state.leg !== null && nextWave(state) > state.leg.waves;
 
 /** May the next wave be sent now? Not before the last one is all on the rails. */
 export const canSend = (state: GameState): boolean =>

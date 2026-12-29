@@ -5,6 +5,7 @@
 
 import { SHED_CONDITION, cellCentre } from './config.ts';
 import { H, TILE, W, fieldOf } from './field.ts';
+import { shown } from './input.ts';
 import { drawHeat, drawMark, drawStop, spread } from './fx.ts';
 import { C, lampFor, paintGround, paintHill, paintPlot, paintShedLamp, paintSheds, paintSignal, paintTrack } from './paint.ts';
 import {
@@ -17,7 +18,7 @@ import { BLEED, place, railPoint } from './view.ts';
 import { planWave } from './waves.ts';
 import type { Field } from './field.ts';
 import type { GameState } from './state.ts';
-import type { Cell, Machine, MachineKey, Place, Shot, SpecKey, Vec, Wagon } from './types.ts';
+import type { Cell, Machine, Place, Shot, SpecKey, Vec, Wagon } from './types.ts';
 
 /** The board in the page: which way it lies and its size in rule units. */
 export interface Frame {
@@ -190,7 +191,8 @@ function nextRoute(state: GameState): number {
   return sent.routes[0];
 }
 
-/** May the armed machine be paid for? Then every free square is lit. */
+/** May the machine in hand be paid for? Then every free square is lit. One only being
+ *  read lights the square it would stand on. */
 const armed = (state: GameState): boolean => state.placing !== null && state.brass >= costOf(state, state.placing);
 
 /** Bring the still picture up to date. True when it had to be painted again. */
@@ -380,9 +382,9 @@ function paintReach(c: CanvasRenderingContext2D, state: GameState, cell: Cell, r
 /** The armed machine on the square under the mouse, or on the one picked. */
 function paintGhost(c: CanvasRenderingContext2D, state: GameState, frame: Frame, at: Marker): void {
   const cell = frame.hover ?? state.selected;
-  const { placing } = state;
-  if (!placing || !cell || !fieldOf(state.yard).canPlant(cell.col, cell.row) || machineAt(state, cell)) return;
-  const ghost = { key: placing as MachineKey, spec: null as SpecKey | null, level: 1 };
+  const key = shown(state);
+  if (!key || !cell || !fieldOf(state.yard).canPlant(cell.col, cell.row) || machineAt(state, cell)) return;
+  const ghost = { key, spec: null as SpecKey | null, level: 1 };
   paintReach(c, state, cell, statsOf(ghost, state.rules).range, frame.wide, at);
   const p = at(centre(cell, frame.wide), 56);
   c.globalAlpha = 0.6;
@@ -556,7 +558,7 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
 
 /** What the picture depends on between waves, when nothing moves by itself. */
 const restKey = (state: GameState, frame: Frame): string =>
-  [state.wave, state.inspecting, state.machines.map((m) => m.aim).join(), state.placing, state.showRanges, state.condition, state.caps.length, frame.nextRange,
+  [state.wave, state.inspecting, state.machines.map((m) => m.aim).join(), shown(state), state.showRanges, state.condition, state.caps.length, frame.nextRange,
     frame.hover?.col, frame.hover?.row, state.selected?.col, state.selected?.row, state.brass >= 0 && armed(state)].join('|');
 let lastRest = '';
 

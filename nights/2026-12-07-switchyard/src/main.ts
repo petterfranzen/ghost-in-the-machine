@@ -3,25 +3,26 @@
 // and update.ts; nothing here decides rules.
 
 import { AIMS, EVOLUTIONS, MACHINE_ORDER, MACHINES, MAX_LEVEL, WAGONS } from './config.ts';
-import { cellAt, choose, letGo, setRanges, nextCell, tapCell } from './input.ts';
+import { cellAt, choose, letGo, setRanges, shown, nextCell, tapCell } from './input.ts';
 import type { View } from './input.ts';
 import { render } from './render.ts';
 import type { Frame } from './render.ts';
 import { nextStats, outlook, preview, record } from './page.ts';
 import { EDGE, aimPicture, logical, machinePicture, wagonPicture, yardMap } from './pictures.ts';
-import { CAREER_KEY, SHIFT_KEY, readCareer, readShift, writeCareer, writeShift } from './save.ts';
-import { crewList, el, kitList, leverList, leversSay, paintChoices, paintDepot, paintEnd, paintFrame } from './screens.ts';
+import { GRADES, TOP_GRADE, shortOf } from './grades.ts';
+import { CAREER_KEY, SHIFT_KEY, openedBy, readCareer, readShift, writeCareer, writeShift } from './save.ts';
+import { crewList, el, gradeList, kitList, leverList, leversSay, paintChoices, paintDepot, paintEnd, paintFrame } from './screens.ts';
 import { earned } from './levers.ts';
 import { LEGS, closeLeg, isClean, newShift, openLeg, promote, reroll, take } from './shift.ts';
 import { RANKS, rankOf } from './crews.ts';
 import { isWide } from './view.ts';
 import {
-  canEvolve, canSend, costOf, earlyBonus, evolve, evolveCost, machineById, newGame, nextRun, nextWave, noRoom, openYard, scrap, scrapValue, sendWave, setAim, upgrade,
+  allSent, canEvolve, canSend, costOf, earlyBonus, evolve, evolveCost, machineById, newGame, nextRun, nextWave, noRoom, openYard, scrap, scrapValue, sendWave, setAim, upgrade,
   upgradeCostFor, wagonsLeft, wordsOf,
 } from './state.ts';
 import type { GameState } from './state.ts';
 import type { Shift } from './shift.ts';
-import { step } from './update.ts';
+import { engineAlone, step } from './update.ts';
 import { YARDS, YARD_ORDER } from './yards.ts';
 import type { Aim, Cell, MachineKey, SpecKey, WagonKey, YardKey } from './types.ts';
 import { Watch } from './sound/cues.ts';
@@ -50,6 +51,7 @@ const nextName = el('#next-name');
 const nextList = el('#next-list');
 const pauseBtn = el<HTMLButtonElement>('#pause');
 const pausedNote = el('#paused');
+const news = el('#news');
 const sheetNotes = document.querySelectorAll<HTMLElement>('.panel__wait');
 const speedBtn = el<HTMLButtonElement>('#speed');
 const soundBtn = el<HTMLButtonElement>('#sound');
@@ -116,10 +118,19 @@ let shiftLeg = 0;
 let settled = false;
 let behind: { sheds: number; clean: boolean } | null = null;
 let furthestYet = false;
+/** The grade chosen for the next shift; null for the hardest there is open. */
+let wished: number | null = null;
+/** The grade the last shift opened, or null. */
+let newGrade: number | null = null;
+const gradeNow = (): number => wished ?? openedBy(career);
 /** Levers the shift that just ended earned. */
 let newLevers = 0;
 /** The page the lever frame was opened from, and goes back to. */
 let frameFrom: HTMLElement | null = null;
+/** What the slip at the head of the board says, for a phone where a machine's panel
+ *  lies over the message line, and until when. */
+let slip = { text: '', until: 0 };
+let met = 0;
 /** Has anything been opened yet? Until then there is no yard to go back to. */
 let begun = false;
 let fast = readStore('switchyard.fast', '') === '1';
@@ -176,13 +187,26 @@ function paintPalette(): void {
     if (rank.dataset.rank !== String(at)) rank.dataset.rank = String(at);
     const short = state.brass < cost || noRoom(state) !== null;
     say(tag, String(cost));
-    flag(button, 'card--arms', state.placing === key);
-    if (button.getAttribute('aria-pressed') !== String(state.placing === key)) button.setAttribute('aria-pressed', String(state.placing === key));
+    flag(button, 'card--arms', shown(state) === key);
+    if (button.getAttribute('aria-pressed') !== String(shown(state) === key)) button.setAttribute('aria-pressed', String(shown(state) === key));
     flag(button, 'card--short', short);
     able(button, !short);
     const label = `${MACHINES[key].name}, ${cost} brass${at > 0 ? `, crew of ${RANKS[at].toLowerCase()}` : ''}. ${MACHINES[key].role}`;
     if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
   }
+}
+
+const SLIP = 9000;
+function tell(text: string): void {
+  slip = { text, until: performance.now() + SLIP };
+}
+
+/** News of a wagon never seen before, where it can be read over an open panel. */
+function paintNews(): void {
+  if (state.seen.length > met && state.phase === 'wave') tell(state.hint);
+  met = state.seen.length;
+  if (state.paused && slip.text) slip.until = Math.max(slip.until, performance.now() + 1000);
+  say(news, !panel.hidden && performance.now() < slip.until ? slip.text : '');
 }
 
 /** Swap a node's picture only when it should show something else. */
@@ -327,6 +351,12 @@ function paintNext(): void {
   const key = `${state.yard}|${state.run}|${nextWave(state)}`;
   if (next.dataset.shows === key) return;
   next.dataset.shows = key;
+  if (allSent(state)) {
+    // A shift's yard has no wave after its last.
+    say(nextName, 'No more waves here. This was the last.');
+    nextList.replaceChildren();
+    return;
+  }
   const { n, name, groups } = preview(state);
   say(nextName, `${n}: ${name}`);
   flag(next, 'next--many', groups.length > 5);
@@ -380,6 +410,7 @@ function paint(): void {
   paintHud();
   paintPalette();
   paintPanel();
+  paintNews();
   paintSend();
   paintPause();
   paintNext();
@@ -410,7 +441,12 @@ function buildPalette(): void {
     button.innerHTML = `<span class="card__label">${spec.name}<i class="card__rank" aria-hidden="true"></i></span><span class="card__tag"></span><span class="card__brief">${spec.brief}</span>`;
     button.prepend(machinePicture(key, 80));
     button.addEventListener('click', () => {
-      choose(state, key, window.matchMedia('(pointer: coarse)').matches);
+      // A card too small for its line says it below the board before it buys anything.
+      const terse = getComputedStyle(button.querySelector('.card__brief') as HTMLElement).display === 'none';
+      const spot = state.selected;
+      choose(state, key, window.matchMedia('(pointer: coarse)').matches, terse);
+      // Not paid for there: the reach still shows on that square, and arrows go on from it.
+      if (state.placing) hover ??= spot;
       paint();
     });
     cards.set(key, { button, tag: button.querySelector('.card__tag') as HTMLElement, rank: button.querySelector('.card__rank') as HTMLElement });
@@ -587,7 +623,7 @@ const learnedNow = (key: MachineKey): number =>
 
 function startShift(): void {
   const given = new URLSearchParams(location.search).get('seed');
-  shift = newShift(given ? `${given}|${career.shifts}` : Date.now().toString(36), career.shifts === 0, career.levers);
+  shift = newShift(given ? `${given}|${career.shifts}` : Date.now().toString(36), career.shifts === 0, career.levers, gradeNow());
   enterYard();
 }
 
@@ -599,13 +635,21 @@ function listen(): void {
   engine.open();
 }
 
+/** What the board says as a yard of the shift opens. On a graded shift that is which
+ *  one it is and what it asks, and later on what the sheds have left. */
+function opening({ grade, leg }: Shift): string {
+  const { name, idea } = YARDS[state.yard];
+  if (grade > 0 && leg === 0) return `${GRADES[grade].name}: ${shortOf(grade)}.`;
+  return `${name}${grade > 0 && state.condition < state.rules.sheds ? `, with ${state.condition} of the sheds` : ''}. ${idea}`;
+}
+
 /** Open the yard the shift is at. */
 function enterYard(): void {
   if (!shift) return;
   shiftLeg = shift.leg;
   settled = false;
   Object.assign(state, openLeg(shift, { seen: state.seen, habits: state.habits, run: state.run + 1 }));
-  state.hint = `${YARDS[state.yard].name}. ${YARDS[state.yard].idea}`;
+  state.hint = opening(shift);
   pausedBefore = false;
   listen();
   keepShift();
@@ -635,9 +679,16 @@ function settle(): void {
 function endShift(): void {
   if (!shift) return;
   furthestYet = shift.waves > career.furthest;
+  // Read before this win is counted: a first win opens a grade by itself.
+  const before = openedBy(career);
   const yards = career.yards + (shift.stage === 'won' ? LEGS.length : shift.leg);
   newLevers = earned(yards) - earned(career.yards);
   career = { ...career, yards, shifts: career.shifts + 1, wins: career.wins + Number(shift.stage === 'won'), furthest: Math.max(career.furthest, shift.waves) };
+  const { grade } = shift;
+  if (shift.stage === 'won') career.opened = Math.max(before, Math.min(grade + 1, TOP_GRADE));
+  newGrade = openedBy(career) > before ? openedBy(career) : null;
+  // What was opened is offered next; otherwise the same again.
+  wished = newGrade === null ? grade : null;
   writeStore(CAREER_KEY, writeCareer(career));
 }
 
@@ -647,7 +698,7 @@ function showShift(): void {
   if (shift.stage === 'choose') return showChoices();
   const { top } = state.tally;
   paintEnd({
-    shift, record: furthestYet,
+    shift, record: furthestYet, opened: newGrade, next: gradeNow(),
     levers: `${newLevers > 0 ? `You earned ${newLevers === 1 ? 'a lever' : `${newLevers} levers`}. ` : ''}${leversSay(career.yards, career.levers.length)}`,
     worker: top && top.work > 0 ? { name: `${wordsOf(top).name}, mark ${top.level}`, text: record(top), pic: machinePicture(top.key, 72, top.spec, top.level) } : null,
   });
@@ -693,7 +744,15 @@ function chime(key: string): void {
 function openDepot(): void {
   const going = shift && (shift.stage === 'yard' || shift.stage === 'choose') ? shift : null;
   const busy = state.phase !== 'over' && (state.wave > 1 || state.phase === 'wave' || state.machines.length > 0);
-  paintDepot({ shift: going, ...career, busy: busy && begun });
+  const page = (): void => paintDepot({
+    shift: going, ...career, opened: openedBy(career), grade: gradeNow(), busy: busy && begun,
+    choose: (grade) => {
+      wished = grade;
+      page();
+      el(`.grade input[value='${grade}']`).focus({ preventScroll: true });
+    },
+  });
+  page();
   el('#yards-list').replaceChildren(...YARD_ORDER.map((key) => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -833,7 +892,7 @@ function openLedger(): void {
   if (state.leg && shift) {
     const now = Object.fromEntries(MACHINE_ORDER.map((k) => [k, learnedNow(k)])) as Record<MachineKey, number>;
     const h = (text: string): HTMLElement => Object.assign(document.createElement('h2'), { className: 'panel__h', textContent: text });
-    mine.replaceChildren(h('Your crews'), crewList(shift, now), ...(shift.picks.length + shift.habits.length > 0 ? [h('What you carry'), kitList(shift)] : []),
+    mine.replaceChildren(...(shift.grade > 0 ? [h('This shift'), gradeList(shift.grade)] : []), h('Your crews'), crewList(shift, now), ...(shift.picks.length + shift.habits.length > 0 ? [h('What you carry'), kitList(shift)] : []),
       ...(shift.levers.length > 0 ? [h('Levers thrown'), leverList(shift.levers)] : []));
   }
   openSheet(ledger);
@@ -917,6 +976,7 @@ function wire(): void {
   });
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
+    if (!tour.hidden && ledger.hidden && !pageUp()) return closeTour();
     if (ledger.hidden && !pageUp()) letGo(state);
     closeLedger();
     if (!frames.hidden) closeFrame();
@@ -1006,7 +1066,10 @@ function wire(): void {
       // With a machine in hand the square only shows what it would reach there.
       if (state.placing) hover = to;
       else if (to && to !== picked?.cell && to !== state.selected) tapCell(state, to, wide);
-    } else if (event.key === 'Enter' && state.placing && hover) tapCell(state, hover, wide, event.shiftKey);
+    } else if (event.key === 'Enter' && shown(state)) {
+      const on = state.selected ?? hover;
+      if (on) tapCell(state, on, wide, event.shiftKey);
+    }
     paint();
   });
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
@@ -1044,13 +1107,44 @@ function sway(): void {
   if (canvas.style.transform !== to) canvas.style.transform = to;
 }
 
+// ---- the last engine
+
+/** Steps in one frame while only engines are left where nothing reaches them. The steps
+ *  are the usual ones, so it all comes out as it would have; it only takes less waiting. */
+const QUICK = 4;
+/** How long nothing may be touched before time runs quicker, in ms. */
+const CALM = 2500;
+let touched = 0;
+let aloneSince = 0;
+let hurryTold = -1;
+
+function hurry(now: number): boolean {
+  if (state.paused || !engineAlone(state)) {
+    aloneSince = now;
+    return false;
+  }
+  if (hurryTold !== state.run) {
+    hurryTold = state.run;
+    state.hint = `Only the engine${state.wagons.length > 1 ? 's are' : ' is'} left, so time runs quicker. A tap slows it. Build ahead: cranes and caps still bite.`;
+    tell(state.hint);
+  }
+  return now - Math.max(aloneSince, touched) > CALM;
+}
+
+for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, () => { touched = performance.now(); }, true);
+
 function frame(now: number, last = { t: now }): void {
   const dt = Math.min(0.05, (now - last.t) / 1000);
   last.t = now;
   // Nothing rolls while nobody can see it.
   if (document.hidden) return void requestAnimationFrame((t) => frame(t, last));
-  const speed = fast ? 2 : 1;
-  for (let i = 0; i < speed; i += 1) step(state, dt);
+  let speed = fast ? 2 : 1;
+  if (hurry(now)) speed = QUICK;
+  for (let i = 0; i < speed; i += 1) {
+    step(state, dt);
+    // Back to the usual pace the moment there is something to see.
+    if (speed === QUICK && !engineAlone(state)) speed = i + 1;
+  }
   if (wantsSound && !state.paused) hear(dt * speed);
   render(ctx, state, reduced, { ...board, hover, nextRange: nextRange() });
   sway();

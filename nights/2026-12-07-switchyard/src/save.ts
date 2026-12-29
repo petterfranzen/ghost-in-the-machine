@@ -4,6 +4,7 @@
 
 import { MACHINE_ORDER } from './config.ts';
 import { CREW_HABITS } from './crews.ts';
+import { asGrade } from './grades.ts';
 import { LEVER_AT, earned, trueLevers } from './levers.ts';
 import { LEGS, OFFERED, REROLLS, mayOffer } from './shift.ts';
 import { UPGRADES } from './upgrades.ts';
@@ -14,6 +15,8 @@ import type { YardKey } from './types.ts';
 export const SHIFT_KEY = 'switchyard.shift';
 export const CAREER_KEY = 'switchyard.career';
 const VERSION = 1;
+/** More than any sheds can be short of. */
+const WORST = 1000;
 
 /** Everything that outlasts a shift. */
 export interface Career {
@@ -25,6 +28,8 @@ export interface Career {
   yards: number;
   /** Levers thrown for the next shift. */
   levers: string[];
+  /** The hardest shift that may be chosen. Left out until a win has opened one. */
+  opened?: number;
 }
 
 type Loose = Record<string, unknown>;
@@ -42,11 +47,17 @@ const count = (v: unknown, most = 1e6): number => (typeof v === 'number' && Numb
 const words = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string'))] : []);
 const known = <T>(table: Record<string, T>, key: string): boolean => Object.prototype.hasOwnProperty.call(table, key);
 
+/** Every win opens the next grade; a save from before there were any opens the first. */
+export const openedBy = (career: Career): number => Math.max(career.opened ?? 0, career.wins > 0 ? 1 : 0);
+
 export function readCareer(text: string | null): Career {
   const got = parse(text) ?? {};
   const shifts = count(got.shifts);
   const yards = count(got.yards, shifts * LEGS.length);
-  return { shifts, wins: Math.min(shifts, count(got.wins)), furthest: count(got.furthest, LEGS.length * 5), yards, levers: trueLevers(words(got.levers), earned(yards)) };
+  const wins = Math.min(shifts, count(got.wins));
+  // No more can be open than there were wins.
+  const opened = Math.min(asGrade(got.opened), wins);
+  return { shifts, wins, furthest: count(got.furthest, LEGS.length * 5), yards, levers: trueLevers(words(got.levers), earned(yards)), ...(opened > 0 ? { opened } : {}) };
 }
 
 export const writeCareer = (career: Career): string => JSON.stringify({ v: VERSION, ...career });
@@ -63,13 +74,14 @@ export function readShift(text: string | null): Shift | null {
   const learnedIn = got.learned && typeof got.learned === 'object' ? (got.learned as Loose) : {};
   const amount = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(v, 1e5) : 0);
   const shift: Shift = {
-    seed: got.seed, levers: trueLevers(words(got.levers), LEVER_AT.length), order, leg, stage: got.stage,
+    seed: got.seed, levers: trueLevers(words(got.levers), LEVER_AT.length), grade: asGrade(got.grade), order, leg, stage: got.stage,
     picks: words(got.picks).filter((k) => known(UPGRADES, k)),
     learned: { shoe: amount(learnedIn.shoe), crane: amount(learnedIn.crane), brake: amount(learnedIn.brake), caps: amount(learnedIn.caps) },
     habits: words(got.habits).filter((k) => known(CREW_HABITS, k)),
     used: MACHINE_ORDER.filter((k) => words(got.used).includes(k)),
-    offer: [], rerolls: count(got.rerolls, REROLLS), waves: count(got.waves, 1000), clean: count(got.clean, LEGS.length),
+    offer: [], rerolls: count(got.rerolls, REROLLS), waves: count(got.waves, 1000), clean: count(got.clean, LEGS.length), worn: 0,
   };
+  if (shift.grade > 0) shift.worn = count(got.worn, WORST);
   shift.offer = words(got.offer).filter((k) => mayOffer(shift, k)).slice(0, OFFERED);
   if (shift.stage === 'choose' && (shift.offer.length === 0 || leg === 0)) return null;
   // One ticket for each yard behind it, and no more.

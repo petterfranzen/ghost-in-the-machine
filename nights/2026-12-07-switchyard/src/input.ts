@@ -60,11 +60,13 @@ export function setRanges(state: GameState, on: boolean): void {
 
 /** Put away whatever is picked, and do not leave the hint talking about it. */
 export function letGo(state: GameState): void {
-  if (state.placing) state.hint = putAway(state.placing);
+  const card = shown(state);
+  if (card) state.hint = putAway(card);
   else if (state.selected) state.hint = 'Tap a square to build on, or a machine to look at it.';
   state.inspecting = null;
   state.selected = null;
   state.placing = null;
+  state.reading = null;
 }
 
 /** The next square to build on from `from`, going one way across the screen. */
@@ -94,35 +96,71 @@ export function tapCell(state: GameState, cell: Cell, wide: boolean, keep = fals
   state.inspecting = null;
   if (fieldOf(state.yard).canPlant(cell.col, cell.row)) return pickCell(state, cell, wide, keep);
   state.selected = null;
+  state.reading = null;
   state.hint = 'You can build on the ballast squares beside the rails.';
 }
 
-/** A card in hand builds once, unless `keep` (Shift) asks to hold on to it. */
+/** The card the page shows as picked up, in hand or only being read. */
+export const shown = (state: GameState): MachineKey | null => state.placing ?? state.reading;
+
+/** What a card says before it is bought. */
+const readHint = (state: GameState, key: MachineKey, cost: number): string =>
+  `${MACHINES[key].brief} ${state.brass < cost ? `It costs ${cost}, you have ${state.brass}.` : 'Tap again to build.'}`;
+
+const sameCell = (a: Cell | null, b: Cell): boolean => a?.col === b.col && a.row === b.row;
+
+/** A card in hand builds once, unless `keep` (Shift) asks to hold on to it. One that is
+ *  only being read moves to the square instead, to be compared there. */
 function pickCell(state: GameState, cell: Cell, wide: boolean, keep: boolean): void {
   const full = noRoom(state);
-  if (state.placing) {
-    if (full) {
-      state.placing = null;
-      state.hint = full;
-    } else if (!build(state, cell, state.placing)) {
-      state.hint = `${MACHINES[state.placing].name} costs ${costOf(state, state.placing)} brass now. You have ${state.brass}.`;
-    } else if (keep) state.hint = `${MACHINES[state.placing].name} in place, and still in hand. Esc or right-click to stop.`;
-    else state.placing = null;
+  const key = shown(state);
+  if (key && full) {
+    state.placing = null;
+    state.reading = null;
+    state.hint = full;
+    return;
+  }
+  if (state.reading && !sameCell(state.selected, cell)) {
+    state.selected = cell;
+    state.hint = readHint(state, state.reading, costOf(state, state.reading));
+    return;
+  }
+  if (key) {
+    if (!build(state, cell, key)) {
+      state.hint = `${MACHINES[key].name} costs ${costOf(state, key)} brass now. You have ${state.brass}.`;
+      return;
+    }
+    // Built: with Shift the card stays in hand, for any square from here on.
+    state.selected = null;
+    state.reading = null;
+    state.placing = keep ? key : null;
+    if (keep) state.hint = `${MACHINES[key].name} in place, and still in hand. Esc or right-click to stop.`;
     return;
   }
   state.selected = cell;
   state.hint = full ?? (wide ? 'Now choose a machine on the right.' : 'Now choose a machine below.');
 }
 
-/** A tap on a machine card: build on the picked square, or arm the card. */
-export function choose(state: GameState, key: MachineKey, touch = false): void {
+/** A tap on a machine card: build on the picked square, or arm the card. Where the
+ *  cards have no room to say what a machine does (`terse`), the first tap says it and
+ *  the second one buys. */
+export function choose(state: GameState, key: MachineKey, touch = false, terse = false): void {
   if (state.phase === 'over') return;
   const spec = MACHINES[key];
   const spot = state.selected;
   const cost = costOf(state, key);
+  // Once a card is being read, every other card is read too, whatever room it has.
+  if (spot && (terse || state.reading)) {
+    const full = noRoom(state);
+    if (full || state.reading !== key || state.brass < cost) {
+      state.reading = full ? null : key;
+      state.hint = full ?? readHint(state, key, cost);
+      return;
+    }
+  }
   if (spot && build(state, spot, key)) {
     state.selected = null;
-    state.placing = null;
+    state.reading = null;
     return;
   }
   state.placing = state.placing === key ? null : key;
@@ -137,6 +175,8 @@ export function choose(state: GameState, key: MachineKey, touch = false): void {
     state.hint = full;
     return;
   }
+  // In hand from here on, for any square, also when the picked one could not be paid for.
+  state.selected = null;
   // How to use it comes first, and the whole brief must still show.
   state.hint = placeHint(state, spec, touch, cost);
 }
