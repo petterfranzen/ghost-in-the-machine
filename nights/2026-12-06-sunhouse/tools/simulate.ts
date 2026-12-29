@@ -115,8 +115,9 @@ function cardScore(run: Run, index: number, target: number, style: Style, short:
   const p = run.planters[target];
   // Loose panes: cutting blight out in time is worth more than most cards.
   const airing = settingOn(run, 'panes') && info.season === 'summer' && toGale <= 4 && run.blight > run.blightFloor ? 1 : 0;
-  // Dug in beside a growing crop: a little less than Water, which can come again.
-  if (card.crop && p.crop) return p.growth + 1 + growthToday(run, p, run.weather[run.day]) >= cropOf(run, p.crop).days ? 2.4 : 1.2;
+  // Dug in beside a growing crop: for a play nothing better wants. Rated like Water, it
+  // crowds out Compost and Press, and the last three glasshouses are won 4 to 10 points less.
+  if (card.crop && p.crop) return p.growth + 1 + growthToday(run, p, run.weather[run.day]) >= cropOf(run, p.crop).days ? 1.3 : 0.95;
   if (card.crop) {
     const crop = cropOf(run, card.crop);
     const wanted = need(crop.yields, short);

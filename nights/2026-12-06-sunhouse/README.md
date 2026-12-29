@@ -26,7 +26,9 @@ focus it, and **?** has the rules on one page.
   (bare beds, what Blight withers, goods that spoil), End the day asks once if
   something can still be done, and pressing it with plays left says "Skip 2 plays?"
   first. On a phone both of a regular's orders stand under each other, where
-  arrows used to hide one.
+  arrows used to hide one. The button that takes a packet, a strain or an
+  occasion stays in view on the smallest phones, and picking one no longer
+  scrolls the page back up.
 - **29 December, after a blind play-test.** A tester who had only been sent the
   link won on a phone and lost a run on a desktop. Three changes. With every
   planter taken, a spare seed is dug in beside a growing crop, so the first
@@ -127,39 +129,44 @@ garden's levels 2 and 3 are the same number; the plain player's column, with
 wins 1 to 2% there. The top levels want planning for their rules, and the levels
 below are there to learn it on. Most of the climb is in the last two steps.
 
-**Spare seeds (29 December).** Digging a seed in was tuned to leave all of this
-alone. The first glasshouse, level 1, before and after, seeds the same:
+**Spare seeds and the Gale post (29 December)** leave the odds of level 1 where
+they were. The rule-of-thumb player, 1500 runs from seed 1000 and 1500 from seed
+5000, with the same rules of thumb in all three columns:
 
-| | Rule of thumb, 1500 runs | Look-ahead, 40 runs |
-|---|---|---|
-| Won | 47.6% → 46.4% | 100% → 100% |
-| Bloom at the first Gale | 21.8 → 23.2 | 22.2 → 20.1 |
-| Year 1 days with a play left and no card to play | 8.6% → 0.3% | 4.8% → 1.0% |
-| Runs with such a day | 67% → 3% | 50% → 13% |
+| Glasshouse | Before | With spare seeds | And the Gale post |
+|---|---|---|---|
+| Walled garden | 49 and 45% | 50 and 50% | 50 and 49% |
+| Sea wall | 36 and 35% | 37 and 37% | 36 and 38% |
+| North slope | 19 and 16% | 21 and 21% | 21 and 18% |
+| Old ruin | 16 and 15% | 18 and 17% | 15 and 15% |
 
-So the first year is not faster, it only stops going quiet.
-The levels table above is from before this change. The top levels, played again
-after it with 48 look-ahead and 600 plain runs each from seed 5000, still land in
-the target: 48 and 1% (Walled garden), 40 and 2% (Sea wall), 40 and 0% (North
-slope), 48 and 2% (Old ruin).
+A row of 1500 is good to about two and a half points. To repeat the last column:
 
-**The Gale post** costs the player who follows a rule of thumb some runs outside
-the Walled garden, and leaves the one who looks ahead where it was. Level 1,
-1000 plain runs and 24 look-ahead:
+    ROWS=walled1,sea1,north1,ruin1 node tools/levels.ts 0 1500 all 1000
+    ROWS=walled1,sea1,north1,ruin1 node tools/levels.ts 0 1500 all 5000
 
-| Glasshouse | Rule of thumb | Look-ahead |
-|---|---|---|
-| Walled garden | 49.6% → 47.4% | 96% |
-| Sea wall | 36.2% → 28.0% | 100% |
-| North slope | 19.7% → 12.9% | 88% |
-| Old ruin | 15.7% → 9.3% | 92% |
+An earlier note here said the Gale post cost 6 to 8 points outside the Walled
+garden. That was wrong. The simulated player rated digging a seed in as highly as
+Water and let Compost and Press wait for it, which lost 4 to 10 points at the Sea
+wall, the North slope and the Old ruin as soon as spare seeds came in. A seed is
+now dug in when nothing better is wanted. That is worth knowing at the table too:
+it is a use for a spare play, not a plan.
 
-Dealing the three in another sequence did not win them back, so the sequence that
-reads best stayed. The likely reason, not proven: the rule of thumb takes its
-packets before it has seen the orders. Keeping the hedge got better (22 → 41%).
-The top levels, 48 look-ahead and 400 plain runs from seed 1000: 42 and 0% (Walled
-garden), 48 and 1% (Sea wall), 46 and 0% (North slope), 65 and 2% (Old ruin; 44%
-from seed 5000, so about 54% over both).
+The look-ahead player uses the same rules of thumb to imagine the days ahead, so
+it plays better too. The top levels, 48 runs from seed 1000 and 48 from seed 5000
+(`ROWS=walled6,sea4,north5,ruin5 node tools/levels.ts 48 300 all 1000`), and
+another 144 from seed 2000 for the two highest:
+
+| Top level | Look-ahead | All runs | Plain |
+|---|---|---|---|
+| Walled garden 6 | 52 and 46% | 49% of 96 | 0 and 1% |
+| Sea wall 4 | 42 and 52% | 47% of 96 | 2 and 2% |
+| North slope 5 | 58, 65 and 58% | 60% of 240 | 1 and 1% |
+| Old ruin 5 | 67, 65 and 62% | 63% of 240 | 3 and 1% |
+
+The target is 35 to 60%. The Old ruin's top level is a few points above it for a
+player this good, and the plain player still hardly ever wins there, so it has
+been left alone. The table of every level above is from 26 December.
 
 ### One account of what is won
 
@@ -512,6 +519,9 @@ There is **no sound**. The house decided on quiet nights for now.
   open rules.
 - `node tools/orders-check.mjs` looks at a regular with two orders at 320 to
   430 px wide: both in view, their buttons big enough, the words inside the ticket.
+- `node tools/choice-check.mjs` opens a seed draft, an occasion and a changing crop
+  on six screens from 320x568 up: the button that takes one is always in view, no
+  option hides behind it, and picking leaves the page where it was.
 - `npm run sim` prints the full balance table (about half an hour, nearly all of it
   the skilled player).
 - `NODE_PATH=/opt/node-tools/node_modules PW_CHROMIUM_PATH=/opt/pw-browsers/chromium node check.mjs`

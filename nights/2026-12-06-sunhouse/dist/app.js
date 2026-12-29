@@ -2450,6 +2450,8 @@
     const focusSel = focusSelector(document.activeElement);
     const scroller = root.querySelector("[data-scroll]");
     const scrollTop = scroller ? scroller.scrollTop : 0;
+    const sheets = root.querySelectorAll('[role="dialog"]');
+    const sheetTop = sheets[sheets.length - 1]?.scrollTop ?? 0;
     const strips = [...root.querySelectorAll(".regular__orders")].map((el) => el.scrollLeft);
     laidOut = `${wideView.matches}|${narrowView.matches}|${plate()}`;
     fx.before();
@@ -2472,6 +2474,7 @@
     const dialogs = root.querySelectorAll('[role="dialog"]');
     const dialog = dialogs[dialogs.length - 1];
     const dialogKey = dialog ? `${screen}|${dialog.querySelector("h1")?.textContent ?? ""}` : "";
+    if (dialog && dialogKey === lastDialog) dialog.scrollTop = sheetTop;
     if (dialog && !lastDialog) returnTo = focusSel;
     if (!dialog && lastDialog) {
       const back = returnTo && returnTo !== "[data-end]" ? root.querySelector(returnTo) : null;

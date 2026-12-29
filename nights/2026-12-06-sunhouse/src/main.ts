@@ -109,6 +109,8 @@ function render(): void {
   const focusSel = focusSelector(document.activeElement);
   const scroller = root.querySelector('[data-scroll]') as HTMLElement | null;
   const scrollTop = scroller ? scroller.scrollTop : 0;
+  const sheets = root.querySelectorAll('[role="dialog"]');
+  const sheetTop = sheets[sheets.length - 1]?.scrollTop ?? 0;
   const strips = [...root.querySelectorAll('.regular__orders')].map((el) => el.scrollLeft);
   laidOut = `${wideView.matches}|${narrowView.matches}|${plate()}`;
   fx.before();
@@ -131,6 +133,7 @@ function render(): void {
   const dialogs = root.querySelectorAll('[role="dialog"]');
   const dialog = dialogs[dialogs.length - 1] as HTMLElement | undefined;
   const dialogKey = dialog ? `${screen}|${dialog.querySelector('h1')?.textContent ?? ''}` : '';
+  if (dialog && dialogKey === lastDialog) dialog.scrollTop = sheetTop; // picking an option leaves the sheet where it was
   if (dialog && !lastDialog) returnTo = focusSel;
   if (!dialog && lastDialog) {
     // Back to where it was; after a day's end, to the new hand.
