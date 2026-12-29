@@ -5,15 +5,16 @@
 // always plays out the same.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CARDS, cropAs, CROPS, PAGES, PROCESS_MAX, STRAIN_AT, STRAINS } from '../src/cards.ts';
+import { CARDS, cropAs, CROPS, PAGES, PROCESS_MAX, STRAIN_AT, strainLoses, STRAINS } from '../src/cards.ts';
 import { dayInfo, daysToGale, forecast, LAST_DAY, makeWeather, RUN_DAYS, SEASON_DAYS, YEAR_DAYS } from '../src/calendar.ts';
 import {
   BASKET_MAX, BLIGHT_MAX, BLIGHT_SAFE, BLOOM_GOAL, canStoke, choose, clearHedge, deliver, endDay, fillOrder, give, giveable, stoke, STOVE_WARMTH, thisYear, today, tonight, walkCost, PACE, SHARP_GALE, FROST_MAX, FROST_PER_DAY,
   frostAhead, frostRelief, GALE_JUMP, GALE_JUMP_PER_BLIGHT, galeJump, growthToday, harvest, harvestYield, HEDGE_FLOOR, HEDGE_GROWTH,
-  HEDGE_YIELD, HEDGE_POLLEN, hedgeStands, hedgeAvailable, isRipe, newRun, planAhead, PLANTERS_MAX, playCard, playsLeft, blockedReason, targetsFor, digging,
+  hedgeCost, HEDGE_YIELD, HEDGE_POLLEN, supply, hedgeStands, hedgeAvailable, isRipe, newRun, planAhead, PLANTERS_MAX, playCard, playsLeft, blockedReason, targetsFor, digging,
 } from '../src/garden.ts';
 import type { Planter, Run } from '../src/garden.ts';
 import { canFill, emptyLarder, makeOffers, missing, orderBloom, REGULARS } from '../src/orders.ts';
+import { hedgeAsk } from '../src/glossary.ts';
 import { galeTakes } from '../src/forecast.ts';
 import { mulberry32 } from '../src/rng.ts';
 import { HOUSE_IDS, HOUSES } from '../src/houses.ts';
@@ -22,11 +23,12 @@ import { addBest, isOpen, loadBest, loadRun, RUN_KEY, saveRun, winsOf, WINS_KEY 
 import { offerOccasions, OCCASIONS, YEAR_RULES } from '../src/year.ts';
 
 // A run on its first morning with the year's occasion already taken on, without
-// a rule, and the crop on the bench taken away, so the tests start plain.
+// a rule, and the two crops on the bench taken away, so the tests start plain.
 function fresh(seed = 7, house: Run['house'] = 'walled'): Run {
   const run = newRun(seed, house);
   run.years.push({ id: 'oven', wants: { flour: 5 }, rule: 'none', prize: 'bees', bloom: 10, year: 1, given: {}, state: 'open' });
   run.planters[1] = planter(null);
+  run.planters[2] = planter(null);
   return run;
 }
 
@@ -494,6 +496,46 @@ test('the evening before a Gale names what Blight withers, and asks only when so
   }
 });
 
+test('the sheet before a Gale names picking, and only moves that save something', () => {
+  const eve = (): Run => {
+    const run = fresh(4);
+    advanceTo(run, SEASON_DAYS.thaw + SEASON_DAYS.summer - 1);
+    Object.assign(run, { weather: run.weather.map(() => 'fair'), frost: 10, blight: 0, larder: emptyLarder(), hand: [], planters: [planter(null)], held: [], pending: [], plays: 0 });
+    run.years[0].state = 'done';
+    for (const id of REGULARS) run.offers[id] = [];
+    return run;
+  };
+  const flour: Run['offers']['baker'][number] = { id: 900, regular: 'baker', wants: { flour: 2 }, bloom: 6 };
+
+  // Ripe crops rot, and an order for flour saves none of them.
+  const idle = eve();
+  idle.planters = [planter('wheat', 6), planter('sage', 9)];
+  idle.larder.flour = 2;
+  idle.offers.baker = [flour];
+  assert.equal(galeTakes(idle), null, 'nothing there would help');
+
+  // Millwheat gives flour as it is picked, and flour keeps.
+  const mill = eve();
+  mill.strains = { wheat: 'millwheat' };
+  mill.planters = [planter('wheat', 6)];
+  assert.match(String(galeTakes(mill)), /1 ripe crop will rot\. Today you can still pick the Millwheat\.$/);
+  harvest(mill, 0);
+  const { flour: kept } = mill.larder;
+  endDay(mill);
+  assert.ok(kept >= 3 && mill.larder.flour === kept, 'the flour is there in the Gale');
+
+  // Sage picked is herbs that spoil, unless they are dried or handed over the same day.
+  const sage = eve();
+  sage.planters = [planter('sage', 9)];
+  assert.equal(galeTakes(sage), null, 'picked, it would spoil instead');
+  sage.hand = ['dry'];
+  assert.match(String(galeTakes(sage)), /still pick the Sage, then play Dry\.$/);
+  sage.plays = 9;
+  assert.equal(galeTakes(sage), null, 'no plays left to dry it');
+  sage.offers.apothecary = [{ id: 901, regular: 'apothecary', wants: { herbs: 2 }, bloom: 6 }];
+  assert.match(String(galeTakes(sage)), /still pick the Sage, then fill an order\.$/);
+});
+
 test('Root cellar keeps fresh goods and Hardy stock spares one crop', () => {
   const run = fresh(4);
   run.frost = -1000;
@@ -644,6 +686,21 @@ test('the second picking of a crop offers its two strains; the choice holds for 
   assert.equal(run.larder.flour, 3 + HEDGE_POLLEN, 'Mill wheat already sown gives flour');
   harvest(run, 3);
   assert.equal(run.pending.length, 0, 'once a crop');
+});
+
+test('the first morning has two of the house’s crop, one ripe and one two short, so the first strain comes within three days', () => {
+  for (const house of HOUSE_IDS) {
+    const run = newRun(7, house);
+    const { first, deck } = HOUSES[house];
+    assert.ok(deck.includes(first), 'more of it is in the tin, so the strain matters');
+    assert.deepEqual(run.planters.filter((p) => p.crop).map((p) => [p.crop, CROPS[first].days - p.growth]), [[first, 0], [first, 2]]);
+    run.weather.fill('fair');
+    harvest(run, 1);
+    while (!isRipe(run, run.planters[2])) { endDay(run); while (run.pending.length) choose(run, run.pending[0].kind === 'draft' ? null : 0); }
+    assert.equal(run.day, 2);
+    harvest(run, 2);
+    assert.deepEqual(run.pending[0], { kind: 'strain', crop: first, options: STRAINS[first].map((x) => x.id) });
+  }
 });
 
 test('every crop has two strains, each different from the plain crop and from the other', () => {
@@ -827,6 +884,38 @@ test('the hedge: once a year, twice a run, up to six planters, and old blight co
   const ruin = fresh(3, 'ruin');
   for (const year of [1, 2, 3]) { ruin.clearedYear = 0; assert.equal(clearHedge(ruin), year < 3, 'twice a run also where there is room'); }
   assert.deepEqual([ruin.planters.length, ruin.blightFloor], [5, BLIGHT_MAX]);
+});
+
+test('the hedge says its price before it is cut, and that is the price', () => {
+  const run = fresh();
+  run.blight = 0;
+  assert.deepEqual(hedgeCost(run), { from: 0, to: 1, floor: 1, less: HEDGE_POLLEN, gale: 3 });
+  assert.match(hedgeAsk(run).body, /^You gain a planter.*Blight goes from 0 to 1, and never below 1 again\. The wildlife leaves for good\. Every harvest gives 1 less of each good, and the next Gale adds 3 more Frost\.$/);
+  assert.ok(clearHedge(run));
+  run.clearedYear = 0;
+  const cost = hedgeCost(run);
+  assert.deepEqual(cost, { from: 1, to: 5, floor: 5, less: 3, gale: 12 });
+  const ask = hedgeAsk(run);
+  assert.equal(ask.title, 'Cut the rest, for Blight 5?');
+  assert.match(ask.body, /^Blight goes from 1 to 5, and never below 5 again\. Every harvest gives 3 less of each good, and the next Gale adds 12 more Frost\. You gain/);
+  const before = harvestYield(run, planter('wheat', 9)).grain!;
+  assert.ok(clearHedge(run));
+  assert.deepEqual([run.blight, run.blightFloor, before - harvestYield(run, planter('wheat', 9)).grain!], [cost.to, cost.floor, cost.less]);
+  run.clearedYear = 0; run.stats.cleared = 1; run.day = 2 * YEAR_DAYS;
+  assert.doesNotMatch(hedgeAsk(run).body, /Gale/, 'the third Gale ends the run and adds nothing');
+});
+
+test('a strain says which good it ends, and an occasion which good you cannot come by', () => {
+  const loses = Object.entries(STRAINS).flatMap(([id, pair]) => pair.map((s) => [s.id, strainLoses(id, s)] as const)).filter(([, g]) => g.length);
+  assert.deepEqual(loses, [['atticsage', ['herbs']], ['albumpea', ['blooms']]]);
+  const run = fresh();
+  run.deck = ['sweetpea', 'press', 'mill'];
+  run.planters = [planter(null)];
+  assert.deepEqual([...supply(run)].sort(), ['blooms', 'pressed']);
+  run.strains = { sweetpea: 'albumpea' };
+  assert.deepEqual([...supply(run)], ['pressed']);
+  run.planters = [planter('rye', 1)];
+  assert.deepEqual([...supply(run)].sort(), ['flour', 'grain', 'pressed']);
 });
 
 // ---- determinism

@@ -289,10 +289,11 @@ check((await count(page, '[data-hand] .card.is-selected')) === 0, 'holding a car
 // Sow a seed: tap the packet, then a glowing planter.
 const seedIndex = await page.$$eval('[data-hand] .card', (cards) => cards.findIndex((c) => c.classList.contains('card--seed')));
 check(seedIndex >= 0, 'no seed packet in the opening hand');
+const empties = await count(page, '.bed.is-empty');
 await tap(page, `[data-card="${seedIndex}"]`);
-check((await count(page, '.bed.is-target')) === 3, 'a picked seed does not light up the three empty planters');
+check(empties > 0 && (await count(page, '.bed.is-target')) === empties, 'a picked seed does not light up the empty planters');
 await tap(page, '.bed.is-target');
-check((await count(page, '.bed.is-empty')) === 2, 'tapping a glowing planter did not sow it');
+check((await count(page, '.bed.is-empty')) === empties - 1, 'tapping a glowing planter did not sow it');
 check((await count(page, '.plays__dots i.on')) === playsBefore - 1, 'sowing did not use a play');
 check((await count(page, '.toast')) === 0 && /sown/i.test(await text(page, '.hint')), 'what just happened is not told in the hint line');
 await page.screenshot({ path: join(HERE, 'phone.png') });
@@ -433,12 +434,13 @@ await desk.keyboard.press('Tab');
 await desk.keyboard.press('Shift+Tab');
 check(await desk.locator('#tip').isVisible(), 'focusing a ribbon by keyboard did not explain it');
 const seedAt = await desk.$$eval('[data-hand] .card', (cards) => cards.findIndex((c) => c.classList.contains('card--seed')));
+const bare = await count(desk, '.bed.is-empty');
 await desk.focus(`[data-card="${seedAt}"]`);
 await desk.keyboard.press('Enter');
-check((await count(desk, '.bed.is-target')) === 3, 'Enter on a seed did not pick it');
+check(bare > 0 && (await count(desk, '.bed.is-target')) === bare, 'Enter on a seed did not pick it');
 await desk.focus('.bed.is-target');
 await desk.keyboard.press('Enter');
-check((await count(desk, '.bed.is-empty')) === 2, 'Enter on a glowing planter did not sow it');
+check((await count(desk, '.bed.is-empty')) === bare - 1, 'Enter on a glowing planter did not sow it');
 await desk.keyboard.press('Escape');
 await endDay(desk, click);
 await desk.waitForTimeout(150);
@@ -572,6 +574,30 @@ const saver = await bundled(`
     run.held.push({ id: 80, regular: 'baker', wants: { grain: 3 }, bloom: 4, filledDay: 3 });
     saveRun(localStorage, run);
   }`);
+// Three filled orders and two new ones from everyone, in the Gale and after it:
+// on a phone every ticket is in plain sight, and the filled ones can be delivered.
+const crowd = await bundled(`
+  import { newRun } from './src/garden.ts';
+  import { saveRun } from './src/save.ts';
+  const run = newRun(7);
+  const order = (id, regular, wants, bloom) => ({ id, regular, wants, bloom });
+  Object.assign(run, { day: window.__day, dealt: true, frost: 15, larder: { ...run.larder, grain: 7 }, nextId: 90 });
+  run.held = [order(80, 'baker', { flour: 2 }, 5), order(81, 'apothecary', { herbs: 2 }, 6), order(82, 'apothecary', { herbs: 4 }, 9)].map((o) => ({ ...o, filledDay: 3 }));
+  run.offers = { baker: [order(1, 'baker', { grain: 4 }, 7), order(2, 'baker', { flour: 3, grain: 2 }, 8)], apothecary: [order(3, 'apothecary', { herbs: 5 }, 7), order(4, 'apothecary', { dried: 3 }, 9)], florist: [order(5, 'florist', { blooms: 6 }, 7), order(6, 'florist', { pressed: 3, blooms: 1 }, 8)] };
+  saveRun(localStorage, run);`);
+for (const day of [13, 14]) {
+  const { context, page: p } = await open(PHONE, `${KNOWS}; window.__day = ${day}; ${crowd}`);
+  await tap(p, '[data-carry-on]');
+  for (const what of await layout(p, true)) check(false, `390px, a full basket on day ${day + 1}: ${what}`);
+  for (const what of await spills(p)) check(false, `390px, a full basket on day ${day + 1}, spills: ${what}`);
+  if (day === 14) {
+    check(/Basket full/.test(await text(p, '.village')), 'an order that a full basket holds back does not say so');
+    for (let left = 3; left > 0; left -= 1) await tap(p, '[data-deliver]');
+    check((await count(p, '[data-deliver]')) === 0 && /^Bloom\s*20\b/.test((await text(p, '[data-tip="bar:bloom"]')).trim()), 'the filled orders beside the portraits were not all delivered');
+  }
+  await context.close();
+}
+
 for (const [frost, win, says] of [[5, false, 'The third Gale came'], [29, false, 'Frost has reached the glass'], [5, true, 'The village is in flower']]) for (const again of [false, true]) {
   const { context, page: p } = await open(DESKTOP, `${KNOWS}; window.__frost = ${frost}; ${saver}`);
   await p.click('[data-carry-on]');
