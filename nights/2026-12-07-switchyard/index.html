@@ -22,6 +22,7 @@
     <main class="yard">
       <canvas id="stage" tabindex="0" role="application" width="452" height="692" aria-label="The shunting yard: rails run from the incline to the sheds, with squares beside them to build on. Arrow keys move between squares; Enter builds, Shift with Enter keeps the machine in hand. P pauses."></canvas>
       <p class="paused" id="paused" role="status"></p>
+      <p class="news" id="news" aria-hidden="true"></p>
     </main>
 
     <p class="hint" id="hint" aria-live="polite">Build on the ballast beside the rails, then send the first wave.</p>
@@ -101,6 +102,10 @@
             <div class="depot__pic" id="depot-view"></div>
             <h3 class="depot__h" id="depot-shift">The shift</h3>
             <p class="depot__say" id="depot-say"></p>
+            <fieldset class="grades" id="depot-grades" hidden>
+              <legend>How hard</legend>
+            </fieldset>
+            <div class="grades__say" id="depot-rules" aria-live="polite"></div>
             <div id="depot-line"></div>
             <div class="depot__acts">
               <button class="send" type="button" id="depot-go" data-wide></button>
@@ -148,6 +153,7 @@
           </div>
           <div id="end-line"></div>
         </header>
+        <div class="grades__say" id="end-grade"></div>
         <div class="end__levers" id="end-levers">
           <p id="end-levers-say"></p>
           <button class="act" type="button" id="end-frame">The lever frame</button>

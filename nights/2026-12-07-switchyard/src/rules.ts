@@ -137,6 +137,8 @@ export interface Rules {
   interest: number;
   interestMax: number;
   wavePay: number;
+  /** The yard itself pays nothing for a cleared wave. */
+  unpaid: boolean;
   goldenEvery: number;
   /** Wagons a wave the buffers stop before the sheds. */
   buffers: number;
@@ -161,7 +163,7 @@ export function plainRules(): Rules {
     chain: 0, echo: 0, flash: false, shove: 0, spread: SPLASH_SHARE, smoke: 0, packed: 0,
     opening: 0, closing: 0, jam: 0, rust: 0, topDmg: 0, lowDmg: 0, mixed: 0, trade: 0, small: 0, smallMax: 6, elbow: 0, alone: 0, most: Infinity,
     brass: 0, sheds: SHED_CONDITION, mend: 0, refund: SELL_REFUND, crowding: 1, markCost: 0, mark2Cost: 0, mark4Cost: 0, apprentice: false,
-    early: 0, earlySeconds: EARLY_SECONDS, rush: 0, sweep: 0, rushSeconds: 12, interest: 0, interestMax: 0, wavePay: 0, goldenEvery: GOLDEN_EVERY, buffers: 0, signal: 0,
+    early: 0, earlySeconds: EARLY_SECONDS, rush: 0, sweep: 0, rushSeconds: 12, interest: 0, interestMax: 0, wavePay: 0, unpaid: false, goldenEvery: GOLDEN_EVERY, buffers: 0, signal: 0,
     speed: 1,
     cache: new Map(),
   };

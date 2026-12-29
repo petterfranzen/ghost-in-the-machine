@@ -193,6 +193,32 @@ button:focus-visible,
   border: 0;
 }
 
+/* What a picked machine's panel would hide, on a phone: said at the head of the board
+   instead. Taps go through it. */
+.news {
+  position: absolute;
+  z-index: 1;
+  top: 10px;
+  right: 8px;
+  left: 8px;
+  margin: 0;
+  padding: 6px 10px;
+  font-size: 17px;
+  line-height: 21px;
+  text-align: center;
+  background: var(--page);
+  border-bottom: 3px solid var(--brass);
+  pointer-events: none;
+}
+
+.news:empty {
+  display: none;
+}
+
+.paused:not(:empty) + .news {
+  top: 58px;
+}
+
 .hint {
   grid-row: 3;
   grid-column: 1;
@@ -1081,6 +1107,11 @@ button:focus-visible,
 /* Wide: the board turned on its side, everything you press in a column against it.
    The same words are in src/view.ts, which turns the board. */
 @media (min-width: 900px) and (min-aspect-ratio: 6/5), (min-aspect-ratio: 3/2) and (max-height: 560px) {
+  /* The message line is never covered here. */
+  .news {
+    display: none;
+  }
+
   body {
     --side: clamp(280px, 20vw, 380px);
     --rest: 152px;
@@ -2148,6 +2179,91 @@ button:focus-visible,
 .depot__best {
   margin: 10px 0 0;
   color: var(--muted);
+}
+
+/* On a short phone the picture makes room for the grades, so that Start still shows. */
+@media (orientation: portrait) and (max-height: 720px) {
+  .depot__shift:has(.grades:not([hidden])) .depot__pic {
+    height: 100px;
+  }
+}
+
+/* How hard the next shift is asked to be, and what that means. */
+.grades {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+}
+
+.grades legend {
+  padding: 0 0 4px;
+  color: var(--muted);
+}
+
+.grade {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 2px 10px;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.1;
+  border: 2px solid var(--muted);
+  cursor: pointer;
+}
+
+.grade:has(:checked) {
+  border-color: var(--brass);
+}
+
+.grade:has(:focus-visible) {
+  outline: 3px solid var(--brass);
+  outline-offset: 2px;
+}
+
+.grade:has(:disabled) {
+  color: var(--brief);
+  border-style: dashed;
+  cursor: default;
+}
+
+.grade input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--brass);
+}
+
+.grade input:focus-visible {
+  outline: 0;
+}
+
+.grade small {
+  display: block;
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.grades__say {
+  margin: 0 0 12px;
+}
+
+.grades__say:empty {
+  display: none;
+}
+
+.grades__say :is(p, ul) {
+  margin: 0;
+}
+
+.grades__say ul {
+  padding-left: 20px;
+  color: var(--brief);
 }
 
 .depot__best:empty {

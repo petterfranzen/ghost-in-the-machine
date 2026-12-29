@@ -28,7 +28,7 @@ const TOLD: [string, (s: Stats) => string | null][] = [
   ['holds', (s) => (s.hold ? `${s.hold} s` : null)],
   ['caps waiting', (s) => (s.lay ? String(s.lay) : null)],
   ['plate cracked', (s) => (s.crack ? String(s.crack) : null)],
-  ['a minute', (s) => (s.rate ? String(Math.round(s.rate * 60)) : null)],
+  ['strikes a minute', (s) => (s.rate ? String(Math.round(s.rate * 60)) : null)],
   ['reach', (s) => s.range.toFixed(1)],
 ];
 

@@ -6,6 +6,7 @@
 
 import { MACHINE_ORDER } from './config.ts';
 import { CREW_HABITS, FOREMAN, habitsFor, rankOf } from './crews.ts';
+import { GRADES, MENDED } from './grades.ts';
 import { LEVERS } from './levers.ts';
 import { makeRng } from './rng.ts';
 import { plainRules } from './rules.ts';
@@ -40,6 +41,8 @@ export interface Shift {
   seed: string;
   /** The levers that were thrown when it started. */
   levers: string[];
+  /** How hard it was asked to be: 0 is the day turn, and each one on adds a rule. */
+  grade: number;
   order: YardKey[];
   /** Which yard, counted from 0; while choosing, the one that comes next. */
   leg: number;
@@ -55,9 +58,11 @@ export interface Shift {
   /** Waves cleared over the whole shift, and the yards that were held clean. */
   waves: number;
   clean: number;
+  /** What the sheds are still short of as the next yard opens. Always 0 on the day turn. */
+  worn: number;
 }
 
-export function newShift(seed: string, first = false, levers: string[] = []): Shift {
+export function newShift(seed: string, first = false, levers: string[] = [], grade = 0): Shift {
   const rng = makeRng(`${seed}|order`);
   // Hairpin first: the plainest yard to find your feet in. The very first shift takes
   // them in the order they are listed in.
@@ -69,14 +74,15 @@ export function newShift(seed: string, first = false, levers: string[] = []): Sh
     }
   }
   return {
-    seed, levers: [...levers], order: [YARD_ORDER[0], ...rest], leg: 0, stage: 'yard', picks: [], learned: { shoe: 0, crane: 0, brake: 0, caps: 0 }, habits: [],
-    used: [], offer: [], rerolls: 0, waves: 0, clean: 0,
+    seed, levers: [...levers], grade, order: [YARD_ORDER[0], ...rest], leg: 0, stage: 'yard', picks: [], learned: { shoe: 0, crane: 0, brake: 0, caps: 0 }, habits: [],
+    used: [], offer: [], rerolls: 0, waves: 0, clean: 0, worn: 0,
   };
 }
 
 /** Every change the shift has made so far, as the rules a yard plays by. */
 export function rulesFor(shift: Shift): Rules {
   const r = plainRules();
+  for (const g of GRADES.slice(0, shift.grade + 1)) g.apply?.(r);
   for (const key of shift.levers) LEVERS[key]?.apply(r);
   for (const key of shift.picks) UPGRADES[key]?.apply(r);
   for (const key of shift.habits) CREW_HABITS[key]?.apply(r);
@@ -84,13 +90,18 @@ export function rulesFor(shift: Shift): Rules {
   return r;
 }
 
+/** What the sheds stand at as the yard the shift is at opens. */
+export const shedsAt = (shift: Shift, rules = rulesFor(shift)): number => Math.max(1, rules.sheds - shift.worn);
+
 /** The yard the shift is at, ready to play. */
 export function openLeg(shift: Shift, carried: Partial<Pick<GameState, 'seen' | 'habits' | 'run'>> = {}): GameState {
   const { brass, ...leg } = LEGS[shift.leg];
   const rules = rulesFor(shift);
-  return newGame(`${shift.seed}|${shift.leg}`, carried.run ?? 0, {
+  const state = newGame(`${shift.seed}|${shift.leg}`, carried.run ?? 0, {
     seen: carried.seen ?? [], habits: carried.habits ?? {}, yard: shift.order[shift.leg], leg, rules, brass: brass + rules.brass,
   });
+  state.condition = shedsAt(shift, rules);
+  return state;
 }
 
 export const isClean = (state: GameState): boolean => state.condition >= CLEAN;
@@ -108,6 +119,10 @@ export function closeLeg(shift: Shift, state: GameState): void {
   if (shift.leg === LEGS.length - 1) {
     shift.stage = 'won';
     return;
+  }
+  if (shift.grade > 0) {
+    const short = Math.max(0, state.rules.sheds - state.condition);
+    shift.worn = short - Math.floor(short * MENDED + 1e-9);
   }
   shift.used = [...state.built];
   shift.leg += 1;

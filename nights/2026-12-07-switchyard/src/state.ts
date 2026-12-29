@@ -264,7 +264,7 @@ export function noteTop(state: GameState, m: Machine): void {
 }
 
 /** Has every wave this yard has been sent? */
-const allSent = (state: GameState): boolean => state.leg !== null && nextWave(state) > state.leg.waves;
+export const allSent = (state: GameState): boolean => state.leg !== null && nextWave(state) > state.leg.waves;
 
 /** May the next wave be sent now? Not before the last one is all on the rails. */
 export const canSend = (state: GameState): boolean =>

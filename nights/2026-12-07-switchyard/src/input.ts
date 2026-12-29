@@ -114,12 +114,22 @@ function pickCell(state: GameState, cell: Cell, wide: boolean, keep: boolean): v
   state.hint = full ?? (wide ? 'Now choose a machine on the right.' : 'Now choose a machine below.');
 }
 
-/** A tap on a machine card: build on the picked square, or arm the card. */
-export function choose(state: GameState, key: MachineKey, touch = false): void {
+/** A tap on a machine card: build on the picked square, or arm the card. Where the
+ *  cards have no room to say what a machine does (`terse`), the first tap says it and
+ *  the second one buys. */
+export function choose(state: GameState, key: MachineKey, touch = false, terse = false): void {
   if (state.phase === 'over') return;
   const spec = MACHINES[key];
   const spot = state.selected;
   const cost = costOf(state, key);
+  if (spot && terse) {
+    const full = noRoom(state);
+    if (full || state.placing !== key || state.brass < cost) {
+      state.placing = full ? null : key;
+      state.hint = full ?? (state.brass < cost ? `${spec.brief} It costs ${cost}, you have ${state.brass}.` : `${spec.brief} Tap it again to build.`);
+      return;
+    }
+  }
   if (spot && build(state, spot, key)) {
     state.selected = null;
     state.placing = null;

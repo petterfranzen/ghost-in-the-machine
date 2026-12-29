@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 // shift-check — play the first yard of a shift on the built page with real clicks and a
 // quick clock, take a ticket with the keyboard, see that the shift is still there
-// after a reload, and throw a lever or two.   node tools/shift-check.mjs   (needs Playwright and a Chromium)
+// after a reload, and throw a lever or two. Then the grades: win a day turn, start the
+// harder one it opens, and see that its rules last.   node tools/shift-check.mjs   (needs Playwright and a Chromium)
 
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -110,5 +113,128 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
   pass(errors.length === 0, `no errors${errors.length ? `: ${errors[0]}` : ''}`);
   await tab.close();
 }
+
+// The grades, on a copy of the page whose sixth yard has wagons made of paper, so that a
+// shift can be won here in a moment. In its second one only the engine gets through.
+const paper = mkdtempSync(join(tmpdir(), 'switchyard-'));
+cpSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'dist'), paper, { recursive: true });
+const app = readFileSync(join(paper, 'app.js'), 'utf8');
+const thin = app.replace(/hp: 2, engines: 2/, 'hp: 0.01, engines: 0');
+const paperYards = thin.replace(/hp: 1\.05, engines: 1, brass: 210/, 'hp: 0.35, engines: 1, brass: 900');
+pass(thin !== app && paperYards !== thin, 'the paper yard could be made');
+writeFileSync(join(paper, 'app.js'), paperYards);
+for (const [width, height] of [[390, 844], [360, 640], [1280, 800]]) {
+  const tab = await browser.newPage({ viewport: { width, height } });
+  const errors = [];
+  tab.on('pageerror', (e) => errors.push(e.message));
+  await tab.clock.install();
+  await tab.goto(`file://${join(paper, 'index.html')}?seed=check`);
+  const text = (sel) => tab.locator(sel).textContent();
+  const kept = (key) => tab.evaluate((k) => JSON.parse(localStorage.getItem(k) || 'null'), key);
+  pass(await tab.isHidden('#depot-grades'), `${width}x${height}: no grades to choose before the first win`);
+  const order = ['hairpin', 'flyover', 'tunnel', 'points', 'corners', 'roads'];
+  const last = { v: 1, seed: 'paper', levers: [], order, leg: 5, stage: 'yard', picks: [], learned: {}, habits: [], used: [], offer: [], rerolls: 0, waves: 25, clean: 0 };
+  /** Come back with a career and a shift as they would have been saved. */
+  const back = async (career, shift) => {
+    await tab.evaluate(([c, s]) => {
+      localStorage.setItem('switchyard.toured', '1');
+      localStorage.setItem('switchyard.career', JSON.stringify({ v: 1, shifts: 1, wins: 0, furthest: 14, yards: 5, levers: [], ...c }));
+      localStorage.setItem('switchyard.shift', s ? JSON.stringify(s) : '');
+    }, [career, shift]);
+    await tab.reload();
+  };
+  const card = async (key, col, row) => {
+    const b = await tab.locator('#stage').boundingBox();
+    const wide = b.width > b.height;
+    const u = b.width / (wide ? 692 : 452);
+    const [x, y] = wide ? [row, col] : [col, row];
+    await tab.click(`.card[data-key=${key}]`);
+    await tab.mouse.click(b.x + (46 + 60 * x) * u, b.y + (46 + 60 * y) * u);
+    await tab.keyboard.press('Escape');
+  };
+  /** Send all there is until the shift turns a page. */
+  const through = async () => {
+    await tab.clock.runFor(700);
+    for (let i = 0; i < 90 && await tab.isHidden('#end') && await tab.isHidden('#between'); i += 1) {
+      if (await tab.isEnabled('#send')) await tab.click('#send');
+      await tab.clock.runFor(2500);
+    }
+  };
+
+  // A save from before there were grades, in its last yard.
+  await back({}, last);
+  await tab.click('#depot-go');
+  for (const at of [['crane', 2, 4], ['shoe', 1, 4], ['shoe', 3, 4], ['crane', 2, 6], ['shoe', 1, 6], ['shoe', 3, 6], ['shoe', 1, 2], ['shoe', 3, 2]]) await card(...at);
+  await through();
+  pass(/whole line/.test(await text('#end-title')) && /^Day turn\./.test(await text('#end-note')) && /opened the Late turn/.test(await text('#end-grade')), `an old save is won as a day turn, and that says: ${await text('#end-grade')}`);
+  pass((await text('#end-again')) === 'Start a Late turn' && (await kept('switchyard.career')).opened === 1, 'the next one is offered and kept');
+  await tab.click('#end-depot');
+  pass(await tab.isChecked('.grade input[value="1"]') && await tab.isDisabled('.grade input[value="2"]'), 'the depot has it picked, and the one after it still shut');
+  await tab.focus('.grade input[value="1"]');
+  await tab.keyboard.press('ArrowUp');
+  pass((await text('#depot-go')) === 'Start a Day turn' && /whole again/.test(await text('#depot-rules')), 'an arrow key goes back to the easier one');
+  await tab.click('.grade >> nth=1');
+  pass((await text('#depot-go')) === 'Start a Late turn' && /only a third/.test(await text('#depot-rules')), `picked again, it says: ${await text('#depot-rules')}`);
+  const small = await tab.locator('.grade').evaluateAll((all) => all.filter((b) => b.offsetHeight < 44 || b.scrollWidth > b.clientWidth + 1 || parseFloat(getComputedStyle(b).fontSize) < 16).length);
+  pass(small === 0 && await tab.evaluate(() => document.querySelector('#depot').scrollWidth <= innerWidth), 'every grade can be tapped and read');
+  await tab.click('#depot-go');
+  pass(/^Late turn: sheds/.test(await text('#hint')) && (await kept('switchyard.shift')).grade === 1, `the yard opens with: ${await text('#hint')}`);
+
+  // Half way through one, with the sheds still short.
+  await back({ wins: 1, opened: 2 }, { ...last, grade: 2, worn: 30 });
+  pass(/Night turn/.test(await text('#depot-rules')) && await tab.isHidden('#depot-grades'), 'a shift under way keeps its grade over a reload');
+  await tab.click('#depot-go');
+  pass((await text('#hud-sheds')) === '70', 'and what its sheds were short of');
+  await through();
+  pass(/^Night turn\./.test(await text('#end-note')) && /which asks/.test(await text('#end-grade')) && (await text('#end-again')) === 'Start a Night turn', 'lost, it says which it was and offers the same again');
+
+  // Nothing is bought unread where the cards have no room to say what they are.
+  await back({ wins: 1 }, null);
+  await tab.click('#depot-go');
+  if (width < 700) {
+    const b = await tab.locator('#stage').boundingBox();
+    const u = b.width / 452;
+    await tab.mouse.click(b.x + (46 + 60 * 3) * u, b.y + (46 + 60) * u);
+    const brass = await text('#hud-brass');
+    await tab.click('.card[data-key=caps]');
+    pass((await text('#hud-brass')) === brass && /Lays a cap/.test(await text('#hint')), `the first tap on a card says: ${await text('#hint')}`);
+    await tab.clock.runFor(800); // a finger that reads first; a double tap counts once
+    await tab.click('.card[data-key=caps]');
+    await tab.clock.runFor(200);
+    pass(Number(await text('#hud-brass')) === Number(brass) - 55, 'the second one builds it');
+  }
+  // The last engine alone: quicker with hands off, at the usual pace while tapping, and
+  // the same outcome either way.
+  if (width === 390) {
+    const crawl = async (tapping) => {
+      await back({}, { ...last, order: ['flyover', 'hairpin', 'tunnel', 'points', 'corners', 'roads'], leg: 1, waves: 5 });
+      await tab.click('#depot-go');
+      await tab.clock.runFor(900);
+      for (const at of [['shoe', 3, 3], ['shoe', 4, 3], ['crane', 3, 1], ['shoe', 4, 1], ['caps', 2, 1], ['shoe', 2, 3]]) await card(...at);
+      let alone = -1;
+      for (let i = 0; i < 200; i += 1) {
+        if (await tab.isVisible('#between') || await tab.isVisible('#end')) return { alone, seconds: i - alone, note: await text('#between-note') };
+        if (await tab.isEnabled('#send')) await tab.click('#send');
+        await tab.clock.runFor(1000);
+        if (alone < 0 && /^Only the engine/.test(await text('#hint'))) alone = i;
+        if (alone >= 0 && tapping) await tab.mouse.click(width / 2, 10);
+      }
+      return { alone, seconds: 0, note: '' };
+    };
+    const [off, on] = [await crawl(false), await crawl(true)];
+    pass(off.alone > 0 && off.seconds * 2 <= on.seconds, `alone, the engine takes ${off.seconds} s with hands off and ${on.seconds} s while tapping`);
+    pass(off.note !== '' && off.note === on.note, `and either way: ${off.note}`);
+  }
+  await back({}, null);
+  await tab.evaluate(() => localStorage.removeItem('switchyard.toured'));
+  await tab.reload();
+  await tab.click('#depot-go');
+  const touring = await tab.isVisible('#tour');
+  await tab.keyboard.press('Escape');
+  pass(touring && await tab.isHidden('#tour'), 'Escape closes the tour');
+  pass(errors.length === 0, `no errors${errors.length ? `: ${errors[0]}` : ''}`);
+  await tab.close();
+}
+rmSync(paper, { recursive: true, force: true });
 await browser.close();
 process.exit(failed ? 1 : 0);

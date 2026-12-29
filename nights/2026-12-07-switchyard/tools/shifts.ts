@@ -1,6 +1,7 @@
 // Plays whole shifts without a browser, on every core at once: three players, over and
 // over, choosing upgrades and promotions as such a player would.
 //   node tools/shifts.ts 60              how often each player wins
+//   node tools/shifts.ts 60 grades       the same on every grade; 'grade 2' for one of them
 //   node tools/shifts.ts 60 levers       the same with each line of the lever frame thrown
 //   node tools/shifts.ts 24 upgrades     what each upgrade is worth, held from the first yard on
 
@@ -8,6 +9,7 @@ import { availableParallelism } from 'node:os';
 import { Worker, isMainThread } from 'node:worker_threads';
 
 import { MACHINE_ORDER } from '../src/config.ts';
+import { GRADES, asGrade } from '../src/grades.ts';
 import { LEVER_ORDER, LINES, leversOf, mainLine } from '../src/levers.ts';
 import { makeRng, pick } from '../src/rng.ts';
 import { LEGS, closeLeg, goesWith, newShift, openLeg, promote, promotions, reroll, suits, take } from '../src/shift.ts';
@@ -70,6 +72,8 @@ export interface Job {
   given?: string[];
   /** Levers thrown for it. */
   levers?: string[];
+  /** How hard the shift is; the day turn if left out. */
+  grade?: number;
   /** Played the way of this line, whatever is thrown. */
   way?: LineKey;
 }
@@ -91,7 +95,7 @@ export interface Result {
 export function playShift(job: Job): Result {
   const { care } = PLAYERS[job.player];
   const plays = downTheLine(PLAYERS[job.player].plays, job.way ?? mainLine(job.levers ?? [])?.key);
-  const shift = newShift(job.seed, false, job.levers);
+  const shift = newShift(job.seed, false, job.levers, job.grade);
   shift.picks.push(...(job.given ?? []));
   const rng = makeRng(`${job.seed}|choices`);
   let clock = 0;
@@ -134,9 +138,9 @@ export async function playAll(jobs: Omit<Job, 'id'>[]): Promise<Result[]> {
 const mean = (v: number[]): number => v.reduce((a, b) => a + b, 0) / Math.max(1, v.length);
 const percent = (v: number): string => `${Math.round(v * 100)}%`;
 
-async function winRates(runs: number): Promise<void> {
+async function winRates(runs: number, grade = 0): Promise<void> {
   const names = Object.keys(PLAYERS) as PlayerKey[];
-  const out = await playAll(names.flatMap((player) => Array.from({ length: runs }, (_, i) => ({ seed: `shift-${i}`, player }))));
+  const out = await playAll(names.flatMap((player) => Array.from({ length: runs }, (_, i) => ({ seed: `shift-${i}`, player, grade }))));
   console.log('| Player | Wins | Yards held | Minutes | Lost in yard 1..6 | Learned |\n| --- | --- | --- | --- | --- | --- |');
   names.forEach((player, p) => {
     const mine = out.slice(p * runs, (p + 1) * runs);
@@ -186,5 +190,11 @@ if (isMainThread && process.argv[1]?.endsWith('shifts.ts')) {
   if (process.argv[3] === 'upgrades') await upgradeWorth(runs);
   else if (process.argv[3] === 'levers') await lineWorth(runs);
   else if (process.argv[3] === 'lever') await leverWorth(runs);
-  else await winRates(runs);
+  else if (process.argv[3] === 'grade') await winRates(runs, asGrade(Number(process.argv[4] ?? 1)));
+  else if (process.argv[3] === 'grades') {
+    for (const [grade, { name }] of GRADES.entries()) {
+      console.log(`\n${name}`);
+      await winRates(runs, grade);
+    }
+  } else await winRates(runs);
 }

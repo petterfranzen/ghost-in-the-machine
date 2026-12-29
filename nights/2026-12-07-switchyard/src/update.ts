@@ -5,7 +5,7 @@ import {
   BUFFER, MACHINE_ORDER, MEND_RATE, MEND_REACH, OIL_REACH, POINTS, WAGONS, WAVE_BONUS_BASE, WAVE_BONUS_PER, cellCentre, hpMulForWave,
 } from './config.ts';
 import { TILE, fieldOf } from './field.ts';
-import { machineById, mark, noteTop, statsOf } from './state.ts';
+import { allSent, machineById, mark, noteTop, statsOf } from './state.ts';
 import { PLAIN } from './rules.ts';
 import type { GameState } from './state.ts';
 import type { Cap, Machine, MachineKey, Place, Shot, Spawn, Stats, Train, Vec, Wagon } from './types.ts';
@@ -120,6 +120,12 @@ export function inReach(state: GameState, m: Machine): Wagon[] {
   const r = statsOf(m, state.rules).range * TILE;
   return state.wagons.filter((w) => open(state, w) && apart(p, spot(state, w)) <= r).sort((a, b) => toGo(state, a) - toGo(state, b));
 }
+
+/** Is there nothing left of a shift's yard but engines that no machine can reach just
+ *  now? Then the player has little to do but watch, and time may run quicker. */
+export const engineAlone = (state: GameState): boolean =>
+  state.phase === 'wave' && allSent(state) && state.sinceOut !== null && state.shots.length === 0 && state.wagons.length > 0
+  && state.wagons.every((w) => w.key === 'loco') && state.machines.every((m) => inReach(state, m).length === 0);
 
 /** Put the wagons in reach in the order a machine's aim takes them. The list comes
  *  in first to last, and a tie keeps that order. */
@@ -641,7 +647,7 @@ function clearWaves(state: GameState): void {
     if (train.next < train.spawns.length || state.wagons.some((w) => w.wave === train.n)) return;
     state.trains.shift();
     const { rules, leg } = state;
-    const bonus = WAVE_BONUS_BASE + WAVE_BONUS_PER * (train.n + (leg?.grade ?? 0)) + rules.wavePay + Math.min(rules.interestMax, Math.floor(state.brass * rules.interest));
+    const bonus = (rules.unpaid ? 0 : WAVE_BONUS_BASE + WAVE_BONUS_PER * (train.n + (leg?.grade ?? 0))) + rules.wavePay + Math.min(rules.interestMax, Math.floor(state.brass * rules.interest));
     state.brass += bonus;
     state.tally.cleared = train.n;
     if (rules.mend > 0) state.condition = Math.min(rules.sheds, state.condition + rules.mend);
@@ -651,7 +657,7 @@ function clearWaves(state: GameState): void {
       state.best = train.n;
       state.tally.record = true;
     }
-    state.hint = `Wave ${train.n} cleared: ${bonus} brass.${state.trains.length === 0 ? ' Send the next when you are ready.' : ''}`;
+    state.hint = `Wave ${train.n} cleared${bonus > 0 ? `: ${bonus} brass` : ''}.${state.trains.length === 0 ? ' Send the next when you are ready.' : ''}`;
   }
   state.wave += 1;
   state.phase = 'rest';

@@ -204,7 +204,7 @@ const LIST: Upgrade[] = [
   },
   {
     key: 'apprentice', name: 'Ready made', class: 2, kind: null, pairs: ['smallcrew', 'advance'],
-    text: 'Every machine is built at mark 2, and that mark costs 40% less.',
+    text: 'Every machine is built at mark 2. A drag shoe costs 37, not 25, but building and improving one costs 45.',
     apply: (r) => { r.apprentice = true; },
   },
   {
