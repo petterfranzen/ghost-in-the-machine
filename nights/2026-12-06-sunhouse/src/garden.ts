@@ -2,7 +2,7 @@
 // three bars and how they pull on each other, the planters and the hedge,
 // the hand of cards, the seasons' turns, drafts, the almanac and the orders.
 // No DOM here; main.ts turns taps into these calls and render.ts draws them.
-import { CARDS, cropAs, CROPS, DRAFT_SEEDS, DRAFT_TOOLS, PROCESS_MAX, PROCESS_MORE, PROCESSED_FROM, RAW, STRAIN_AT, STRAINS } from './cards.ts';
+import { CARDS, cropAs, CROPS, DRAFT_SEEDS, DRAFT_TOOLS, GOODS, PROCESS_MAX, PROCESS_MORE, PROCESSED_FROM, RAW, STRAIN_AT, STRAINS } from './cards.ts';
 import type { CardDef, Crop, Good, Strains } from './cards.ts';
 import { dayInfo, FORECAST_DAYS, isSeasonStart, isYearStart, LAST_DAY, makeWeather, YEAR_DAYS, YEARS } from './calendar.ts';
 import type { DayInfo, Weather } from './calendar.ts';
@@ -159,8 +159,10 @@ export function newRun(seed: number, house: HouseId = 'walled', level = 1): Run 
     },
     nextId: 1,
   };
-  // One crop stands ripe on the first morning, so there is something to pick.
+  // Two of one crop stand on the first morning, one ripe and one two growth short,
+  // so the second pick, and with it the year's first strain, comes in the first days.
   Object.assign(run.planters[1], { crop: at.first, growth: CROPS[at.first].days });
+  Object.assign(run.planters[2], { crop: at.first, growth: CROPS[at.first].days - 2 });
   beginDay(run);
   return run;
 }
@@ -335,7 +337,7 @@ export function harvest(run: Run, index: number): boolean {
   if (crop.cleans) setBlight(run, run.blight - crop.cleans);
   if (crop.warms) run.frost = Math.max(0, run.frost - crop.warms);
   const show = showBloom(run, p);
-  if (crop.back !== undefined) Object.assign(p, { growth: crop.back, fed: 0, tired: true, last: id });
+  if (crop.back !== undefined) Object.assign(p, { growth: crop.back, fed: 0, dug: false, tired: true, last: id });
   else clear(p, crop.straw);
   if (crop.draws) drawCards(run, crop.draws);
   run.picked[id] = (run.picked[id] ?? 0) + 1;
@@ -348,6 +350,27 @@ export function harvest(run: Run, index: number): boolean {
 export const hedgeLeft = (run: Run): boolean => run.stats.cleared < HEDGE_FLOOR.length && run.planters.length < PLANTERS_MAX;
 export const hedgeAvailable = (run: Run): boolean =>
   !busy(run) && run.clearedYear < today(run).year && hedgeLeft(run);
+
+// What the next clearing costs, in numbers, before anyone agrees to it.
+export interface HedgeCost { from: number; to: number; floor: number; less: number; gale: number }
+export function hedgeCost(run: Run): HedgeCost {
+  const floor = Math.min(BLIGHT_MAX, run.blightFloor + (HEDGE_FLOOR[run.stats.cleared] ?? 0));
+  const to = Math.min(BLIGHT_MAX, Math.max(floor, run.blight + 1));
+  const less = (hedgeStands(run) ? HEDGE_POLLEN : 0) + blightPenalty({ ...run, blight: to }) - blightPenalty(run);
+  // The third Gale ends the run, so then there is no Frost left to add.
+  const gale = today(run).year < YEARS ? (to - run.blight) * galePerBlight(run) : 0;
+  return { from: run.blight, to, floor, less, gale };
+}
+
+// The goods this run can still come by: what stands in the larder, what its
+// crops give as they are now, and what Mill, Dry and Press make of those.
+export function supply(run: Run): Set<Good> {
+  const goods = new Set(GOODS.filter((g) => run.larder[g] > 0));
+  const crops = [...run.deck.map((id) => CARDS[id].crop), ...run.planters.map((p) => p.crop)];
+  for (const id of crops) if (id) for (const g of Object.keys(cropAs(id, run.strains).yields) as Good[]) goods.add(g);
+  for (const g of [...goods]) if (PROCESSED_FROM[g]) goods.add(PROCESSED_FROM[g]);
+  return goods;
+}
 
 // Clearing the hedge: one more planter, but Blight rises and its floor with it, for good.
 export function clearHedge(run: Run): boolean {
@@ -550,7 +573,7 @@ function beginDay(run: Run): void {
   checkEnd(run);
   if (run.phase !== 'play') return; // a lost run chooses nothing
   if (ordersToday(run)) for (const r of REGULARS) { run.offers[r] = makeOffers(r, planYear(run), run.rng, run.nextId); run.nextId += 2; }
-  if (post(run, 2)) run.notes.push('The post: the Thaw’s first orders. Fill them from tomorrow.');
+  if (post(run, 2)) run.notes.push('Orders by post: fill them from tomorrow.');
   if (occasionToday(run)) run.pending.push({ kind: 'occasion', options: offerOccasions(planYear(run), run.years.map((y) => y.id), run.pages, rulesHad(run), run.rng) });
   if (post(run, 0)) run.catalogue = planYear(run);
   if (draftToday(run)) run.pending.push({ kind: 'draft', options: draftOptions(run.rng) });

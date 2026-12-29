@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CARDS, PAGES, STRAINS } from '../src/cards.ts';
+import { dayInfo, daysToGale } from '../src/calendar.ts';
 import { choose, deliver, endDay, fillOrder, newRun, PACE, thisYear } from '../src/garden.ts';
 import { HOUSE_IDS, HOUSES } from '../src/houses.ts';
 import type { Choice } from '../src/garden.ts';
@@ -120,7 +121,7 @@ test('a selected seed lights up the empty planters; the choice layers and the en
   const seed = v.run.hand.findIndex((id) => CARDS[id].kind === 'seed');
   assert.ok(seed >= 0);
   const html = renderShell({ ...v, selected: seed });
-  assert.equal((html.match(/class="bed is-target is-empty"/g) ?? []).length, 3);
+  assert.equal((html.match(/class="bed is-target is-empty"/g) ?? []).length, 2);
   assert.ok(renderShell({ ...v, screen: 'won' }).includes('data-restart'));
   assert.ok(cardHtml(CARDS.wheat, { index: 0 }).includes('data-tip="card:wheat"'));
 });
@@ -266,12 +267,38 @@ test('the first page offers four glasshouses, locks the later ones until enough 
   assert.match(start({ saved: newRun(3, 'sea') }), /data-carry-on>Carry on: Sea wall, year 1</);
 });
 
+test('on a phone two filled orders for a regular with two new ones share one button, and it says so', () => {
+  const v = viewOf();
+  for (const id of [901, 902]) v.run.held.push({ id, regular: 'baker', wants: { grain: 1 }, bloom: 5, filledDay: 0 });
+  assert.equal(v.run.offers.baker.length, 2);
+  const buttons = (): string[] => renderShell(v).match(/data-deliver="\d+"/g) ?? [];
+  assert.deepEqual(buttons(), ['data-deliver="901"']);
+  assert.match(renderShell(v), /1.of.2/);
+  deliver(v.run, 901);
+  assert.deepEqual(buttons(), ['data-deliver="902"'], 'the next one takes its place');
+});
+
 test('a delivery wears the mark of a play until you have walked today', () => {
   const v = viewOf();
   thisYear(v.run)!.rule = 'tired'; // not a year of muddy lanes
-  for (const id of [1, 2]) v.run.held.push({ id, regular: 'baker', wants: { grain: 1 }, bloom: 5, filledDay: 0 });
+  for (const [id, regular] of [[1, 'baker'], [2, 'florist']] as const) v.run.held.push({ id, regular, wants: { grain: 1 }, bloom: 5, filledDay: 0 });
   const dots = (): number => (renderShell(v).match(/play-dot/g) ?? []).length;
   assert.equal(dots(), 2);
   deliver(v.run, 1);
   assert.equal(dots(), 0);
+});
+
+test('the last day of the Thaw and of High summer says that unfilled orders go', () => {
+  const run = newRun(4, 'walled');
+  const last = [5, 10]; // evenings before High summer and before the Gale
+  const orders = structuredClone(run.offers);
+  for (let day = 0; day < 13; day += 1) {
+    const at = { ...run, day, pending: [], larder: emptyLarder(), blight: 0, frost: 0, planters: run.planters.map((p) => ({ ...p, crop: null })), offers: dayInfo(day).season === 'gale' ? { baker: [], apothecary: [], florist: [] } : orders };
+    const html = renderShell({ ...viewOf(), run: at, hidden: [] });
+    const tells = daysToGale(day) === 1 || (dayInfo(day).season === 'thaw' && dayInfo(day + 1).season === 'summer');
+    if (tells) last.pop();
+    assert.equal(/Unfilled orders go tonight/.test(html), tells, `day ${day + 1}`);
+    assert.equal(/last day<\/b>/.test(html), tells, `day ${day + 1}`);
+  }
+  assert.deepEqual(last, [], 'both evenings came');
 });

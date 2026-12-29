@@ -102,6 +102,10 @@ const STRAINED: Record<string, GrownCrop> = Object.fromEntries(Object.entries(ST
   pair.map((s) => [s.id, { ...CROPS[id], ...s, id, uses: s.text, strain: s.id }])));
 export const cropAs = (id: string, strains: Strains = {}): GrownCrop => STRAINED[strains[id]] ?? CROPS[id];
 
+// The goods a crop no longer gives once it is this strain: the price of the choice.
+export const strainLoses = (id: string, strain: Strain): Good[] =>
+  (Object.keys(CROPS[id].yields) as Good[]).filter((g) => strain.yields && !strain.yields[g]);
+
 export type CardKind = 'seed' | 'practice' | 'process';
 // What a card needs you to tap after it: an empty planter, a growing crop, or nothing.
 export type Target = 'empty' | 'crop' | 'none' | 'hand';

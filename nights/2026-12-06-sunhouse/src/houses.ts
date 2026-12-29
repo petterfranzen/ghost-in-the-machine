@@ -8,7 +8,7 @@ export interface House {
   line: string; // where it stands
   rule: string; // its one rule, in words
   deck: string[];
-  first: string; // the crop standing ripe on day 1
+  first: string; // the crop standing on day 1: one bed ripe, one two growth short
   needs: number; // how many different houses must be won before it opens
   planters: number;
   frostStart: number;
@@ -19,7 +19,7 @@ const TOOLS = ['mill', 'dry', 'press', 'water', 'compost'];
 export const HOUSES: Record<HouseId, House> = {
   walled: {
     id: 'walled', name: 'Walled garden', line: 'South wall, good soil, kind neighbours.', rule: 'No special rule. Start here.',
-    deck: ['wheat', 'wheat', 'chamomile', 'chamomile', 'sweetpea', 'sweetpea', ...TOOLS], first: 'chamomile', needs: 0, planters: 4, frostStart: 0,
+    deck: ['wheat', 'wheat', 'chamomile', 'chamomile', 'sweetpea', 'sweetpea', ...TOOLS], first: 'sweetpea', needs: 0, planters: 4, frostStart: 0,
   },
   sea: {
     id: 'sea', name: 'Sea wall', line: 'Salt on the panes and a wind off the water.', rule: 'Salt air: fresh goods spoil at the end of the Thaw too, not only when a Gale comes.',

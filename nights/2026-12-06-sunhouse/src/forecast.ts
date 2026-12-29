@@ -3,15 +3,16 @@
 // order, with the plays, the walks, the Blight and the Gale the run would
 // really meet, and a delivery is only offered where the run is still alive on
 // the other side of it.
-import { dayInfo, FORECAST_DAYS, LAST_DAY, YEAR_DAYS, YEARS } from './calendar.ts';
+import { dayInfo, daysToGale, FORECAST_DAYS, LAST_DAY, YEAR_DAYS, YEARS } from './calendar.ts';
 import {
   bareFrost, blockedReason, BLIGHT_MAX, BLOOM_GOAL, canStoke, deliver, deliveryBloom, fillOrder, FROST_MAX, frostAhead, frostRelief, frostToday,
-  basketFull, galeBase, galeJump, galePerBlight, give, giveable, playCard, playsLeft, playsPerDay, stoke, STOVE_WARMTH, today, tonight, walkIsEach,
+  cropOf, digging, galeBase, galeJump, galePerBlight, give, harvest, has, isRipe, needsTarget, playCard, playsLeft, playsPerDay, stoke, STOVE_WARMTH, targetsFor, thisYear, today, tonight, walkIsEach,
 } from './garden.ts';
 import type { Run } from './garden.ts';
 import { goodsText } from './glossary.ts';
-import { CARDS } from './cards.ts';
-import { canFill, REGULARS, REGULAR_INFO } from './orders.ts';
+import { CARDS, GOODS, RAW } from './cards.ts';
+import type { Good } from './cards.ts';
+import { REGULARS, REGULAR_INFO } from './orders.ts';
 import { mulberry32 } from './rng.ts';
 
 export interface Carried {
@@ -120,26 +121,46 @@ export const endsTonight = (run: Run): boolean => freezesTonight(run) || (run.ph
 
 export interface Way { what: string; to: number; won: boolean } // `to`: where Frost stands tomorrow
 
-// What one move today would still do about tonight. Each is tried out on a copy
-// of the run, so the walk, the Blight and the Gale it feeds are all counted.
-// On the last day nothing helps but winning.
-export function waysToday(run: Run): Way[] {
+type Move = { what: string; go: (r: Run) => boolean };
+
+// A copy of the run to try a move out on; null when the move cannot be made.
+function tried(run: Run, ...moves: Move[]): Run | null {
   const { rng: _, ...plain } = run;
-  const attempt = (what: string, move: (r: Run) => boolean): Way[] => {
-    const r: Run = { ...structuredClone(plain), rng: mulberry32(1) };
-    if (!move(r)) return [];
-    if (r.phase !== 'won' && (run.day >= LAST_DAY || r.frost + tonightAdds(r) >= run.frost + tonightAdds(run))) return [];
-    return [{ what, to: r.frost + tonightAdds(r), won: r.phase === 'won' }];
+  const r: Run = { ...structuredClone(plain), rng: mulberry32(1) };
+  for (const m of moves) {
+    r.pending = []; // a strain to choose, say: it waits for no move
+    if (!m.go(r)) return null;
+  }
+  return r;
+}
+
+const picks = (run: Run): Move[] => run.planters.flatMap((p, i) =>
+  (p.crop && isRipe(run, p) ? [{ what: `pick the ${cropOf(run, p.crop).name}`, go: (r: Run) => harvest(r, i) }] : []));
+const play = (run: Run, i: number, target = -1): Move => ({ what: `play ${CARDS[run.hand[i]].name}`, go: (r) => playCard(r, i, target) });
+
+// What still helps about tonight. Each is tried out on a copy of the run, so
+// the walk, the Blight and the Gale it feeds are all counted. On the last day
+// nothing helps but winning.
+export function waysToday(run: Run): Way[] {
+  const attempt = (...moves: Move[]): Way[] => {
+    const r = tried(run, ...moves);
+    if (!r || (r.phase !== 'won' && (run.day >= LAST_DAY || r.frost + tonightAdds(r) >= run.frost + tonightAdds(run)))) return [];
+    return [{ what: moves.map((m) => m.what).join(', then '), to: r.frost + tonightAdds(r), won: r.phase === 'won' }];
   };
   const best = (ways: Way[]): Way[] => ways.sort((a, b) => Number(b.won) - Number(a.won) || a.to - b.to).slice(0, 1);
+  const fills: Move[] = REGULARS.flatMap((id) => run.offers[id]).map((o) => ({ what: `fill and deliver ${REGULAR_INFO[o.regular].name}’s order`, go: (r) => fillOrder(r, o.id) && deliver(r, o.id) }));
+  // An order the larder cannot fill yet, after a pick or a card that makes the goods.
+  const ready: Move[] = [...picks(run), ...run.hand.flatMap((id, i) => (CARDS[id].process ? [play(run, i)] : []))];
+  const now = [
+    ...run.held.flatMap((o) => attempt({ what: `deliver ${REGULAR_INFO[o.regular].name}’s order`, go: (r) => deliver(r, o.id) })),
+    ...fills.flatMap((f) => attempt(f)),
+  ];
   return [
-    ...best([
-      ...run.held.flatMap((o) => attempt(`deliver ${REGULAR_INFO[o.regular].name}’s order`, (r) => deliver(r, o.id))),
-      ...REGULARS.flatMap((id) => run.offers[id]).flatMap((o) => attempt(`fill and deliver ${REGULAR_INFO[o.regular].name}’s order`, (r) => fillOrder(r, o.id) && deliver(r, o.id))),
-    ]),
-    ...attempt('finish the occasion', (r) => give(r)),
-    ...attempt('light the stove', (r) => stoke(r)),
-    ...best(run.hand.flatMap((id, i) => (id === 'prune' && !blockedReason(run, i) ? attempt('prune the Blight', (r) => playCard(r, i)) : []))),
+    ...best(now.length ? now : ready.flatMap((m) => fills.flatMap((f) => attempt(m, f)))),
+    ...attempt({ what: 'finish the occasion', go: (r) => give(r) }),
+    ...best(picks(run).flatMap((m) => attempt(m))),
+    ...attempt({ what: 'light the stove', go: (r) => stoke(r) }),
+    ...best(run.hand.flatMap((id, i) => (id === 'prune' ? attempt({ ...play(run, i), what: 'prune the Blight' }) : []))),
   ];
 }
 
@@ -151,28 +172,137 @@ export function lastChance(run: Run): string {
   return ways.length ? `${now} Today you can still ${ways.length > 1 ? `${ways.slice(0, -1).join(', ')} or ${ways[ways.length - 1]}` : ways[0]}.` : now;
 }
 
-// What the coming Gale takes tonight that a move today would still save: an order
-// or the occasion takes fresh goods, a card keeps them or spares a crop. Null
+// ---- the evening before a Gale
+
+// What is there tomorrow, if the day ended now.
+interface Morning {
+  goods: Record<Good, number>; // kept: in the larder, in filled orders, in an occasion that is finished
+  crops: number; // of those that stand today, or grow back, not those sown today
+  basket: number;
+  bloom: number;
+  frost: number;
+  blight: number;
+}
+
+function morning(was: Run, run: Run): Morning {
+  const { rots, withers } = tonight(run);
+  const goods = { ...run.larder };
+  if (!has(run, 'cellar')) for (const g of RAW) goods[g] = 0;
+  // Goods given over still count where they pay. Part of an occasion pays
+  // nothing: the Gale marks it missed.
+  const over = [...run.held.map((o) => o.wants), ...REGULARS.map((r) => run.stats.deliveredTo[r].goods), ...run.years.filter((y) => y.state === 'done').map((y) => y.given)];
+  for (const wants of over) for (const [g, n] of Object.entries(wants)) goods[g as Good] += n ?? 0;
+  const sown = run.planters.filter((p, i) => p.crop && !was.planters[i]?.crop).length;
+  return {
+    goods, crops: run.planters.filter((p) => p.crop).length - rots.length - withers - sown,
+    basket: run.held.length, bloom: run.bloom, frost: run.frost + tonightAdds(run), blight: run.blight,
+  };
+}
+
+// The one rule for what helps before a Gale: after the move and the night there
+// is more than without it (goods, crops or Bloom), and nothing is worse, Frost and
+// Blight included. A pick may also pay in Frost or Blight: what it takes from a
+// crop that would rot. A move that wins the run always helps.
+function better(a: Morning, b: Morning, picked: boolean): boolean {
+  const more = [...GOODS.map((g) => a.goods[g] - b.goods[g]), a.crops - b.crops, a.bloom - b.bloom];
+  const cold = [b.frost - a.frost, b.blight - a.blight];
+  return [...more, ...cold, a.basket - b.basket].every((d) => d >= 0) && [...more, ...(picked ? cold : [])].some((d) => d > 0);
+}
+
+// A move with its short name, and the one that says which crop or order it is
+// for, used where the short one would also name a move that does nothing.
+type Eve = Move & { exact: string; pick?: boolean };
+
+const evePicks = (run: Run): Eve[] => run.planters.flatMap((p, i) => (p.crop && isRipe(run, p)
+  ? [{ what: `pick the ${cropOf(run, p.crop).name}`, exact: `pick the ${cropOf(run, p.crop).name} in planter ${i + 1}`, pick: true, go: (r: Run) => harvest(r, i) }] : []));
+
+const eveCards = (run: Run): Eve[] => run.hand.flatMap((id, i) => {
+  if (blockedReason(run, i)) return [];
+  if (!needsTarget(CARDS[id], run, i)) return [{ ...play(run, i), exact: play(run, i).what }];
+  return targetsFor(run, i).map((t) => {
+    const move = play(run, i, t);
+    const crop = run.planters[t]?.crop;
+    if (CARDS[id].target === 'hand' || !crop) return { ...move, exact: move.what };
+    const at = `the ${cropOf(run, crop).name} in planter ${t + 1}`;
+    return digging(run, i) ? { ...move, what: `dig in ${CARDS[id].name}`, exact: `dig ${CARDS[id].name} in beside ${at}` } : { ...move, exact: `${move.what} on ${at}` };
+  });
+});
+
+const eveOrders = (run: Run): Eve[] => [
+  ...REGULARS.flatMap((id) => run.offers[id]).map((o) => ({ what: 'fill an order', exact: `fill ${REGULAR_INFO[o.regular].name}’s order for ${goodsText(o.wants)}`, go: (r: Run) => fillOrder(r, o.id) })),
+  { what: 'finish the occasion', exact: 'finish the occasion', go: (r: Run) => give(r) },
+];
+
+// Name the moves that help. The short name is only used where every move that
+// can be made under it helps.
+function nameThem(all: Eve[], helps: (m: Eve) => boolean | null): string[] {
+  const seen = all.map((m) => ({ m, ok: helps(m) })).filter((x) => x.ok !== null);
+  const clear = (what: string): boolean => seen.every((x) => x.m.what !== what || x.ok);
+  return [...new Set(seen.filter((x) => x.ok).map(({ m }) => (clear(m.what) ? m.what : m.exact)))];
+}
+
+// The moves that help tonight, each tried out on a copy of the run: one alone,
+// or a pick, a watering or a seed dug in that makes the next one worth doing.
+export function galeWays(run: Run): string[] {
+  const idle = morning(run, run);
+  const after = (...moves: Eve[]): Morning | 'won' | null => {
+    const r = tried(run, ...moves);
+    return r && (r.phase === 'won' ? 'won' : morning(run, r));
+  };
+  const beats = (a: Morning | 'won' | null, b: Morning | 'won' | null, picked: boolean): boolean =>
+    a !== null && b !== 'won' && (a === 'won' || b === null || better(a, b, picked));
+  const ready = evePicks(run);
+  const all = [...ready, ...eveOrders(run), ...eveCards(run)];
+  const alone = new Map(all.map((m) => [m.exact, after(m)]));
+  const helps = (m: Eve): boolean | null => (alone.get(m.exact) === null ? null : beats(alone.get(m.exact) ?? null, idle, Boolean(m.pick)));
+  const ways = nameThem(all, helps);
+  // Two moves, the first worth nothing by itself. What a pick would draw is not
+  // known yet, so only cards already in hand are named.
+  const tends = (m: Eve): boolean => m.what === `play ${CARDS.water.name}` || m.what.startsWith('dig in ');
+  const firsts = all.filter((m) => (m.pick || tends(m)) && helps(m) === false);
+  const chains = firsts.map((m) => {
+    const r = tried(run, m) as Run;
+    r.pending = [];
+    const isProcess = (t: Eve): boolean => Object.values(CARDS).some((c) => c.process && t.what === `play ${c.name}`);
+    const then = m.pick ? [...eveOrders(r), ...eveCards({ ...r, hand: r.hand.slice(0, run.hand.length) }).filter(isProcess)] : evePicks(r);
+    return { m, then: nameThem(then, (t) => {
+      const both = after(m, t);
+      if (both === null) return null;
+      // A crop that was ripe already owes nothing to the watering.
+      if (!m.pick && (alone.has(t.exact) || !m.exact.endsWith(t.exact.slice(5)))) return false;
+      return beats(both, idle, Boolean(t.pick)) && (!alone.has(t.exact) || beats(both, alone.get(t.exact) ?? null, Boolean(t.pick)));
+    }) };
+  });
+  let tended = false;
+  for (const { m, then } of chains) {
+    // One example of a crop helped to ripen in time is enough.
+    if (!then.length || (!m.pick && tended)) continue;
+    if (!m.pick) tended = true;
+    const every = chains.every((c) => c.m.what !== m.what || c.then.includes(then[0]));
+    const way = m.pick ? `${every ? m.what : m.exact}, then ${then[0]}` : `${m.exact}, then pick it`;
+    if (!ways.includes(way)) ways.push(way);
+  }
+  return ways;
+}
+
+// What the coming Gale takes tonight that a move today would still save. Null
 // when nothing is lost or nothing would help.
 export function galeTakes(run: Run): string | null {
+  if (daysToGale(run.day) !== 1 || run.day >= LAST_DAY) return null;
   const { rots, spoils, withers } = tonight(run);
-  if (dayInfo(run.day + 1).season !== 'gale' || !(rots.length + spoils + withers)) return null;
-  const cards = [...new Set(run.hand.filter((id, i) => !blockedReason(run, i) && (
-    CARDS[id].process ? spoils > 0 : id === 'compost' || id === 'prune' ? withers > 0 && run.blight > run.blightFloor && run.blight <= withers
-      : id === 'cloche' && withers + rots.length > 0 && run.planters.some((p) => p.crop && !p.cloche))))].map((id) => CARDS[id].name);
-  const ways = [
-    !basketFull(run) && REGULARS.some((id) => run.offers[id].some((o) => canFill(run.larder, o.wants))) && 'fill an order',
-    Object.keys(giveable(run)).length > 0 && 'set goods aside for the occasion',
-    cards.length > 0 && `play ${list(cards, 'or')}`,
-  ].filter((w): w is string => Boolean(w));
-  if (!ways.length) return null;
+  const all = galeWays(run);
+  const open = thisYear(run)?.state === 'open' && all.some((w) => w.endsWith('finish the occasion'));
+  if (!all.length || !(open || rots.length + spoils + withers)) return null;
+  const single = all.filter((w) => w.startsWith('play ') && !w.includes(', then ')).map((w) => w.slice(5));
+  const ways = [...all.filter((w) => !w.startsWith('play ') || w.includes(', then ')), ...(single.length ? [`play ${list(single, 'or')}`] : [])];
   const n = (k: number, what: string): string => `${k} ${what}${k === 1 ? '' : 's'}`;
   const takes = [
     rots.length && `${n(rots.length, 'ripe crop')} will rot`,
     withers && `Blight will wither ${n(withers, 'growing crop')}`,
     spoils && `${n(spoils, 'fresh good')} will spoil`,
+    open && 'the year’s occasion will be missed',
   ].filter((t): t is string => Boolean(t));
-  return `The Gale lands tonight: ${list(takes, 'and')}. Today you can still ${list(ways, 'or')}.`;
+  return `The Gale lands tonight: ${list(takes, 'and')}. Today you can still ${ways.some((w) => w.includes(', then ')) ? ways.join('; or ') : list(ways, 'or')}.`;
 }
 
 const list = (parts: string[], word: string): string => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} ${word} ${parts[parts.length - 1]}` : parts[0]);
@@ -188,7 +318,7 @@ export function stoveAlone(run: Run): number | null {
     const at = dayInfo(d);
     if (!last && d > run.day && at.season === 'gale' && at.dayOfSeason === 0) frost += galeJump(run);
     if (frost >= FROST_MAX) return null;
-    if (d > run.day || canStoke(run)) frost = Math.max(0, frost - STOVE_WARMTH);
+    if (d > run.day || canStoke({ ...run, pending: [] })) frost = Math.max(0, frost - STOVE_WARMTH);
     // Beyond the almanac, count on a bad sky.
     frost += frostToday(run, d < run.day + FORECAST_DAYS || at.season === 'gale' ? run.weather[d] : 'drought');
     if (frost >= FROST_MAX) return null;
