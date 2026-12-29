@@ -10,10 +10,11 @@ import { dayInfo, daysToGale, forecast, LAST_DAY, makeWeather, RUN_DAYS, SEASON_
 import {
   BASKET_MAX, BLIGHT_MAX, BLIGHT_SAFE, BLOOM_GOAL, canStoke, choose, clearHedge, deliver, endDay, fillOrder, give, giveable, stoke, STOVE_WARMTH, thisYear, today, tonight, walkCost, PACE, SHARP_GALE, FROST_MAX, FROST_PER_DAY,
   frostAhead, frostRelief, GALE_JUMP, GALE_JUMP_PER_BLIGHT, galeJump, growthToday, harvest, harvestYield, HEDGE_FLOOR, HEDGE_GROWTH,
-  HEDGE_YIELD, HEDGE_POLLEN, hedgeStands, hedgeAvailable, isRipe, newRun, PLANTERS_MAX, playCard, playsLeft, blockedReason, targetsFor, digging,
+  HEDGE_YIELD, HEDGE_POLLEN, hedgeStands, hedgeAvailable, isRipe, newRun, planAhead, PLANTERS_MAX, playCard, playsLeft, blockedReason, targetsFor, digging,
 } from '../src/garden.ts';
 import type { Planter, Run } from '../src/garden.ts';
-import { canFill, makeOffers, missing, orderBloom, REGULARS } from '../src/orders.ts';
+import { canFill, emptyLarder, makeOffers, missing, orderBloom, REGULARS } from '../src/orders.ts';
+import { galeTakes } from '../src/forecast.ts';
 import { mulberry32 } from '../src/rng.ts';
 import { HOUSE_IDS, HOUSES } from '../src/houses.ts';
 import type { StorageLike } from '../src/intro.ts';
@@ -333,6 +334,59 @@ test('a held order keeps through the Gale (nobody trades in it) and can be deliv
   assert.equal(run.stats.heldDeliveries, 1);
 });
 
+test('the Gale brings post: a seed draft, next year’s occasion, then the Thaw’s orders, which wait for the Thaw', () => {
+  const run = fresh(12);
+  run.frost = -1000;
+  const gale = SEASON_DAYS.thaw + SEASON_DAYS.summer;
+  advanceTo(run, gale - 1);
+  endDay(run);
+  assert.deepEqual(run.pending.map((c) => c.kind), ['draft']);
+  assert.ok(choose(run, 0));
+  assert.equal(run.hand.length, 5);
+  endDay(run);
+  assert.deepEqual(run.pending.map((c) => c.kind), ['occasion']);
+  const rule = thisYear(run)?.rule;
+  assert.ok(choose(run, 0));
+  assert.equal(planAhead(run)?.year, 2);
+  assert.equal(thisYear(run)?.rule, rule, 'the old year’s rule holds until the Thaw');
+  endDay(run);
+  assert.equal(run.pending.length, 0);
+  const ids = REGULARS.flatMap((r) => run.offers[r].map((o) => o.id));
+  assert.equal(ids.length, 6);
+  run.larder = { ...run.larder, ...Object.fromEntries(Object.keys(run.larder).map((g) => [g, 99])) };
+  assert.equal(fillOrder(run, ids[0]), false);
+  assert.deepEqual(giveable(run), {}, 'nothing is set aside before the Thaw');
+  endDay(run);
+  assert.equal(today(run).season, 'thaw');
+  assert.equal(run.pending.length, 0, 'the Thaw asks nothing again');
+  assert.deepEqual(REGULARS.flatMap((r) => run.offers[r].map((o) => o.id)), ids);
+  assert.ok(fillOrder(run, ids[0]));
+});
+
+test('a run saved in a Gale before it had post gets its draft, occasion and orders in the Thaw', () => {
+  const run = fresh(12);
+  run.frost = -1000;
+  advanceTo(run, YEAR_DAYS - 1);
+  delete run.catalogue;
+  run.years = run.years.filter((y) => y.year === 1);
+  for (const r of REGULARS) run.offers[r] = [];
+  endDay(run);
+  assert.deepEqual(run.pending.map((c) => c.kind), ['occasion', 'draft']);
+  for (const r of REGULARS) assert.equal(run.offers[r].length, 2);
+  assert.ok(choose(run, 0) && choose(run, 0));
+  assert.equal(run.hand.length, 5);
+});
+
+test('the last Gale ends the run and brings nothing', () => {
+  const run = fresh(12);
+  run.frost = -1000;
+  advanceTo(run, LAST_DAY);
+  run.bloom = 0;
+  endDay(run);
+  assert.equal(run.phase, 'lost');
+  assert.equal(run.pending.length, 0);
+});
+
 test('Patient village pays 2 more for an order held overnight', () => {
   const run = fresh();
   run.pages = ['patience'];
@@ -379,7 +433,7 @@ test('from High summer on, the Frost gauge knows where the Gale will leave it on
     for (let i = 0; i < 3; i += 1) endDay(run);
     assert.equal(today(run).season, 'gale');
     assert.equal(frostAhead(run), said, 'and still says so while it blows');
-    for (let i = 0; i < SEASON_DAYS.gale; i += 1) endDay(run);
+    for (let i = 0; i < SEASON_DAYS.gale; i += 1) { while (run.pending.length) choose(run, 0); endDay(run); }
     assert.equal(run.frost, said);
     assert.equal(frostAhead(run), null);
     // The last year has no Gale to live through: it tells the last evening.
@@ -397,13 +451,13 @@ test('the evening before a Gale says what will rot and spoil, and that is what d
   for (const seed of [4, 5, 6, 7]) {
     const run = fresh(seed);
     run.frost = -1000;
-    assert.deepEqual(tonight(run), { rots: [], spoils: 0 });
+    assert.partialDeepStrictEqual(tonight(run), { rots: [], spoils: 0 });
     advanceTo(run, SEASON_DAYS.thaw + SEASON_DAYS.summer - 1);
     run.blight = 0;
     run.weather[run.day] = 'fair';
     run.planters = [planter('wheat', 6), planter('wheat', 5), planter('wheat', 2), planter('sage', 6, { cloche: true })];
     run.larder = { grain: 2, flour: 3, herbs: 1, dried: 0, blooms: 0, pressed: 0 };
-    assert.deepEqual(tonight(run), { rots: [0, 1], spoils: 3 });
+    assert.partialDeepStrictEqual(tonight(run), { rots: [0, 1], spoils: 3 });
     endDay(run);
     assert.deepEqual([run.stats.rotted, run.stats.spoiled], [2, 3]);
     assert.deepEqual(run.planters.map((p) => p.crop), [null, null, 'wheat', 'sage']);
@@ -412,7 +466,32 @@ test('the evening before a Gale says what will rot and spoil, and that is what d
   sea.frost = -1000;
   advanceTo(sea, SEASON_DAYS.thaw - 1);
   sea.larder.herbs = 4;
-  assert.deepEqual(tonight(sea), { rots: [], spoils: 4 }, 'the salt air, at the end of the Thaw');
+  assert.partialDeepStrictEqual(tonight(sea), { rots: [], spoils: 4 }, 'the salt air, at the end of the Thaw');
+});
+
+test('the evening before a Gale names what Blight withers, and asks only when something can be saved', () => {
+  for (const seed of [4, 5, 6, 7]) {
+    const run = fresh(seed);
+    run.frost = -1000;
+    assert.equal(galeTakes(run), null, 'an ordinary day');
+    advanceTo(run, SEASON_DAYS.thaw + SEASON_DAYS.summer - 1);
+    run.weather[run.day] = 'fair';
+    run.blight = 2;
+    run.planters = [planter('wheat', 6), planter('wheat', 1), planter('sage', 0), planter('wheat', 0), planter('sage', 0, { cloche: true })];
+    run.larder = emptyLarder();
+    run.offers = {} as Run['offers'];
+    for (const id of REGULARS) run.offers[id] = [];
+    run.hand = [];
+    const night = tonight(run);
+    assert.deepEqual([night.rots, night.withers, night.growing], [[0], 2, [1, 2, 3]]);
+    assert.equal(galeTakes(run), null, 'nothing would help');
+    run.hand = ['compost', 'prune'];
+    const says = galeTakes(run);
+    assert.match(String(says), /1 ripe crop will rot and Blight will wither 2 growing crops\. Today you can still play .*Prune/);
+    run.frost = -1000;
+    endDay(run);
+    assert.equal(run.planters.filter((p) => p.crop).length, 2, 'one rotted, two withered');
+  }
 });
 
 test('Root cellar keeps fresh goods and Hardy stock spares one crop', () => {
@@ -441,18 +520,13 @@ test('the first morning deals a hand and asks nothing; the draft comes on day 2,
   assert.deepEqual([run.day, run.pending.map((c) => c.kind).join(), run.hand.length], [2, 'occasion', 5]);
 });
 
-test('a later year opens with two occasions, then a seed draft, the hand already dealt; the drafted card joins it', () => {
+test('the Gale before a later year asks: a seed draft with the hand already dealt, then one of two occasions', () => {
   const run = newRun(9);
   run.frost = -1000;
-  while (run.day < YEAR_DAYS) { while (run.pending.length) choose(run, 0); endDay(run); }
+  while (run.day < YEAR_DAYS - SEASON_DAYS.gale) { while (run.pending.length) choose(run, 0); endDay(run); }
   const tin = run.deck.length;
-  assert.deepEqual(run.pending.map((c) => c.kind), ['occasion', 'draft']);
+  assert.deepEqual(run.pending.map((c) => c.kind), ['draft']);
   assert.equal(run.hand.length, 4, 'the hand is there to choose by, with a place for the drafted card');
-  assert.equal(choose(run, null), false, 'an occasion must be chosen');
-  const offers = run.pending[0].options as { id: string }[];
-  assert.equal(offers.length, 2);
-  assert.ok(choose(run, 1));
-  assert.equal(thisYear(run)?.id, offers[1].id);
   const draft = run.pending[0].options as string[];
   assert.equal(new Set(draft).size, 3);
   assert.ok(draft.filter((id) => CARDS[id].kind === 'seed').length >= 2);
@@ -460,9 +534,15 @@ test('a later year opens with two occasions, then a seed draft, the hand already
   assert.ok(run.hand.includes(draft[0]));
   assert.ok(run.deck.includes(draft[0]));
   assert.deepEqual([run.hand.length, run.deck.length], [5, tin + 1]);
+  endDay(run);
+  assert.equal(choose(run, null), false, 'an occasion must be chosen');
+  const offers = run.pending[0].options as { id: string }[];
+  assert.equal(offers.length, 2);
+  assert.ok(choose(run, 1));
+  assert.equal(planAhead(run)?.id, offers[1].id);
 });
 
-test('drafts come every Thaw and High summer, occasions every year, never the same one or the same rule twice', () => {
+test('drafts come with every High summer and before every year, occasions every year, never the same one or the same rule twice', () => {
   const run = newRun(2);
   run.frost = -1000;
   let drafts = 0;

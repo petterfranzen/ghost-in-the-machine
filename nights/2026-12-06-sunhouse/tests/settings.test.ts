@@ -137,7 +137,7 @@ test('salt in the air: fresh goods spoil at the end of the Thaw and halfway thro
   run.frost = -1000;
   run.larder.herbs = 4;
   advanceTo(run, SEASON_DAYS.thaw - 1);
-  assert.deepEqual(tonight(run), { rots: [], spoils: 4 }, 'the evening before says so');
+  assert.partialDeepStrictEqual(tonight(run), { rots: [], spoils: 4 }, 'the evening before says so');
 
   // And once more halfway through High summer, which the sea wall never does.
   const half = SEASON_DAYS.thaw + SEASON_DAYS.summer / 2;
@@ -211,7 +211,11 @@ test('loose panes and bare beds: the Gale takes what the page said it would', ()
   advanceTo(run, SEASON_DAYS.thaw + SEASON_DAYS.summer - 1);
   run.planters.forEach((p, i) => { p.crop = i ? 'rye' : null; p.growth = 0; });
   run.larder = { grain: 0, flour: 0, herbs: 0, dried: 0, blooms: 0, pressed: 0 };
-  assert.ok(draw(run).replaceAll('\u00a0', ' ').includes(`Gale tonight: empty planters add ${BARE_FROST} Frost.`), 'the last evening warns');
+  run.blight = 2;
+  assert.ok(draw(run).replaceAll('\u00a0', ' ').includes(`Gale tonight: bare beds +${BARE_FROST} Frost, 2 wither.`), 'the last evening warns');
+  run.blight = 0;
+  assert.ok(draw(run).replaceAll('\u00a0', ' ').includes(`Gale tonight: empty planters add ${BARE_FROST} Frost.`), 'alone, in words');
+  run.blight = 2;
   const jump = galeJump(run);
   endDay(run);
   assert.ok(run.notes.some((n) => n.includes(`Frost +${jump}, ${BARE_FROST} of it through empty planters`)), run.notes.join(' '));

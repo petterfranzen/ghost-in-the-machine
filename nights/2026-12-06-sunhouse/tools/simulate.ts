@@ -20,7 +20,7 @@ import type { Good } from '../src/cards.ts';
 import { dayInfo, daysToGale, FORECAST_DAYS, LAST_DAY, makeWeather, YEARS } from '../src/calendar.ts';
 import {
   basketFull, blockedReason, BLIGHT_SAFE, BLOOM_GOAL, canDeliver, canStoke, choose, clearHedge, cropOf, deliver, deliveryBloom, digging, endDay, fillOrder, FROST_MAX,
-  FROST_PER_DAY, galeJump, give, giveable, growthToday, harvest, hedgeAvailable, isRipe, newRun, playCard, playCost, playsLeft, stoke, STOVE_WARMTH, targetsFor, thisYear, today, turnLoss, walkCost,
+  FROST_PER_DAY, galeJump, give, giveable, growthToday, harvest, hedgeAvailable, isRipe, newRun, planAhead, playCard, playCost, playsLeft, stoke, STOVE_WARMTH, targetsFor, thisYear, today, turnLoss, walkCost,
 } from '../src/garden.ts';
 import type { Run } from '../src/garden.ts';
 import { HOUSE_IDS } from '../src/houses.ts';
@@ -82,7 +82,7 @@ function shortfall(run: Run, style: Style): Record<string, number> {
   const d: Record<string, number> = { grain: 0, herbs: 0, blooms: 0 };
   const add = (goods: Goods, times: number): void => { for (const g in goods) d[FAMILY[g as Good]] += (goods[g as Good] ?? 0) * times; };
   for (const r of REGULARS) for (const o of run.offers[r]) add(o.wants, 1);
-  const y = thisYear(run);
+  const y = planAhead(run);
   if (y?.state === 'open' && style !== 'skip-occasions') { add(y.wants, 1); add(y.given, -1); }
   add(run.larder, -1);
   for (const p of run.planters) if (p.crop) add(cropOf(run, p.crop).yields, -0.8);
@@ -92,7 +92,7 @@ function shortfall(run: Run, style: Style): Record<string, number> {
 function processedWanted(run: Run, into: Good, style: Style): number {
   let n = 0;
   for (const r of REGULARS) for (const o of run.offers[r]) n += o.wants[into] ?? 0;
-  const y = thisYear(run);
+  const y = planAhead(run);
   if (y?.state === 'open' && style !== 'skip-occasions') n += (y.wants[into] ?? 0) - (y.given[into] ?? 0);
   return n;
 }
@@ -115,8 +115,9 @@ function cardScore(run: Run, index: number, target: number, style: Style, short:
   const p = run.planters[target];
   // Loose panes: cutting blight out in time is worth more than most cards.
   const airing = settingOn(run, 'panes') && info.season === 'summer' && toGale <= 4 && run.blight > run.blightFloor ? 1 : 0;
-  // Dug in beside a growing crop: a little less than Water, which can come again.
-  if (card.crop && p.crop) return p.growth + 1 + growthToday(run, p, run.weather[run.day]) >= cropOf(run, p.crop).days ? 2.4 : 1.2;
+  // Dug in beside a growing crop: for a play nothing better wants. Rated like Water, it
+  // crowds out Compost and Press, and the last three glasshouses are won 4 to 10 points less.
+  if (card.crop && p.crop) return p.growth + 1 + growthToday(run, p, run.weather[run.day]) >= cropOf(run, p.crop).days ? 1.3 : 0.95;
   if (card.crop) {
     const crop = cropOf(run, card.crop);
     const wanted = need(crop.yields, short);

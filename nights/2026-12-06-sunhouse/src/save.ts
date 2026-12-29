@@ -108,6 +108,7 @@ export function loadRun(storage: StorageLike | null): Run | null {
       && Object.entries(raw.strains).every(([crop, s]) => STRAINS[crop]?.some((x) => x.id === s))
       && REGULARS.every((r) => Array.isArray(raw.offers[r]) && raw.offers[r].every(order) && num(raw.stats.deliveredTo[r].count)) && raw.held.every((o) => order(o) && num(o.filledDay))
       && (raw.level === undefined || (num(raw.level) && Number.isInteger(raw.level) && raw.level >= 1))
+      && (raw.catalogue === undefined || num(raw.catalogue))
       && (raw.lastServed === undefined || raw.lastServed === null || REGULARS.includes(raw.lastServed))
       && raw.pending.every(choice) && Array.isArray(raw.notes) && raw.weather.length === RUN_DAYS && GOODS.every((g) => num(raw.larder[g])) && Object.values(raw.picked).every(num);
     if (!ok) return null;

@@ -5,7 +5,7 @@
 // every storage call is wrapped, so a private window, a blocked storage or a
 // throwing accessor just means it shows again next time.
 import { daysToGale, FORECAST_DAYS } from './calendar.ts';
-import { today, thisYear } from './garden.ts';
+import { canTrade, today, thisYear } from './garden.ts';
 import type { Run } from './garden.ts';
 import { canFill } from './orders.ts';
 
@@ -37,7 +37,7 @@ export interface Part {
   hides: boolean;
   step?: IntroStep;
 }
-const canFillOne = (run: Run): boolean => Object.values(run.offers).flat().some((o) => canFill(run.larder, o.wants));
+const canFillOne = (run: Run): boolean => canTrade(run) && Object.values(run.offers).flat().some((o) => canFill(run.larder, o.wants));
 export const PARTS: Part[] = [
   { id: 'village', hides: false, when: canFillOne,
     step: { target: 'village', title: 'An order you can fill', body: 'Tap it and it waits in your basket. The walk to deliver takes a play, however many you carry. Fresh goods spoil when a Gale comes; filled orders keep.' } },

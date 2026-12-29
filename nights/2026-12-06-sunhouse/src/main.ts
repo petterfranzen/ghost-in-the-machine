@@ -6,7 +6,7 @@ import type { Good } from './cards.ts';
 import { dayInfo } from './calendar.ts';
 import {
   basketFull, BASKET_MAX, blockedReason, choose, clearHedge, cropOf, deliver, deliveryBloom, digging, endDay, fillOrder, frostRelief, give, giveable, harvest, harvestYield,
-  hedgeAvailable, HEDGE_FLOOR, HEDGE_GROWTH, HEDGE_POLLEN, HEDGE_YIELD, isRipe, needsTarget, newRun, orderBloom, playCard, playsLeft, processMax, showBloom, stoke, STOVE_WARMTH, targetsFor, thisYear, today, walkCost, yearRule,
+  hedgeAvailable, HEDGE_FLOOR, HEDGE_GROWTH, HEDGE_POLLEN, HEDGE_YIELD, isRipe, needsTarget, newRun, orderBloom, planAhead, playCard, playsLeft, playsPerDay, processMax, showBloom, stoke, STOVE_WARMTH, targetsFor, thisYear, today, walkCost, yearRule,
 } from './garden.ts';
 import type { Choice, Run } from './garden.ts';
 import {
@@ -17,7 +17,7 @@ import { getStorage, hiddenParts, INTRO_STEPS, loadSeen, newParts, saveSeen } fr
 import { missing } from './orders.ts';
 import type { RegularId } from './orders.ts';
 import { hashSeed } from './rng.ts';
-import { endsTonight, frostSays, lastChance, waysToday } from './forecast.ts';
+import { endsTonight, frostSays, galeTakes, lastChance, waysToday } from './forecast.ts';
 import { levelToTry } from './levels.ts';
 import { FxLayer } from './motion.ts';
 import { esc, plateSize, renderShell } from './render.ts';
@@ -45,7 +45,7 @@ let rulesOpen = false;
 let pulse: string[] = [];
 // The level picked on the glasshouses page, and which order each regular's list
 // is showing on a phone.
-let orderPage: Partial<Record<RegularId, number>> = {};
+let passing = -1; // the day End the day was pressed on with every play unspent
 
 // The walkthrough is remembered when storage allows; otherwise only for this
 // visit, and the game works the same.
@@ -87,7 +87,7 @@ const seedFromUrl = (): number | null => {
   return raw ? hashSeed(raw) : null;
 };
 
-const view = (): View => ({ screen, run, sheet, toast, coach, selected, picked: pick !== null && run.pending[0] === offered ? pick : null, deckOpen, planOpen, rulesOpen, hidden: hiddenParts(run, seen), house, saved, pulse, best, level: picked, orderPage, finePointer: finePointer.matches, wide: wideView.matches, narrow: narrowView.matches, plate: plate() });
+const view = (): View => ({ screen, run, sheet, toast, coach, selected, picked: pick !== null && run.pending[0] === offered ? pick : null, deckOpen, planOpen, rulesOpen, hidden: hiddenParts(run, seen), house, saved, pulse, best, level: picked, passing: passing === run.day, finePointer: finePointer.matches, wide: wideView.matches, narrow: narrowView.matches, plate: plate() });
 
 // ---- rendering, keeping focus and scroll where they were
 
@@ -96,7 +96,7 @@ let returnTo: string | null = null; // where the focus was when a dialog opened
 
 function focusSelector(el: Element | null): string | null {
   if (!el || !root.contains(el)) return null;
-  for (const attr of ['data-card', 'data-planter', 'data-fill', 'data-deliver', 'data-pick', 'data-choose', 'data-house', 'data-level', 'data-onward', 'data-back', 'data-tip']) {
+  for (const attr of ['data-card', 'data-planter', 'data-fill', 'data-deliver', 'data-pick', 'data-choose', 'data-house', 'data-level', 'data-tip']) {
     const v = el.getAttribute(attr);
     if (v !== null) return `[${attr}="${CSS.escape(v)}"]`;
   }
@@ -109,6 +109,8 @@ function render(): void {
   const focusSel = focusSelector(document.activeElement);
   const scroller = root.querySelector('[data-scroll]') as HTMLElement | null;
   const scrollTop = scroller ? scroller.scrollTop : 0;
+  const sheets = root.querySelectorAll('[role="dialog"]');
+  const sheetTop = sheets[sheets.length - 1]?.scrollTop ?? 0;
   const strips = [...root.querySelectorAll('.regular__orders')].map((el) => el.scrollLeft);
   laidOut = `${wideView.matches}|${narrowView.matches}|${plate()}`;
   fx.before();
@@ -131,6 +133,7 @@ function render(): void {
   const dialogs = root.querySelectorAll('[role="dialog"]');
   const dialog = dialogs[dialogs.length - 1] as HTMLElement | undefined;
   const dialogKey = dialog ? `${screen}|${dialog.querySelector('h1')?.textContent ?? ''}` : '';
+  if (dialog && dialogKey === lastDialog) dialog.scrollTop = sheetTop; // picking an option leaves the sheet where it was
   if (dialog && !lastDialog) returnTo = focusSel;
   if (!dialog && lastDialog) {
     // Back to where it was; after a day's end, to the new hand.
@@ -173,7 +176,7 @@ function plainTip(key: string): Tip | null {
   switch (kind) {
     case 'card': return cardTipById(value, run.strains, run.pages);
     case 'stove': return STOVE_TIP;
-    case 'occasion': { const y = thisYear(run); return y ? occasionTip(y) : null; }
+    case 'occasion': { const y = (today(run).season === 'gale' && planAhead(run)) || thisYear(run); return y ? occasionTip(y) : null; }
     case 'bar': {
       const tip = barTip(value as BarName);
       const says = value === 'frost' ? frostSays(run).how : '';
@@ -455,6 +458,7 @@ function tapFill(id: number): void {
   if (run.pending.length || coach !== null) return;
   const o = Object.values(run.offers).flat().find((x) => x.id === id);
   if (!o) return;
+  if (today(run).season === 'gale') { setToast('The lanes are shut. You can fill it from the Thaw.'); render(); return; }
   if (basketFull(run)) { setToast(`The basket is full. Deliver first: it holds ${BASKET_MAX}.`); render(); return; }
   if (!fillOrder(run, id)) {
     const short = missing(run.larder, o.wants);
@@ -514,13 +518,21 @@ function askHedge(): void {
   render();
 }
 
-// The last evening of a run is never a surprise: if something could still be done
-// about it, say what, and ask.
+// A stray press should not cost a day: with every play unspent and a card to
+// play, the button asks on its own label first. A Gale's days are often let pass.
+const untouched = (r: Run): boolean => playsLeft(r) === playsPerDay(r) && today(r).season !== 'gale' && r.hand.some((_, i) => !blockedReason(r, i));
+
+// The last evening of a run is never a surprise, nor what a Gale takes: if
+// something could still be done about it, say what, and ask.
 function askEndDay(): void {
   if (run.pending.length || coach !== null) return;
-  if (!endsTonight(run) || !waysToday(run).length) { doEndDay(); return; }
   selected = null;
-  sheet = { title: 'Tonight ends the run', body: lastChance(run), action: 'data-end-confirm', actionLabel: 'End it anyway', back: 'Back to today' };
+  const ends = endsTonight(run) && waysToday(run).length > 0;
+  const takes = ends || endsTonight(run) ? null : galeTakes(run);
+  if (ends) sheet = { title: 'Tonight ends the run', body: lastChance(run), action: 'data-end-confirm', actionLabel: 'End it anyway', back: 'Back to today' };
+  else if (takes) sheet = { title: 'Before the Gale', body: takes, action: 'data-end-confirm', actionLabel: 'End the day', back: 'Back to today' };
+  else if (passing !== run.day && untouched(run)) passing = run.day;
+  else { doEndDay(); return; }
   render();
 }
 
@@ -592,29 +604,23 @@ function onClick(e: MouseEvent): void {
   const has = (attr: string): boolean => el.hasAttribute(attr);
   const num = (attr: string): number => Number(el.getAttribute(attr));
   if (caughtUp()) return;
+  if (!has('data-end')) passing = -1;
   // The second press of a double click must not end another day, nor take the
-  // packet that has just appeared under it.
-  if (['data-end', 'data-choose', 'data-skip-draft'].some(has)) {
+  // packet, the order or the button that has just appeared under it.
+  if (['data-end', 'data-choose', 'data-skip-draft', 'data-fill', 'data-deliver'].some(has)) {
     const now = performance.now();
     const again = now - turned < DOUBLE;
     turned = now;
     if (again) return;
   }
-  if (has('data-close')) return closeLayer();
+  if (has('data-close')) { turned = performance.now(); return closeLayer(); }
   if (has('data-start')) return begin();
   if (has('data-restart')) { house = run.house; picked = run.phase === 'won' ? levelToTry(house, run.level) : run.level; return begin(); }
   if (has('data-carry-on')) { if (saved) enter(saved); return; }
-  if (has('data-houses')) { screen = 'start'; saved = null; picked = levelFor(house, best); orderPage = {}; render(); return; }
-  if (has('data-house')) { const id = el.getAttribute('data-house') as HouseId; if (HOUSES[id] && isOpen(id, best)) { house = id; picked = levelFor(id, best); orderPage = {}; render(); } return; }
+  if (has('data-houses')) { screen = 'start'; saved = null; picked = levelFor(house, best); render(); return; }
+  if (has('data-house')) { const id = el.getAttribute('data-house') as HouseId; if (HOUSES[id] && isOpen(id, best)) { house = id; picked = levelFor(id, best); render(); } return; }
   if (has('data-level')) { picked = Math.min(Math.max(1, num('data-level')), levelFor(house, best)); render(); return; }
   if (has('data-level-rules')) { sheet = levelSheet(house, picked); render(); return; }
-  // The orders run sideways on a phone: the arrows walk the list, one at a time.
-  if (has('data-onward') || has('data-back')) {
-    const id = (el.getAttribute('data-onward') ?? el.getAttribute('data-back')) as RegularId;
-    orderPage[id] = (orderPage[id] ?? 0) + (has('data-onward') ? 1 : -1);
-    render();
-    return;
-  }
   if (has('data-coach-next')) { if (coach?.at != null && coach.at < INTRO_STEPS.length - 1) step(coach.at + 1); else finishCoach(); return; }
   if (has('data-coach-back')) { if (coach?.at) step(coach.at - 1); return; }
   if (has('data-coach-skip')) return finishCoach(true);

@@ -45,7 +45,7 @@ const DESKTOP = { viewport: { width: 1280, height: 800 } };
 const KNOWS = `localStorage.setItem('sunhouse.intro.v5', '["start","village","second","year","blight","stove","hedge","gale"]')`;
 // A turn, a choice: a second press within a double click's time is ignored on
 // purpose, so a quick player still leaves half a second between them.
-const TURNS = /data-(end|choose|skip-draft)/;
+const TURNS = /data-(end|choose|skip-draft|fill|deliver)|can-fill|\.held/;
 const DOUBLE = 470;
 async function click(page, selector) {
   if (TURNS.test(selector)) await page.waitForTimeout(DOUBLE);
@@ -60,10 +60,14 @@ async function take(page, tapFn, i = 0) {
   return true;
 }
 
-// End the day, and say yes if the page asks because the run would end with it.
+// End the day, and say yes if the page asks because the run would end with it or a
+// Gale takes what could be saved.
 let asked = 0;
+let passed = 0;
 async function endDay(page, tapFn) {
   await tapFn(page, '[data-end]');
+  // With nothing played the button asks once on its own label.
+  if (/^Skip\s\d\splays?\?$/.test(await text(page, '[data-end]'))) { passed += 1; await page.waitForTimeout(DOUBLE); await tapFn(page, '[data-end]'); }
   if (!(await count(page, '[data-end-confirm]'))) return;
   asked += 1;
   check(/Today you can still/.test(await text(page, '[data-sheet]')) && (await wholeSheet(page)) && (await page.evaluate(() => document.activeElement.matches('[data-close]'))), 'the question before a run ends does not say what could still be done, on one screen');
@@ -371,7 +375,7 @@ for (let day = 2; day < 60 && !ended; day += 1) {
   }
   if (/Gale/.test(await text(page, '.when__season'))) {
     sawGale = true;
-    check(/Shut in by the Gale/.test(await text(page, '.village')), 'the regulars still trade in a Gale');
+    check(!(await count(page, '.order:not(.is-shut), .held:not(.is-shut)')) && (/Shut in/.test(await text(page, '.village')) || (await count(page, '.order.is-shut, .held.is-shut')) > 0), 'the regulars still trade in a Gale');
   }
   await endDay(page, tap);
   if (await count(page, '[data-restart]')) ended = true;
@@ -513,6 +517,8 @@ async function playThrough(options, { days, wait, each }) {
     if ((await count(p, '.bed.is-empty')) && (await count(p, '[data-hand] .card--seed'))) { await press('[data-hand] .card--seed'); await press('.bed.is-target'); }
     if (await press('.order.can-fill')) { await p.waitForTimeout(950); await press('.held:not(.is-shut)'); }
     await press('[data-end]');
+    if (/^Skip/.test(await text(p, '[data-end]'))) await press('[data-end]');
+    await press('[data-end-confirm]');
   }
   while ((await press('[data-pick="0"]')) && (await press('[data-choose]')));
   await p.waitForTimeout(4300); // the message line's own time
@@ -535,6 +541,10 @@ check(still === slow, 'playing without motion gives another page');
   const { context, page: p } = await open(PHONE);
   await p.click('[data-start]');
   await p.waitForTimeout(200); // the first morning is drawn before the presses
+  // With both plays unspent the first press only asks, and a double click is still one press.
+  const asked = await p.evaluate(() => { for (let i = 0; i < 4; i += 1) document.querySelector('[data-end]').click(); return document.querySelector('.when__season').textContent; });
+  check(/1\/5/.test(asked) && /Skip/.test(await text(p, '[data-end]')), `a double press on the first morning led to "${asked}"`);
+  await p.waitForTimeout(600);
   const day = await p.evaluate(() => { for (let i = 0; i < 4; i += 1) { document.querySelector('[data-end]').click(); document.querySelector('[data-pick]')?.click(); document.querySelector('[data-choose]')?.click(); } return document.querySelector('.when__season').textContent; });
   await p.waitForTimeout(100); // the packets are drawn by now, and were not taken
   check(/2\/5/.test(day) && (await count(p, '[data-pick]')) === 3, `quick presses of End the day led to "${day}"`);
@@ -777,6 +787,7 @@ for (const options of [PHONE, DESKTOP, { ...PHONE, viewport: { width: 844, heigh
 await browser.close();
 server.close();
 
+check(passed > 0, 'End the day never asked before passing a day with nothing played');
 if (errors.length) { console.log('console errors:\n  ' + errors.join('\n  ')); process.exit(1); }
 if (fail.length) { console.log('FAILED:\n  ' + fail.join('\n  ')); process.exit(1); }
 console.log('smoke check passed: walkthrough (never covering its target, remembered, and fine without storage), the phone tally, news in the hint line, no name broken inside a word, glasshouses, occasions, strains, the plan and the draft, a saved run carried on, explanations by tap, hold, hover and focus, sowing by touch and keyboard, an order filled and delivered, a Gale, a run to its end and a new one by touch, every text fits, six and seven cards in two rows on a phone, at both sizes every planter, card, good and order in plain sight without scrolling, and motion that changes nothing, leaves nothing behind, never blocks and stays off when asked');
