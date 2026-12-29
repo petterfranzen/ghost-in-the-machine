@@ -52,8 +52,9 @@ export function cardTip(card: CardDef, strains: Strains = {}): Tip {
   let body = card.text;
   if (card.crop) body += ` ${cropAs(card.crop, strains).uses}`;
   const kind = card.kind === 'seed' ? 'Seed packet.' : card.kind === 'process' ? 'Processing.' : 'Practice.';
+  const spare = card.crop ? ' With every planter taken, dig it in beside a growing crop: that crop grows 1, once a crop.' : '';
   const strain = card.crop && !strains[card.crop] ? strainText(card.crop) : '';
-  return { title: card.name, body: `${kind} ${body}${strain}`, keywords: keywordsIn(`${body} ${card.crop ? 'growth' : ''}`) };
+  return { title: card.name, body: `${kind} ${body}${spare}${strain}`, keywords: keywordsIn(`${body} ${card.crop ? 'growth' : ''}`) };
 }
 
 // What a crop can still become, so a choice is never a surprise.
@@ -64,7 +65,7 @@ export const cardTipById = (id: string, strains: Strains = {}, pages: string[] =
 // The whole game on one page, behind the question mark.
 export const RULES: [string, string][] = [
   ['The goal', `${BLOOM_GOAL} Bloom before the third Gale arrives. If Frost reaches ${FROST_MAX} first, the run is lost.`],
-  ['A day', 'Two plays: a card, the walk to the village or the stove. Picking crops, filling orders and setting goods aside are free. In the evening crops grow with the weather, and unplayed cards make way for five new ones.'],
+  ['A day', 'Two plays: a card, the walk to the village or the stove. Picking crops, filling orders and setting goods aside are free. In the evening crops grow with the weather and you get five new cards. With every planter taken, a seed can be dug in once beside each crop: it grows 1.'],
   ['Goods', 'Grain, fresh herbs and cut blooms spoil when a Gale comes. Mill, Dry and Press cards make goods that keep and pay double.'],
   ['Orders', `Filled ones wait in your basket (room for ${BASKET_MAX}), also through a Gale. Delivering earns Bloom, takes off as much Frost and adds 1 Blight.`],
   ['Strains', `Pick the same crop ${STRAIN_AT} times and you choose what all of it becomes.`],

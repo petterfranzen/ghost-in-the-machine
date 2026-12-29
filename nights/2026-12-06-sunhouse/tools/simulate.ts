@@ -19,7 +19,7 @@ import { CARDS, cropAs, CROPS, PROCESSED_FROM, STRAINS } from '../src/cards.ts';
 import type { Good } from '../src/cards.ts';
 import { dayInfo, daysToGale, FORECAST_DAYS, LAST_DAY, makeWeather, YEARS } from '../src/calendar.ts';
 import {
-  basketFull, blockedReason, BLIGHT_SAFE, BLOOM_GOAL, canDeliver, canStoke, choose, clearHedge, cropOf, deliver, deliveryBloom, endDay, fillOrder, FROST_MAX,
+  basketFull, blockedReason, BLIGHT_SAFE, BLOOM_GOAL, canDeliver, canStoke, choose, clearHedge, cropOf, deliver, deliveryBloom, digging, endDay, fillOrder, FROST_MAX,
   FROST_PER_DAY, galeJump, give, giveable, growthToday, harvest, hedgeAvailable, isRipe, newRun, playCard, playCost, playsLeft, stoke, STOVE_WARMTH, targetsFor, thisYear, today, turnLoss, walkCost,
 } from '../src/garden.ts';
 import type { Run } from '../src/garden.ts';
@@ -115,6 +115,8 @@ function cardScore(run: Run, index: number, target: number, style: Style, short:
   const p = run.planters[target];
   // Loose panes: cutting blight out in time is worth more than most cards.
   const airing = settingOn(run, 'panes') && info.season === 'summer' && toGale <= 4 && run.blight > run.blightFloor ? 1 : 0;
+  // Dug in beside a growing crop: a little less than Water, which can come again.
+  if (card.crop && p.crop) return p.growth + 1 + growthToday(run, p, run.weather[run.day]) >= cropOf(run, p.crop).days ? 2.4 : 1.2;
   if (card.crop) {
     const crop = cropOf(run, card.crop);
     const wanted = need(crop.yields, short);
@@ -306,7 +308,7 @@ function skilledDay(run: Run, looks: number, n: Tally): void {
     run.hand.forEach((id, i) => {
       if (blockedReason(run, i)) return;
       let targets = CARDS[id].target === 'none' ? [-1] : targetsFor(run, i);
-      if (CARDS[id].target === 'empty') targets = [targets.find((t) => run.planters[t].hedge), targets.find((t) => !run.planters[t].hedge)].filter((t) => t !== undefined);
+      if (CARDS[id].target === 'empty' && !digging(run, i)) targets = [targets.find((t) => run.planters[t].hedge), targets.find((t) => !run.planters[t].hedge)].filter((t) => t !== undefined);
       for (const t of targets) {
         const key = `${id}>${CARDS[id].target === 'hand' ? run.hand[t] : t}`;
         if (!seen.has(key)) moves.push([(r) => { playCard(r, i, t); }, 'plays']);

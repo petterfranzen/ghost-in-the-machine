@@ -10,7 +10,7 @@ import { dayInfo, daysToGale, forecast, LAST_DAY, makeWeather, RUN_DAYS, SEASON_
 import {
   BASKET_MAX, BLIGHT_MAX, BLIGHT_SAFE, BLOOM_GOAL, canStoke, choose, clearHedge, deliver, endDay, fillOrder, give, giveable, stoke, STOVE_WARMTH, thisYear, today, tonight, walkCost, PACE, SHARP_GALE, FROST_MAX, FROST_PER_DAY,
   frostAhead, frostRelief, GALE_JUMP, GALE_JUMP_PER_BLIGHT, galeJump, growthToday, harvest, harvestYield, HEDGE_FLOOR, HEDGE_GROWTH,
-  HEDGE_YIELD, HEDGE_POLLEN, hedgeStands, hedgeAvailable, isRipe, newRun, PLANTERS_MAX, playCard, playsLeft, blockedReason, targetsFor,
+  HEDGE_YIELD, HEDGE_POLLEN, hedgeStands, hedgeAvailable, isRipe, newRun, PLANTERS_MAX, playCard, playsLeft, blockedReason, targetsFor, digging,
 } from '../src/garden.ts';
 import type { Planter, Run } from '../src/garden.ts';
 import { canFill, makeOffers, missing, orderBloom, REGULARS } from '../src/orders.ts';
@@ -246,6 +246,30 @@ test('Water gives 2 growth on a rainy day', () => {
   run.weather[run.day] = 'rain';
   playCard(run, 0, 0);
   assert.equal(run.planters[0].growth, 2);
+});
+
+test('with every planter taken a seed is dug in beside a growing crop: it grows 1, once', () => {
+  const run = fresh();
+  run.planters = [planter('wheat', 0), planter('wheat', CROPS.wheat.days), planter('wheat', 1), planter(null)];
+  run.hand = ['sage', 'sage', 'sage'];
+  assert.ok(!digging(run, 0));
+  assert.deepEqual(targetsFor(run, 0), [3], 'an empty planter comes first');
+  assert.ok(!playCard(run, 0, 0));
+  run.planters[3] = planter('wheat', 1);
+  assert.ok(digging(run, 0));
+  assert.deepEqual(targetsFor(run, 0), [0, 2, 3], 'not the ripe one');
+  assert.ok(playCard(run, 0, 0));
+  assert.deepEqual([run.planters[0].crop, run.planters[0].growth, run.planters[0].dug], ['wheat', 1, true]);
+  assert.deepEqual([run.hand.length, run.discard.includes('sage'), playsLeft(run)], [2, true, 1]);
+  assert.deepEqual(targetsFor(run, 0), [2, 3], 'once a crop');
+  for (const p of run.planters) p.dug = true;
+  assert.match(blockedReason(run, 0) ?? '', /Harvest one first/);
+  run.planters[1] = planter('wheat', 0, { dug: true });
+  assert.match(blockedReason(run, 0) ?? '', /each crop has had its seed/);
+  // A new crop has not had one.
+  run.planters[1] = planter('wheat', CROPS.wheat.days, { dug: true });
+  assert.ok(harvest(run, 1));
+  assert.ok(!run.planters[1].dug);
 });
 
 test('Compost lowers Blight and takes another card out of the deck for good', () => {

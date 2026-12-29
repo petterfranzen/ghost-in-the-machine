@@ -52,6 +52,24 @@ async function click(page, selector) {
   await page.click(selector);
 }
 
+// A choice takes two presses: one picks an option, the button below takes it.
+async function take(page, tapFn, i = 0) {
+  if (!(await count(page, '[data-pick]'))) return false;
+  await tapFn(page, `[data-pick="${i}"]`);
+  await tapFn(page, '[data-choose]');
+  return true;
+}
+
+// End the day, and say yes if the page asks because the run would end with it.
+let asked = 0;
+async function endDay(page, tapFn) {
+  await tapFn(page, '[data-end]');
+  if (!(await count(page, '[data-end-confirm]'))) return;
+  asked += 1;
+  check(/Today you can still/.test(await text(page, '[data-sheet]')) && (await wholeSheet(page)) && (await page.evaluate(() => document.activeElement.matches('[data-close]'))), 'the question before a run ends does not say what could still be done, on one screen');
+  await tapFn(page, '[data-end-confirm]');
+}
+
 async function open(options, init = KNOWS) {
   const context = await browser.newContext(options);
   if (init) await context.addInitScript(init);
@@ -177,7 +195,7 @@ const leftovers = (page) => page.evaluate(() => document.querySelectorAll('.air 
 
 // Make the opening choices: an almanac page, then a seed packet.
 async function makeChoices(page, tapFn) {
-  for (let i = 0; i < 3 && (await count(page, '[data-choose]')); i += 1) await tapFn(page, '[data-choose="0"]');
+  for (let i = 0; i < 3 && (await count(page, '[data-pick]')); i += 1) await take(page, tapFn);
 }
 
 // The box of a walkthrough step or a later note never hides what it explains.
@@ -216,7 +234,7 @@ check(await page.evaluate(() => {
 check(/Bloom 0\/120/.test((await text(page, '.tally')).replace(/\s+/g, ' ')) && (await page.locator('.tally').isVisible()), 'no tally of the gauges under the header on a phone');
 
 // The first morning has a hand and no choice to make, and shows only what matters yet.
-check((await count(page, '[data-choose]')) === 0 && (await count(page, '[data-hand] .card')) === 5, 'the first morning does not start with a hand');
+check((await count(page, '[data-pick]')) === 0 && (await count(page, '[data-hand] .card')) === 5, 'the first morning does not start with a hand');
 check((await count(page, '.ribbon')) === 2 && (await count(page, '[data-hedge], .occasion, [data-stoke]')) === 0 && (await count(page, '.order')) === 3, 'the first morning shows more than it needs');
 for (const what of await layout(page, true)) check(false, `390px, the first morning: ${what}`);
 // The rules on one page, for whoever asks.
@@ -224,21 +242,21 @@ await tap(page, '[data-help]');
 check(/third Gale arrives/.test(await text(page, '.sheet--rules')) && (await wholeSheet(page)), 'the question mark does not open the rules on one screen');
 await tap(page, '[data-close]');
 // Day 2 brings the draft, day 3 the two occasions.
-await tap(page, '[data-end]');
+await endDay(page, tap);
 check((await count(page, '.sheet--choice .card')) === 3, 'the seed draft does not offer three packets');
 check((await count(page, '[data-skip-draft]')) === 1, 'the seed draft cannot be left');
 await page.waitForTimeout(700);
 await page.screenshot({ path: join(HERE, 'phone-draft.png') });
 check(await wholeSheet(page), 'the seed draft needs scrolling at 390x844');
 check((await brokenWords(page)).length === 0, `packet names break inside a word at 390px: ${(await brokenWords(page)).join(' | ')}`);
-await tap(page, '[data-choose="0"]');
+await take(page, tap);
 check((await count(page, '[data-hand] .card')) === 5, 'the hand is not five cards');
-await tap(page, '[data-end]');
+await endDay(page, tap);
 await page.waitForTimeout(700);
 check((await count(page, '.invite')) === 2, 'the year does not open with two occasions');
 await page.screenshot({ path: join(HERE, 'phone-year.png') });
 check(await wholeSheet(page), 'the choice of occasion needs scrolling at 390x844');
-await tap(page, '[data-choose="1"]');
+await take(page, tap, 1);
 check((await text(page, '.coach h1')) === 'The year’s occasion' && !(await coachCovers(page)), 'the occasion does not say what it is when it first shows');
 await tap(page, '[data-coach-next]');
 check((await count(page, '.bed[data-planter]')) === 4, 'there are not four planters');
@@ -320,8 +338,8 @@ for (let day = 2; day < 60 && !ended; day += 1) {
     await tap(page, '.bed.is-ripe');
     if (await count(page, '.sheet--strain')) {
       strain = true;
-      check((await count(page, '[data-choose]')) === 2 && (await wholeSheet(page)), 'a changing crop does not offer two strains on one screen');
-      await tap(page, '[data-choose="0"]');
+      check((await count(page, '[data-pick]')) === 2 && (await wholeSheet(page)), 'a changing crop does not offer two strains on one screen');
+      await take(page, tap);
     }
     await readNotes();
   }
@@ -355,7 +373,7 @@ for (let day = 2; day < 60 && !ended; day += 1) {
     sawGale = true;
     check(/Shut in by the Gale/.test(await text(page, '.village')), 'the regulars still trade in a Gale');
   }
-  await tap(page, '[data-end]');
+  await endDay(page, tap);
   if (await count(page, '[data-restart]')) ended = true;
 }
 check(notes.size >= 5, `only ${notes.size} parts explained themselves: ${[...notes].join(', ')}`);
@@ -390,12 +408,12 @@ await blocked.context.close();
 
 const { context: wide, page: desk } = await open(DESKTOP);
 await desk.click('[data-start]');
-await click(desk, '[data-end]');
-for (let i = 0; i < 3 && (await count(desk, '[data-choose]')); i += 1) {
+await endDay(desk, click);
+for (let i = 0; i < 3 && (await count(desk, '[data-pick]')); i += 1) {
   // A choice says everything on itself, so hovering one covers nothing.
-  for (const c of await desk.locator('[data-choose]').all()) { await c.hover(); check(!(await desk.locator('#tip').isVisible()), 'a tooltip opened over a choice'); }
+  for (const c of await desk.locator('[data-pick]').all()) { await c.hover(); check(!(await desk.locator('#tip').isVisible()), 'a tooltip opened over a choice'); }
   check(await wholeSheet(desk), 'a choice needs scrolling at 1280x800');
-  await click(desk, '[data-choose="0"]');
+  await take(desk, click);
 }
 await desk.mouse.move(5, 5);
 await desk.hover('[data-tip="bar:blight"]');
@@ -418,11 +436,11 @@ await desk.focus('.bed.is-target');
 await desk.keyboard.press('Enter');
 check((await count(desk, '.bed.is-empty')) === 2, 'Enter on a glowing planter did not sow it');
 await desk.keyboard.press('Escape');
-await click(desk, '[data-end]');
+await endDay(desk, click);
 await desk.waitForTimeout(150);
 check(/day 3\//.test(await text(desk, '.when__season')), 'End the day did not move to day 3');
 check(await desk.evaluate(() => { document.querySelector('[data-end]').focus(); return document.activeElement.closest('[role="dialog"]') !== null; }), 'the page under a dialog can be reached');
-await click(desk, '[data-choose="0"]');
+await take(desk, click);
 check(await desk.evaluate(() => document.activeElement.matches('[data-card]')), 'after a choice the focus does not go to the hand');
 await desk.mouse.move(5, 5);
 await desk.screenshot({ path: join(HERE, 'desktop.png') });
@@ -436,8 +454,8 @@ check((await unreachable(desk)).length === 0, `controls covered at 1280px: ${(aw
 check(await desk.evaluate(() => [...document.fonts].some((f) => f.family.includes('Fraunces') && f.status === 'loaded') && [...document.fonts].some((f) => f.family.includes('Alegreya') && f.status === 'loaded')), 'the two typefaces did not load');
 check((await count(desk, '[data-end]')) === 1, 'there is not exactly one End the day button');
 for (let day = 3; day < 15 && !(await count(desk, '[data-restart]')); day += 1) {
-  while (await count(desk, '.bed.is-ripe')) { await desk.click('.bed.is-ripe'); while (await count(desk, '[data-choose]')) await click(desk, '[data-choose="0"]'); }
-  for (let i = 0; i < 3 && (await count(desk, '[data-choose]')); i += 1) await click(desk, '[data-choose="0"]');
+  while (await count(desk, '.bed.is-ripe')) { await desk.click('.bed.is-ripe'); while (await count(desk, '[data-pick]')) await take(desk, click); }
+  for (let i = 0; i < 3 && (await count(desk, '[data-pick]')); i += 1) await take(desk, click);
   if (day === 7 && (await count(desk, '[data-hedge]'))) { await desk.click('[data-hedge]'); await desk.click('[data-hedge-confirm]'); check((await count(desk, '[data-planter]')) === 5, 'cutting the hedge did not add a planter'); }
   const seed = await desk.$$eval('[data-hand] .card', (cards) => cards.findIndex((c) => c.classList.contains('card--seed')));
   if (seed >= 0 && (await count(desk, '.bed.is-empty'))) {
@@ -449,7 +467,7 @@ for (let day = 3; day < 15 && !(await count(desk, '[data-restart]')); day += 1) 
   if (await count(desk, '.order.can-fill')) await desk.click('.order.can-fill');
   await desk.mouse.move(5, 5);
   for (const what of await layout(desk, false)) check(false, `1280px, day ${day}: ${what}`);
-  await click(desk, '[data-end]');
+  await endDay(desk, click);
 }
 await wide.close();
 
@@ -466,15 +484,15 @@ for (const [width, height] of [[390, 664], [360, 740], [844, 390], [1280, 720], 
   await look('first page');
   await p.click('[data-start]');
   for (let day = 0; day < 8; day += 1) {
-    while (await count(p, '[data-choose]')) { await p.waitForTimeout(DOUBLE); await p.evaluate(() => document.querySelector('[data-choose]').click()); }
+    while (await count(p, '[data-pick]')) { await p.waitForTimeout(DOUBLE); await p.evaluate(() => { document.querySelector('[data-pick]').click(); document.querySelector('[data-choose]').click(); }); }
     await p.waitForTimeout(1000); // the night's own time
     await look(`day ${day + 1}`);
     if (width >= 900) for (const what of await layout(p, false)) check(false, `${at}, day ${day + 1}: ${what}`);
     check(await p.evaluate(() => [...document.querySelectorAll('.bed__box, .bed__label, [data-hand] .card, [data-end]')].every((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 1; })), `${at}, day ${day + 1}: a planter or a card is off the screen`);
     if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${at}-${day + 1}.png` });
     await p.evaluate(() => { const press = (x) => { const el = document.querySelector(x); el?.click(); return !!el; }; press('.bed.is-ripe'); for (let i = 0; i < 2; i += 1) if (document.querySelector('.bed.is-empty') && press('[data-hand] .card--seed')) press('.bed.is-target'); press('.can-fill'); });
-    while (await count(p, '[data-choose]')) { await p.waitForTimeout(DOUBLE); await p.evaluate(() => document.querySelector('[data-choose]').click()); }
-    await click(p, '[data-end]');
+    while (await count(p, '[data-pick]')) { await p.waitForTimeout(DOUBLE); await p.evaluate(() => { document.querySelector('[data-pick]').click(); document.querySelector('[data-choose]').click(); }); }
+    await endDay(p, click);
   }
   await context.close();
 }
@@ -489,14 +507,14 @@ async function playThrough(options, { days, wait, each }) {
   // Straight through the page's own click handler: a player faster than any.
   const press = async (sel) => { if (TURNS.test(sel) && (await count(p, sel))) await p.waitForTimeout(DOUBLE); const hit = await p.evaluate((s) => { const el = document.querySelector(s); el?.click(); return !!el; }, sel); if (hit) { if (each) await each(p, sel); if (wait) await p.waitForTimeout(wait); } return hit; };
   for (let day = 0; day < days; day += 1) {
-    while (await press('[data-choose="0"]'));
-    while (await press('.bed.is-ripe')) while (await press('[data-choose="0"]'));
+    while ((await press('[data-pick="0"]')) && (await press('[data-choose]')));
+    while (await press('.bed.is-ripe')) while ((await press('[data-pick="0"]')) && (await press('[data-choose]')));
     await press('[data-give]');
     if ((await count(p, '.bed.is-empty')) && (await count(p, '[data-hand] .card--seed'))) { await press('[data-hand] .card--seed'); await press('.bed.is-target'); }
-    if (await press('.order.can-fill')) await press('.held:not(.is-shut)');
+    if (await press('.order.can-fill')) { await p.waitForTimeout(950); await press('.held:not(.is-shut)'); }
     await press('[data-end]');
   }
-  while (await press('[data-choose="0"]'));
+  while ((await press('[data-pick="0"]')) && (await press('[data-choose]')));
   await p.waitForTimeout(4300); // the message line's own time
   const page = await p.evaluate(() => document.getElementById('app').innerHTML);
   check((await moving(p)) === 0, `${await moving(p)} animations never ended`);
@@ -517,13 +535,13 @@ check(still === slow, 'playing without motion gives another page');
   const { context, page: p } = await open(PHONE);
   await p.click('[data-start]');
   await p.waitForTimeout(200); // the first morning is drawn before the presses
-  const day = await p.evaluate(() => { for (let i = 0; i < 4; i += 1) { document.querySelector('[data-end]').click(); document.querySelector('[data-choose]')?.click(); } return document.querySelector('.when__season').textContent; });
+  const day = await p.evaluate(() => { for (let i = 0; i < 4; i += 1) { document.querySelector('[data-end]').click(); document.querySelector('[data-pick]')?.click(); document.querySelector('[data-choose]')?.click(); } return document.querySelector('.when__season').textContent; });
   await p.waitForTimeout(100); // the packets are drawn by now, and were not taken
-  check(/2\/5/.test(day) && (await count(p, '[data-choose]')) === 3, `quick presses of End the day led to "${day}"`);
-  await tap(p, '[data-choose="0"]');
-  await click(p, '[data-end]');
-  await tap(p, '[data-choose="0"]');
-  await click(p, '[data-end]');
+  check(/2\/5/.test(day) && (await count(p, '[data-pick]')) === 3, `quick presses of End the day led to "${day}"`);
+  await take(p, tap);
+  await endDay(p, click);
+  await take(p, tap);
+  await endDay(p, click);
   // Mid-flight, every control still answers to a tap.
   check((await moving(p)) > 0 && (await unreachable(p)).length === 0, 'the moving night gets in the way of a control');
   await context.close();
@@ -549,7 +567,8 @@ for (const [frost, win, says] of [[5, false, 'The third Gale came'], [29, false,
   await p.click('[data-carry-on]');
   check(/The last day/.test(await text(p, '.hint')), 'the last day does not say that it is the last');
   if (again) { await p.reload({ waitUntil: 'load' }); await p.click('[data-carry-on]'); }
-  await click(p, win ? '[data-deliver]' : '[data-end]');
+  if (win) await click(p, '[data-deliver]');
+  else await endDay(p, click);
   check((await count(p, '.sheet--end')) === 1 && (await text(p, '.sheet--end')).includes(says), `the last day${again ? ' after a reload' : ''} does not end with "${says}"`);
   await p.click('[data-restart]');
   check((await count(p, '[data-hand] .card')) === 5, 'no new run after the last day');
@@ -584,7 +603,8 @@ const endSheetFit = (page) => page.evaluate(() => {
 for (const [width, height] of [[390, 844], [320, 568]]) for (const [frost, win] of [[29, false], [5, true]]) {
   const { context, page: p } = await open({ viewport: { width, height }, hasTouch: true, isMobile: true }, `${KNOWS}; window.__frost = ${frost}; ${saver}`);
   await p.click('[data-carry-on]');
-  await click(p, win ? '[data-deliver]' : '[data-end]');
+  if (win) await click(p, '[data-deliver]');
+  else await endDay(p, click);
   const fit = await endSheetFit(p);
   check(fit.buttons.length === 2, `the end page at ${width}x${height} has ${fit.buttons.length} buttons`);
   for (const b of fit.buttons) check(b.top >= -1 && b.bottom <= height + 1 && b.left >= -1 && b.right <= width + 1,
@@ -607,8 +627,8 @@ for (const [width, height] of [[390, 844], [320, 568]]) for (const [frost, win] 
   check((await table(a)) === (await table(b)), 'a second tab does not open the same run');
   for (let turn = 0; turn < 6; turn += 1) {
     const [one, two] = turn % 2 ? [a, b] : [b, a];
-    await click(one, '[data-end]');
-    while (await count(one, '[data-choose]')) await click(one, '[data-choose="0"]');
+    await endDay(one, click);
+    while (await count(one, '[data-pick]')) await take(one, click);
     await two.waitForTimeout(150);
     check((await table(a)) === (await table(b)), `the two tabs differ after day ${turn + 1}`);
   }
@@ -616,7 +636,7 @@ for (const [width, height] of [[390, 844], [320, 568]]) for (const [frost, win] 
   // its first press, and does not save its old day over the new one.
   await a.evaluate(() => { const run = JSON.parse(localStorage.getItem('sunhouse.run.v4')); run.bloom = 77; Storage.prototype.setItem.call(localStorage, 'sunhouse.run.v4', JSON.stringify(run)); });
   await b.waitForTimeout(100);
-  await click(a, '[data-end]');
+  await endDay(a, click);
   check((await firstNumber(a, '.ribbon--bloom .ribbon__value')) === 77, 'a tab left behind saved over the other');
   // The run ends in one tab: the other goes back to the first page, and a new run there is not lost.
   await a.evaluate(() => localStorage.setItem('sunhouse.run.v4', 'null'));
@@ -624,7 +644,7 @@ for (const [width, height] of [[390, 844], [320, 568]]) for (const [frost, win] 
   check((await count(b, '[data-start]')) === 1 && (await count(b, '[data-carry-on]')) === 0, 'a run that ended in one tab goes on in the other');
   await b.click('[data-start]');
   await a.waitForTimeout(150);
-  await click(a, '[data-end]');
+  await endDay(a, click);
   await b.waitForTimeout(150);
   check((await table(a)) === (await table(b)), 'the tabs part after a new run');
   await context.close();

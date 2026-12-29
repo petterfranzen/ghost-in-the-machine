@@ -61,6 +61,7 @@ export interface Planter {
   last: string | null; // what grew here before
   tired: boolean; // sown where the same crop last grew
   straw: boolean; // the last crop left its straw: the next one is mulched
+  dug?: boolean; // a seed has been dug in beside this crop (saves from before that have no flag)
 }
 
 export type Choice =
@@ -134,7 +135,7 @@ export interface Run {
 }
 
 const emptyPlanter = (hedge = false): Planter => ({
-  crop: null, growth: 0, mulch: false, cloche: false, fed: 0, hedge, last: null, tired: false, straw: false,
+  crop: null, growth: 0, mulch: false, cloche: false, fed: 0, hedge, last: null, tired: false, straw: false, dug: false,
 });
 // Empty a planter, remembering what grew there.
 const clear = (p: Planter, straw = false): void => { Object.assign(p, emptyPlanter(p.hedge), { last: p.crop ?? p.last, straw }); };
@@ -222,12 +223,21 @@ export function playCost(run: Run, id: string): number {
   return crop && cropOf(run, crop).free ? 0 : 1;
 }
 
+// With every planter taken, a seed can still be dug in beside a growing crop,
+// once a crop: it feeds the ground and that crop grows a day.
+export const DIG_GROWTH = 1;
+const canDigIn = (run: Run, p: Planter): boolean => isGrowing(run, p) && !p.dug;
+export const digging = (run: Run, index: number): boolean =>
+  CARDS[run.hand[index]]?.target === 'empty' && !run.planters.some((p) => p.crop === null);
+
 // Why a card cannot be played right now, or null when it can.
 export function blockedReason(run: Run, index: number): string | null {
   const card = CARDS[run.hand[index]];
   if (!card || busy(run)) return 'Not now.';
   if (playsLeft(run) < playCost(run, card.id)) return 'No plays left today. End the day.';
-  if (card.target === 'empty' && !run.planters.some((p) => p.crop === null)) return 'Every planter is full. Harvest one first.';
+  if (digging(run, index) && !run.planters.some((p) => canDigIn(run, p))) {
+    return run.planters.some((p) => isRipe(run, p)) ? 'Every planter is full. Harvest one first.' : 'Every planter is full, and each crop has had its seed dug in.';
+  }
   if (card.target === 'crop' && !run.planters.some((p) => isGrowing(run, p))) return 'Nothing is growing to tend.';
   if (card.process && run.larder[card.process] === 0) return `You have no ${card.process === 'herbs' ? 'fresh herbs' : card.process === 'blooms' ? 'cut blooms' : 'grain'} to ${card.name.toLowerCase()}.`;
   if (card.id === 'prune' && run.blight <= run.blightFloor) return 'There is no blight to cut out.';
@@ -238,7 +248,8 @@ export function blockedReason(run: Run, index: number): string | null {
 export function targetsFor(run: Run, index: number): number[] {
   const card = CARDS[run.hand[index]];
   if (!card) return [];
-  if (card.target === 'empty') return run.planters.flatMap((p, i) => (p.crop === null ? [i] : []));
+  const dig = digging(run, index);
+  if (card.target === 'empty') return run.planters.flatMap((p, i) => ((dig ? canDigIn(run, p) : p.crop === null) ? [i] : []));
   if (card.target === 'crop') return run.planters.flatMap((p, i) => (isGrowing(run, p) ? [i] : []));
   if (card.target === 'hand') return run.hand.flatMap((_, i) => (i !== index ? [i] : []));
   return [];
@@ -271,7 +282,10 @@ export function playCard(run: Run, index: number, target = -1): boolean {
       break;
     }
     default:
-      if (card.kind === 'seed') {
+      if (card.kind === 'seed' && planter.crop) {
+        planter.growth += DIG_GROWTH;
+        planter.dug = true;
+      } else if (card.kind === 'seed') {
         Object.assign(planter, emptyPlanter(planter.hedge), { crop: card.crop, last: planter.last, tired: planter.last === card.crop, mulch: planter.straw });
       }
       if (card.process) {

@@ -3,8 +3,8 @@
 // glasshouse climbs a ladder of its own. Old saves are level 1 runs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SEASON_DAYS } from '../src/calendar.ts';
-import { bareFrost, BLOOM_GOAL, choose, deliver, deliveryBloom, endDay, fillOrder, frostAhead, FROST_MAX, GALE_JUMP_PER_BLIGHT, galeJump, newRun, orderBloom, playsLeft, today, tonight, walkCost } from '../src/garden.ts';
+import { LAST_DAY, SEASON_DAYS } from '../src/calendar.ts';
+import { bareFrost, BLOOM_GOAL, choose, deliver, deliveryBloom, endDay, fillOrder, frostAhead, FROST_MAX, GALE_JUMP_PER_BLIGHT, galeJump, newRun, orderBloom, playsLeft, playsPerDay, stoke, today, tonight, walkCost } from '../src/garden.ts';
 import type { Run } from '../src/garden.ts';
 import { PARTS } from '../src/intro.ts';
 import type { StorageLike } from '../src/intro.ts';
@@ -15,7 +15,7 @@ import type { HouseId } from '../src/houses.ts';
 import { plateSize, renderShell } from '../src/render.ts';
 import type { View } from '../src/render.ts';
 import { addBest, BEST_KEY, levelFor, loadBest, loadRun, RUN_KEY, saveRun, winsOf, WINS_KEY } from '../src/save.ts';
-import { carry, frostSays, losing, rescue } from '../src/forecast.ts';
+import { carry, endsTonight, freezesTonight, frostSays, losing, rescue, stoveAlone, tonightAdds, waysToday } from '../src/forecast.ts';
 import { inRun, KEYWORDS, levelSheet, orderTip, regularTip, RULES, ruleLines, tipIn } from '../src/glossary.ts';
 import { offerOccasions } from '../src/year.ts';
 import { makeOffers, REGULARS } from '../src/orders.ts';
@@ -45,7 +45,7 @@ const shelf = (): StorageLike & { data: Map<string, string> } => {
 };
 
 function draw(run: Run, over: Partial<View> = {}): string {
-  return renderShell({ screen: run.phase, run, sheet: null, toast: null, coach: null, selected: null, deckOpen: false, pulse: [], finePointer: true, wide: true, plate: plateSize(1280, 800), ...over });
+  return renderShell({ screen: run.phase, run, sheet: null, toast: null, coach: null, picked: null, selected: null, deckOpen: false, pulse: [], finePointer: true, wide: true, plate: plateSize(1280, 800), ...over });
 }
 
 
@@ -339,7 +339,10 @@ function summer(frost: number, blight: number, blooms: number[], day = SEASON_DA
 test('the Frost gauge: what it says about the basket, case by case', () => {
   const says = (frost: number, blight: number, blooms: number[]): string => frostSays(summer(frost, blight, blooms)).text;
   assert.equal(says(4, 0, []), '25 after the Gale');
-  assert.equal(says(12, 0, []), '33 without more deliveries');
+  // The stove alone would do, and further on it would not: how long there is.
+  assert.equal(says(12, 0, []), '33, or 21 with the stove');
+  assert.equal(says(22, 0, []), '43 unless you do more');
+  assert.match(frostSays(summer(22, 0, [])).how, /There are \d+ days, today included, before the Gale lands\. It takes new deliveries, the stove/);
   // Safe as it is, and lost if the basket goes: nothing to take off, three more Blight.
   assert.equal(says(0, 1, [3, 3, 3]), '24, but 33 if you deliver');
   assert.equal(frostSays(summer(0, 1, [3, 3, 3])).fatal, false);
@@ -360,8 +363,11 @@ test('the Frost gauge: what it says about the basket, case by case', () => {
   assert.equal(one.text, '34, or 29: see how');
   assert.match(one.how, /Delivering .+’s order for 3 grain today makes it 29\.$/);
   // A basket that cannot help.
-  assert.equal(says(2, 6, [1]), '41, basket or not');
-  assert.equal(frostSays(summer(2, 6, [1])).fatal, true);
+  assert.equal(says(2, 6, [1]), '41, or 29 with the stove');
+  const hopeless = frostSays(summer(4, 6, [1]));
+  assert.equal(hopeless.text, '43 unless you do more');
+  assert.equal(hopeless.fatal, true);
+  assert.match(hopeless.how, /The basket alone does not save it/);
   // A basket that wins outright.
   const win = summer(20, 3, [10]);
   win.bloom = BLOOM_GOAL - 10;
@@ -371,7 +377,7 @@ test('the Frost gauge: what it says about the basket, case by case', () => {
 // The promise itself: play on from thousands of positions, do exactly what the
 // gauge names and nothing else, and the run has to be alive on the other side.
 test('the Frost gauge never recommends a losing move', () => {
-  let named = 0, warned = 0, inPart = 0;
+  let named = 0, warned = 0, inPart = 0, warmed = 0;
   for (let seed = 1; seed <= 3000; seed += 1) {
     const rng = mulberry32(seed);
     const pick = (n: number): number => Math.floor(rng() * n);
@@ -397,6 +403,21 @@ test('the Frost gauge never recommends a losing move', () => {
       return r;
     };
     const copy = (): Run => { const { rng: g, ...rest } = run; return { ...structuredClone(rest), rng: mulberry32(g.state()) }; };
+    if (says.text.endsWith('with the stove')) {
+      warmed += 1;
+      const r = copy();
+      while (r.phase === 'play' && today(r).year === year) {
+        while (r.pending.length) choose(r, r.pending[0].kind === 'draft' ? null : 0);
+        stoke(r);
+        endDay(r);
+      }
+      assert.ok(r.frost < FROST_MAX, `seed ${seed}: "${says.text}" and the stove alone lost the run at ${r.frost}`);
+      assert.ok(stoveAlone(run)! < FROST_MAX);
+    }
+    // Tonight's sum is the night's sum, both ways.
+    const night = copy();
+    endDay(night);
+    assert.equal(freezesTonight(run), night.frost >= FROST_MAX, `seed ${seed}: tonight adds ${tonightAdds(run)} to ${run.frost} and it came to ${night.frost}`);
     if (/ if you deliver$|see how$|to win$/.test(says.text) && !says.text.includes('but')) {
       named += 1;
       assert.ok(plan, `seed ${seed}`);
@@ -416,6 +437,7 @@ test('the Frost gauge never recommends a losing move', () => {
       assert.equal(losing(run), null, `seed ${seed}: part of the basket loses the run and "${says.text}" keeps quiet`);
     }
   }
+  assert.ok(warmed > 30, `the stove alone was enough in ${warmed}`);
   assert.ok(named > 100, `the gauge named a delivery in ${named} positions`);
   assert.ok(warned > 10, `and warned against one in ${warned}`);
   assert.ok(inPart > 0, 'and at least once against a part of the basket');
@@ -439,4 +461,30 @@ test('fair shares never makes an order pay less than nothing', () => {
   assert.ok(deliver(run, 1));
   assert.equal(run.bloom, bloom);
   assert.equal(run.frost, 10);
+});
+
+test('the evening that ends a run: said beforehand, with what one move would still do', () => {
+  const run = summer(29, 0, [12]);
+  assert.ok(freezesTonight(run) && endsTonight(run));
+  assert.match(frostSays(run).text, /tonight ends the run/);
+  assert.match(draw(run), /at 30 the run is lost/);
+  const ways = waysToday(run).map((w) => w.what);
+  assert.ok(ways.some((w) => w.startsWith('deliver ')) && ways.includes('light the stove'), ways.join());
+  const before = JSON.stringify({ ...run, rng: 0 });
+  waysToday(run);
+  assert.equal(JSON.stringify({ ...run, rng: 0 }), before, 'looking changes nothing');
+  assert.match(frostSays(run).how, /Today you can still deliver .+ or light the stove/);
+  // Nothing left to do: it says so and names nothing.
+  const spent = summer(29, 0, []);
+  spent.plays = playsPerDay(spent);
+  spent.offers = { baker: [], apothecary: [], florist: [] };
+  assert.deepEqual(waysToday(spent), []);
+  assert.doesNotMatch(frostSays(spent).how, /can still/);
+  // On the last day only a win counts.
+  const last = summer(5, 0, [12]);
+  Object.assign(last, { day: LAST_DAY, bloom: BLOOM_GOAL - 40 });
+  assert.ok(endsTonight(last) && !freezesTonight(last));
+  assert.deepEqual(waysToday(last), []);
+  last.bloom = BLOOM_GOAL - 12;
+  assert.deepEqual(waysToday(last).map((w) => w.won), [true]);
 });

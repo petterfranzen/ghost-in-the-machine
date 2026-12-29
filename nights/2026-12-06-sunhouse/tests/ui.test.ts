@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import { CARDS, PAGES, STRAINS } from '../src/cards.ts';
 import { choose, deliver, endDay, fillOrder, newRun, PACE, thisYear } from '../src/garden.ts';
 import { HOUSE_IDS, HOUSES } from '../src/houses.ts';
-import { OCCASIONS, YEAR_RULES } from '../src/year.ts';
+import type { Choice } from '../src/garden.ts';
+import { mulberry32 } from '../src/rng.ts';
+import { OCCASIONS, offerOccasions, YEAR_RULES } from '../src/year.ts';
 import { barTip, cardTipById, KEYWORDS, occasionTip, orderTip, pageTip, SEASON_TIP } from '../src/glossary.ts';
 import { getStorage, hiddenParts, INTRO_KEY, INTRO_STEPS, loadSeen, newParts, PARTS, saveSeen } from '../src/intro.ts';
 import type { StorageLike } from '../src/intro.ts';
@@ -86,7 +88,7 @@ test('without storage the walkthrough falls back to showing, and nothing throws'
 const viewOf = (over: Partial<View> = {}): View => {
   const run = newRun(5);
   for (let d = 0; d < 2; d += 1) { endDay(run); while (run.pending.length) choose(run, 0); }
-  return { screen: 'play', run, sheet: null, toast: null, coach: null, selected: null, deckOpen: false, pulse: [], finePointer: false, ...over };
+  return { screen: 'play', run, sheet: null, toast: null, coach: null, picked: null, selected: null, deckOpen: false, pulse: [], finePointer: false, ...over };
 };
 
 test('the page shows three ribbons, four days of almanac, the planters and hedge, the regulars and the hand', () => {
@@ -236,6 +238,21 @@ test('a changing crop shows both strains, and the hand shows the one you chose',
   v.run.hand = ['wheat'];
   assert.ok(renderShell(v).replace(/\u00ad/g, '').includes(`<span class="card__name">${STRAINS.wheat[1].name}</span>`));
   assert.equal(cardTipById('wheat', v.run.strains).title, STRAINS.wheat[1].name);
+});
+
+test('a choice is picked first and taken by its button, whichever kind it is', () => {
+  const v = viewOf();
+  const [a, b] = offerOccasions(1, [], [], [], mulberry32(3));
+  const kinds: Choice[] = [{ kind: 'draft', options: ['wheat', 'sage', 'compost'] }, { kind: 'strain', crop: 'wheat', options: STRAINS.wheat.map((x) => x.id) }, { kind: 'occasion', options: [a, b] }];
+  for (const choice of kinds) {
+    v.run.pending = [choice];
+    const before = renderShell({ ...v, picked: null });
+    assert.equal((before.match(/data-pick="/g) ?? []).length, choice.options.length, choice.kind);
+    assert.ok(!before.includes('data-choose') && before.includes('Tap one to pick it'));
+    const after = renderShell({ ...v, picked: 1 });
+    assert.equal((after.match(/aria-pressed="true"/g) ?? []).length, 1);
+    assert.match(after, /data-choose="1">Take \S/);
+  }
 });
 
 test('the first page offers four glasshouses, locks the later ones until enough are won, and carries a saved run on', () => {

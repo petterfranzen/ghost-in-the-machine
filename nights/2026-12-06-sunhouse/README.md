@@ -15,6 +15,14 @@ focus it, and **?** has the rules on one page.
 
 ## Iterations
 
+- **29 December, after a blind play-test.** A tester who had only been sent the
+  link won on a phone and lost a run on a desktop. Three changes. With every
+  planter taken, a spare seed is dug in beside a growing crop, so the first
+  summer no longer has days with nothing to play. The Frost texts say what
+  tonight adds, count the stove, and before an evening that ends the run the
+  page asks and names what could still be done. A choice that lasts (a
+  packet, a strain, an occasion) is picked first and taken with a button, so a
+  held finger or a stray tap takes nothing.
 - **26 December, iteration 5.** Harder levels for each glasshouse: win one and
   the next opens. Every glasshouse climbs a ladder of its own, one new rule a
   step, and the rules ask for a different plan instead of taking something away.
@@ -107,6 +115,22 @@ garden's levels 2 and 3 are the same number; the plain player's column, with
 wins 1 to 2% there. The top levels want planning for their rules, and the levels
 below are there to learn it on. Most of the climb is in the last two steps.
 
+**Spare seeds (29 December).** Digging a seed in was tuned to leave all of this
+alone. The first glasshouse, level 1, before and after, seeds the same:
+
+| | Rule of thumb, 1500 runs | Look-ahead, 40 runs |
+|---|---|---|
+| Won | 47.6% → 46.4% | 100% → 100% |
+| Bloom at the first Gale | 21.8 → 23.2 | 22.2 → 20.1 |
+| Year 1 days with a play left and no card to play | 8.6% → 0.3% | 4.8% → 1.0% |
+| Runs with such a day | 67% → 3% | 50% → 13% |
+
+So the first year is not faster, it only stops going quiet.
+The levels table above is from before this change. The top levels, played again
+after it with 48 look-ahead and 600 plain runs each from seed 5000, still land in
+the target: 48 and 1% (Walled garden), 40 and 2% (Sea wall), 40 and 0% (North
+slope), 48 and 2% (Old ruin).
+
 ### One account of what is won
 
 The best level won in each glasshouse is the only record (`loadBest` in
@@ -126,17 +150,19 @@ run is still alive afterwards even if every sky past the almanac is bad.
 | Under the gauge | It means |
 |---|---|
 | 25 after the Gale | Safe as things are. |
-| 33 without more deliveries | Lost as things are, and nothing in the basket. |
+| 33, or 21 with the stove | Lost as things are, and nothing in the basket helps. The stove lit every day, the Gale’s days too, is enough on its own. |
+| 33 unless you do more | Neither the basket nor the stove is enough alone. Tap the gauge: it says how many days are left and what helps. |
+| +2 tonight ends the run | Frost reaches 30 this evening. The line above the hand says so too, and End the day asks first, naming what one move could still do. |
 | 33, or 24 if you deliver | Deliver the whole basket today, in any sequence. |
 | 34, or 29: see how | Only some of the orders, or one sequence, or another day. Tap the gauge: it names them. |
 | 24, but 33 if you deliver | Safe as things are, and the basket would end that. |
 | 27, but 30 after one order | The whole basket is safe, and one order on its own would end the run. Tap the gauge: it names it. |
-| 41, basket or not | Nothing in the basket saves it. |
 | Deliver the basket to win | It is worth the last of the Bloom. |
 
 A phone has no room for the line, so there the gauge says it when tapped. A test
 plays more than a thousand positions on from the named deliveries and nothing
-else, and none may lose.
+else, and none may lose. The same test lights the stove every day where the gauge
+says that is enough, and checks what tonight adds against the night itself.
 
 On a phone a regular's orders are walked one at a time, with two arrows
 under the order and a count above them ("1 of 2").
@@ -336,11 +362,14 @@ reproduces it byte for byte.
 ## Every interaction
 
 - **Tap a card** to pick it, then tap a glowing planter (seeds and practices).
-  Prune plays at once. Compost asks for a card from your hand to remove.
+  Prune plays at once. With every planter taken, a seed is dug in beside a
+  growing crop instead: it grows 1, once a crop. Compost asks for a card from your hand to remove.
   **Hold** a card to read it. A hand of six or seven (a `Long light` year, or a
   `Scented pea` that drew two into a hand of four) takes two rows on a narrow
   phone: four and three, or three and three. Every card keeps its print, its
   whole name and a tap target of its own.
+- **Tap an option, then Take it**, in every choice that lasts. Until then another tap
+  changes your mind.
 - **Tap a ripe planter** to harvest it into the larder. What just happened is
   told in the line above your hand, so it never covers the page.
 - On a phone, the three gauges stay in sight in a row under the header.
@@ -363,7 +392,10 @@ reproduces it byte for byte.
 - **Tap a gauge, a day, a regular or a page** to read what it means. On a
   desktop, hover it. With a keyboard, Tab to it for the tooltip, then press
   Enter for the sheet.
-- **End the day** to grow everything by the day's weather.
+- **End the day** to grow everything by the day's weather. If the run would end
+  tonight and something can still be done, it asks first.
+- For a moment after an order is filled, its Deliver button does not answer: it lands
+  under the finger that filled it.
 - **Tin** and **?** in the header list your cards and the rules, from where you
   can replay the walkthrough. Escape closes any sheet.
 - **At the end**, the run's record is on the page: the orders each regular
@@ -433,7 +465,7 @@ There is **no sound**. The house decided on quiet nights for now.
 
 ## Tests and checks
 
-- `node --test tests/*.test.ts` runs 85 tests: the rules (calendar, crops,
+- `node --test tests/*.test.ts` runs 88 tests: the rules (calendar, crops,
   orders, the Gale, the hedge, strains, occasions, year rules, the walk, the
   stove, the glasshouses), saves (carried on exactly, old and damaged ones
   ignored), whole runs to every ending with each day drawn, the words, the page's
