@@ -3,7 +3,7 @@
 // and update.ts; nothing here decides rules.
 
 import { AIMS, EVOLUTIONS, MACHINE_ORDER, MACHINES, MAX_LEVEL, WAGONS } from './config.ts';
-import { cellAt, choose, letGo, setRanges, nextCell, tapCell } from './input.ts';
+import { cellAt, choose, letGo, reading, setRanges, nextCell, tapCell } from './input.ts';
 import type { View } from './input.ts';
 import { render } from './render.ts';
 import type { Frame } from './render.ts';
@@ -443,7 +443,10 @@ function buildPalette(): void {
     button.addEventListener('click', () => {
       // A card too small for its line says it below the board before it buys anything.
       const terse = getComputedStyle(button.querySelector('.card__brief') as HTMLElement).display === 'none';
+      const spot = state.selected;
       choose(state, key, window.matchMedia('(pointer: coarse)').matches, terse);
+      // Not paid for there: the reach still shows on that square, and arrows go on from it.
+      if (state.placing && !state.selected) hover ??= spot;
       paint();
     });
     cards.set(key, { button, tag: button.querySelector('.card__tag') as HTMLElement, rank: button.querySelector('.card__rank') as HTMLElement });
@@ -1061,9 +1064,12 @@ function wire(): void {
       const picked = state.inspecting === null ? undefined : machineById(state, state.inspecting);
       const to = nextCell(state, picked?.cell ?? state.selected ?? hover, ...way, wide);
       // With a machine in hand the square only shows what it would reach there.
-      if (state.placing) hover = to;
+      if (state.placing && !reading(state)) hover = to;
       else if (to && to !== picked?.cell && to !== state.selected) tapCell(state, to, wide);
-    } else if (event.key === 'Enter' && state.placing && hover) tapCell(state, hover, wide, event.shiftKey);
+    } else if (event.key === 'Enter' && state.placing) {
+      const on = state.selected ?? hover;
+      if (on) tapCell(state, on, wide, event.shiftKey);
+    }
     paint();
   });
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());

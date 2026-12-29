@@ -6,7 +6,7 @@ import test from 'node:test';
 
 import { MACHINES, WAGONS } from '../src/config.ts';
 import { GRADES, TOP_GRADE, asGrade, rulesOf, shortOf } from '../src/grades.ts';
-import { choose, tapCell } from '../src/input.ts';
+import { choose, letGo, tapCell } from '../src/input.ts';
 import { plainRules } from '../src/rules.ts';
 import { openedBy, readCareer, readShift, writeCareer, writeShift } from '../src/save.ts';
 import { LEGS, closeLeg, newShift, openLeg, rulesFor, shedsAt, take } from '../src/shift.ts';
@@ -61,9 +61,9 @@ test('what the sheds lose lasts, but for a third', () => {
   assert.equal(shedsAt(shift), 1, 'a yard never opens lost');
 });
 
-test('with the pay office shut a cleared wave pays nothing, and says no figure', () => {
-  const after = (unpaid: boolean): GameState => {
-    const s = newGame('pay', 0, { rules: { ...plainRules(), unpaid }, brass: 500, leg: { ...LEGS[0] } });
+test('with the pay office shut a cleared wave pays only what tickets add, and says no figure for nothing', () => {
+  const after = (unpaid: boolean, wavePay = 0): GameState => {
+    const s = newGame('pay', 0, { rules: { ...plainRules(), unpaid, wavePay }, brass: 500, leg: { ...LEGS[0] } });
     sendWave(s);
     for (const t of s.trains) t.next = t.spawns.length;
     s.wagons = [];
@@ -72,6 +72,7 @@ test('with the pay office shut a cleared wave pays nothing, and says no figure',
   };
   assert.ok(after(false).brass > 500);
   assert.equal(after(true).brass, 500);
+  assert.equal(after(true, 8).brass, 508, 'the Scrap dealer still pays');
   assert.doesNotMatch(after(true).hint, /\b0 brass/);
 });
 
@@ -119,12 +120,63 @@ test('a card with no room for its line says it first and buys on the second tap'
   assert.match(s.hint, /costs \d+, you have 10/);
 });
 
+test('a card being read moves from square to square, and only the same square or card buys', () => {
+  const [a, b] = [{ col: 3, row: 1 }, { col: 4, row: 1 }];
+  const s = newGame('moving', 0, { rules: plainRules(), brass: 200 });
+  const read = (): void => { tapCell(s, a, false); choose(s, 'shoe', true, true); };
+  read();
+  tapCell(s, b, false);
+  assert.equal(s.brass, 200, 'looking at another square costs nothing');
+  assert.deepEqual([s.placing, s.selected], ['shoe', b]);
+  assert.ok(s.hint.startsWith(MACHINES.shoe.brief) && /again to build/.test(s.hint));
+  tapCell(s, a, false);
+  tapCell(s, b, false);
+  assert.equal(s.machines.length, 0);
+  tapCell(s, b, false);
+  assert.deepEqual(s.machines.map((m) => m.cell), [b], 'the square under it again builds there');
+  assert.deepEqual([s.placing, s.selected], [null, null]);
+
+  read();
+  tapCell(s, { col: 2, row: 1 }, false);
+  choose(s, 'shoe', true, true);
+  assert.deepEqual(s.machines[1].cell, { col: 2, row: 1 }, 'and so does the card, where it was moved to');
+
+  tapCell(s, a, false);
+  choose(s, 'shoe', true, true);
+  tapCell(s, a, false, true);
+  tapCell(s, { col: 3, row: 3 }, false, true);
+  assert.equal(s.machines.length, 4, 'bought with Shift it is in hand, and the next click builds');
+  letGo(s);
+
+  tapCell(s, { col: 4, row: 3 }, false);
+  choose(s, 'shoe', true, true);
+  s.brass = 0;
+  tapCell(s, { col: 2, row: 3 }, false);
+  assert.match(s.hint, /It costs \d+, you have 0/);
+});
+
+test('a card in hand still builds on every square it is held over', () => {
+  const s = newGame('row', 0, { rules: plainRules(), brass: 200 });
+  choose(s, 'shoe');
+  for (const col of [2, 3, 4]) tapCell(s, { col, row: 1 }, false, true);
+  assert.equal(s.machines.length, 3, 'one click each while Shift holds it');
+
+  // A square was picked first, but the brass was short: the card is in hand, for any square.
+  letGo(s);
+  s.brass = 0;
+  tapCell(s, { col: 2, row: 3 }, false);
+  choose(s, 'shoe');
+  s.brass = 200;
+  tapCell(s, { col: 3, row: 3 }, false);
+  assert.equal(s.machines.length, 4, 'as its line says: click a square to place one');
+});
+
 test('Ready made says what a drag shoe really costs with it and without', () => {
   const s = newGame('ready', 0, { rules: plainRules(), brass: 200 });
   const plain = costOf(s, 'shoe');
   UPGRADES.apprentice.apply(s.rules);
-  const said = UPGRADES.apprentice.text.match(/\d+/g)?.map(Number);
-  assert.deepEqual(said, [2, costOf(s, 'shoe'), plain, MACHINES.shoe.cost + MACHINES.shoe.up]);
+  const said = `${UPGRADES.apprentice.text} ${UPGRADES.apprentice.but}`.match(/\d+/g)?.map(Number);
+  assert.deepEqual(said, [2, costOf(s, 'shoe'), MACHINES.shoe.cost + MACHINES.shoe.up, 1, plain]);
 });
 
 test('time may only run quicker behind an engine nothing can reach', () => {

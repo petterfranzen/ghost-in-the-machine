@@ -30,8 +30,8 @@ export const GRADES: Grade[] = [
   },
   {
     name: 'Frost turn',
-    rule: 'The pay office is shut: clearing a wave pays nothing. Wrecks and sending early still pay.',
-    short: 'no pay for a cleared wave',
+    rule: 'The pay office is shut: a cleared wave pays only what your tickets add. Wrecks and sending early still pay.',
+    short: 'the yard pays nothing for a cleared wave',
     apply: (r) => { r.unpaid = true; },
   },
 ];

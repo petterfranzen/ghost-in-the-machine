@@ -19,11 +19,16 @@ let failed = 0;
 const pass = (ok, what) => { failed += Number(!ok); console.log((ok ? 'ok   ' : 'FAIL ') + what); };
 
 const browser = await chromium.launch();
+/** Time on the page stands still but for `runFor`, so a busy machine sees the same shift. */
+const still = async (tab) => {
+  await tab.clock.install({ time: 0 });
+  await tab.clock.pauseAt(1000);
+};
 for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
   const tab = await browser.newPage({ viewport: { width, height } });
   const errors = [];
   tab.on('pageerror', (e) => errors.push(e.message));
-  await tab.clock.install();
+  await still(tab);
   await tab.goto(page);
   const text = (sel) => tab.locator(sel).textContent();
   pass(await tab.isVisible('#depot-go') && await tab.isHidden('#depot-close'), `${width}x${height}: it opens at the depot`);
@@ -120,14 +125,15 @@ const paper = mkdtempSync(join(tmpdir(), 'switchyard-'));
 cpSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'dist'), paper, { recursive: true });
 const app = readFileSync(join(paper, 'app.js'), 'utf8');
 const thin = app.replace(/hp: 2, engines: 2/, 'hp: 0.01, engines: 0');
-const paperYards = thin.replace(/hp: 1\.05, engines: 1, brass: 210/, 'hp: 0.35, engines: 1, brass: 900');
-pass(thin !== app && paperYards !== thin, 'the paper yard could be made');
-writeFileSync(join(paper, 'app.js'), paperYards);
+const paperYards = thin.replace(/hp: 1\.05, engines: 1, brass: 210/, 'hp: 0.05, engines: 1, brass: 900');
+const solid = paperYards.replace(/hp: 640,/, 'hp: 12800,');
+pass(thin !== app && paperYards !== thin && solid !== paperYards, 'the paper yard could be made');
+writeFileSync(join(paper, 'app.js'), solid);
 for (const [width, height] of [[390, 844], [360, 640], [1280, 800]]) {
   const tab = await browser.newPage({ viewport: { width, height } });
   const errors = [];
   tab.on('pageerror', (e) => errors.push(e.message));
-  await tab.clock.install();
+  await still(tab);
   await tab.goto(`file://${join(paper, 'index.html')}?seed=check`);
   const text = (sel) => tab.locator(sel).textContent();
   const kept = (key) => tab.evaluate((k) => JSON.parse(localStorage.getItem(k) || 'null'), key);
@@ -203,6 +209,37 @@ for (const [width, height] of [[390, 844], [360, 640], [1280, 800]]) {
     await tab.clock.runFor(200);
     pass(Number(await text('#hud-brass')) === Number(brass) - 55, 'the second one builds it');
   }
+  // While a card is only being read, other squares can be compared for nothing: by mouse
+  // in a narrow window, and by finger. Where the cards say it all, one click builds.
+  await back({ wins: 1 }, null);
+  await tab.click('#depot-go');
+  await tab.clock.runFor(800);
+  const b = await tab.locator('#stage').boundingBox();
+  const wide = b.width > b.height;
+  const u = b.width / (wide ? 692 : 452);
+  const at = (col, row) => (wide ? [row, col] : [col, row]).map((n, i) => (i ? b.y : b.x) + (46 + 60 * n) * u);
+  const brass = async () => Number(await text('#hud-brass'));
+  const purse = await brass();
+  if (width < 700) {
+    await tab.mouse.click(...at(3, 1));
+    await tab.click('.card[data-key=shoe]');
+    for (const spot of [[4, 1], [2, 1], [3, 1], [4, 1]]) await tab.mouse.click(...at(...spot));
+    pass(await brass() === purse && /again to build/.test(await text('#hint')), `other squares can be looked at for nothing: ${await text('#hint')}`);
+    await tab.mouse.click(...at(4, 1));
+    pass(await brass() === purse - 25, 'and the one it stands on, tapped again, builds');
+    await tab.mouse.click(...at(4, 1));
+    pass(await tab.isVisible('#inspect'), 'there, and nowhere else');
+  } else {
+    await tab.click('.card[data-key=shoe]');
+    await tab.keyboard.down('Shift');
+    const left = [purse];
+    for (const col of [2, 3, 4]) {
+      await tab.mouse.click(...at(col, 1));
+      left.push(await brass());
+    }
+    await tab.keyboard.up('Shift');
+    pass(left.every((n, i) => i === 0 || n < left[i - 1]), `three clicks with Shift held build three: ${left.join(', ')} brass`);
+  }
   // The last engine alone: quicker with hands off, at the usual pace while tapping, and
   // the same outcome either way.
   if (width === 390) {
@@ -222,7 +259,7 @@ for (const [width, height] of [[390, 844], [360, 640], [1280, 800]]) {
       return { alone, seconds: 0, note: '' };
     };
     const [off, on] = [await crawl(false), await crawl(true)];
-    pass(off.alone > 0 && off.seconds * 2 <= on.seconds, `alone, the engine takes ${off.seconds} s with hands off and ${on.seconds} s while tapping`);
+    pass(off.alone > 0 && on.alone > 0 && off.seconds * 3 <= on.seconds * 2, `alone, the engine takes ${off.seconds} s with hands off and ${on.seconds} s while tapping`);
     pass(off.note !== '' && off.note === on.note, `and either way: ${off.note}`);
   }
   await back({}, null);

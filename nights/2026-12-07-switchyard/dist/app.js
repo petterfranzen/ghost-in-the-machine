@@ -974,15 +974,28 @@
     state2.selected = null;
     state2.hint = "You can build on the ballast squares beside the rails.";
   }
+  var reading = (state2) => state2.placing !== null && state2.selected !== null;
+  var readHint = (state2, key, cost) => `${MACHINES[key].brief} ${state2.brass < cost ? `It costs ${cost}, you have ${state2.brass}.` : "Tap again to build."}`;
+  var sameCell = (a, b) => a?.col === b.col && a.row === b.row;
   function pickCell(state2, cell, wide, keep) {
     const full = noRoom(state2);
+    if (state2.placing && !full && reading(state2) && !sameCell(state2.selected, cell)) {
+      state2.selected = cell;
+      state2.hint = readHint(state2, state2.placing, costOf(state2, state2.placing));
+      return;
+    }
     if (state2.placing) {
       if (full) {
         state2.placing = null;
         state2.hint = full;
-      } else if (!build(state2, cell, state2.placing)) {
+        return;
+      }
+      if (!build(state2, cell, state2.placing)) {
         state2.hint = `${MACHINES[state2.placing].name} costs ${costOf(state2, state2.placing)} brass now. You have ${state2.brass}.`;
-      } else if (keep) state2.hint = `${MACHINES[state2.placing].name} in place, and still in hand. Esc or right-click to stop.`;
+        return;
+      }
+      state2.selected = null;
+      if (keep) state2.hint = `${MACHINES[state2.placing].name} in place, and still in hand. Esc or right-click to stop.`;
       else state2.placing = null;
       return;
     }
@@ -998,7 +1011,7 @@
       const full2 = noRoom(state2);
       if (full2 || state2.placing !== key || state2.brass < cost) {
         state2.placing = full2 ? null : key;
-        state2.hint = full2 ?? (state2.brass < cost ? `${spec.brief} It costs ${cost}, you have ${state2.brass}.` : `${spec.brief} Tap it again to build.`);
+        state2.hint = full2 ?? readHint(state2, key, cost);
         return;
       }
     }
@@ -1019,6 +1032,7 @@
       state2.hint = full;
       return;
     }
+    state2.selected = null;
     state2.hint = placeHint(state2, spec, touch, cost);
   }
 
@@ -2799,7 +2813,7 @@
     if (sent.key !== key) sent = { key, routes: planWave(dealFor(state2, nextWave(state2)), fieldOf(state2.yard).routes.length).map((s) => s.route) };
     return sent.routes[0];
   }
-  var armed = (state2) => state2.placing !== null && state2.brass >= costOf(state2, state2.placing);
+  var armed = (state2) => state2.placing !== null && !reading(state2) && state2.brass >= costOf(state2, state2.placing);
   function readyStill(state2, frame2, w, h) {
     const { wide } = frame2;
     const field = fieldOf(state2.yard);
@@ -3381,8 +3395,8 @@
     },
     {
       name: "Frost turn",
-      rule: "The pay office is shut: clearing a wave pays nothing. Wrecks and sending early still pay.",
-      short: "no pay for a cleared wave",
+      rule: "The pay office is shut: a cleared wave pays only what your tickets add. Wrecks and sending early still pay.",
+      short: "the yard pays nothing for a cleared wave",
       apply: (r) => {
         r.unpaid = true;
       }
@@ -4028,7 +4042,8 @@
       class: 2,
       kind: null,
       pairs: ["smallcrew", "advance"],
-      text: "Every machine is built at mark 2. A drag shoe costs 37, not 25, but building and improving one costs 45.",
+      text: "Every machine is built at mark 2, and for less: a drag shoe costs 37 instead of 45.",
+      but: "You can no longer start with one at mark 1, for 25.",
       apply: (r) => {
         r.apprentice = true;
       }
@@ -5434,7 +5449,9 @@
       button.prepend(machinePicture(key, 80));
       button.addEventListener("click", () => {
         const terse = getComputedStyle(button.querySelector(".card__brief")).display === "none";
+        const spot3 = state.selected;
         choose(state, key, window.matchMedia("(pointer: coarse)").matches, terse);
+        if (state.placing && !state.selected) hover ?? (hover = spot3);
         paint();
       });
       cards.set(key, { button, tag: button.querySelector(".card__tag"), rank: button.querySelector(".card__rank") });
@@ -5993,9 +6010,12 @@
         event.preventDefault();
         const picked2 = state.inspecting === null ? void 0 : machineById(state, state.inspecting);
         const to = nextCell(state, picked2?.cell ?? state.selected ?? hover, ...way, wide);
-        if (state.placing) hover = to;
+        if (state.placing && !reading(state)) hover = to;
         else if (to && to !== picked2?.cell && to !== state.selected) tapCell(state, to, wide);
-      } else if (event.key === "Enter" && state.placing && hover) tapCell(state, hover, wide, event.shiftKey);
+      } else if (event.key === "Enter" && state.placing) {
+        const on = state.selected ?? hover;
+        if (on) tapCell(state, on, wide, event.shiftKey);
+      }
       paint();
     });
     canvas.addEventListener("contextmenu", (event) => event.preventDefault());

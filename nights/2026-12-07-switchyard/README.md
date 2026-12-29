@@ -77,7 +77,7 @@ yard, a different roll of it. The simulator uses the same seeds.
 
 | What | What happens |
 | --- | --- |
-| **Tap a ballast square** | Picks it out. Then tap a machine card to build there. Where the cards are too small to say what a machine does, the first tap says it and shows its reach, and the second builds. |
+| **Tap a ballast square** | Picks it out. Then tap a machine card to build there. Where the cards are too small to say what a machine does, the first tap says it and shows its reach. Tap other squares to compare them for nothing; tap the same square or card again to build. |
 | **Tap a machine card** | Arms it for one placing: every free square lights up, and the one under the mouse shows the machine and its reach. Tap the card again to put it down. |
 | **Shift while placing** | Keeps the machine in hand to place another. **Escape** or a right click puts it away, and the hint says so. |
 | **Tap a machine in the yard** | Shows its reach and the rails it covers, and opens its panel in place of the cards. |
@@ -144,7 +144,7 @@ the ones before it and adds one:
 | **Day turn** | None. The sheds are whole again in every yard. | 16% | 59% | 93% |
 | **Late turn** | The menders go home early: between two yards the sheds get back only a third of what they lost. | 3% | 30% | 74% |
 | **Night turn** | Dew on the rails: every wagon rolls 6% faster. | 2% | 20% | 63% |
-| **Frost turn** | The pay office is shut: clearing a wave pays nothing. Wrecks and sending early still pay. | 1% | 8% | 52% |
+| **Frost turn** | The pay office is shut: a cleared wave pays only what your tickets add. Wrecks and sending early still pay. | 1% | 8% | 52% |
 
 The figures are shifts won by the simulator's three players, 200 each and with no levers,
 `node tools/shifts.ts 200 grades`. A shift keeps its turn when you leave it and come back. A save

@@ -5,6 +5,7 @@
 
 import { SHED_CONDITION, cellCentre } from './config.ts';
 import { H, TILE, W, fieldOf } from './field.ts';
+import { reading } from './input.ts';
 import { drawHeat, drawMark, drawStop, spread } from './fx.ts';
 import { C, lampFor, paintGround, paintHill, paintPlot, paintShedLamp, paintSheds, paintSignal, paintTrack } from './paint.ts';
 import {
@@ -190,8 +191,9 @@ function nextRoute(state: GameState): number {
   return sent.routes[0];
 }
 
-/** May the armed machine be paid for? Then every free square is lit. */
-const armed = (state: GameState): boolean => state.placing !== null && state.brass >= costOf(state, state.placing);
+/** May the machine in hand be paid for? Then every free square is lit. One only being
+ *  read lights the square it would stand on. */
+const armed = (state: GameState): boolean => state.placing !== null && !reading(state) && state.brass >= costOf(state, state.placing);
 
 /** Bring the still picture up to date. True when it had to be painted again. */
 function readyStill(state: GameState, frame: Frame, w: number, h: number): boolean {
