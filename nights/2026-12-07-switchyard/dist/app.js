@@ -4545,7 +4545,7 @@
     el("#between-line").replaceChildren(lineMap(shift2));
     const more = promotions(shift2).length;
     el("#between-ask").textContent = promotion ? `Your ${CREW[promotion.kind].toLowerCase()} crew are ${RANKS[promotion.rank].toLowerCase()} now` : "Take one ticket for the rest of the shift";
-    el("#between-step").textContent = promotion ? `Choose what they are known for${more > 1 ? `. ${more - 1} more to come` : ""}` : `Next: ${next2.name}${hard ? `, with ${shedsAt(shift2)} of the sheds` : ""}. ${next2.idea}${engineWord(shift2.leg)}`;
+    el("#between-step").textContent = promotion ? `Choose what they are known for${more > 1 ? `. ${more - 1} more to come` : ""}` : `Next: ${next2.name}${hard ? `, with ${shedsAt(shift2)} of the sheds` : ""}.${engineWord(shift2.leg)} ${next2.idea}`;
     const list = promotion ? promotion.options.map((h) => habitTicket(promotion, h.key)) : shift2.offer.map((k) => upgradeTicket(shift2, k));
     const take2 = el("#between-take");
     const reroll2 = el("#between-reroll");

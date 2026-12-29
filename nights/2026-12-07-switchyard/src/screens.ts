@@ -128,7 +128,7 @@ export function paintChoices(shift: Shift, behind: Behind | null, on: Choices): 
 
   const more = promotions(shift).length;
   el('#between-ask').textContent = promotion ? `Your ${CREW[promotion.kind].toLowerCase()} crew are ${RANKS[promotion.rank].toLowerCase()} now` : 'Take one ticket for the rest of the shift';
-  el('#between-step').textContent = promotion ? `Choose what they are known for${more > 1 ? `. ${more - 1} more to come` : ''}` : `Next: ${next.name}${hard ? `, with ${shedsAt(shift)} of the sheds` : ''}. ${next.idea}${engineWord(shift.leg)}`;
+  el('#between-step').textContent = promotion ? `Choose what they are known for${more > 1 ? `. ${more - 1} more to come` : ''}` : `Next: ${next.name}${hard ? `, with ${shedsAt(shift)} of the sheds` : ''}.${engineWord(shift.leg)} ${next.idea}`;
   const list = promotion ? promotion.options.map((h) => habitTicket(promotion, h.key)) : shift.offer.map((k) => upgradeTicket(shift, k));
   const take = el<HTMLButtonElement>('#between-take');
   const reroll = el<HTMLButtonElement>('#between-reroll');
