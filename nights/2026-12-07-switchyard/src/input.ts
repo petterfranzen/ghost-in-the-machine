@@ -60,11 +60,13 @@ export function setRanges(state: GameState, on: boolean): void {
 
 /** Put away whatever is picked, and do not leave the hint talking about it. */
 export function letGo(state: GameState): void {
-  if (state.placing) state.hint = putAway(state.placing);
+  const card = shown(state);
+  if (card) state.hint = putAway(card);
   else if (state.selected) state.hint = 'Tap a square to build on, or a machine to look at it.';
   state.inspecting = null;
   state.selected = null;
   state.placing = null;
+  state.reading = null;
 }
 
 /** The next square to build on from `from`, going one way across the screen. */
@@ -94,12 +96,12 @@ export function tapCell(state: GameState, cell: Cell, wide: boolean, keep = fals
   state.inspecting = null;
   if (fieldOf(state.yard).canPlant(cell.col, cell.row)) return pickCell(state, cell, wide, keep);
   state.selected = null;
+  state.reading = null;
   state.hint = 'You can build on the ballast squares beside the rails.';
 }
 
-/** A square is picked and a card has only said what it does there: nothing is bought
- *  until that square or that card is tapped again. */
-export const reading = (state: GameState): boolean => state.placing !== null && state.selected !== null;
+/** The card the page shows as picked up, in hand or only being read. */
+export const shown = (state: GameState): MachineKey | null => state.placing ?? state.reading;
 
 /** What a card says before it is bought. */
 const readHint = (state: GameState, key: MachineKey, cost: number): string =>
@@ -111,25 +113,28 @@ const sameCell = (a: Cell | null, b: Cell): boolean => a?.col === b.col && a.row
  *  only being read moves to the square instead, to be compared there. */
 function pickCell(state: GameState, cell: Cell, wide: boolean, keep: boolean): void {
   const full = noRoom(state);
-  if (state.placing && !full && reading(state) && !sameCell(state.selected, cell)) {
-    state.selected = cell;
-    state.hint = readHint(state, state.placing, costOf(state, state.placing));
+  const key = shown(state);
+  if (key && full) {
+    state.placing = null;
+    state.reading = null;
+    state.hint = full;
     return;
   }
-  if (state.placing) {
-    if (full) {
-      state.placing = null;
-      state.hint = full;
-      return;
-    }
-    if (!build(state, cell, state.placing)) {
-      state.hint = `${MACHINES[state.placing].name} costs ${costOf(state, state.placing)} brass now. You have ${state.brass}.`;
+  if (state.reading && !sameCell(state.selected, cell)) {
+    state.selected = cell;
+    state.hint = readHint(state, state.reading, costOf(state, state.reading));
+    return;
+  }
+  if (key) {
+    if (!build(state, cell, key)) {
+      state.hint = `${MACHINES[key].name} costs ${costOf(state, key)} brass now. You have ${state.brass}.`;
       return;
     }
     // Built: with Shift the card stays in hand, for any square from here on.
     state.selected = null;
-    if (keep) state.hint = `${MACHINES[state.placing].name} in place, and still in hand. Esc or right-click to stop.`;
-    else state.placing = null;
+    state.reading = null;
+    state.placing = keep ? key : null;
+    if (keep) state.hint = `${MACHINES[key].name} in place, and still in hand. Esc or right-click to stop.`;
     return;
   }
   state.selected = cell;
@@ -144,17 +149,18 @@ export function choose(state: GameState, key: MachineKey, touch = false, terse =
   const spec = MACHINES[key];
   const spot = state.selected;
   const cost = costOf(state, key);
-  if (spot && terse) {
+  // Once a card is being read, every other card is read too, whatever room it has.
+  if (spot && (terse || state.reading)) {
     const full = noRoom(state);
-    if (full || state.placing !== key || state.brass < cost) {
-      state.placing = full ? null : key;
+    if (full || state.reading !== key || state.brass < cost) {
+      state.reading = full ? null : key;
       state.hint = full ?? readHint(state, key, cost);
       return;
     }
   }
   if (spot && build(state, spot, key)) {
     state.selected = null;
-    state.placing = null;
+    state.reading = null;
     return;
   }
   state.placing = state.placing === key ? null : key;

@@ -3,7 +3,7 @@
 // and update.ts; nothing here decides rules.
 
 import { AIMS, EVOLUTIONS, MACHINE_ORDER, MACHINES, MAX_LEVEL, WAGONS } from './config.ts';
-import { cellAt, choose, letGo, reading, setRanges, nextCell, tapCell } from './input.ts';
+import { cellAt, choose, letGo, setRanges, shown, nextCell, tapCell } from './input.ts';
 import type { View } from './input.ts';
 import { render } from './render.ts';
 import type { Frame } from './render.ts';
@@ -187,8 +187,8 @@ function paintPalette(): void {
     if (rank.dataset.rank !== String(at)) rank.dataset.rank = String(at);
     const short = state.brass < cost || noRoom(state) !== null;
     say(tag, String(cost));
-    flag(button, 'card--arms', state.placing === key);
-    if (button.getAttribute('aria-pressed') !== String(state.placing === key)) button.setAttribute('aria-pressed', String(state.placing === key));
+    flag(button, 'card--arms', shown(state) === key);
+    if (button.getAttribute('aria-pressed') !== String(shown(state) === key)) button.setAttribute('aria-pressed', String(shown(state) === key));
     flag(button, 'card--short', short);
     able(button, !short);
     const label = `${MACHINES[key].name}, ${cost} brass${at > 0 ? `, crew of ${RANKS[at].toLowerCase()}` : ''}. ${MACHINES[key].role}`;
@@ -446,7 +446,7 @@ function buildPalette(): void {
       const spot = state.selected;
       choose(state, key, window.matchMedia('(pointer: coarse)').matches, terse);
       // Not paid for there: the reach still shows on that square, and arrows go on from it.
-      if (state.placing && !state.selected) hover ??= spot;
+      if (state.placing) hover ??= spot;
       paint();
     });
     cards.set(key, { button, tag: button.querySelector('.card__tag') as HTMLElement, rank: button.querySelector('.card__rank') as HTMLElement });
@@ -1064,9 +1064,9 @@ function wire(): void {
       const picked = state.inspecting === null ? undefined : machineById(state, state.inspecting);
       const to = nextCell(state, picked?.cell ?? state.selected ?? hover, ...way, wide);
       // With a machine in hand the square only shows what it would reach there.
-      if (state.placing && !reading(state)) hover = to;
+      if (state.placing) hover = to;
       else if (to && to !== picked?.cell && to !== state.selected) tapCell(state, to, wide);
-    } else if (event.key === 'Enter' && state.placing) {
+    } else if (event.key === 'Enter' && shown(state)) {
       const on = state.selected ?? hover;
       if (on) tapCell(state, on, wide, event.shiftKey);
     }

@@ -679,6 +679,7 @@ function close(state: GameState): void {
   state.inspecting = null;
   state.selected = null;
   state.placing = null;
+  state.reading = null;
   for (const m of state.machines) noteTop(state, m);
 }
 

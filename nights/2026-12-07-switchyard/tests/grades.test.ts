@@ -5,15 +5,18 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { MACHINES, WAGONS } from '../src/config.ts';
+import { fieldOf } from '../src/field.ts';
 import { GRADES, TOP_GRADE, asGrade, rulesOf, shortOf } from '../src/grades.ts';
 import { choose, letGo, tapCell } from '../src/input.ts';
+import { makeRng } from '../src/rng.ts';
 import { plainRules } from '../src/rules.ts';
 import { openedBy, readCareer, readShift, writeCareer, writeShift } from '../src/save.ts';
 import { LEGS, closeLeg, newShift, openLeg, rulesFor, shedsAt, take } from '../src/shift.ts';
-import { allSent, build, costOf, newGame, sendWave } from '../src/state.ts';
+import { allSent, build, costOf, machineAt, newGame, scrap, sendWave, setAim } from '../src/state.ts';
 import { UPGRADES } from '../src/upgrades.ts';
 import { engineAlone, step } from '../src/update.ts';
 import type { GameState } from '../src/state.ts';
+import type { Cell, MachineKey } from '../src/types.ts';
 
 const DT = 1 / 30;
 const held = (state: GameState, condition: number): GameState => {
@@ -127,14 +130,14 @@ test('a card being read moves from square to square, and only the same square or
   read();
   tapCell(s, b, false);
   assert.equal(s.brass, 200, 'looking at another square costs nothing');
-  assert.deepEqual([s.placing, s.selected], ['shoe', b]);
+  assert.deepEqual([s.placing, s.reading, s.selected], [null, 'shoe', b]);
   assert.ok(s.hint.startsWith(MACHINES.shoe.brief) && /again to build/.test(s.hint));
   tapCell(s, a, false);
   tapCell(s, b, false);
   assert.equal(s.machines.length, 0);
   tapCell(s, b, false);
   assert.deepEqual(s.machines.map((m) => m.cell), [b], 'the square under it again builds there');
-  assert.deepEqual([s.placing, s.selected], [null, null]);
+  assert.deepEqual([s.placing, s.reading, s.selected], [null, null, null]);
 
   read();
   tapCell(s, { col: 2, row: 1 }, false);
@@ -153,6 +156,80 @@ test('a card being read moves from square to square, and only the same square or
   s.brass = 0;
   tapCell(s, { col: 2, row: 3 }, false);
   assert.match(s.hint, /It costs \d+, you have 0/);
+});
+
+test('no order of taps spends brass but the second tap on a card being read, on its square, or a card in hand', () => {
+  // The rules again, told only from what was tapped, never from the game's own state.
+  const rng = makeRng('taps');
+  const pick = <T>(from: readonly T[]): T => from[Math.floor(rng() * from.length)];
+  const keys = Object.keys(MACHINES) as MachineKey[];
+  const same = (a: Cell | null, b: Cell): boolean => a?.col === b.col && a.row === b.row;
+  let bought = 0;
+  for (let n = 0; n < 6000; n += 1) {
+    const s = newGame(`taps${n}`, 0, { rules: plainRules(), brass: n % 3 ? 5000 : 70 });
+    const field = fieldOf(s.yard);
+    const plots = field.plots();
+    const few = [pick(plots), pick(plots), pick(plots)];
+    // Rails and all else you cannot build on, and the space round the board.
+    const off = pick([{ col: -1, row: 2 }, ...Array.from({ length: 60 }, (_, i) => ({ col: i % 6, row: Math.floor(i / 6) })).filter((c) => !field.canPlant(c.col, c.row))]);
+    let square: Cell | null = null;
+    let read: MachineKey | null = null;
+    let hand: MachineKey | null = null;
+    const down = (): void => { square = null; read = null; hand = null; };
+    const did: string[] = [];
+    for (let i = 0; i < 14; i += 1) {
+      const before = s.brass;
+      const stood = s.machines.length;
+      let may = false;
+      const what = pick(['square', 'square', 'square', 'card', 'card', 'card', 'off', 'escape', 'aim', 'scrap']);
+      if (what === 'square') {
+        const cell = pick(few);
+        did.push(`square ${cell.col},${cell.row}`);
+        if (machineAt(s, cell)) down();
+        else if (hand || (read && same(square, cell))) { may = true; }
+        else square = cell;
+        tapCell(s, cell, n % 2 === 0);
+        if (s.brass < before) down();
+      } else if (what === 'card') {
+        const key = pick(keys);
+        const terse = rng() < 0.8;
+        did.push(`${terse ? 'small' : 'full'} card ${key}`);
+        if (square && (terse || read)) {
+          may = read === key;
+          read = key;
+        } else if (square) {
+          // It says all it has to say on the card itself: one tap buys, or it goes in hand.
+          may = true;
+          square = null;
+          hand = key;
+        } else hand = hand === key ? null : key;
+        choose(s, key, terse, terse);
+        if (s.brass < before) down();
+      } else if (what === 'off') {
+        did.push('off the ballast');
+        tapCell(s, off, false);
+        square = null;
+        read = null;
+      } else if (what === 'escape') {
+        did.push('escape');
+        letGo(s);
+        down();
+      } else if (s.inspecting !== null) {
+        did.push(what);
+        if (what === 'aim') setAim(s, s.inspecting, 'last');
+        else { scrap(s, s.inspecting); down(); }
+        continue;
+      }
+      const spent = s.brass < before;
+      const said = did.join(', ');
+      assert.ok(!spent || may, `bought without being asked: ${said}`);
+      assert.equal(s.machines.length - stood, spent ? 1 : 0, said);
+      if (n % 3) assert.equal(spent, may, `asked for, and not bought: ${said}`);
+      assert.ok(!(s.placing && s.reading), `in hand and being read at once: ${said}`);
+      if (spent) bought += 1;
+    }
+  }
+  assert.ok(bought > 3000, `only ${bought} bought`);
 });
 
 test('a card in hand still builds on every square it is held over', () => {

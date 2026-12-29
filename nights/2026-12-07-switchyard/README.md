@@ -66,7 +66,7 @@ node tools/sound-check.mjs   # needs Playwright and a Chromium
 node tools/send-check.mjs    # the Send button on phones, same needs
 node tools/pause-check.mjs   # the yard holds behind the Ledger and the Depot, same needs
 node tools/shift-check.mjs   # a yard, a ticket, a reload, the lever frame and the harder turns, same needs
-node tools/taps-check.mjs    # a double tap that closes a page, Send as it settles, and keyboard focus, same needs
+node tools/taps-check.mjs    # a double tap that closes a page, Send as it settles, keyboard focus, and random taps that must never buy unasked, same needs
 node tools/page-check.mjs    # double taps, a hidden tab, and pages that turn at the wrong moment, same needs
 ```
 

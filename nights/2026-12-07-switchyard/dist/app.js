@@ -725,6 +725,7 @@
       nextId: 1,
       selected: null,
       placing: null,
+      reading: null,
       inspecting: null,
       hint: OPENING,
       showRanges: false,
@@ -837,6 +838,7 @@
     state2.caps = state2.caps.filter((c) => c.by !== id);
     state2.inspecting = null;
     state2.selected = null;
+    state2.reading = null;
     state2.hint = `Scrapped for ${value} brass.`;
     return true;
   }
@@ -942,11 +944,13 @@
     state2.showRanges = on;
   }
   function letGo(state2) {
-    if (state2.placing) state2.hint = putAway(state2.placing);
+    const card = shown(state2);
+    if (card) state2.hint = putAway(card);
     else if (state2.selected) state2.hint = "Tap a square to build on, or a machine to look at it.";
     state2.inspecting = null;
     state2.selected = null;
     state2.placing = null;
+    state2.reading = null;
   }
   function nextCell(state2, from, dx, dy, wide) {
     const field = fieldOf(state2.yard);
@@ -972,31 +976,35 @@
     state2.inspecting = null;
     if (fieldOf(state2.yard).canPlant(cell.col, cell.row)) return pickCell(state2, cell, wide, keep);
     state2.selected = null;
+    state2.reading = null;
     state2.hint = "You can build on the ballast squares beside the rails.";
   }
-  var reading = (state2) => state2.placing !== null && state2.selected !== null;
+  var shown = (state2) => state2.placing ?? state2.reading;
   var readHint = (state2, key, cost) => `${MACHINES[key].brief} ${state2.brass < cost ? `It costs ${cost}, you have ${state2.brass}.` : "Tap again to build."}`;
   var sameCell = (a, b) => a?.col === b.col && a.row === b.row;
   function pickCell(state2, cell, wide, keep) {
     const full = noRoom(state2);
-    if (state2.placing && !full && reading(state2) && !sameCell(state2.selected, cell)) {
-      state2.selected = cell;
-      state2.hint = readHint(state2, state2.placing, costOf(state2, state2.placing));
+    const key = shown(state2);
+    if (key && full) {
+      state2.placing = null;
+      state2.reading = null;
+      state2.hint = full;
       return;
     }
-    if (state2.placing) {
-      if (full) {
-        state2.placing = null;
-        state2.hint = full;
-        return;
-      }
-      if (!build(state2, cell, state2.placing)) {
-        state2.hint = `${MACHINES[state2.placing].name} costs ${costOf(state2, state2.placing)} brass now. You have ${state2.brass}.`;
+    if (state2.reading && !sameCell(state2.selected, cell)) {
+      state2.selected = cell;
+      state2.hint = readHint(state2, state2.reading, costOf(state2, state2.reading));
+      return;
+    }
+    if (key) {
+      if (!build(state2, cell, key)) {
+        state2.hint = `${MACHINES[key].name} costs ${costOf(state2, key)} brass now. You have ${state2.brass}.`;
         return;
       }
       state2.selected = null;
-      if (keep) state2.hint = `${MACHINES[state2.placing].name} in place, and still in hand. Esc or right-click to stop.`;
-      else state2.placing = null;
+      state2.reading = null;
+      state2.placing = keep ? key : null;
+      if (keep) state2.hint = `${MACHINES[key].name} in place, and still in hand. Esc or right-click to stop.`;
       return;
     }
     state2.selected = cell;
@@ -1007,17 +1015,17 @@
     const spec = MACHINES[key];
     const spot3 = state2.selected;
     const cost = costOf(state2, key);
-    if (spot3 && terse) {
+    if (spot3 && (terse || state2.reading)) {
       const full2 = noRoom(state2);
-      if (full2 || state2.placing !== key || state2.brass < cost) {
-        state2.placing = full2 ? null : key;
+      if (full2 || state2.reading !== key || state2.brass < cost) {
+        state2.reading = full2 ? null : key;
         state2.hint = full2 ?? readHint(state2, key, cost);
         return;
       }
     }
     if (spot3 && build(state2, spot3, key)) {
       state2.selected = null;
-      state2.placing = null;
+      state2.reading = null;
       return;
     }
     state2.placing = state2.placing === key ? null : key;
@@ -2661,6 +2669,7 @@
     state2.inspecting = null;
     state2.selected = null;
     state2.placing = null;
+    state2.reading = null;
     for (const m of state2.machines) noteTop(state2, m);
   }
   function overrun(state2) {
@@ -2813,7 +2822,7 @@
     if (sent.key !== key) sent = { key, routes: planWave(dealFor(state2, nextWave(state2)), fieldOf(state2.yard).routes.length).map((s) => s.route) };
     return sent.routes[0];
   }
-  var armed = (state2) => state2.placing !== null && !reading(state2) && state2.brass >= costOf(state2, state2.placing);
+  var armed = (state2) => state2.placing !== null && state2.brass >= costOf(state2, state2.placing);
   function readyStill(state2, frame2, w, h) {
     const { wide } = frame2;
     const field = fieldOf(state2.yard);
@@ -2960,9 +2969,9 @@
   }
   function paintGhost(c, state2, frame2, at2) {
     const cell = frame2.hover ?? state2.selected;
-    const { placing } = state2;
-    if (!placing || !cell || !fieldOf(state2.yard).canPlant(cell.col, cell.row) || machineAt(state2, cell)) return;
-    const ghost = { key: placing, spec: null, level: 1 };
+    const key = shown(state2);
+    if (!key || !cell || !fieldOf(state2.yard).canPlant(cell.col, cell.row) || machineAt(state2, cell)) return;
+    const ghost = { key, spec: null, level: 1 };
     paintReach(c, state2, cell, statsOf(ghost, state2.rules).range, frame2.wide, at2);
     const p = at2(centre(cell, frame2.wide), 56);
     c.globalAlpha = 0.6;
@@ -3119,7 +3128,7 @@
     state2.wave,
     state2.inspecting,
     state2.machines.map((m) => m.aim).join(),
-    state2.placing,
+    shown(state2),
     state2.showRanges,
     state2.condition,
     state2.caps.length,
@@ -5235,8 +5244,8 @@
       if (rank.dataset.rank !== String(at2)) rank.dataset.rank = String(at2);
       const short = state.brass < cost || noRoom(state) !== null;
       say(tag, String(cost));
-      flag(button, "card--arms", state.placing === key);
-      if (button.getAttribute("aria-pressed") !== String(state.placing === key)) button.setAttribute("aria-pressed", String(state.placing === key));
+      flag(button, "card--arms", shown(state) === key);
+      if (button.getAttribute("aria-pressed") !== String(shown(state) === key)) button.setAttribute("aria-pressed", String(shown(state) === key));
       flag(button, "card--short", short);
       able(button, !short);
       const label = `${MACHINES[key].name}, ${cost} brass${at2 > 0 ? `, crew of ${RANKS[at2].toLowerCase()}` : ""}. ${MACHINES[key].role}`;
@@ -5451,7 +5460,7 @@
         const terse = getComputedStyle(button.querySelector(".card__brief")).display === "none";
         const spot3 = state.selected;
         choose(state, key, window.matchMedia("(pointer: coarse)").matches, terse);
-        if (state.placing && !state.selected) hover ?? (hover = spot3);
+        if (state.placing) hover ?? (hover = spot3);
         paint();
       });
       cards.set(key, { button, tag: button.querySelector(".card__tag"), rank: button.querySelector(".card__rank") });
@@ -6010,9 +6019,9 @@
         event.preventDefault();
         const picked2 = state.inspecting === null ? void 0 : machineById(state, state.inspecting);
         const to = nextCell(state, picked2?.cell ?? state.selected ?? hover, ...way, wide);
-        if (state.placing && !reading(state)) hover = to;
+        if (state.placing) hover = to;
         else if (to && to !== picked2?.cell && to !== state.selected) tapCell(state, to, wide);
-      } else if (event.key === "Enter" && state.placing) {
+      } else if (event.key === "Enter" && shown(state)) {
         const on = state.selected ?? hover;
         if (on) tapCell(state, on, wide, event.shiftKey);
       }
