@@ -94,10 +94,12 @@ pause always works.
 
 **Next, in order:**
 
-1. Upgrades that combine, such as guard bees and clover beds into a clover hive.
+1. Upgrades that combine, such as guard bees and clover beds into a clover hive,
+   and the rest of the upgrade level ladder.
 2. Two more kinds of pest: hornets, and scouts that fly ahead.
 3. A big swarm you can see coming, so that August feels like August.
-4. Blooming trails, and pests that scatter when stung.
+4. Blooming trails, pollen puffs, and pests that scatter when stung (today only
+   the stung one puffs).
 
 **Balance to hold:** a thoughtful build survives the summer 50 to 70% of the
 time (60% over 200 runs today), and standing still loses.
