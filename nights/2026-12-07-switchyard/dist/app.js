@@ -53,8 +53,8 @@
       specs: ["sand", "clasp"],
       aims: [],
       marks: [{ range: 1.15, rate: 0, dmg: 0, slow: 0.6 }, { range: 1.15, rate: 0, dmg: 0, slow: 0.5 }],
-      brief: "Squeezes the wheels on the rails beside it. No damage.",
-      role: "Beams beside the rail squeeze passing wheels, as in every hump yard. No damage, but wagons spend longer in front of everything else. Oily wheels slip through."
+      brief: "Squeezes the wheels on the rails beside it, to slow them.",
+      role: "Beams beside the rail squeeze passing wheels, as in every hump yard. It does no damage of its own, but wagons spend longer in front of everything else. Oily wheels slip through."
     },
     caps: {
       key: "caps",
@@ -3295,7 +3295,7 @@
       worst.answer
     ];
   }
-  var record = (m) => m.work > 0 ? `${Math.round(m.work).toLocaleString("en-GB")} damage, ${m.wrecks} wrecked` : "Nothing done yet";
+  var record = (m) => m.work > 0 ? `${Math.round(m.work).toLocaleString("en-GB")} damage, ${m.wrecks} wrecked` : m.key === "brake" ? "Slows what passes" : "Nothing done yet";
 
   // src/pictures.ts
   var EDGE2 = { shoe: "#F2B632", crane: "#4C8FC9", brake: "#DE7A35", caps: "#D2452F" };
@@ -4263,6 +4263,10 @@
     { waves: 5, grade: 6, hp: 1.6, engines: 1, brass: 390 },
     { waves: 5, grade: 7, hp: 2, engines: 2, brass: 450 }
   ];
+  function engineWord(leg) {
+    const n = LEGS[leg].engines;
+    return n === 0 ? "" : ` Wave ${LEGS[leg].waves} brings ${n === 1 ? "an engine" : "two engines"}: save up.`;
+  }
   var CLEAN = 90;
   var OFFERED = 3;
   var REROLLS = 1;
@@ -4537,11 +4541,11 @@
     const last = YARDS[shift2.order[shift2.leg - 1]];
     picked = null;
     el("#between-title").textContent = `Yard ${shift2.leg} is held`;
-    el("#between-note").textContent = !behind2 ? "" : behind2.clean ? `${last.name}, and clean: ${behind2.sheds} of the sheds left.` : `${last.name}, with ${behind2.sheds} of the sheds left. ${hard ? "A third of what they lost is mended." : "They are whole again in the next one."}`;
+    el("#between-note").textContent = !behind2 ? "" : `${last.name}, with ${behind2.sheds} of the sheds left. ${behind2.clean ? "That counts as clean." : hard ? "A third of what they lost is mended." : shedsAt(shift2) >= SHED_CONDITION ? "They are whole again in the next one." : `They are mended to ${shedsAt(shift2)} for the next one.`}`;
     el("#between-line").replaceChildren(lineMap(shift2));
     const more = promotions(shift2).length;
     el("#between-ask").textContent = promotion ? `Your ${CREW[promotion.kind].toLowerCase()} crew are ${RANKS[promotion.rank].toLowerCase()} now` : "Take one ticket for the rest of the shift";
-    el("#between-step").textContent = promotion ? `Choose what they are known for${more > 1 ? `. ${more - 1} more to come` : ""}` : `Next: ${next2.name}${hard ? `, with ${shedsAt(shift2)} of the sheds` : ""}. ${next2.idea}`;
+    el("#between-step").textContent = promotion ? `Choose what they are known for${more > 1 ? `. ${more - 1} more to come` : ""}` : `Next: ${next2.name}${hard ? `, with ${shedsAt(shift2)} of the sheds` : ""}. ${next2.idea}${engineWord(shift2.leg)}`;
     const list = promotion ? promotion.options.map((h) => habitTicket(promotion, h.key)) : shift2.offer.map((k) => upgradeTicket(shift2, k));
     const take2 = el("#between-take");
     const reroll2 = el("#between-reroll");
@@ -4584,7 +4588,7 @@
     };
     reroll2.hidden = Boolean(promotion);
     reroll2.disabled = shift2.rerolls === 0;
-    reroll2.textContent = shift2.rerolls === 0 ? "No more deals" : shift2.rerolls > 1 ? `Deal again \xB7 ${shift2.rerolls}` : "Deal again";
+    reroll2.textContent = shift2.rerolls === 0 ? "No more deals" : shift2.rerolls > 1 ? `Deal again \xB7 ${shift2.rerolls}` : "Deal again, once";
     reroll2.onclick = on.reroll;
     take2.onclick = go;
     paint2();
@@ -5487,6 +5491,7 @@
     const { n, name: name2, groups } = preview(state);
     say(nextName, `${n}: ${name2}`);
     flag(next, "next--many", groups.length > 5);
+    flag(next, "next--most", groups.length > 7);
     nextList.replaceChildren(...groups.map((g) => {
       const item = document.createElement("li");
       const name3 = g.golden ? "Brass skate, worth extra" : WAGONS[g.key].name;
@@ -5651,6 +5656,7 @@
       const plate = spec.armor > 0 ? ` \xB7 armour ${spec.armor}` : "";
       return { pic: wagonPicture(key, 56), name: spec.name, tag: `${spec.hp} hp${plate}`, role: spec.role };
     });
+    wagons.splice(1, 0, { pic: wagonPicture("skate", 56, true), name: "Brass skate", tag: `${WAGONS.skate.hp * 3} hp`, role: "One comes with every fifth wave. Three times as strong as a skate, and worth eight times the brass." });
     const old = oldBest > 0 ? [heading("Before the rework"), text(`Your best was ${oldBest} waves. The rules are new, so Best counts from the start again.`)] : [];
     const mine = document.createElement("div");
     mine.id = "ledger-shift";
@@ -5671,7 +5677,7 @@
     { text: "Runaway wagons roll down the rails to your sheds. Each one that gets there costs you some. At none the run is over.", target: "#hud-sheds" },
     { text: "Tap a square beside the rails, then a machine. Hold a finger on the yard to see what every machine reaches.", target: "#palette" },
     { text: "Brass pays for machines. You get it for wrecking wagons and clearing waves. Tap a machine to improve it. At mark 3 you choose what it becomes.", target: "#hud-brass" },
-    { text: "A picked machine can also be told what to go for: the first wagon, the heaviest, the weakest. It matters more each wave.", target: ".yard" },
+    { text: "Most machines can also be told what to go for: a shoe the weakest wagon, a crane the heaviest. Tap one to choose. It matters more each wave.", target: ".yard" },
     { text: "Send a wave when you are ready. Send the next one before this one is done and it pays extra, if you can hold both.", target: "#send" },
     { text: "The depot is where a shift starts and where you can pick a single yard. A shift waits for you there between yards.", target: "#yards-btn" }
   ];
@@ -5734,7 +5740,7 @@
   function opening({ grade, leg }) {
     const { name: name2, idea } = YARDS[state.yard];
     if (grade > 0 && leg === 0) return `${GRADES[grade].name}: ${shortOf(grade)}.`;
-    return `${name2}${grade > 0 && state.condition < state.rules.sheds ? `, with ${state.condition} of the sheds` : ""}. ${state.rules.lamp > 0 ? "Your first machine here carries the lamp." : idea}`;
+    return `${name2}${grade > 0 && state.rules.lamp === 0 && state.condition < state.rules.sheds ? `, with ${state.condition} of the sheds` : ""}. ${state.rules.lamp > 0 ? "Your first machine here carries the lamp." : engineWord(leg) ? "" : idea}${engineWord(leg)}`.replace(/\s+/g, " ");
   }
   function enterYard() {
     if (!shift) return;

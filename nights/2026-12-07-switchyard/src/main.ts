@@ -13,7 +13,7 @@ import { GRADES, TOP_GRADE, shortOf } from './grades.ts';
 import { CAREER_KEY, SHIFT_KEY, openedBy, readCareer, readShift, writeCareer, writeShift } from './save.ts';
 import { crewList, el, gradeList, kitList, leverList, leversSay, node, paintChoices, paintDepot, paintEnd, paintFrame } from './screens.ts';
 import { earned } from './levers.ts';
-import { LEGS, closeLeg, isClean, newShift, openLeg, promote, reroll, shedsAt, take } from './shift.ts';
+import { LEGS, closeLeg, engineWord, isClean, newShift, openLeg, promote, reroll, shedsAt, take } from './shift.ts';
 import { RANKS, rankOf } from './crews.ts';
 import { isWide } from './view.ts';
 import {
@@ -362,6 +362,7 @@ function paintNext(): void {
   const { n, name, groups } = preview(state);
   say(nextName, `${n}: ${name}`);
   flag(next, 'next--many', groups.length > 5);
+  flag(next, 'next--most', groups.length > 7);
   nextList.replaceChildren(...groups.map((g) => {
     const item = document.createElement('li');
     const name = g.golden ? 'Brass skate, worth extra' : WAGONS[g.key].name;
@@ -538,6 +539,7 @@ function buildLedger(): void {
     const plate = spec.armor > 0 ? ` \u00b7 armour ${spec.armor}` : '';
     return { pic: wagonPicture(key, 56), name: spec.name, tag: `${spec.hp} hp${plate}`, role: spec.role };
   });
+  wagons.splice(1, 0, { pic: wagonPicture('skate', 56, true), name: 'Brass skate', tag: `${WAGONS.skate.hp * 3} hp`, role: 'One comes with every fifth wave. Three times as strong as a skate, and worth eight times the brass.' });
   const old = oldBest > 0 ? [heading('Before the rework'), text(`Your best was ${oldBest} waves. The rules are new, so Best counts from the start again.`)] : [];
   const mine = document.createElement('div');
   mine.id = 'ledger-shift';
@@ -554,7 +556,7 @@ const TOUR: { text: string; target: string | null }[] = [
   { text: 'Runaway wagons roll down the rails to your sheds. Each one that gets there costs you some. At none the run is over.', target: '#hud-sheds' },
   { text: 'Tap a square beside the rails, then a machine. Hold a finger on the yard to see what every machine reaches.', target: '#palette' },
   { text: 'Brass pays for machines. You get it for wrecking wagons and clearing waves. Tap a machine to improve it. At mark 3 you choose what it becomes.', target: '#hud-brass' },
-  { text: 'A picked machine can also be told what to go for: the first wagon, the heaviest, the weakest. It matters more each wave.', target: '.yard' },
+  { text: 'Most machines can also be told what to go for: a shoe the weakest wagon, a crane the heaviest. Tap one to choose. It matters more each wave.', target: '.yard' },
   { text: 'Send a wave when you are ready. Send the next one before this one is done and it pays extra, if you can hold both.', target: '#send' },
   { text: 'The depot is where a shift starts and where you can pick a single yard. A shift waits for you there between yards.', target: '#yards-btn' },
 ];
@@ -639,11 +641,12 @@ function listen(): void {
 }
 
 /** What the board says as a yard of the shift opens. On a graded shift that is which
- *  one it is and what it asks, and later on what the sheds have left. */
+ *  one it is and what it asks, and later on what the sheds have left and what engines
+ *  end the yard. The page before it has told the yard's idea. */
 function opening({ grade, leg }: Shift): string {
   const { name, idea } = YARDS[state.yard];
   if (grade > 0 && leg === 0) return `${GRADES[grade].name}: ${shortOf(grade)}.`;
-  return `${name}${grade > 0 && state.condition < state.rules.sheds ? `, with ${state.condition} of the sheds` : ''}. ${state.rules.lamp > 0 ? 'Your first machine here carries the lamp.' : idea}`;
+  return `${name}${grade > 0 && state.rules.lamp === 0 && state.condition < state.rules.sheds ? `, with ${state.condition} of the sheds` : ''}. ${state.rules.lamp > 0 ? 'Your first machine here carries the lamp.' : engineWord(leg) ? '' : idea}${engineWord(leg)}`.replace(/\s+/g, ' ');
 }
 
 /** Open the yard the shift is at. */

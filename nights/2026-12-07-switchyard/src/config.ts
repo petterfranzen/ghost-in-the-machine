@@ -50,8 +50,8 @@ export const MACHINES: Record<MachineKey, MachineSpec> = {
   brake: {
     key: 'brake', name: 'Rail brake', cost: 45, up: 30, specs: ['sand', 'clasp'], aims: [],
     marks: [{ range: 1.15, rate: 0, dmg: 0, slow: 0.6 }, { range: 1.15, rate: 0, dmg: 0, slow: 0.5 }],
-    brief: 'Squeezes the wheels on the rails beside it. No damage.',
-    role: 'Beams beside the rail squeeze passing wheels, as in every hump yard. No damage, but wagons spend longer in front of everything else. Oily wheels slip through.',
+    brief: 'Squeezes the wheels on the rails beside it, to slow them.',
+    role: 'Beams beside the rail squeeze passing wheels, as in every hump yard. It does no damage of its own, but wagons spend longer in front of everything else. Oily wheels slip through.',
   },
   caps: {
     key: 'caps', name: 'Rail caps', cost: 55, up: 40, specs: ['charge', 'row'], aims: ['crowd', 'first', 'last'],

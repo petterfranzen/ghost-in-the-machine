@@ -29,6 +29,12 @@ export const LEGS: (Leg & { brass: number })[] = [
   { waves: 5, grade: 7, hp: 2, engines: 2, brass: 450 },
 ];
 
+/** What the last wave of a yard brings, told while there is still brass to save for it. */
+export function engineWord(leg: number): string {
+  const n = LEGS[leg].engines;
+  return n === 0 ? '' : ` Wave ${LEGS[leg].waves} brings ${n === 1 ? 'an engine' : 'two engines'}: save up.`;
+}
+
 /** Sheds left at or over this make a clean yard. */
 export const CLEAN = 90;
 export const OFFERED = 3;

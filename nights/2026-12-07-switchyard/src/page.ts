@@ -79,4 +79,4 @@ export function broke(state: GameState): string[] {
 
 /** What a machine has done so far, for the panel and the end of a run. */
 export const record = (m: Machine): string =>
-  m.work > 0 ? `${Math.round(m.work).toLocaleString('en-GB')} damage, ${m.wrecks} wrecked` : 'Nothing done yet';
+  m.work > 0 ? `${Math.round(m.work).toLocaleString('en-GB')} damage, ${m.wrecks} wrecked` : m.key === 'brake' ? 'Slows what passes' : 'Nothing done yet';

@@ -8,7 +8,7 @@ import { CREW_HABITS, RANK_AT, habitsFor, rankOf } from '../src/crews.ts';
 import { fieldOf } from '../src/field.ts';
 import { PLAIN, plainRules, statsOf } from '../src/rules.ts';
 import { readCareer, readShift, writeCareer, writeShift } from '../src/save.ts';
-import { LEGS, closeLeg, mayOffer, newShift, openLeg, promote, promotions, reroll, rulesFor, suits, take } from '../src/shift.ts';
+import { LEGS, closeLeg, engineWord, mayOffer, newShift, openLeg, promote, promotions, reroll, rulesFor, suits, take } from '../src/shift.ts';
 import { build, canSend, costOf, dealFor, machineAt, newGame, sendWave } from '../src/state.ts';
 import { UPGRADES, UPGRADE_ORDER } from '../src/upgrades.ts';
 import { step } from '../src/update.ts';
@@ -320,4 +320,15 @@ test('a damaged, forged or older save never breaks the game', () => {
 
   assert.deepEqual(readCareer(writeCareer({ shifts: 4, wins: 1, furthest: 22, yards: 15, levers: ['tools', 'corner'] })), { shifts: 4, wins: 1, furthest: 22, yards: 15, levers: ['tools', 'corner'] });
   for (const bad of [null, '', '{', '[]', '{"shifts":"many","wins":-2,"furthest":1.5}']) assert.deepEqual(readCareer(bad), { shifts: 0, wins: 0, furthest: 0, yards: 0, levers: [] });
+});
+
+test('a yard says at its start how many engines its last wave really brings', () => {
+  for (let leg = 0; leg < LEGS.length; leg += 1) {
+    const shift = { ...newShift('engines'), leg };
+    const state = openLeg(shift, { seen: [], habits: {}, run: 1 });
+    const brought = Array.from({ length: LEGS[leg].waves }, (_, i) => planWave(dealFor(state, i + 1)).filter((w) => w.key === 'loco').length);
+    assert.ok(brought.slice(0, -1).every((n) => n === 0), `yard ${leg + 1}: no engine before the last wave`);
+    const said = /two engines/.test(engineWord(leg)) ? 2 : /an engine/.test(engineWord(leg)) ? 1 : 0;
+    assert.equal(said, brought[brought.length - 1], `yard ${leg + 1}`);
+  }
 });

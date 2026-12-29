@@ -113,8 +113,8 @@ skippable, and it will not come back once skipped.
 
 Six yards, each once, Hairpin first and the rest in an order dealt from the seed. In a
 yard you start from bare ballast with more brass than the time before, and the fifth
-wave brings an engine (from the second yard; two in the last). Between two yards the
-sheds are made whole again (on the day turn; see below) and you choose:
+wave brings an engine (from the second yard; two in the last). The yard says so at
+its start. Between two yards the sheds are made whole again (on the day turn; see below) and you choose:
 
 - **Tickets.** One of three, from a pool of 43 in three classes. Third class is common,
   first class is rare and turns up more as the shift goes on. At most one of the three is for a machine you have not
@@ -204,7 +204,7 @@ all of them.
 | --- | --- | --- | --- |
 | Drag shoe | 25 | Slings an iron shoe under a wheel. Quick, weak against plate. | **Shoe rack**: two, then three wagons a throw. **Derail**: takes a share of a wagon's full strength. |
 | Yard crane | 60 | Drops an iron weight on the roof. Slow, goes through plate. | **Drop ball**: one huge blow that cracks plate. **Grab crane**: lifts a wagon and sets it down further back. |
-| Rail brake | 45 | Squeezes the wheels on the rails beside it. No damage. | **Sand drag**: a long run, works on oil. **Clasp brake**: clamps one wagon to a stand. |
+| Rail brake | 45 | Squeezes the wheels on the rails beside it, to slow them. | **Sand drag**: a long run, works on oil. **Clasp brake**: clamps one wagon to a stand. |
 | Rail caps | 55 | A cap on the rail that bangs under a crowd. | **Blasting box**: wide and slow. **Cap layer**: caps wait on the rail, between waves too. |
 
 Each machine of a kind makes the next one of that kind 20% dearer, a crane 35%. The two
@@ -422,10 +422,14 @@ machines near it work as by day, and those further off are slower. Where to buil
 question in every yard, and you see the light before you place it. Whistle up, the lever for
 sending early, paid whatever happened next; now half of what it pays is a bet on a clean wave.
 And a lost yard says which wagons broke through, how much of the sheds each kind took, and
-what stops the worst of them.
+what stops the worst of them. A third blind tester spent everything early and had nothing left
+for the last wave, so a yard now says at its start which engines that wave brings. The first
+four waves are still too quiet; that is next.
 
 ## What I would do next
 
+- Give **waves 1 to 4** of a yard something to threaten, or make them go faster. In most yards
+  only wave 5 hurts. Look at the **cap layer** at the same time: it may be too strong.
 - Plainer words on the **lever frame** and the tickets: a first-time player could not tell what
   "Squeezing brakes gain nothing" or "Not dealt beside it" meant.
 - Something to *do* against the last **engine** once it has rolled past every machine. Now it is

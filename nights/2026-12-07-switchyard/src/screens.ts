@@ -2,12 +2,12 @@
 // you choose from, and the end of a shift. They show what shift.ts says and hand every
 // choice back to main.ts; nothing here decides a rule.
 
-import { MACHINES, MACHINE_ORDER } from './config.ts';
+import { MACHINES, MACHINE_ORDER, SHED_CONDITION } from './config.ts';
 import { CREW_HABITS, RANKS, progress, rankOf } from './crews.ts';
 import { GRADES, TOP_GRADE, rulesOf } from './grades.ts';
 import { LAST, LEVERS, LINES, before, earned, leversOf, lockedBy, putBack, throwLever, toNext } from './levers.ts';
 import { EDGE, machinePicture, scenePicture, yardMap } from './pictures.ts';
-import { LEGS, goesWith, promotions, shedsAt } from './shift.ts';
+import { LEGS, engineWord, goesWith, promotions, shedsAt } from './shift.ts';
 import { CLASS_NAMES, UPGRADES } from './upgrades.ts';
 import { YARDS } from './yards.ts';
 import type { Lever } from './levers.ts';
@@ -123,12 +123,12 @@ export function paintChoices(shift: Shift, behind: Behind | null, on: Choices): 
   const last = YARDS[shift.order[shift.leg - 1]];
   picked = null;
   el('#between-title').textContent = `Yard ${shift.leg} is held`;
-  el('#between-note').textContent = !behind ? '' : behind.clean ? `${last.name}, and clean: ${behind.sheds} of the sheds left.` : `${last.name}, with ${behind.sheds} of the sheds left. ${hard ? 'A third of what they lost is mended.' : 'They are whole again in the next one.'}`;
+  el('#between-note').textContent = !behind ? '' : `${last.name}, with ${behind.sheds} of the sheds left. ${behind.clean ? 'That counts as clean.' : hard ? 'A third of what they lost is mended.' : shedsAt(shift) >= SHED_CONDITION ? 'They are whole again in the next one.' : `They are mended to ${shedsAt(shift)} for the next one.`}`;
   el('#between-line').replaceChildren(lineMap(shift));
 
   const more = promotions(shift).length;
   el('#between-ask').textContent = promotion ? `Your ${CREW[promotion.kind].toLowerCase()} crew are ${RANKS[promotion.rank].toLowerCase()} now` : 'Take one ticket for the rest of the shift';
-  el('#between-step').textContent = promotion ? `Choose what they are known for${more > 1 ? `. ${more - 1} more to come` : ''}` : `Next: ${next.name}${hard ? `, with ${shedsAt(shift)} of the sheds` : ''}. ${next.idea}`;
+  el('#between-step').textContent = promotion ? `Choose what they are known for${more > 1 ? `. ${more - 1} more to come` : ''}` : `Next: ${next.name}${hard ? `, with ${shedsAt(shift)} of the sheds` : ''}. ${next.idea}${engineWord(shift.leg)}`;
   const list = promotion ? promotion.options.map((h) => habitTicket(promotion, h.key)) : shift.offer.map((k) => upgradeTicket(shift, k));
   const take = el<HTMLButtonElement>('#between-take');
   const reroll = el<HTMLButtonElement>('#between-reroll');
@@ -169,7 +169,7 @@ export function paintChoices(shift: Shift, behind: Behind | null, on: Choices): 
   };
   reroll.hidden = Boolean(promotion);
   reroll.disabled = shift.rerolls === 0;
-  reroll.textContent = shift.rerolls === 0 ? 'No more deals' : shift.rerolls > 1 ? `Deal again \u00b7 ${shift.rerolls}` : 'Deal again';
+  reroll.textContent = shift.rerolls === 0 ? 'No more deals' : shift.rerolls > 1 ? `Deal again \u00b7 ${shift.rerolls}` : 'Deal again, once';
   reroll.onclick = on.reroll;
   take.onclick = go;
   paint();

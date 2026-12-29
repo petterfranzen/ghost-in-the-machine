@@ -188,6 +188,8 @@ for (const [sel, name] of [['#sound', 'sound'], ['#pause', 'paused'], ['#speed',
 }
 
 // 5. Random taps, held against what was tapped and never against the game's own state.
+// A page that closed takes no second tap for a moment. Send shows it, so wait for that, not a time.
+const settled = (tab) => tab.waitForFunction(() => document.querySelector('#send').getAttribute('aria-disabled') !== 'true');
 let seed = 134;
 const rng = () => { seed = Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x6d2b79f5 | 0; return ((seed ^ (seed >>> 13)) >>> 0) / 4294967296; };
 const pick = (from) => from[Math.floor(rng() * from.length)];
@@ -209,7 +211,7 @@ for (const [w, h, finger] of [[390, 844, true], [390, 844, false], [1280, 800, f
   for (let round = 0; round < 12; round += 1) {
     await tab.reload();
     await tab.click('.plan');
-    if (finger) await tab.clock.runFor(700); else await tab.waitForTimeout(500);
+    if (finger) await tab.clock.runFor(700); else await settled(tab);
     const s = await tab.locator('#stage').boundingBox();
     const wide = s.width > s.height;
     const unit = s.width / (wide ? 692 : 452);
@@ -254,7 +256,7 @@ for (const [w, h, finger] of [[390, 844, true], [390, 844, false], [1280, 800, f
         did.push('Ledger');
         await tab.click('#ledger-btn');
         await tab.click('#ledger-close');
-        if (finger) await tab.clock.runFor(700); else await tab.waitForTimeout(450);
+        if (finger) await tab.clock.runFor(700); else await settled(tab);
         // It holds the yard, and what was in hand or being read is still so after it.
       }
       taps += 1;
