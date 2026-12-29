@@ -85,7 +85,7 @@ yard, a different roll of it. The simulator uses the same seeds.
 | **Mark 2, 3, 4** | Improves it. At mark 3 you pick one of two: the first tap explains, the second buys. |
 | **Scrap** | Refunds 60% of everything you put in. |
 | **Long press the yard** | Shows every machine's reach at once, until you let go. |
-| **Send wave** | Sends the wave shown above it. Once the last wagon is on the rails you can send the next, for a bonus that runs out in 30 seconds. |
+| **Send wave** | Sends the wave shown above it. Once the last wagon is on the rails you can send the next, for a bonus that runs out in 30 seconds. With the lever Whistle up, half the bonus is paid at once and half only if nothing of that wave gets through. |
 | **Pause** or **P** (Space too, when no button has focus) | Holds everything still and quiet. You can still look, build, upgrade and aim; no wave can be sent until you resume. Leaving the tab during a wave pauses it. The Ledger and the Depot hold the yard while they are open; P in the Ledger keeps it paused after you close it. |
 | **2x** | Runs the same rules twice as fast. When only an engine is left and no machine can reach it, time runs quicker by itself until one can; any tap or key slows it again. |
 | **Sound** | The yard's sounds, made in the browser: each machine, each thing that happens. Off until you turn it on, and then remembered. |
@@ -143,8 +143,8 @@ the ones before it and adds one:
 | --- | --- | --- | --- | --- |
 | **Day turn** | None. The sheds are whole again in every yard. | 16% | 59% | 93% |
 | **Late turn** | The menders go home early: between two yards the sheds get back only a third of what they lost. | 3% | 30% | 74% |
-| **Night turn** | Dew on the rails: every wagon rolls 6% faster. | 2% | 20% | 63% |
-| **Frost turn** | The pay office is shut: a cleared wave pays only what your tickets add. Wrecks and sending early still pay. | 1% | 8% | 52% |
+| **Night turn** | It is dark. The first machine you build in a yard carries the lamp: more than two squares from it, machines work a fifth slower. | 1% | 27% | 48% |
+| **Frost turn** | The pay office is shut: a cleared wave pays only what your tickets add. Wrecks and sending early still pay. | 0% | 16% | 37% |
 
 The figures are shifts won by the simulator's three players, 200 each and with no levers,
 `node tools/shifts.ts 200 grades`. A shift keeps its turn when you leave it and come back. A save
@@ -172,7 +172,7 @@ many of 200 whole shifts each, `node tools/shifts.ts 200 levers 2,5` (four minut
 | Line | Two levers: beginner | average | strong | Whole line: beginner | average | strong |
 | --- | --- | --- | --- | --- | --- | --- |
 | *No levers* | 11% | 58% | 86% | | | |
-| Express | 17% | 70% | 90% | 48% | 85% | 99% |
+| Express | 16% | 60% | 88% | 44% | 84% | 99% |
 | Skeleton crew | 42% | 82% | 92% | 78% | 78% | 94% |
 | Big gang | 16% | 75% | 97% | 54% | 91% | 99% |
 | Signals | 44% | 81% | 96% | 59% | 89% | 98% |
@@ -415,6 +415,14 @@ player hardly noticed, so it is a third. A phone now says what a machine does be
 anything, and shows what a new wagon does even over an open panel. An engine rolling on alone
 no longer takes half a minute to watch: in one yard played both ways, 9 seconds instead of 26
 and the same sheds left. The steps are the same, only quicker, so the day turn's figures did not move.
+
+**29 Dec 2026 — the lamp.** A second blind tester found that the night turn was the same game,
+a little faster. So the speed went, and the night got a lamp: your first machine carries it,
+machines near it work as by day, and those further off are slower. Where to build first is now a
+question in every yard, and you see the light before you place it. Whistle up, the lever for
+sending early, paid whatever happened next; now half of what it pays is a bet on a clean wave.
+And a lost yard says which wagons broke through, how much of the sheds each kind took, and
+what stops the worst of them.
 
 ## What I would do next
 

@@ -3,16 +3,16 @@
 // one still picture. A frame puts that picture back over the patches the last
 // frame drew on, then draws what moves.
 
-import { SHED_CONDITION, cellCentre } from './config.ts';
+import { LAMP_REACH, SHED_CONDITION, cellCentre } from './config.ts';
 import { H, TILE, W, fieldOf } from './field.ts';
 import { shown } from './input.ts';
 import { drawHeat, drawMark, drawStop, spread } from './fx.ts';
 import { C, lampFor, paintGround, paintHill, paintPlot, paintShedLamp, paintSheds, paintSignal, paintTrack } from './paint.ts';
 import {
-  drawBadge, drawBeams, drawCap, drawCrane, drawHealth, drawLoad, drawMachineBase, drawMachineTop, drawPop, drawSand, drawShot, drawWagon, halfLength, JIB, PIVOT,
+  drawBadge, drawBeams, drawCap, drawCrane, drawHealth, drawLamp, drawLoad, drawMachineBase, drawMachineTop, drawPop, drawSand, drawShot, drawWagon, halfLength, JIB, PIVOT,
 } from './sprites.ts';
 import { Patches, onStamp } from './stamps.ts';
-import { costOf, dealFor, dealSeed, machineAt, machineById, nextWave, statsOf } from './state.ts';
+import { costOf, dealFor, dealSeed, lampBearer, machineAt, machineById, nextWave, statsOf } from './state.ts';
 import { FALL_SECONDS, LIFT_SECONDS, inReach, pace, pickTargets } from './update.ts';
 import { BLEED, place, railPoint } from './view.ts';
 import { planWave } from './waves.ts';
@@ -191,6 +191,36 @@ function nextRoute(state: GameState): number {
   return sent.routes[0];
 }
 
+/** The squares the lamp lights when it stands on `cell`, as a box on the board. */
+function lightBox(cell: Cell, wide: boolean): { x: number; y: number; w: number; h: number } {
+  const a = place({ x: (cell.col - LAMP_REACH) * TILE, y: (cell.row - LAMP_REACH) * TILE }, wide);
+  const b = place({ x: (cell.col + LAMP_REACH + 1) * TILE, y: (cell.row + LAMP_REACH + 1) * TILE }, wide);
+  return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) };
+}
+
+/** Night over the yard, but for the squares the lamp lights. */
+function paintNight(c: CanvasRenderingContext2D, state: GameState, frame: Frame): void {
+  const lamp = lampBearer(state);
+  c.fillStyle = 'rgba(16,28,58,0.46)';
+  c.beginPath();
+  c.rect(-BLEED, -BLEED, frame.lw, frame.lh);
+  if (lamp) {
+    const box = lightBox(lamp.cell, frame.wide);
+    c.roundRect(box.x, box.y, box.w, box.h, 14);
+  }
+  c.fill('evenodd');
+  if (!lamp) return;
+  const p = centre(lamp.cell, frame.wide);
+  const glow = c.createRadialGradient(p.x, p.y, 8, p.x, p.y, (LAMP_REACH + 0.5) * TILE);
+  glow.addColorStop(0, 'rgba(255,206,110,0.42)');
+  glow.addColorStop(1, 'rgba(255,206,110,0.06)');
+  const box = lightBox(lamp.cell, frame.wide);
+  c.fillStyle = glow;
+  c.beginPath();
+  c.roundRect(box.x, box.y, box.w, box.h, 14);
+  c.fill();
+}
+
 /** May the machine in hand be paid for? Then every free square is lit. One only being
  *  read lights the square it would stand on. */
 const armed = (state: GameState): boolean => state.placing !== null && state.brass >= costOf(state, state.placing);
@@ -202,7 +232,7 @@ function readyStill(state: GameState, frame: Frame, w: number, h: number): boole
   const size = `${state.yard}|${wide}|${w}|${h}`;
   const lit = armed(state) ? 'all' : state.selected ? `${state.selected.col},${state.selected.row}` : '';
   const lamp = lampFor(state.condition / SHED_CONDITION);
-  const built = `${size}|${lit}|${lamp}|${state.machines.map((m) => `${m.spec ?? m.key}${m.cell.col},${m.cell.row}:${m.level}${m.aim}`).join(' ')}`;
+  const built = `${size}|${lit}|${lamp}|${state.machines.map((m) => `${m.spec ?? m.key}${m.cell.col},${m.cell.row}:${m.level}${m.aim}`).join(' ')}|${state.rules.lamp > 0}`;
   if (built === stillKey) return false;
   if (size !== groundKey) {
     const [canvas, c] = sheet(ground, w, h, frame);
@@ -218,6 +248,7 @@ function readyStill(state: GameState, frame: Frame, w: number, h: number): boole
     const picked = state.selected && state.selected.col === cell.col && state.selected.row === cell.row;
     if ((lit === 'all' || picked) && !machineAt(state, cell)) paintPlot(c, centre(cell, wide), true);
   }
+  if (state.rules.lamp > 0) paintNight(c, state, frame);
   for (const m of state.machines) {
     if (m.spec === 'sand') for (const s of stretches(state, m.cell, statsOf(m, state.rules).range, wide)) beneath(c, coverAt(field, s.at[0]), wide, () => drawSand(c, s.line));
   }
@@ -229,6 +260,7 @@ function readyStill(state: GameState, frame: Frame, w: number, h: number): boole
   for (const m of state.machines) {
     drawMachineBase(c, m, centre(m.cell, wide));
     if (m.aim) drawBadge(c, m.aim, centre(m.cell, wide));
+    if (lampBearer(state) === m) drawLamp(c, centre(m.cell, wide));
   }
   paintShedLamp(c, place(field.sheds, wide), wide, lamp, doors(field, wide));
   patches = new Patches(w, h);
@@ -386,6 +418,15 @@ function paintGhost(c: CanvasRenderingContext2D, state: GameState, frame: Frame,
   if (!key || !cell || !fieldOf(state.yard).canPlant(cell.col, cell.row) || machineAt(state, cell)) return;
   const ghost = { key, spec: null as SpecKey | null, level: 1 };
   paintReach(c, state, cell, statsOf(ghost, state.rules).range, frame.wide, at);
+  // The first machine on a night turn brings the light, so show how far it falls.
+  if (state.rules.lamp > 0 && state.machines.length === 0) {
+    const box = lightBox(cell, frame.wide);
+    at({ x: box.x + box.w / 2, y: box.y + box.h / 2 }, box.w / 2 + 2, box.h / 2 + 2);
+    c.fillStyle = 'rgba(255,206,110,0.2)';
+    c.beginPath();
+    c.roundRect(box.x, box.y, box.w, box.h, 14);
+    c.fill();
+  }
   const p = at(centre(cell, frame.wide), 56);
   c.globalAlpha = 0.6;
   drawMachineBase(c, ghost, p);

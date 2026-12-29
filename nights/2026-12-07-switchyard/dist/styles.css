@@ -1706,12 +1706,19 @@ button:focus-visible,
     grid-column: 1 / -1;
   }
 
-  .over__sheet > .over__worker {
+  /* Why it was lost stands above who did the work. */
+  .over__sheet > .why {
     grid-area: 2 / 2 / 5 / 3;
+    margin: 0;
+  }
+
+  .over__sheet > .over__worker {
+    grid-area: 5 / 2;
+    align-self: center;
   }
 
   .over__sheet > .over__rest {
-    grid-area: 5 / 2;
+    grid-area: 6 / 1 / 7 / 3;
   }
 
   .over .panel__h {
@@ -2247,6 +2254,25 @@ button:focus-visible,
   display: block;
   font-size: 16px;
   font-weight: 400;
+}
+
+/* What broke through, where a run is lost. */
+.why {
+  margin: 12px 0;
+}
+
+.why:empty,
+.why[hidden] {
+  display: none;
+}
+
+.why p {
+  margin: 0;
+}
+
+.why p + p {
+  margin-top: 4px;
+  color: var(--brief);
 }
 
 .grades__say {

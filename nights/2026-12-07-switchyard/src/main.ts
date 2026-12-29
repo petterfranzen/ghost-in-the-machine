@@ -7,17 +7,17 @@ import { cellAt, choose, letGo, setRanges, shown, nextCell, tapCell } from './in
 import type { View } from './input.ts';
 import { render } from './render.ts';
 import type { Frame } from './render.ts';
-import { nextStats, outlook, preview, record } from './page.ts';
+import { broke, lampSay, nextStats, outlook, preview, record } from './page.ts';
 import { EDGE, aimPicture, logical, machinePicture, wagonPicture, yardMap } from './pictures.ts';
 import { GRADES, TOP_GRADE, shortOf } from './grades.ts';
 import { CAREER_KEY, SHIFT_KEY, openedBy, readCareer, readShift, writeCareer, writeShift } from './save.ts';
-import { crewList, el, gradeList, kitList, leverList, leversSay, paintChoices, paintDepot, paintEnd, paintFrame } from './screens.ts';
+import { crewList, el, gradeList, kitList, leverList, leversSay, node, paintChoices, paintDepot, paintEnd, paintFrame } from './screens.ts';
 import { earned } from './levers.ts';
-import { LEGS, closeLeg, isClean, newShift, openLeg, promote, reroll, take } from './shift.ts';
+import { LEGS, closeLeg, isClean, newShift, openLeg, promote, reroll, shedsAt, take } from './shift.ts';
 import { RANKS, rankOf } from './crews.ts';
 import { isWide } from './view.ts';
 import {
-  allSent, canEvolve, canSend, costOf, earlyBonus, evolve, evolveCost, machineById, newGame, nextRun, nextWave, noRoom, openYard, scrap, scrapValue, sendWave, setAim, upgrade,
+  allSent, canEvolve, canSend, costOf, earlyBonus, evolve, evolveCost, machineById, newGame, nextRun, nextWave, noRoom, openYard, scrap, scrapValue, sendWave, setAim, stakeOf, upgrade,
   upgradeCostFor, wagonsLeft, wordsOf,
 } from './state.ts';
 import type { GameState } from './state.ts';
@@ -232,7 +232,8 @@ function paintPanel(): void {
   show(panelPic, `${m.spec ?? m.key}${m.level}`, () => machinePicture(m.key, 72, m.spec, m.level));
   say(panelName, wordsOf(m).name);
   say(panelMark, `Mark ${m.level}`);
-  say(panelRecord, record(m));
+  const lamp = lampSay(state, m);
+  say(panelRecord, `${lamp ? `${lamp}. ` : ''}${record(m)}`);
   say(panelText, outlook(m, pick?.spec ?? null, state.rules));
   aimRow.hidden = wordsOf(m).aims.length === 0;
   for (const [aim, button] of aimButtons) {
@@ -280,7 +281,8 @@ function paintSend(): void {
   if (sendBtn.disabled !== !can) sendBtn.disabled = !can;
   able(sendBtn, ready);
   say(sendText, state.paused ? 'Paused' : can ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
-  const early = bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ''}` : `${left} left`;
+  const stake = stakeOf(state, bonus);
+  const early = stake > 0 ? roomy ? `+${bonus - stake} now, +${stake} if none through` : `+${bonus - stake}, +${stake} if clean` : bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ''}` : `${left} left`;
   say(sendSub, state.paused ? 'Resume to send' : state.phase === 'rest' ? 'When ready' : can ? early : `${left} left`);
   flag(sendBtn, 'send--early', state.phase === 'wave' && ready);
   const share = state.phase === 'rest' || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / state.rules.earlySeconds);
@@ -388,6 +390,7 @@ function paintOver(): void {
     return item;
   });
   el('#over-through').replaceChildren(...list);
+  el('#over-why').replaceChildren(...broke(state).map((line) => node('p', '', line)));
   el('#over-worker').hidden = !top;
   if (top) {
     el('#over-pic').replaceChildren(machinePicture(top.key, 72, top.spec, top.level));
@@ -640,7 +643,7 @@ function listen(): void {
 function opening({ grade, leg }: Shift): string {
   const { name, idea } = YARDS[state.yard];
   if (grade > 0 && leg === 0) return `${GRADES[grade].name}: ${shortOf(grade)}.`;
-  return `${name}${grade > 0 && state.condition < state.rules.sheds ? `, with ${state.condition} of the sheds` : ''}. ${idea}`;
+  return `${name}${grade > 0 && state.condition < state.rules.sheds ? `, with ${state.condition} of the sheds` : ''}. ${state.rules.lamp > 0 ? 'Your first machine here carries the lamp.' : idea}`;
 }
 
 /** Open the yard the shift is at. */
@@ -698,12 +701,19 @@ function showShift(): void {
   if (shift.stage === 'choose') return showChoices();
   const { top } = state.tally;
   paintEnd({
-    shift, record: furthestYet, opened: newGrade, next: gradeNow(),
+    shift, lost: shift.stage === 'lost' ? lossOf(shift) : [], record: furthestYet, opened: newGrade, next: gradeNow(),
     levers: `${newLevers > 0 ? `You earned ${newLevers === 1 ? 'a lever' : `${newLevers} levers`}. ` : ''}${leversSay(career.yards, career.levers.length)}`,
     worker: top && top.work > 0 ? { name: `${wordsOf(top).name}, mark ${top.level}`, text: record(top), pic: machinePicture(top.key, 72, top.spec, top.level) } : null,
   });
   turnTo(end);
   el('#end-again').focus();
+}
+
+/** What broke through, and how worn the sheds were to begin with. */
+function lossOf(going: Shift): string[] {
+  const had = shedsAt(going);
+  const { sheds } = state.rules;
+  return [...broke(state), ...(had < sheds ? [`You came in with ${had} of ${sheds} sheds.`] : [])];
 }
 
 function showChoices(): void {

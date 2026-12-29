@@ -21,6 +21,8 @@ const page = 'file://' + join(dirname(fileURLToPath(import.meta.url)), '..', 'di
 const WAVE = 999;
 const SAYS = [
   [`Send wave ${WAVE}`, `+${Math.ceil(EARLY_BASE + EARLY_PER * WAVE)} brass now`],
+  // With Whistle up, on the last wave of a shift's longest yard.
+  ['Send wave 5', '+99, +99 if clean'],
   [`Wave ${WAVE}`, '999 left'],
   ['Paused', 'Resume to send'],
 ];

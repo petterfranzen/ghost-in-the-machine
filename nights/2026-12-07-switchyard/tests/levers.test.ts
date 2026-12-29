@@ -123,3 +123,32 @@ test('a sixth machine is refused for the room, not for the brass', () => {
   tapCell(state, free, false);
   assert.match(state.hint, /costs/);
 });
+
+test('Whistle up pays half of its bonus at once, and half for letting nothing through', () => {
+  const early = (levers: string[]) => {
+    const state = openLeg(newShift('stake', false, levers));
+    sendWave(state);
+    for (let i = 0; i < 9000 && !canSend(state); i += 1) step(state, 1 / 30);
+    const before = state.brass;
+    assert.ok(sendWave(state));
+    return { state, paid: state.brass - before, stake: state.trains[state.trains.length - 1]?.stake ?? 0 };
+  };
+  const plain = early([]);
+  assert.equal(plain.stake, 0);
+  const { state, paid, stake } = early(['whistle']);
+  assert.ok(stake > 0 && Math.abs(paid - stake) <= 1);
+  assert.ok(Math.abs(paid - plain.paid) <= 1, 'what is paid at once is what is paid without the lever');
+  assert.match(state.hint, new RegExp(`${stake} more if nothing gets through`));
+  // Everything sent is gone: the wave is cleared and the rest is paid.
+  const clear = structuredClone({ ...state, rules: undefined });
+  const clean = { ...clear, rules: state.rules } as typeof state;
+  for (const t of clean.trains) t.next = t.spawns.length;
+  clean.wagons = [];
+  const told = clean.tally.early;
+  for (let i = 0; i < 60; i += 1) step(clean, 1 / 30);
+  assert.equal(clean.tally.early, told + stake);
+  // Nothing stands in the way: the first wagon through takes the rest with it.
+  for (let i = 0; i < 9000 && Object.keys(state.tally.through).length === 0 && state.phase !== 'over'; i += 1) step(state, 1 / 30);
+  assert.ok(state.trains.every((t) => t.stake === 0));
+  assert.match(state.hint, /got through, and with it the \d+ brass/);
+});

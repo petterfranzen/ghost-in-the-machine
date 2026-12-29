@@ -24,9 +24,9 @@ export const GRADES: Grade[] = [
   },
   {
     name: 'Night turn',
-    rule: 'Dew on the rails: every wagon rolls 6% faster.',
-    short: 'wagons 6% faster',
-    apply: (r) => { r.speed *= 1.06; },
+    rule: 'Your first machine in a yard carries the lamp. More than two squares from it, machines work a fifth slower.',
+    short: 'one lamp a yard, slow work out of its light',
+    apply: (r) => { r.lamp = 0.2; },
   },
   {
     name: 'Frost turn',
@@ -44,5 +44,5 @@ export const asGrade = (v: unknown): number => (typeof v === 'number' && Number.
 /** Every rule in force, the newest last. */
 export const rulesOf = (grade: number): Grade[] => GRADES.slice(1, grade + 1);
 
-/** The same in one line: "sheds only a third mended between yards, wagons 6% faster". */
+/** The same in one line: "sheds only a third mended between yards; one lamp a yard, slow work out of its light". */
 export const shortOf = (grade: number): string => rulesOf(grade).map((g) => g.short).join('; ');

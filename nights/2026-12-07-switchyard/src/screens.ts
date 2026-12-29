@@ -242,13 +242,15 @@ export interface EndPage {
   next: number;
   /** What the end of this shift did for the lever frame, in words. */
   levers: string;
+  /** What broke through, in a sentence or two; nothing for a win. */
+  lost: string[];
   shift: Shift;
   /** Waves cleared in the yard where it ended. */
   record: boolean;
   worker: { name: string; text: string; pic: HTMLCanvasElement } | null;
 }
 
-export function paintEnd({ shift, record, worker, levers, opened, next }: EndPage): void {
+export function paintEnd({ shift, record, worker, levers, lost, opened, next }: EndPage): void {
   const won = shift.stage === 'won';
   const here = YARDS[shift.order[shift.leg]].name;
   el('#end').classList.toggle('is-won', won);
@@ -257,7 +259,10 @@ export function paintEnd({ shift, record, worker, levers, opened, next }: EndPag
   const yards = won ? `All ${LEGS.length} yards held` : `${shift.leg} of ${LEGS.length} yards held`;
   const { name } = GRADES[shift.grade];
   el('#end-note').textContent = `${name}. ${yards}, ${waves}.${record ? ' Your furthest yet.' : ''}`;
-  el('#end-grade').replaceChildren(...(opened !== null ? [node('p', '', '', node('b', '', `You opened the ${GRADES[opened].name}.`), ` It adds one rule: ${GRADES[opened].rule}`)]
+  const why = el('#end-why');
+  why.hidden = won;
+  why.replaceChildren(...lost.map((line) => node('p', '', line)));
+  el('#end-grade').replaceChildren(...(opened !== null ? [node('p', '', '', node('b', '', `You opened the ${GRADES[opened].name}.`), ` It adds one rule. ${GRADES[opened].rule}`)]
     : won && shift.grade === TOP_GRADE ? [node('p', '', '', node('b', '', `The ${name} is the hardest there is,`), ' and you held it.')]
       : shift.grade > 0 ? gradeSay(shift.grade) : []));
   el('#end-again').textContent = next > 0 || shift.grade > 0 ? `Start a ${GRADES[next].name}` : 'Start a new shift';
