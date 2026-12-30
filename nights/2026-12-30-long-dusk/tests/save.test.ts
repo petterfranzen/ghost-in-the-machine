@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { forget, load, newSave, store } from '../src/save.ts';
-import { HALL } from '../src/places.ts';
-import { across, inHall } from '../src/rules.ts';
+import { forget, load, newSave, read, store } from '../src/save.ts';
+import { HALL, PLACES, PLACE_ORDER } from '../src/places.ts';
+import { across, inHall, tile, walkFrom } from '../src/rules.ts';
 import { goal } from '../src/story.ts';
 
 const shelf = new Map<string, string>();
@@ -43,8 +43,9 @@ test('there is always something to aim for', () => {
   const s = newSave();
   for (const f of ['shy', 'bait', 'orrel', 'weir', 'copy', 'barefoot', 'wheel', 'seen', 'ladder'] as const) {
     const g = goal(s.state, s.been);
-    assert.ok(g.now.length > 5 && g.now.length < 80, g.now);
-    assert.ok(g.hint.length > 10);
+    assert.ok(g.length >= 2 && g.length <= 3, 'a first step that only points, and one or two more');
+    for (const line of g) assert.ok(line.length > 5 && line.length < 80, line);
+    assert.equal(new Set(g).size, g.length);
     s.state.flags[f] = true;
   }
 });
@@ -71,5 +72,25 @@ test('a walk saved in the old hall starts at its door, and a finished one stays 
     if (inHall(s.at)) assert.ok(s.copy[0] >= HALL.far && s.copy[0] <= HALL.x1);
     if (at[0]! > 8 && inHall(s.at)) assert.deepEqual(s.copy, across(s.at));
     assert.equal('dizzy' in s, false);
+  }
+});
+
+test('coming back to a doorway puts you just inside it', () => {
+  const save = newSave();
+  for (const id of PLACE_ORDER) for (const way of PLACES[id].ways) {
+    const back = read(JSON.stringify({ ...save, state: { ...save.state, place: id, at: way.at, flags: { shy: true, bait: true, orrel: true, weir: true, copy: true, barefoot: true, root: true, seen: true, ladder: true } } }))!;
+    assert.equal(back.state.place, id);
+    assert.ok(!PLACES[id].ways.some((w) => w.at.join() === back.state.at.join()), `${id} ${way.at}`);
+    assert.equal(tile(back.state, back.state.at[0], back.state.at[1]), 'walk');
+  }
+});
+
+test('coming back keeps the tile you stood on', () => {
+  const save = newSave();
+  const w = walkFrom(save.state);
+  for (const k of w.cost.keys()) {
+    const at: [number, number] = [k % 64, Math.floor(k / 64)];
+    if (PLACES.clearing.ways.some((v) => v.at.join() === at.join())) continue;
+    assert.deepEqual(read(JSON.stringify({ ...save, state: { ...save.state, at } }))!.state.at, at);
   }
 });

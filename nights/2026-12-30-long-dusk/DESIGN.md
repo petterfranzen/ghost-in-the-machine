@@ -13,7 +13,8 @@ the same small question in a new way: what stays, and what comes along?
 **How it's told.** In light, movement and faces first, sound second and words last.
 Whoever you meet says a line or two of a few words. Carvings are pictures. When
 something won't work, the walker thinks of what is missing, in a picture. No text
-repeats what you just saw. Everything the hints say is there for those who ask.
+repeats what you just saw. Everything the hints say is there for those who ask, in
+steps: the first only points, the next ones tell more, none gives the answer away.
 
 **What a puzzle has to do.** Show its rule before it can be solved, take more than one
 deliberate step once you know it, and not be solved by walking in or tapping about.
@@ -48,12 +49,24 @@ afterwards. There is no right answer and no wrong one.
 **Pace.** This first part takes about 7 to 10 minutes, measured with people who had
 never seen it. The plan said 15 to 20, but fewer words made it shorter. The whole game
 is planned as three parts. A visit can be two minutes: it saves
-after every step, on the device.
+as you walk, on the device, and you come back to where you stood.
 
 **What it will never do.** Chase you, count down, end the walk, let you get
 stuck, or put something out of reach for good. The solver in `tools/solve.ts` walks
 every state the game can be in, after the last scene too, and checks that the ending
 and all six carvings can be reached from each one, by following the moths too.
+
+**How the rest grows (planned, not built).** The strongest idea so far is that where you
+leave a light changes the place, so the rest leans on that and on little else:
+
+- **Five places in all.** The clearing, the mill and Underroot are the first
+  three. The valley and the place where the sun was stopped are the last two.
+- **Every new place gives the light a new use, not a new mechanic.** So far a light left in
+  a stone grows moss, moves water, draws moths and wakes what sleeps. In the valley it could
+  cast a shadow that others follow or hide in. Where the sun stopped, it could be the time of
+  day: lit, a spot stands still, and dark, it goes on.
+- **The test for a new idea:** can you show it with the same stone, the same lantern and no
+  new button? If not, it belongs in another game.
 
 **Later parts, in one line each.** The valley, with the other Lantern who is ahead
 of you and nearly full. Then the place where the sun was stopped, and the choice

@@ -139,9 +139,36 @@ for (const calm of [false, true]) {
   await t.page.locator('#goal').click();
   assert.match(await t.note(), /Fetch a light/);
   await t.page.locator('#goal').click();
-  assert.match(await t.note(), /gives back.*river stone/);
+  assert.equal(await t.note(), 'A stone gives back what you put in.');
   await t.look(`empty-hint${calm ? '-calm' : ''}`);
+  await t.page.locator('#goal').click();
+  assert.match(await t.note(), /river stone/);
+  assert.equal(await t.page.locator('#note .is-found').count(), 3);
+  await t.page.locator('#goal').click();
+  assert.match(await t.note(), /Fetch a light/, 'and round again');
   assert.deepEqual((await t.now()).lit, ['A', 'C', 'F']);
+  await t.done();
+}
+// Coming back goes on from where you stood: after a walk, in the middle of one, and
+// when the page was killed without a word.
+for (const how of ['stood', 'walking', 'killed']) {
+  const t = await open({ place: 'clearing', at: [9, 31], lantern: 0, lit: [], flags: {} });
+  const begun = (await t.now()).at;
+  await t.tap(9, 26);
+  if (how === 'walking') await t.page.waitForTimeout(500); else await t.settle();
+  const was = await t.now();
+  assert.notDeepEqual(was.at, begun);
+  assert.equal(was.busy, how === 'walking');
+  let page = t.page;
+  if (how === 'killed') {
+    // Nothing gets to say goodbye here: only what was written on the way counts.
+    const kept = await page.evaluate(() => localStorage.getItem('long-dusk:save'));
+    page = await page.context().newPage();
+    await page.goto(url);
+    assert.deepEqual(JSON.parse(kept).state.at, was.at);
+  } else await page.reload();
+  const is = await page.evaluate(() => window.longDusk.state());
+  assert.ok(Math.hypot(is.at[0] - was.at[0], is.at[1] - was.at[1]) <= (how === 'walking' ? 1.5 : 0), `${how}: ${was.at} and then ${is.at}`);
   await t.done();
 }
 // Skipping it with a tap, and it doesn't play twice.

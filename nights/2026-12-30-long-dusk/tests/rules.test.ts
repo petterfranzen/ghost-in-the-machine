@@ -63,9 +63,9 @@ test('the game can say what is in the way', () => {
 test('an empty lantern at the door of Underroot sends you for a light, and says where they are', () => {
   const s: State = { ...fresh(), place: 'underroot', at: [19, 1], lit: ['A', 'C', 'F'], flags: { shy: true, bait: true, orrel: true, weir: true } };
   const g = goal(s, ['clearing', 'mill', 'underroot']);
-  assert.match(g.now, /Fetch a light/);
-  assert.match(g.hint, /river stone at the mill/);
-  assert.match(goal({ ...s, lantern: 1 }, ['underroot']).now, /snail/);
+  assert.match(g[0]!, /Fetch a light/);
+  assert.match(g[2]!, /river stone at the mill/);
+  assert.match(goal({ ...s, lantern: 1 }, ['underroot'])[0]!, /snail/);
 });
 
 const hall = (at: XY, copy: XY = across(at)): State => ({ ...fresh(), place: 'underroot', at, copy });
@@ -131,7 +131,7 @@ test('with three lights the trail goes to the top stone before the carving behin
   const s: State = { ...end, flags: { ...end.flags, seen: true, ladder: true }, carvings: [0, 1, 2, 4, 5], place: 'underroot', at: [19, 4] };
   assert.equal(s.lantern, 3);
   assert.deepEqual(next(s), [16, 7]);
-  assert.match(goal(s, PLACE_ORDER).hint, /First put a light in the top stone\./);
+  assert.match(goal(s, PLACE_ORDER)[2]!, /First put a light in the top stone\./);
   assert.deepEqual(next({ ...s, lantern: 2, lit: ['H'] }), [9, 6]);
   assert.equal(next({ ...s, carvings: [0, 1, 2, 3, 4, 5] }), null);
 });

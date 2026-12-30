@@ -13,7 +13,9 @@ This is the first part of a small exploration RPG that grew out of
 Tap where you want to go, or hold your thumb down to lead. Tap a stone, a person
 or a light to walk up and use it. Arrow keys, Enter, M and Escape work on a
 keyboard. The forest mostly tells you things without words. If you want them, Hint
-at the top says what you're after, and a second tap says how.
+at the top points at what you're after. Each tap more tells a bit more, up to three
+steps, and none of them gives the whole answer away. Close the page whenever you like:
+you come back to the tile you stood on.
 
 One rule carries the whole game: **a light left in a stone changes the place
 around it, and a light you carry is your own reach.**

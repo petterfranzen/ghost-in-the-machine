@@ -35,6 +35,8 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
 
 .note { position: fixed; left: var(--in); right: var(--in); bottom: calc(var(--bottom) + 60px); width: fit-content; max-width: min(460px, calc(100% - 2 * var(--in))); margin: 0 auto; padding: 9px 14px; background: rgba(23, 20, 42, 0.94); font-size: 18px; opacity: 0; transition: opacity 0.25s; pointer-events: none; }
 .note.is-on { opacity: 1; }
+.steps { display: flex; gap: 6px; margin-top: 7px; }
+.steps .mark { width: 8px; height: 8px; }
 
 /* What people say hangs in the air over their heads. */
 .say { position: fixed; transform: translate(-50%, calc(-100% - 10px)); width: max-content; max-width: min(270px, calc(100% - 2 * var(--in))); padding: 7px 13px 8px; background: var(--text); color: #2a1f33; font-size: 20px; line-height: 1.25; text-align: center; text-wrap: balance; pointer-events: none; animation: say 0.18s ease-out; }

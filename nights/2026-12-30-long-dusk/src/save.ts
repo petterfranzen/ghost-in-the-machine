@@ -44,6 +44,9 @@ export function read(text: string | null): Save | null {
       const door = PLACES[way.to].ways.find((w) => w.to === state.place)!;
       state.at = closest(walkFrom({ ...state, at: door.land }), state.at).at;
     }
+    // Halfway out through a door: stand where the way in would have put you.
+    const out = PLACES[state.place].ways.find((w) => w.at[0] === state.at[0] && w.at[1] === state.at[1]);
+    if (out) state.at = PLACES[out.to].ways.find((w) => w.to === state.place)!.land;
     // The copycat's hall is rebuilt since the first version. Whoever is in there
     // without having caught it starts again at the door.
     delete (state as { dizzy?: number }).dizzy;

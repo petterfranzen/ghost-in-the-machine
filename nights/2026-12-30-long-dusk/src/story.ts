@@ -35,36 +35,41 @@ export function firstStep(s: State): string {
   return 'You can walk to the one here.';
 }
 
-/** A nudge for the first tap on Hint, and something plainer for the second. */
-export function goal(s: State, been: readonly string[]): { now: string; hint: string } {
+/** What Hint says, one step for each tap. The first only points at something, the ones after
+ *  it tell more about that, and none of them gives the whole answer away. */
+export function goal(s: State, been: readonly string[]): string[] {
   const f = s.flags;
-  if (!f.shy) return { now: 'The light by the pond is shy.', hint: 'Walk close, then stand still and wait.' };
-  if (!f.bait && !s.lit.includes('A')) return { now: 'The stone by the brook has a hole for a light.', hint: 'Tap the stone to put your light in it.' };
-  if (!f.bait) return { now: 'Somebody came to look.', hint: 'Tap the light beside the stone.' };
-  if (!f.orrel) return { now: 'The biggest stone is asleep.', hint: 'Leave one light by the brook. Bring the other to the big stone.' };
+  if (!f.shy) return ['The light by the pond is shy.', 'It runs from anyone who moves.', 'Walk close, then stand still and wait.'];
+  if (!f.bait && !s.lit.includes('A')) return ['The stone by the brook has a hole for a light.', 'Tap the stone to put your light in it.'];
+  if (!f.bait) return ['Somebody came to look.', 'Tap the light beside the stone.'];
+  if (!f.orrel) return ['The biggest stone is asleep.', 'A light would wake it.', 'You have two lights. The moss over the brook needs one of them.'];
   if (!f.weir) {
-    if (!been.includes('mill')) return { now: 'The thorns have opened.', hint: 'Take the path to the right of the big stone.' };
-    return { now: 'The stone in the river moves the water.', hint: 'Lit, you can cross below it. Dark, you can cross above it. You can reach it from both sides.' };
+    if (!been.includes('mill')) return ['The thorns have opened.', 'Take the path to the right of the big stone.'];
+    return ['The stone in the river moves the water.', 'Lit, you can cross below it. Dark, you can cross above it.', 'You can reach it from both sides.'];
   }
   if (!f.copy) {
-    if (!been.includes('underroot')) return { now: 'Moths love a lit stone.', hint: 'Light the stone on the far bank. Then take the path they left.' };
-    if (s.place === 'underroot' && s.lantern === 0 && closest(walkFrom(s), HALL.enter).off > 1.01) {
-      return { now: 'Too dark. Fetch a light.', hint: `A stone gives back what you put in. ${lightsOut(s)}` };
+    if (!been.includes('underroot')) {
+      return isLit(s, 'F') ? ['The moths have left the path.', 'Follow it down.']
+        : ['Moths love a lit stone.', 'They fill the path down. Give them somewhere else to be.', 'There is a stone on the far bank.'];
     }
-    if (s.lantern > 0) return { now: 'The snail won\u2019t move for a light.', hint: 'Leave your light in a stone, then walk past the snail.' };
-    return { now: 'It is your mirror image. There are two rings.', hint: 'When you go left, it goes right. Let the pillar hold it back while you walk on, then go to your ring.' };
+    if (s.place === 'underroot' && s.lantern === 0 && closest(walkFrom(s), HALL.enter).off > 1.01) {
+      return ['Too dark. Fetch a light.', 'A stone gives back what you put in.', lightsOut(s)].filter(Boolean);
+    }
+    if (s.lantern > 0) return ['The snail won\u2019t move for a light.', 'It means the lights you carry, too.', 'A stone can look after them for a while.'];
+    return ['It is your mirror image. There are two rings.', 'When you go left, it goes right.', 'The pillar can hold it back while you walk on.'];
   }
-  if (!f.barefoot) return { now: 'Go and tell Tansy.', hint: 'Tansy sits by the big root, on the left in Underroot.' };
-  if (!f.wheel && !f.root) return { now: 'Only one can have a light: the wheel, or the root.', hint: s.lantern < 1 && s.lit.length
-    ? `Your lantern is empty. ${lightsOut(s)}`
-    : 'Mirren\u2019s wheel is at the mill. Tansy\u2019s root is in Underroot. You can only wake one.' };
+  if (!f.barefoot) return ['Go and tell Tansy.', 'Tansy sits by the big root, on the left in Underroot.'];
+  if (!f.wheel && !f.root) {
+    return ['Only one can have a light: the wheel, or the root.', 'Mirren\u2019s wheel is at the mill. Tansy\u2019s root is in Underroot.',
+      s.lantern < 1 && s.lit.length ? `Your lantern is empty. ${lightsOut(s)}` : 'Take a light to the one you choose.'];
+  }
   if (!f.seen) {
-    if (s.lantern < 3 && s.lit.length > 1) return { now: 'The ledge above the clearing. Bring three lights.', hint: `You carry ${['none', 'one', 'two'][s.lantern]}. ${lightsOut(s)}` };
-    return { now: 'There is a stone on the ledge, above the clearing.', hint: f.wheel ? 'A flat stone shows in the pond now, below the cliff. Hop from there.' : 'The root has grown into the pond, below the cliff. Hop from there.' };
+    if (s.lantern < 3 && s.lit.length > 1) return ['The ledge above the clearing. Bring three lights.', `You carry ${['none', 'one', 'two'][s.lantern]}.`, lightsOut(s)].filter(Boolean);
+    return ['There is a stone on the ledge, above the clearing.', f.wheel ? 'A flat stone shows in the pond now, below the cliff.' : 'The root has grown into the pond, below the cliff.', 'You can hop from there.'];
   }
-  if (!f.ladder) return { now: 'The ledge has a rope ladder.', hint: 'It is rolled up at the right end of the ledge.' };
-  if (s.carvings.length < 6) return { now: `Carvings: ${s.carvings.length} of 6. Stand still, and see where the moths go.`, hint: `${carvingsLeft(s)} ${firstStep(s)}` };
-  return { now: 'You found them all.', hint: 'The way on is still being written.' };
+  if (!f.ladder) return ['The ledge has a rope ladder.', 'It is rolled up at the right end of the ledge.'];
+  if (s.carvings.length < 6) return [`Carvings: ${s.carvings.length} of 6. Stand still, and see where the moths go.`, carvingsLeft(s), firstStep(s)].filter(Boolean);
+  return ['You found them all.', 'The way on is still being written.'];
 }
 
 // -------------------------------------------------------------- the people

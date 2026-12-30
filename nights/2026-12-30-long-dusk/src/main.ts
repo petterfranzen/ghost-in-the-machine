@@ -192,6 +192,7 @@ function landed(): void {
   if (s.place === 'mill' && !s.flags.weir && beside(s.at, WEIR)) { got('weir', WEIR); return; }
   const way = PLACES[s.place].ways.find((v) => same(v.at, s.at));
   if (way) { travel(way.to, way.land); return; }
+  if (time - keptAt > 1 || (!me.path.length && !follow)) keep();
   if (!me.path.length && !follow) arrive();
 }
 
@@ -351,7 +352,9 @@ function changed(from?: XY, wait = 0): void {
   keep();
   hud();
 }
-function keep(): void { if (away) return; save.state = s; store(save); }
+/** Writes everything down, where you stand included: whoever comes back goes on from there. */
+let keptAt = 0;
+function keep(): void { if (away) return; keptAt = time; save.state = s; store(save); }
 
 /** Sends a light through the air. With reduced motion it is simply there. */
 function fly(a: XY, b: XY, home: boolean, then?: () => void, len = 0.42, wait = 0): void {
@@ -1151,9 +1154,16 @@ function* walkNext(): Generator<Step> {
 // ----------------------------------------------------------- words on the page
 
 let noteTimer = 0;
-function note(text: string): void {
+/** With `at` and `of`, small dots under it show that there is more to ask for. */
+function note(text: string, at = 0, of = 0): void {
   if (!text) return;
   $('note').textContent = text;
+  if (of) {
+    const row = document.createElement('span');
+    row.className = 'steps';
+    row.append(...pips(of, at));
+    $('note').append(row);
+  }
   $('note').classList.add('is-on');
   covered($('note'));
   clearTimeout(noteTimer);
@@ -1261,14 +1271,16 @@ function hud(): void {
   }));
   $('lantern').setAttribute('aria-label', `Lights in the lantern: ${s.lantern}`);
 }
-// The first tap is a nudge, the second says it plainly.
+// Each tap on Hint tells one step more. When things have moved on, it begins again.
 let nudged = '';
+let hinted = 0;
 $('goal').addEventListener('click', () => {
   closeScene();
   if (mode !== 'play' || performance.now() < deaf) return;
-  const { now, hint } = goal(s, save.been);
-  note(nudged === now ? hint : now);
-  nudged = nudged === now ? '' : now;
+  const steps = goal(s, save.been);
+  hinted = nudged === steps[0] ? (hinted + 1) % steps.length : 0;
+  nudged = steps[0]!;
+  note(steps[hinted]!, hinted + 1, steps.length);
 });
 
 let opener: HTMLElement | null = null;
@@ -1424,6 +1436,7 @@ function frame(now: number): void {
 }
 addEventListener('resize', resize);
 document.addEventListener('visibilitychange', () => { rest(document.hidden); if (document.hidden && mode !== 'title') keep(); });
+addEventListener('pagehide', () => { if (mode !== 'title') keep(); });
 
 if (save.seconds >= 1) { $('begin').textContent = 'Carry on'; $('begin-loud').textContent = 'Carry on with sound'; }
 if (soundChosen()) $('begin-loud').hidden = true; // asked once, and then it is in the menu
