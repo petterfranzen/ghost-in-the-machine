@@ -110,6 +110,26 @@ export interface Rules {
   elbow: number;
   /** Rate for a machine with none standing next to it. */
   alone: number;
+  /** Rate for each wave in a row sent early, three at most, until one is not. */
+  head: number;
+  /** Damage for a machine that has wrecked `VETERAN` wagons here. */
+  veteran: number;
+  /** Damage for a machine with another straight across one square of rail. */
+  across: number;
+
+  // ---- two different machines side by side
+  /** Rate for a machine with another kind next to it. */
+  coupled: number;
+  /** Damage of a shoe to a wagon held in a brake next to the shoe's stand. */
+  sanded: number;
+  /** Rate of a crane while a brake next to it holds a wagon. */
+  hold: number;
+  /** Damage of a crane next to caps to a wagon a bang has just touched. */
+  weight: number;
+  /** Every third shoe from beside caps goes off with this share of a cap's strength. */
+  capped: number;
+  /** Reach for four different machines on two by two squares. */
+  fullSet: number;
   /** Machines that may stand at once. */
   most: number;
 
@@ -142,6 +162,10 @@ export interface Rules {
   /** The yard itself pays nothing for a cleared wave. */
   unpaid: boolean;
   goldenEvery: number;
+  /** More times the tickets may be dealt again after each yard. */
+  deals: number;
+  /** How much less each wagon that gets through costs the sheds. */
+  padding: number;
   /** Wagons a wave the buffers stop before the sheds. */
   buffers: number;
   /** Seconds every wagon stands still, once a wave, when one comes close to the sheds. */
@@ -168,8 +192,9 @@ export function plainRules(): Rules {
     squeeze: 0, grind: 0, squeal: 0, stack: false, bell: 0, grip: 0, oilFire: false, drag: 0, vice: false,
     chain: 0, echo: 0, flash: false, shove: 0, spread: SPLASH_SHARE, smoke: 0, packed: 0,
     opening: 0, closing: 0, jam: 0, rust: 0, topDmg: 0, lowDmg: 0, mixed: 0, trade: 0, small: 0, smallMax: 6, elbow: 0, alone: 0, most: Infinity,
+    head: 0, veteran: 0, across: 0, coupled: 0, sanded: 0, hold: 0, weight: 0, capped: 0, fullSet: 0, deals: 0,
     brass: 0, sheds: SHED_CONDITION, mend: 0, refund: SELL_REFUND, crowding: 1, markCost: 0, mark2Cost: 0, mark4Cost: 0, apprentice: false,
-    early: 0, stake: 0, earlySeconds: EARLY_SECONDS, rush: 0, sweep: 0, rushSeconds: 12, interest: 0, interestMax: 0, wavePay: 0, unpaid: false, goldenEvery: GOLDEN_EVERY, buffers: 0, signal: 0,
+    early: 0, stake: 0, earlySeconds: EARLY_SECONDS, rush: 0, sweep: 0, rushSeconds: 12, interest: 0, interestMax: 0, wavePay: 0, unpaid: false, goldenEvery: GOLDEN_EVERY, padding: 0, buffers: 0, signal: 0,
     lamp: 0, speed: 1,
     cache: new Map(),
   };
@@ -182,6 +207,11 @@ export const PLAIN: Rules = plainRules();
 export function everyKind(r: Rules, edit: (k: KindRules) => void): void {
   for (const key of MACHINE_ORDER) edit(r.kind[key]);
 }
+
+/** Wagons one machine wrecks in a yard before it is an old hand. */
+export const VETERAN = 10;
+/** Waves in a row that a head of steam builds up over. */
+export const HEAD_MOST = 3;
 
 const near2 = (n: number): number => Math.round(n * 100) / 100;
 

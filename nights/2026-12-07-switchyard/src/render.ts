@@ -12,6 +12,8 @@ import {
   drawBadge, drawBeams, drawCap, drawCrane, drawHealth, drawLamp, drawLoad, drawMachineBase, drawMachineTop, drawPop, drawSand, drawShot, drawWagon, halfLength, JIB, PIVOT,
 } from './sprites.ts';
 import { Patches, onStamp } from './stamps.ts';
+import { linksAt, reachOf, standing } from './pairs.ts';
+import { VETERAN } from './rules.ts';
 import { costOf, dealFor, dealSeed, lampBearer, machineAt, machineById, nextWave, statsOf } from './state.ts';
 import { FALL_SECONDS, LIFT_SECONDS, inReach, pace, pickTargets } from './update.ts';
 import { BLEED, place, railPoint } from './view.ts';
@@ -250,17 +252,19 @@ function readyStill(state: GameState, frame: Frame, w: number, h: number): boole
   }
   if (state.rules.lamp > 0) paintNight(c, state, frame);
   for (const m of state.machines) {
-    if (m.spec === 'sand') for (const s of stretches(state, m.cell, statsOf(m, state.rules).range, wide)) beneath(c, coverAt(field, s.at[0]), wide, () => drawSand(c, s.line));
+    if (m.spec === 'sand') for (const s of stretches(state, m.cell, reachOf(state, m), wide)) beneath(c, coverAt(field, s.at[0]), wide, () => drawSand(c, s.line));
   }
   for (const m of state.machines) {
-    if (m.key === 'brake' && m.spec !== 'sand') for (const s of stretches(state, m.cell, statsOf(m, state.rules).range, wide)) {
+    if (m.key === 'brake' && m.spec !== 'sand') for (const s of stretches(state, m.cell, reachOf(state, m), wide)) {
       beneath(c, coverAt(field, s.at[0]), wide, () => drawBeams(c, s.line, 15.5, m.spec === 'clasp', otherRails(field, s.at[0].route, wide)));
     }
   }
   for (const m of state.machines) {
     drawMachineBase(c, m, centre(m.cell, wide));
     if (m.aim) drawBadge(c, m.aim, centre(m.cell, wide));
+    if (state.rules.veteran > 0 && m.wrecks >= VETERAN) drawStripe(c, centre(m.cell, wide));
   }
+  for (const l of standing(state)) drawLink(c, centre(l.a, wide), centre(l.b, wide), l.strong);
   paintShedLamp(c, place(field.sheds, wide), wide, lamp, doors(field, wide));
   patches = new Patches(w, h);
   stillKey = built;
@@ -410,6 +414,43 @@ function paintReach(c: CanvasRenderingContext2D, state: GameState, cell: Cell, r
   c.globalAlpha = 1;
 }
 
+/** A coupling between two machines that help each other: brass where a lever names the pair. */
+function drawLink(c: CanvasRenderingContext2D, a: Vec, b: Vec, strong: boolean): void {
+  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  const ang = Math.atan2(b.y - a.y, b.x - a.x);
+  const half = strong ? 11 : 7;
+  c.save();
+  c.translate(mid.x, mid.y);
+  c.rotate(ang);
+  c.lineCap = 'round';
+  for (const [colour, more] of [['#0b161b', 4], [strong ? C.brass : C.cream, 0]] as const) {
+    c.strokeStyle = colour;
+    c.fillStyle = colour;
+    c.lineWidth = (strong ? 5 : 3) + more;
+    c.beginPath();
+    c.moveTo(-half, 0);
+    c.lineTo(half, 0);
+    c.stroke();
+    if (strong) for (const x of [-half, half]) {
+      c.beginPath();
+      c.arc(x, 0, 4 + more / 2, 0, Math.PI * 2);
+      c.fill();
+    }
+  }
+  c.restore();
+}
+
+/** The stripe of a machine that Old hands has made better. */
+function drawStripe(c: CanvasRenderingContext2D, p: Vec): void {
+  for (const [colour, width] of [['#0b161b', 8], [C.brass, 4]] as const) {
+    c.strokeStyle = colour;
+    c.lineWidth = width;
+    c.beginPath();
+    c.arc(p.x, p.y, 23, Math.PI * 0.22, Math.PI * 0.78);
+    c.stroke();
+  }
+}
+
 /** The armed machine on the square under the mouse, or on the one picked. */
 function paintGhost(c: CanvasRenderingContext2D, state: GameState, frame: Frame, at: Marker): void {
   const cell = frame.hover ?? state.selected;
@@ -425,6 +466,12 @@ function paintGhost(c: CanvasRenderingContext2D, state: GameState, frame: Frame,
     c.beginPath();
     c.roundRect(box.x, box.y, box.w, box.h, 14);
     c.fill();
+  }
+  // What it would be coupled to, before it is paid for.
+  for (const l of linksAt(state, cell, key)) {
+    const [a, b] = [centre(l.a, frame.wide), centre(l.b, frame.wide)];
+    at({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, 22);
+    drawLink(c, a, b, l.strong);
   }
   const p = at(centre(cell, frame.wide), 56);
   c.globalAlpha = 0.6;
@@ -464,7 +511,7 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
     if (m.key !== 'brake' || m.spec === 'sand') continue;
     const inside = inReach(state, m).filter((w) => !w.oiled);
     if (inside.length === 0) continue;
-    for (const s of stretches(state, m.cell, statsOf(m, state.rules).range, wide)) {
+    for (const s of stretches(state, m.cell, reachOf(state, m), wide)) {
       const [a, b] = [s.at[0], s.at[s.at.length - 1]];
       if (!inside.some((w) => w.route === a.route && w.dist >= a.dist - 0.2 && w.dist <= b.dist + 0.2)) continue;
       along(s.line.filter((_, i) => i % 2 === 0 || i === s.line.length - 1), 19);
@@ -567,7 +614,7 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
     drawLamp(ctx, p);
   }
 
-  if (state.showRanges) for (const m of state.machines) paintReach(ctx, state, m.cell, statsOf(m, state.rules).range, wide, at);
+  if (state.showRanges) for (const m of state.machines) paintReach(ctx, state, m.cell, reachOf(state, m), wide, at);
   const picked = state.inspecting === null ? undefined : machineById(state, state.inspecting);
   if (picked) {
     const p = at(centre(picked.cell, wide), 30);
@@ -576,7 +623,7 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
     ctx.beginPath();
     ctx.roundRect(p.x - 26, p.y - 26, 52, 52, 9);
     ctx.stroke();
-    paintReach(ctx, state, picked.cell, statsOf(picked, state.rules).range, wide, at);
+    paintReach(ctx, state, picked.cell, reachOf(state, picked), wide, at);
     if (frame.nextRange) paintReach(ctx, state, picked.cell, frame.nextRange, wide, at, true);
   }
   paintGhost(ctx, state, frame, at);

@@ -5,8 +5,9 @@ import {
   BUFFER, MACHINE_ORDER, MEND_RATE, MEND_REACH, OIL_REACH, POINTS, WAGONS, WAVE_BONUS_BASE, WAVE_BONUS_PER, cellCentre, hpMulForWave,
 } from './config.ts';
 import { TILE, fieldOf } from './field.ts';
-import { allSent, biteOf, lit, machineById, mark, noteTop, statsOf } from './state.ts';
-import { PLAIN } from './rules.ts';
+import { allSent, biteOf, lit, machineById, mark, noteTop, statsOf, wordsOf } from './state.ts';
+import { linksOf, partner, reachOf } from './pairs.ts';
+import { PLAIN, VETERAN } from './rules.ts';
 import type { GameState } from './state.ts';
 import type { Cap, Machine, MachineKey, Place, Shot, Spawn, Stats, Train, Vec, Wagon } from './types.ts';
 
@@ -25,6 +26,8 @@ const CAP_SPACING = 0.5;
  *  in all and stopped so often, so that no yard can hold one for good. */
 const MOST_SHOVED = 3;
 const MOST_STOPS = 3;
+/** How long a wagon that a bang has touched is a mark for a crane beside the caps. */
+const STUNNED = 2;
 const SWING_REACH = 0.95;
 const SKIP_REACH = 1.8;
 const CHAIN_REACH = 1.25;
@@ -79,7 +82,7 @@ function roll(state: GameState, key: Wagon['key'], wave: number, at: Place, gold
   const w: Wagon = {
     id: state.nextId, key, wave, route: at.route, dist: at.dist, hp, maxHp: hp, armor: spec.armor, slow: 1, golden, oiled: false,
     heldUntil: 0, heldBy: [], lifts: 0, lift: null, by: 0, dealt: {}, heat: 0, pressed: false, dragUntil: 0, shoved: 0, last: null, bounty: 1,
-    squeezed: false, stops: 0,
+    squeezed: false, stops: 0, bangedAt: -Infinity,
   };
   state.nextId += 1;
   state.wagons.push(w);
@@ -117,7 +120,7 @@ const toGo = (state: GameState, w: Place): number => fieldOf(state.yard).routes[
 /** Wagons a machine can reach, the nearest to the sheds first. */
 export function inReach(state: GameState, m: Machine): Wagon[] {
   const p = machinePoint(m);
-  const r = statsOf(m, state.rules).range * TILE;
+  const r = reachOf(state, m) * TILE;
   return state.wagons.filter((w) => open(state, w) && apart(p, spot(state, w)) <= r).sort((a, b) => toGo(state, a) - toGo(state, b));
 }
 
@@ -174,6 +177,11 @@ const hurt = (state: GameState, w: Wagon, amount: number, by: number): void => w
 export const beside = (state: GameState, m: Machine): Machine[] =>
   state.machines.filter((o) => o !== m && Math.abs(o.cell.col - m.cell.col) <= 1 && Math.abs(o.cell.row - m.cell.row) <= 1);
 
+/** Has this brake hold of this wagon now? */
+const holds = (state: GameState, brake: Machine, w: Wagon): boolean =>
+  (statsOf(brake, state.rules).slow ? w.slow < 0.95 : state.elapsed < w.heldUntil && w.heldBy.includes(brake.id))
+  && apart(machinePoint(brake), spot(state, w)) <= reachOf(state, brake) * TILE;
+
 /** The kind there is most of; the first built wins a tie. */
 function commonest(state: GameState): { key: MachineKey; n: number } | null {
   let best: { key: MachineKey; n: number } | null = null;
@@ -194,6 +202,12 @@ export function pace(state: GameState, m: Machine): number {
   if (rules.mixed > 0 && MACHINE_ORDER.every((key) => state.machines.some((o) => o.key === key))) more += rules.mixed;
   if (state.elapsed < state.rushUntil) more += rules.rush;
   if (rules.alone > 0 && beside(state, m).length === 0) more += rules.alone;
+  more += rules.head * state.head;
+  if (rules.coupled > 0 && beside(state, m).some((o) => o.key !== m.key)) more += rules.coupled;
+  if (rules.hold > 0 && m.key === 'crane') {
+    const brake = partner(state, m, 'hold');
+    if (brake && state.wagons.some((w) => open(state, w) && holds(state, brake, w))) more += rules.hold;
+  }
   if (rules.lamp > 0 && !lit(state, m.cell)) more -= rules.lamp;
   return 1 + more;
 }
@@ -209,10 +223,19 @@ function force(state: GameState, w: Wagon, by: number, how: How): number {
   if (w.pressed) more += rules.jam;
   if (w.hp >= w.maxHp) more += rules.opening;
   if (w.hp < w.maxHp / 2) more += rules.closing;
+  const m = machineById(state, by);
+  if (m) {
+    if (m.wrecks >= VETERAN) more += rules.veteran;
+    if (rules.across > 0 && linksOf(state).across.has(m.id)) more += rules.across;
+    if (rules.weight > 0 && how === 'crane' && state.elapsed - w.bangedAt <= STUNNED && partner(state, m, 'weight')) more += rules.weight;
+    if (rules.sanded > 0 && m.key === 'shoe' && how === 'blow') {
+      const brake = partner(state, m, 'sanded');
+      if (brake && holds(state, brake, w)) more += rules.sanded;
+    }
+  }
   if (rules.small > 0 && state.machines.length <= rules.smallMax) more += rules.small;
   if (rules.trade > 0) {
     const top = commonest(state);
-    const m = machineById(state, by);
     if (top && m) more += m.key === top.key ? rules.trade * top.n : -0.15;
   }
   return 1 + more;
@@ -275,6 +298,7 @@ function bang(state: GameState, at: Vec, stats: Stats, by: number, under: number
     if (!open(state, w)) continue;
     const full = w.id === under;
     if (!full && apart(at, spot(state, w)) > r) continue;
+    w.bangedAt = state.elapsed;
     blow(state, w, stats.dmg * (full ? 1 : rules.spread), by, 'bang');
     if (again) continue;
     shove(state, w, rules.shove);
@@ -323,6 +347,7 @@ function shoeLands(state: GameState, w: Wagon, s: Shot): void {
       mark(state, 'stop', s.tx, s.ty);
     }
   }
+  if (s.cap && !s.skipped) bang(state, spot(state, w), s.cap, by, w.id, true);
   if (rules.skip === 0 || s.skipped) return;
   const here = spot(state, w);
   const [next] = state.wagons.filter((o) => o !== w && open(state, o)).map((o) => ({ o, d: apart(here, spot(state, o)) }))
@@ -366,13 +391,19 @@ const fits = (state: GameState, w: Wagon, at: Place): boolean =>
  *  hook allow, where there is room for it. That place is then kept for it. */
 function haulTo(state: GameState, m: Machine, w: Wagon, from: number): number {
   const stats = statsOf(m, state.rules);
-  const back = fieldOf(state.yard).covered(m.cell, stats.range)
+  const back = fieldOf(state.yard).covered(m.cell, reachOf(state, m))
     .find((q) => q.route === w.route && q.dist <= from - LEAST_HAUL && q.dist >= from - (stats.haul ?? 0) && fits(state, w, q));
   return back ? back.dist : from;
 }
 
 const canLift = (state: GameState, m: Machine, w: Wagon): boolean =>
   w.key !== 'loco' && w.lifts < MAX_LIFTS && haulTo(state, m, w, w.dist) < w.dist;
+
+/** The cap a shoe carries from the machine beside it. */
+function capOf(state: GameState, caps: Machine): Stats {
+  const stats = statsOf(caps, state.rules);
+  return { range: 0, rate: 0, dmg: stats.dmg * state.rules.capped, splash: stats.splash };
+}
 
 function strike(state: GameState, m: Machine, target: Wagon): void {
   const stats = statsOf(m, state.rules);
@@ -384,6 +415,7 @@ function strike(state: GameState, m: Machine, target: Wagon): void {
   }
   const p = machinePoint(m);
   const q = spot(state, target);
+  const caps = state.rules.capped > 0 && m.key === 'shoe' && m.turns % 3 === 0 ? partner(state, m, 'capped') : undefined;
   if (stats.hold) {
     target.heldUntil = state.elapsed + stats.hold;
     target.heldBy.push(m.id);
@@ -393,7 +425,7 @@ function strike(state: GameState, m: Machine, target: Wagon): void {
   }
   state.shots.push({
     x: p.x, y: p.y, tx: q.x, ty: q.y, targetId: target.id, by: m.id, kind: m.key, spec: m.spec, stats,
-    fall: m.key === 'crane' ? FALL_SECONDS : 0, fourth,
+    fall: m.key === 'crane' ? FALL_SECONDS : 0, fourth, ...(caps ? { cap: capOf(state, caps) } : {}),
   });
 }
 
@@ -401,7 +433,7 @@ function strike(state: GameState, m: Machine, target: Wagon): void {
 function layCap(state: GameState, m: Machine, stats: Stats): boolean {
   if (state.caps.filter((c) => c.by === m.id).length >= (stats.lay ?? 0)) return false;
   const field = fieldOf(state.yard);
-  const free = field.covered(m.cell, stats.range).find((q) => state.caps.every((c) => {
+  const free = field.covered(m.cell, reachOf(state, m)).find((q) => state.caps.every((c) => {
     const d = field.onto(c, q.route);
     return d === null || Math.abs(d - q.dist) >= CAP_SPACING;
   }));
@@ -526,7 +558,14 @@ function wreck(state: GameState, w: Wagon): void {
   state.brass += brass;
   state.tally.wrecked += 1;
   const m = machineById(state, w.by);
-  if (m) m.wrecks += 1;
+  if (m) {
+    m.wrecks += 1;
+    if (rules.veteran > 0 && m.wrecks === VETERAN) {
+      const p = machinePoint(m);
+      mark(state, 'build', p.x, p.y);
+      state.hint = `Old hands: this ${wordsOf(m).name.toLowerCase()} has wrecked ${VETERAN} wagons and hits harder until the yard ends.`;
+    }
+  }
   teach(state, w);
   mark(state, 'wreck', at.x, at.y, { wagon: w.key, golden: w.golden });
   pop(state, at, `+${brass}`, w.golden ? '#f2c14e' : '#f0e3a8');
@@ -545,7 +584,7 @@ function leak(state: GameState, w: Wagon): void {
     return wreck(state, { ...w, dist: w.dist - 1 });
   }
   const spec = WAGONS[w.key];
-  const bite = biteOf(w.key);
+  const bite = biteOf(w.key, state.rules.padding);
   state.condition = Math.max(0, state.condition - bite);
   state.tally.through[w.key] = (state.tally.through[w.key] ?? 0) + 1;
   const at = spot(state, w);

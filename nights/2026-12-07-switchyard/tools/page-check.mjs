@@ -51,7 +51,11 @@ async function check(width, height) {
   await tab.click('#between-take');
   const send = await tab.locator('#send').boundingBox();
   const x = (Math.max(take.x, send.x) + Math.min(take.x + take.width, send.x + send.width)) / 2;
-  const y = (Math.max(take.y, send.y) + Math.min(take.y + take.height, send.y + send.height)) / 2;
+  // On a wide window they no longer lie over each other; then it is a double tap on Take itself.
+  const top = Math.max(take.y, send.y);
+  const low = Math.min(take.y + take.height, send.y + send.height);
+  const over = top < low;
+  const y = over ? (top + low) / 2 : take.y + take.height / 2;
   await store('switchyard.shift', CHOOSING);
   await tab.reload();
   await tab.click('#depot-go');
@@ -60,7 +64,7 @@ async function check(width, height) {
   await tab.waitForTimeout(100);
   pass(await tab.isHidden('#between') && (await text('#send-sub')) === 'When ready', `${at}a double tap on Take leaves the first wave unsent`);
   await tab.clock.runFor(700);
-  await tab.mouse.click(x, y);
+  await tab.mouse.click(x, over ? y : send.y + send.height / 2);
   await tab.waitForTimeout(50);
   pass((await text('#send-sub')) !== 'When ready', `${at}and a tap after that sends it`);
 
@@ -118,22 +122,29 @@ async function check(width, height) {
   await tab.click('#yards-btn');
   await tab.click('#depot-frame');
   await tab.waitForTimeout(100);
-  await tab.focus('#frame-throw').catch(() => {});
-  await tab.evaluate(() => { document.querySelector('#frame').scrollTop = 0; });
-  let hid = '';
-  let met = 0;
-  for (const key of ['Shift+Tab', 'Tab']) {
-    for (let i = 0; i < 26; i += 1) {
+  // One lever of the frame is a stop for Tab, and the arrows go from there. A phone shows one line at a time.
+  const lines = await tab.locator('#frame-chips button').evaluateAll((all) => all.map((b) => b.dataset.line));
+  const met = new Set();
+  const hid = [];
+  for (const line of lines) {
+    if (await tab.isVisible('#frame-chips')) await tab.click(`#frame-chips [data-line=${line}]`);
+    await tab.locator(`[data-line=${line}] .lever`).first().click();
+    const steps = [0, 1, 2, 3].flatMap(() => ['ArrowRight', 'ArrowLeft', 'ArrowDown']);
+    for (const key of steps) {
       await tab.keyboard.press(key);
       const [name, under] = await tab.evaluate(() => {
         const a = document.activeElement;
-        return a?.matches('.lever') ? [a.dataset.key, a.getBoundingClientRect().bottom > document.querySelector('.frame__foot').getBoundingClientRect().top + 1] : ['', false];
+        if (!a?.matches('.lever')) return ['', false];
+        const [box, side] = [a.getBoundingClientRect(), document.querySelector('.frame__side').getBoundingClientRect()];
+        return [a.dataset.key, side.left < box.right && box.bottom > side.top + 1];
       });
-      met += Number(name !== '');
-      if (under) hid += ` ${name}`;
+      if (name) met.add(name);
+      else hid.push('nothing');
+      if (under) hid.push(name);
     }
   }
-  pass(met >= 20 && hid === '', `${at}every lever reached with Tab is in sight${hid && `, but not${hid}`}`);
+  const all = await tab.locator('.lever').count();
+  pass(met.size === all && hid.length === 0, `${at}every lever can be reached with the arrows and is in sight: ${met.size} of ${all}${hid.length ? `, but not ${hid.join()}` : ''}`);
   pass(errors.length === 0, `${at}no errors${errors.length ? `: ${errors[0]}` : ''}`);
   await context.close();
 }

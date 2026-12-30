@@ -61,6 +61,16 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
     await tab.clock.runFor(2500);
   }
   pass(await tab.isVisible('#between'), 'holding it turns to the tickets');
+  const earned = (await tab.evaluate(() => JSON.parse(localStorage.getItem('switchyard.career')))).tallies;
+  pass(earned >= 1 && /^\+\d tall/.test(await text('#between-paid .paid__sum')) && /Tallies buy levers/.test(await text('#between-paid .paid__why')), `the page says what the yard paid, and what it is for: ${await text('#between-paid .paid__sum')}`);
+  pass(await tab.locator('#between-paid .paid__one').first().isVisible(), 'and shows a lever they can buy');
+  await tab.locator('#between-paid .paid__one').first().click();
+  const bought = await tab.locator('.lever[data-looking]').getAttribute('data-key');
+  await tab.click('#frame-throw');
+  pass((await tab.locator('.lever.is-thrown').count()) === 1 && await tab.isHidden('#frame-clear'), `${bought} is thrown between two yards; nothing can be put back there`);
+  await tab.click('#frame-close');
+  const inShift = await tab.evaluate(() => JSON.parse(localStorage.getItem('switchyard.shift')).levers);
+  pass(await tab.isVisible('#between') && inShift.join() === bought, 'Back goes to the tickets, and the shift has the lever');
   const promoted = [];
   for (let i = 0; i < 4 && await tab.isHidden('#between-reroll'); i += 1) {
     promoted.push(await text('#between-ask'));
@@ -84,33 +94,35 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
   pass((await text('#hud-best')) === '2/6' && await tab.isHidden('#between'), 'Enter takes it, and the next yard opens');
 
   // The lever frame, with what a few shifts would have earned.
-  await tab.evaluate(() => localStorage.setItem('switchyard.career', JSON.stringify({ v: 1, shifts: 2, wins: 0, furthest: 14, yards: 5, levers: [] })));
+  await tab.evaluate(() => localStorage.setItem('switchyard.career', JSON.stringify({ v: 1, shifts: 2, wins: 0, furthest: 14, yards: 8, levers: [] })));
   await tab.reload();
-  pass((await text('#depot-levers')) === '2 to throw', 'the depot says two levers are free');
+  pass((await text('#depot-levers')) === '7 tallies to spend', `an old save of eight yards has 8 tallies, one of them in the lever this shift threw: ${await text("#depot-levers")}`);
   await tab.click('#depot-frame');
-  await tab.click('.lever[data-key=swept]');
-  pass(await tab.isDisabled('#frame-throw') && /Whistle up/.test(await text('#frame-words')), 'a lever further on is locked, and says what it needs');
-  for (const key of ['whistle', 'swept']) {
-    await tab.click(`.lever[data-key=${key}]`);
-    await tab.click('#frame-throw');
-  }
+  if (await tab.isVisible('#frame-chips')) await tab.click('#frame-chips [data-line=gang]');
+  await tab.click('.lever[data-key=shoulder]');
+  pass(await tab.isDisabled('#frame-throw') && /Spare parts/.test(await text('#frame-words')), 'a lever further on is locked, and says what it needs');
+  if (await tab.isVisible('#frame-chips')) await tab.click('#frame-chips [data-line=skeleton]');
+  await tab.click('.lever[data-key=corner]');
+  await tab.click('#frame-throw');
   pass((await tab.locator('.lever.is-thrown').count()) === 2, 'two levers thrown');
-  const small = await tab.locator('#frame button').evaluateAll((all) => all.filter((b) => b.offsetHeight < 44 || b.offsetWidth < 44 || b.scrollWidth > b.clientWidth + 1).length);
-  pass(small === 0 && await tab.evaluate(() => document.querySelector('#frame').scrollWidth <= innerWidth), 'every lever can be tapped and read, nothing runs off the side');
+  const small = await tab.locator('#frame button').evaluateAll((all) => all.filter((b) => b.offsetParent && (b.offsetHeight < 44 || b.offsetWidth < 44 || b.scrollWidth > b.clientWidth + 1)).map((b) => b.dataset.key ?? b.textContent));
+  pass(small.length === 0 && await tab.evaluate(() => document.querySelector('#frame').scrollWidth <= innerWidth), `every lever can be tapped and read, nothing runs off the side ${small.join()}`);
   await tab.keyboard.press('Escape');
   pass(await tab.isVisible('#depot') && await tab.evaluate(() => document.activeElement?.id === 'depot-frame'), 'Escape goes back to the depot');
   await tab.reload();
-  pass((await text('#depot-levers')) === '2 thrown', 'and they are kept');
+  pass((await tab.evaluate(() => JSON.parse(localStorage.getItem('switchyard.career')).levers.join())) === 'tools,corner', 'and they are kept');
+  const tallies = () => tab.evaluate(() => JSON.parse(localStorage.getItem('switchyard.career')).tallies);
+  const before = await tallies();
   await tab.click('#depot-drop');
   await tab.click('#depot-drop');
-  pass((await text('#depot-levers')) === '1 to throw', 'giving a shift up still counts the yard it held');
+  pass(await tallies() === before, 'giving a shift up pays nothing twice');
   await tab.click('#depot-go');
   for (let i = 0; i < 60 && await tab.isHidden('#end'); i += 1) {
     if (await tab.isEnabled('#send')) await tab.click('#send');
     await tab.clock.runFor(4000);
   }
-  pass(/^1 lever to throw/.test(await text('#end-levers-say')), `a lost shift ends with: ${await text('#end-levers-say')}`);
-  await tab.click('#end-frame');
+  pass(await tab.isVisible('#end-paid') && /All levers/.test(await text('#end-paid')), `a lost shift ends with: ${await text('#end-paid .paid__sum')}, ${await text('#end-paid .paid__why')}`);
+  await tab.click('#end-paid .paid__all');
   await tab.click('#frame-clear');
   pass((await tab.locator('.lever.is-thrown').count()) === 0, 'they can all be put back');
   await tab.click('#frame-close');
@@ -144,7 +156,7 @@ for (const [width, height] of [[390, 844], [360, 640], [1280, 800]]) {
   const back = async (career, shift) => {
     await tab.evaluate(([c, s]) => {
       localStorage.setItem('switchyard.toured', '1');
-      localStorage.setItem('switchyard.career', JSON.stringify({ v: 1, shifts: 1, wins: 0, furthest: 14, yards: 5, levers: [], ...c }));
+      localStorage.setItem('switchyard.career', JSON.stringify({ v: 1, shifts: 1, wins: 0, furthest: 14, yards: 8, levers: [], ...c }));
       localStorage.setItem('switchyard.shift', s ? JSON.stringify(s) : '');
     }, [career, shift]);
     await tab.reload();

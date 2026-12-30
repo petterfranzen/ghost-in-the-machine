@@ -5,6 +5,7 @@
 
 import { MACHINES } from '../src/config.ts';
 import { fieldOf } from '../src/field.ts';
+import { linksAt, touch } from '../src/pairs.ts';
 import { makeRng } from '../src/rng.ts';
 import { build, canEvolve, canSend, costOf, evolve, evolveCost, lit, newGame, noRoom, sendWave, setAim, statsOf, upgrade, upgradeCostFor, wordsOf } from '../src/state.ts';
 import type { GameState } from '../src/state.ts';
@@ -52,12 +53,28 @@ function pickPlot(state: GameState, h: Habit, key: MachineKey): Cell | undefined
     const next = h.close ? state.machines.filter((m) => Math.max(Math.abs(m.cell.col - cell.col), Math.abs(m.cell.row - cell.row)) === 1).length : 0;
     // On a night turn it reads the rule: it builds in the light, all else being near enough equal.
     const dark = state.rules.lamp > 0 && !lit(state, cell) ? IN_THE_DARK : 0;
-    const score = (h.cover * rail.length) / 60 - Math.abs(mid - h.where) + (h.close ?? 0) * Math.min(5, next) - dark;
+    const score = (h.cover * rail.length) / 60 - Math.abs(mid - h.where) + (h.close ?? 0) * Math.min(5, next) - dark + company(state, cell, key);
     found.push({ cell, score });
   }
   found.sort((a, b) => b.score - a.score);
   const among = h.casual ? Math.min(found.length, 9) : 1;
   return found[Math.floor(makeRng(`${state.seed}|${state.machines.length}`)() * among)]?.cell;
+}
+
+/** What a machine would gain there from the ones it stands by, to a player who has read the levers. */
+function company(state: GameState, cell: Cell, key: MachineKey): number {
+  const { rules } = state;
+  let worth = 0;
+  if (rules.coupled > 0) {
+    const near = state.machines.filter((m) => touch(m.cell, cell));
+    if (near.some((m) => m.key !== key)) worth += 0.08;
+    worth += 0.16 * linksAt(state, cell, key).filter((l) => l.strong).length;
+  }
+  if (rules.across > 0 && state.machines.some((m) => {
+    const [dx, dy] = [Math.abs(m.cell.col - cell.col), Math.abs(m.cell.row - cell.row)];
+    return dx + dy === 2 && dx !== 1 && fieldOf(state.yard).isPath((m.cell.col + cell.col) / 2, (m.cell.row + cell.row) / 2);
+  })) worth += 0.12;
+  return worth;
 }
 
 const nextPrice = (state: GameState, m: Machine, into: SpecKey): number | null => (canEvolve(m) ? evolveCost(into, state.rules) : upgradeCostFor(m, state.rules));

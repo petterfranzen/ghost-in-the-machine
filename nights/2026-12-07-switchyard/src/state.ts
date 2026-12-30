@@ -5,7 +5,7 @@ import {
   AIMS, CROWD, EARLY_BASE, EARLY_PER, EVOLUTIONS, EVOLVE_AT, LAMP_REACH, MACHINES, MAX_LEVEL, START_BRASS, WAGONS, cellCentre,
 } from './config.ts';
 import { fieldOf } from './field.ts';
-import { PLAIN } from './rules.ts';
+import { HEAD_MOST, PLAIN } from './rules.ts';
 import { ordinary, planWave } from './waves.ts';
 import type { Rules } from './rules.ts';
 import type { Deal } from './waves.ts';
@@ -74,6 +74,8 @@ export interface GameState {
   /** Every wagon stands still until then; every machine is quicker until then. */
   haltUntil: number;
   rushUntil: number;
+  /** Waves in a row that were sent early, three at most. */
+  head: number;
   marks: Mark[];
   pops: Pop[];
   tally: Tally;
@@ -104,7 +106,7 @@ export function newGame(seed: string, run = 0, carried: Partial<Carried> = {}): 
     yard: 'hairpin', seed, run, rules, leg: null, best: 0, seen: [], habits: {},
     wave: 1, brass: START_BRASS, condition: rules.sheds, elapsed: 0, phase: 'rest', paused: false,
     trains: [], sinceOut: null, wagons: [], machines: [], shots: [], caps: [], marks: [], pops: [],
-    echoes: [], built: [], buffers: rules.buffers, signal: rules.signal > 0, haltUntil: 0, rushUntil: 0,
+    echoes: [], built: [], buffers: rules.buffers, signal: rules.signal > 0, haltUntil: 0, rushUntil: 0, head: 0,
     tally: { cleared: 0, through: {}, wrecked: 0, early: 0, top: null, record: false, held: false, learned: { shoe: 0, crane: 0, brake: 0, caps: 0 } },
     nextId: 1, selected: null, placing: null, reading: null, inspecting: null, hint: OPENING, showRanges: false,
     ...carried,
@@ -221,7 +223,7 @@ export function build(state: GameState, cell: Cell, key: MachineKey): boolean {
   const p = cellCentre(cell.col, cell.row);
   mark(state, 'build', p.x, p.y);
   if (lampBearer(state) === m) state.hint = `${spec.name} in place. It carries the lamp and lights what is near.`;
-  else state.hint = level > 1 && !apprentice ? `${spec.name} in place, at mark 2 thanks to its foremen.` : `${spec.name} in place. Tap it to improve, aim or scrap it.`;
+  else state.hint = level > 1 && !apprentice ? `${spec.name} in place. Its crew are foremen, so it starts at mark 2.` : `${spec.name} in place. Tap it to improve, aim or scrap it.`;
   return true;
 }
 
@@ -272,7 +274,9 @@ export function noteTop(state: GameState, m: Machine): void {
 }
 
 /** What a wagon takes from the sheds. A well wagon brings its skates in with it. */
-export const biteOf = (key: WagonKey): number => WAGONS[key].leak + WAGONS[key].carries * WAGONS.skate.leak;
+export function biteOf(key: WagonKey, padding = 0): number {
+  return WAGONS[key].leak + WAGONS[key].carries * WAGONS.skate.leak - padding;
+}
 
 /** Has every wave this yard has been sent? */
 export const allSent = (state: GameState): boolean => state.leg !== null && nextWave(state) > state.leg.waves;
@@ -315,6 +319,8 @@ export function sendWave(state: GameState): boolean {
     if (rules.rush > 0) state.rushUntil = state.elapsed + rules.rushSeconds;
     if (rules.sweep > 0) state.condition = Math.min(rules.sheds, state.condition + rules.sweep);
   }
+  const had = state.head;
+  state.head = bonus > 0 ? Math.min(HEAD_MOST, had + 1) : 0;
   state.wave = nextWave(state);
   state.buffers = rules.buffers;
   state.signal = rules.signal > 0;
@@ -326,6 +332,7 @@ export function sendWave(state: GameState): boolean {
   state.sinceOut = null;
   state.phase = 'wave';
   state.hint = `Wave ${state.wave}: ${spawns.length} wagons on the incline.${bonus > 0 ? ` ${bonus - stake} brass for sending it early${stake > 0 ? `, ${stake} more if no wagon gets through before it is cleared` : ''}.` : ''}`;
+  if (rules.head > 0 && (state.head > 0 || had > 0)) state.hint += state.head > 0 ? ` Head of steam: ${Math.round(rules.head * state.head * 100)}% faster.` : ' The head of steam is gone.';
   return true;
 }
 

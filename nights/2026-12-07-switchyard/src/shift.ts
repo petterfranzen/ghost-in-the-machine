@@ -7,7 +7,7 @@
 import { MACHINE_ORDER } from './config.ts';
 import { CREW_HABITS, FOREMAN, habitsFor, rankOf } from './crews.ts';
 import { GRADES, MENDED } from './grades.ts';
-import { LEVERS } from './levers.ts';
+import { LEVERS, PAYS, lockedBy } from './levers.ts';
 import { makeRng } from './rng.ts';
 import { plainRules } from './rules.ts';
 import { newGame } from './state.ts';
@@ -45,7 +45,7 @@ export type Stage = 'yard' | 'choose' | 'won' | 'lost';
 
 export interface Shift {
   seed: string;
-  /** The levers that were thrown when it started. */
+  /** The levers thrown for it. More can be thrown between two yards. */
   levers: string[];
   /** How hard it was asked to be: 0 is the day turn, and each one on adds a rule. */
   grade: number;
@@ -61,6 +61,10 @@ export interface Shift {
   used: MachineKey[];
   offer: string[];
   rerolls: number;
+  /** Tickets already dealt at this table and passed over. */
+  passed: string[];
+  /** Yards of it that have been counted, and paid for, in the career. */
+  paid: number;
   /** Waves cleared over the whole shift, and the yards that were held clean. */
   waves: number;
   clean: number;
@@ -81,7 +85,7 @@ export function newShift(seed: string, first = false, levers: string[] = [], gra
   }
   return {
     seed, levers: [...levers], grade, order: [YARD_ORDER[0], ...rest], leg: 0, stage: 'yard', picks: [], learned: { shoe: 0, crane: 0, brake: 0, caps: 0 }, habits: [],
-    used: [], offer: [], rerolls: 0, waves: 0, clean: 0, worn: 0,
+    used: [], offer: [], rerolls: 0, passed: [], paid: 0, waves: 0, clean: 0, worn: 0,
   };
 }
 
@@ -112,6 +116,11 @@ export function openLeg(shift: Shift, carried: Partial<Pick<GameState, 'seen' | 
 
 export const isClean = (state: GameState): boolean => state.condition >= CLEAN;
 
+/** The tallies a yard that is over has earned. */
+export const paidFor = (state: GameState): { held: number; lost: number } =>
+  (state.tally.held ? { held: PAYS.held, lost: 0 }
+    : { held: 0, lost: state.tally.cleared >= PAYS.lostAfter ? PAYS.lost : 0 });
+
 /** Take what happened in a yard into the shift. */
 export function closeLeg(shift: Shift, state: GameState): void {
   if (shift.stage !== 'yard') return;
@@ -121,6 +130,7 @@ export function closeLeg(shift: Shift, state: GameState): void {
     shift.stage = 'lost';
     return;
   }
+  shift.paid += 1;
   if (isClean(state)) shift.clean += 1;
   if (shift.leg === LEGS.length - 1) {
     shift.stage = 'won';
@@ -133,8 +143,9 @@ export function closeLeg(shift: Shift, state: GameState): void {
   shift.used = [...state.built];
   shift.leg += 1;
   shift.stage = 'choose';
-  shift.rerolls = REROLLS;
-  shift.offer = deal(shift, []);
+  shift.rerolls = REROLLS + rulesFor(shift).deals;
+  shift.passed = [];
+  shift.offer = deal(shift);
 }
 
 // ---- promotions
@@ -160,6 +171,28 @@ export function promote(shift: Shift, key: string): boolean {
   return true;
 }
 
+// ---- levers thrown on the way
+
+/** What keeps a lever from being thrown now, in words, or null. */
+export function heldBack(shift: Shift | null, thrown: string[], key: string, tallies: number): string | null {
+  const why = lockedBy(thrown, key, tallies);
+  const clash = shift?.picks.find((p) => LEVERS[key].bars?.includes(p));
+  return why ?? (clash ? `Your ticket ${UPGRADES[clash].name} leaves no room for it on this shift.` : null);
+}
+
+/** Throw a lever while the shift is on. It works from the next yard. */
+export function addLever(shift: Shift, key: string, tallies: number): boolean {
+  if (shift.levers.includes(key) || heldBack(shift, shift.levers, key, tallies)) return false;
+  const before = rulesFor(shift).deals;
+  shift.levers = [...shift.levers, key];
+  if (shift.stage !== 'choose') return true;
+  shift.rerolls += rulesFor(shift).deals - before;
+  // A ticket on the table that is now of no use is changed for another.
+  const good = shift.offer.filter((k) => mayOffer(shift, k));
+  if (good.length < shift.offer.length) shift.offer = deal(shift, good);
+  return true;
+}
+
 // ---- the offer
 
 /** How often each class comes up in the first offer, and how much more so each yard. */
@@ -182,9 +215,10 @@ export const suits = (shift: Shift, key: string): boolean => {
 
 /** Deal three different tickets. At most one is for a machine you have not been
  *  building, so there is always something to use and now and then a new idea. */
-function deal(shift: Shift, seen: string[]): string[] {
+function deal(shift: Shift, keep: string[] = []): string[] {
+  const seen = shift.passed;
   const rng = makeRng(`${shift.seed}|offer|${shift.leg}|${seen.length}`);
-  const out: string[] = [];
+  const out = [...keep];
   while (out.length < OFFERED) {
     const strange = out.some((k) => !suits(shift, k));
     const open = UPGRADE_ORDER.filter((k) => mayOffer(shift, k) && !out.includes(k) && !seen.includes(k) && (!strange || suits(shift, k)));
@@ -211,7 +245,8 @@ function deal(shift: Shift, seen: string[]): string[] {
 export function reroll(shift: Shift): boolean {
   if (shift.stage !== 'choose' || shift.rerolls <= 0) return false;
   shift.rerolls -= 1;
-  shift.offer = deal(shift, shift.offer);
+  shift.passed.push(...shift.offer);
+  shift.offer = deal(shift);
   return true;
 }
 

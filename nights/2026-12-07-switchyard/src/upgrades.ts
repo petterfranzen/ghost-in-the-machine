@@ -189,12 +189,12 @@ const LIST: Upgrade[] = [
   },
   {
     key: 'elbow', name: 'Side by side', class: 3, kind: null, pairs: ['racks', 'bigcrew'],
-    text: 'Every machine works 6% faster for each machine next to it, five at most. Squeezing brakes gain nothing.',
+    text: 'Every machine works 6% faster for each machine next to it, five at most. Brakes that only slow gain nothing.',
     apply: (r) => { r.elbow += 0.06; },
   },
   {
     key: 'mixed', name: 'All trades', class: 2, kind: null, pairs: ['elbow', 'squeal'], not: ['trade', 'smallcrew'],
-    text: 'While all four kinds of machine stand, every one works 22% faster. Squeezing brakes gain nothing.',
+    text: 'While all four kinds of machine stand, every one works 22% faster. Brakes that only slow gain nothing.',
     apply: (r) => { r.mixed = 0.22; },
   },
   {

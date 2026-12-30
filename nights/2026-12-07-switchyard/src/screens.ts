@@ -5,12 +5,12 @@
 import { MACHINES, MACHINE_ORDER, SHED_CONDITION } from './config.ts';
 import { CREW_HABITS, RANKS, progress, rankOf } from './crews.ts';
 import { GRADES, TOP_GRADE, rulesOf } from './grades.ts';
-import { LAST, LEVERS, LINES, before, earned, leversOf, lockedBy, putBack, throwLever, toNext } from './levers.ts';
+import { leverList, purseSay } from './frame.ts';
 import { EDGE, machinePicture, scenePicture, yardMap } from './pictures.ts';
 import { LEGS, engineWord, goesWith, promotions, shedsAt } from './shift.ts';
 import { CLASS_NAMES, UPGRADES } from './upgrades.ts';
 import { YARDS } from './yards.ts';
-import type { Lever } from './levers.ts';
+import type { Purse } from './frame.ts';
 import type { Promotion, Shift } from './shift.ts';
 import type { MachineKey } from './types.ts';
 
@@ -172,13 +172,22 @@ export function paintChoices(shift: Shift, behind: Behind | null, on: Choices): 
       go();
     }
   };
+  // From the question, any arrow goes to the first ticket.
+  el('#between-ask').onkeydown = (event) => {
+    if (!event.key.startsWith('Arrow')) return;
+    event.preventDefault();
+    picked = tickets[0].dataset.key ?? null;
+    paint();
+    tickets[0].focus();
+  };
   reroll.hidden = Boolean(promotion);
   reroll.disabled = shift.rerolls === 0;
   reroll.textContent = shift.rerolls === 0 ? 'No more deals' : shift.rerolls > 1 ? `Deal again \u00b7 ${shift.rerolls}` : 'Deal again, once';
   reroll.onclick = on.reroll;
   take.onclick = go;
   paint();
-  tickets[0].focus({ preventScroll: true });
+  // The question, not a ticket: a frame round the first one looked like a choice already made.
+  el('#between-ask').focus({ preventScroll: true });
 }
 
 // ---- the kit and the crews, for the ledger and the end of a shift
@@ -210,21 +219,8 @@ export function crewList(shift: Shift, learned: Record<MachineKey, number> = shi
     list.append(item);
   }
   const both = document.createDocumentFragment();
-  both.append(list, node('p', 'crews__how', 'Crews learn from the wagons their machines help to wreck. As fitters and as masters you choose what they are known for. Once they are foremen, the first machine of their kind in each new yard is built at mark 2.'));
+  both.append(list, node('p', 'crews__how', 'Crews learn from the wagons their machines help to wreck. They go from hands to fitters, foremen and masters: the small bars on a machine\'s card, one for each step. As fitters and as masters you choose what they are known for. Once they are foremen, the first machine of their kind in each new yard is built at mark 2.'));
   return both;
-}
-
-/** A lever of the frame: upright, or thrown over. */
-function leverPicture(thrown: boolean): SVGElement {
-  return svg('svg', { viewBox: '0 0 24 24', width: 24, height: 24, 'aria-hidden': 'true', class: `handle${thrown ? ' is-thrown' : ''}` },
-    svg('path', { class: 'handle__arm', d: 'M12 19V5' }), svg('circle', { class: 'handle__knob', cx: 12, cy: 5, r: 3 }), svg('path', { class: 'handle__foot', d: 'M5 20h14' }));
-}
-
-const wordsOn = (l: Lever): string => (l.but ? `${l.text} ${l.but}` : l.text);
-
-/** The levers a shift is played with. */
-export function leverList(keys: string[]): HTMLElement {
-  return node('ul', 'levers', '', ...keys.map((k) => node('li', '', '', leverPicture(true), node('b', '', LEVERS[k].name), node('span', '', wordsOn(LEVERS[k])))));
 }
 
 /** A grade, and every rule that is in force on it. */
@@ -245,8 +241,6 @@ export interface EndPage {
   opened: number | null;
   /** The grade the button starts. */
   next: number;
-  /** What the end of this shift did for the lever frame, in words. */
-  levers: string;
   /** What broke through, in a sentence or two; nothing for a win. */
   lost: string[];
   shift: Shift;
@@ -255,7 +249,7 @@ export interface EndPage {
   worker: { name: string; text: string; pic: HTMLCanvasElement } | null;
 }
 
-export function paintEnd({ shift, record, worker, levers, lost, opened, next }: EndPage): void {
+export function paintEnd({ shift, record, worker, lost, opened, next }: EndPage): void {
   const won = shift.stage === 'won';
   const here = YARDS[shift.order[shift.leg]].name;
   el('#end').classList.toggle('is-won', won);
@@ -272,7 +266,6 @@ export function paintEnd({ shift, record, worker, levers, lost, opened, next }: 
       : shift.grade > 0 ? gradeSay(shift.grade) : []));
   el('#end-again').textContent = next > 0 || shift.grade > 0 ? `Start a ${GRADES[next].name}` : 'Start a new shift';
   el('#end-line').replaceChildren(lineMap(shift, !won));
-  el('#end-levers-say').textContent = levers;
   el('#end-crews').replaceChildren(crewList(shift));
   const kit = kitList(shift);
   el('#end-kit').replaceChildren(shift.picks.length + shift.habits.length > 0 ? kit : node('p', 'panel__p', 'No tickets yet. The first comes when a yard is held.'),
@@ -289,8 +282,8 @@ export interface DepotPage {
   shifts: number;
   wins: number;
   furthest: number;
-  yards: number;
-  levers: string[];
+  /** What there is for the lever frame. */
+  purse: Purse;
   /** The hardest grade that is open, and the one chosen. */
   opened: number;
   grade: number;
@@ -306,7 +299,7 @@ function gradeChoice(i: number, name: string, open: boolean, on: boolean, choose
   return node('label', 'grade', '', input, node('span', '', name, ...(open ? [] : [node('small', '', `Win a ${GRADES[i - 1].name}`)])));
 }
 
-export function paintDepot({ shift, shifts, wins, furthest, yards, levers, busy, opened, grade, choose }: DepotPage): void {
+export function paintDepot({ shift, shifts, wins, furthest, purse, busy, opened, grade, choose }: DepotPage): void {
   const yard = shift ? shift.order[shift.leg] : 'hairpin';
   const hero = yardMap(yard, true, 1.3);
   hero.className = 'depot__view';
@@ -322,89 +315,11 @@ export function paintDepot({ shift, shifts, wins, furthest, yards, levers, busy,
   if (!picker.hidden) picker.append(...GRADES.map(({ name }, i) => gradeChoice(i, name, i <= opened, i === grade, choose)));
   el('#depot-rules').replaceChildren(...(opened > 0 || (shift && shift.grade > 0) ? gradeSay(shift ? shift.grade : grade) : []));
   el('#depot-drop').hidden = !shift;
-  const free = earned(yards) - levers.length;
-  el('#depot-levers').textContent = free > 0 ? `${free} to throw` : levers.length > 0 ? `${levers.length} thrown` : 'Earned by holding yards';
-  el('#depot-frame').classList.toggle('has-free', free > 0);
+  const { text, free } = purseSay(purse);
+  el('#depot-levers').textContent = text;
+  el('#depot-frame').classList.toggle('has-free', free);
   const best = shifts === 0 ? '' : `${shifts} ${shifts === 1 ? 'shift' : 'shifts'}, ${wins} won. Furthest: ${furthest} of ${LEGS.length * 5} waves.${opened === 0 ? ` Win one to open the ${GRADES[1].name}, which is harder.` : ''}`;
   el('#depot-best').textContent = best;
   el('#depot-note').textContent = busy ? 'Going to another yard ends the one you are in.' : 'As many waves as you can, with nothing carried over. Each yard keeps its own best.';
 }
 
-
-// ---- the lever frame
-
-const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
-
-/** What is thrown, what is free, and how far it is to the next lever. */
-export function leversSay(yards: number, thrown: number): string {
-  const free = earned(yards) - thrown;
-  const next = toNext(yards);
-  const more = next === null ? 'You have every lever there is to earn.' : `Hold ${plural(next, next === yards ? 'yard' : 'more yard')} in shifts for ${earned(yards) === 0 ? 'your first' : 'the next'}.`;
-  return `${free > 0 ? `${plural(free, 'lever')} to throw. ` : earned(yards) > 0 ? `All ${earned(yards)} thrown. ` : ''}${more}`;
-}
-
-export interface FramePage {
-  yards: number;
-  levers: string[];
-  /** A shift is under way, and keeps the levers it began with. */
-  going: boolean;
-}
-
-let looking = LINES[0] ? leversOf(LINES[0].key)[0].key : '';
-
-/** Where a lever stands in the drawing of its line, 100 by 100 for each step. */
-const spot = (l: Lever): [number, number] => [l.at * 100 + 50, l.at === 1 ? (l.track === 0 ? 25 : 75) : 50];
-
-export function paintFrame({ yards, levers, going }: FramePage, change: (levers: string[]) => void): void {
-  const most = earned(yards);
-  el('#frame-note').textContent = `${leversSay(yards, levers.length)}${going ? ' The shift under way keeps the levers it began with.' : ''}`;
-  const cells: HTMLButtonElement[] = [];
-  const paintWords = (): void => {
-    for (const c of cells) c.toggleAttribute('data-looking', c.dataset.key === looking);
-    const l = LEVERS[looking];
-    const on = levers.includes(looking);
-    const lock = on ? null : lockedBy(levers, looking, most);
-    const after = on ? putBack(levers, looking) : throwLever(levers, looking, most);
-    const along = levers.filter((k) => k !== looking && on && !after.includes(k)).map((k) => LEVERS[k].name);
-    const words = el('#frame-words');
-    words.replaceChildren(node('b', '', l.name), node('span', '', l.text));
-    if (l.but) words.append(node('span', 'frame__but', l.but));
-    if (l.bars) words.append(node('span', 'frame__lock', `Not dealt beside it: ${l.bars.map((k) => UPGRADES[k].name).join(', ')}.`));
-    if (lock) words.append(node('span', 'frame__lock', lock));
-    if (along.length > 0) words.append(node('span', 'frame__lock', `${along.join(' and ')} ${along.length === 1 ? 'goes' : 'go'} back with it.`));
-    const button = el<HTMLButtonElement>('#frame-throw');
-    button.textContent = on ? 'Put it back' : 'Throw it';
-    button.disabled = lock !== null;
-    button.onclick = () => change(after);
-  };
-  el('#frame-lines').replaceChildren(...LINES.map((line) => {
-    const list = leversOf(line.key);
-    const rails = list.flatMap((l) => before(l).map((b) => {
-      const [x1, y1] = spot(b);
-      const [x2, y2] = spot(l);
-      return { lit: levers.includes(b.key) && levers.includes(l.key), d: `M${x1} ${y1}L${x2} ${y2}` };
-    })).sort((a, b) => Number(a.lit) - Number(b.lit));
-    const track = svg('svg', { viewBox: '0 0 400 100', preserveAspectRatio: 'none', class: 'frame__track', 'aria-hidden': 'true' },
-      ...rails.map((r) => svg('path', { d: r.d, class: r.lit ? 'is-lit' : '' })));
-    const grid = node('div', 'frame__grid');
-    grid.append(track, ...list.map((l) => {
-      const on = levers.includes(l.key);
-      const lock = on ? null : lockedBy(levers, l.key, most);
-      const cell = node('button', `lever${on ? ' is-thrown' : lock ? ' is-locked' : ''}${l.at === LAST ? ' lever--last' : ''}`, '', leverPicture(on), node('span', '', l.name));
-      cell.type = 'button';
-      cell.dataset.key = l.key;
-      cell.style.gridColumn = String(l.at + 1);
-      cell.style.gridRow = l.at === 1 ? String(l.track + 1) : '1 / 3';
-      cell.setAttribute('aria-label', `${l.name}, ${on ? 'thrown' : lock ? 'locked' : 'can be thrown'}`);
-      cell.addEventListener('click', () => { looking = l.key; paintWords(); });
-      cells.push(cell);
-      return cell;
-    }));
-    const box = node('section', `frame__line frame__line--${line.key}`, '', node('h3', 'frame__h', line.name), node('p', 'frame__idea', line.idea), grid);
-    return box;
-  }));
-  const clear = el<HTMLButtonElement>('#frame-clear');
-  clear.disabled = levers.length === 0;
-  clear.onclick = () => change([]);
-  paintWords();
-}

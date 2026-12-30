@@ -4,23 +4,23 @@
 
 import { AIMS, EVOLUTIONS, MACHINE_ORDER, MACHINES, MAX_LEVEL, WAGONS } from './config.ts';
 import { cellAt, choose, letGo, setRanges, shown, nextCell, tapCell } from './input.ts';
+import { reachOf } from './pairs.ts';
 import type { View } from './input.ts';
 import { render } from './render.ts';
 import type { Frame } from './render.ts';
 import { broke, lampSay, nextStats, outlook, preview, record } from './page.ts';
 import { EDGE, aimPicture, logical, machinePicture, wagonPicture, yardMap } from './pictures.ts';
 import { GRADES, TOP_GRADE, shortOf } from './grades.ts';
-import { CAREER_KEY, SHIFT_KEY, openedBy, readCareer, readShift, writeCareer, writeShift } from './save.ts';
-import { crewList, el, gradeList, kitList, leverList, leversSay, node, paintChoices, paintDepot, paintEnd, paintFrame } from './screens.ts';
-import { earned } from './levers.ts';
-import { LEGS, closeLeg, engineWord, newShift, openLeg, promote, reroll, shedsAt, take } from './shift.ts';
+import { CAREER_KEY, SHIFT_KEY, openedBy, payOwed, payWin, payYard, purse, readCareer, readShift, writeCareer, writeShift } from './save.ts';
+import { crewList, el, gradeList, kitList, node, paintChoices, paintDepot, paintEnd } from './screens.ts';
+import { leverList, lookAt, paintLines, paintPaid, suggested, swing, swipeLines } from './frame.ts';
+import { throwLever } from './levers.ts';
+import { LEGS, addLever, closeLeg, engineWord, newShift, openLeg, promote, reroll, shedsAt, take } from './shift.ts';
 import { RANKS, rankOf } from './crews.ts';
 import { isWide } from './view.ts';
-import {
-  allSent, canEvolve, canSend, costOf, earlyBonus, evolve, evolveCost, machineById, newGame, nextRun, nextWave, noRoom, openYard, scrap, scrapValue, sendWave, setAim, stakeOf, upgrade,
-  upgradeCostFor, wagonsLeft, wordsOf,
-} from './state.ts';
+import { allSent, canEvolve, canSend, costOf, earlyBonus, evolve, evolveCost, machineById, newGame, nextRun, nextWave, noRoom, openYard, scrap, scrapValue, sendWave, setAim, stakeOf, statsOf, upgrade, upgradeCostFor, wagonsLeft, wordsOf } from './state.ts';
 import type { GameState } from './state.ts';
+import type { Paid, Purse } from './frame.ts';
 import type { Shift } from './shift.ts';
 import { engineAlone, step } from './update.ts';
 import { YARDS, YARD_ORDER } from './yards.ts';
@@ -113,6 +113,10 @@ const state: GameState = newGame(seed, 0, { yard: lastYard, best, habits: savedH
 /** The shift under way, or the last one while its page is up. */
 let shift: Shift | null = readShift(readStore(SHIFT_KEY, ''));
 let career = readCareer(readStore(CAREER_KEY, ''));
+if (shift && payOwed(career, shift)) {
+  writeStore(CAREER_KEY, writeCareer(career));
+  writeStore(SHIFT_KEY, writeShift(shift));
+}
 /** The yard of it on the board, and whether that yard has been taken into the shift. */
 let shiftLeg = 0;
 let settled = false;
@@ -123,8 +127,8 @@ let wished: number | null = null;
 /** The grade the last shift opened, or null. */
 let newGrade: number | null = null;
 const gradeNow = (): number => wished ?? openedBy(career);
-/** Levers the shift that just ended earned. */
-let newLevers = 0;
+/** What the yard that just ended paid, and the win if it was one. */
+let paid: Paid | null = null;
 /** The page the lever frame was opened from, and goes back to. */
 let frameFrom: HTMLElement | null = null;
 /** What the slip at the head of the board says, for a phone where a machine's panel
@@ -283,7 +287,7 @@ function paintSend(): void {
   say(sendText, state.paused ? 'Paused' : can ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
   const stake = stakeOf(state, bonus);
   const early = stake > 0 ? roomy ? `+${bonus - stake} now, +${stake} if none through` : `+${bonus - stake}, +${stake} if clean` : bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ''}` : `${left} left`;
-  say(sendSub, state.paused ? 'Resume to send' : state.phase === 'rest' ? 'When ready' : can ? early : `${left} left`);
+  say(sendSub, state.paused ? 'Resume to send' : state.phase === 'rest' ? bonus > 0 ? early : 'When ready' : can ? early : `${left} left`);
   flag(sendBtn, 'send--early', state.phase === 'wave' && ready);
   const share = state.phase === 'rest' || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / state.rules.earlySeconds);
   const fill = `scaleX(${share.toFixed(3)})`;
@@ -407,7 +411,9 @@ function nextRange(): number | null {
   const m = state.inspecting === null ? undefined : machineById(state, state.inspecting);
   if (!m) return null;
   const spec = eyed && eyed !== 'up' ? eyed : pick?.spec ?? null;
-  return canEvolve(m) ? nextStats(m, spec, state.rules)?.range ?? null : eyed === 'up' ? nextStats(m, null, state.rules)?.range ?? null : null;
+  const next = canEvolve(m) ? nextStats(m, spec, state.rules) : eyed === 'up' ? nextStats(m, null, state.rules) : null;
+  // What it gains by standing in a full set, it keeps.
+  return next ? next.range + reachOf(state, m) - statsOf(m, state.rules).range : null;
 }
 
 function paint(): void {
@@ -674,8 +680,12 @@ function settle(): void {
   if (!state.leg || !shift || settled || state.phase !== 'over') return;
   settled = true;
   behind = { sheds: state.condition, full: state.rules.sheds };
+  // Paid for as the yard closes and written down at once, so a reload can neither lose it nor pay twice.
+  paid = { ...payYard(career, state), win: 0 };
   closeLeg(shift, state);
-  if (shift.stage !== 'choose') endShift();
+  if (shift.stage === 'won') paid.win = payWin(career, shift.grade);
+  if (shift.stage === 'choose') writeStore(CAREER_KEY, writeCareer(career));
+  else endShift();
   keepShift();
   // Any page turned meanwhile stops this. An open Ledger is let finish: closing it turns the page.
   turnTimer = window.setTimeout(() => {
@@ -690,9 +700,7 @@ function endShift(): void {
   furthestYet = shift.waves > career.furthest;
   // Read before this win is counted: a first win opens a grade by itself.
   const before = openedBy(career);
-  const yards = career.yards + (shift.stage === 'won' ? LEGS.length : shift.leg);
-  newLevers = earned(yards) - earned(career.yards);
-  career = { ...career, yards, shifts: career.shifts + 1, wins: career.wins + Number(shift.stage === 'won'), furthest: Math.max(career.furthest, shift.waves) };
+  career = { ...career, shifts: career.shifts + 1, wins: career.wins + Number(shift.stage === 'won'), furthest: Math.max(career.furthest, shift.waves) };
   const { grade } = shift;
   if (shift.stage === 'won') career.opened = Math.max(before, Math.min(grade + 1, TOP_GRADE));
   newGrade = openedBy(career) > before ? openedBy(career) : null;
@@ -708,16 +716,16 @@ function showShift(): void {
   const { top } = state.tally;
   paintEnd({
     shift, lost: shift.stage === 'lost' ? lossOf(shift) : [], record: furthestYet, opened: newGrade, next: gradeNow(),
-    levers: `${newLevers > 0 ? `You earned ${newLevers === 1 ? 'a lever' : `${newLevers} levers`}. ` : ''}${leversSay(career.yards, career.levers.length)}`,
     worker: top && top.work > 0 ? { name: `${wordsOf(top).name}, mark ${top.level}`, text: record(top), pic: machinePicture(top.key, 72, top.spec, top.level) } : null,
   });
+  paintPaid(el('#end-paid'), purseNow(), paid, (key) => openFrame(end, key));
   turnTo(end);
   el('#end-again').focus();
 }
 
 /** What broke through, and how worn the sheds were to begin with. */
 function lossOf(going: Shift): string[] {
-  const had = shedsAt(going);
+  const had = shedsAt(going, state.rules);
   const { sheds } = state.rules;
   return [...broke(state), ...(had < sheds ? [`You came in with ${had} of ${sheds} sheds.`] : [])];
 }
@@ -726,6 +734,7 @@ function showChoices(): void {
   if (!shift) return;
   const going = shift;
   turnTo(between);
+  paintPaid(el('#between-paid'), purseNow(), paid, (key) => openFrame(between, key));
   paintChoices(going, behind, {
     promote: (key) => {
       if (!promote(going, key)) return;
@@ -761,7 +770,7 @@ function openDepot(): void {
   const going = shift && (shift.stage === 'yard' || shift.stage === 'choose') ? shift : null;
   const busy = state.phase !== 'over' && (state.wave > 1 || state.phase === 'wave' || state.machines.length > 0);
   const page = (): void => paintDepot({
-    shift: going, ...career, opened: openedBy(career), grade: gradeNow(), busy: busy && begun,
+    shift: going, ...career, purse: purseNow(), opened: openedBy(career), grade: gradeNow(), busy: busy && begun,
     choose: (grade) => {
       wished = grade;
       page();
@@ -806,29 +815,53 @@ function goShift(): void {
   enterYard();
 }
 
-/** The lever frame, from the depot or the end of a shift. */
-function openFrame(from: HTMLElement): void {
+const goingNow = (): Shift | null => (shift && (shift.stage === 'yard' || shift.stage === 'choose') ? shift : null);
+
+/** The frame as it stands. While a shift is on, that is the shift's own. */
+const purseNow = (): Purse => ({ levers: goingNow()?.levers ?? career.levers, purse: purse(career), tallies: career.tallies, going: goingNow() });
+
+/** The lever frame, from any of the pages, at one lever if that is what was tapped. */
+function openFrame(from: HTMLElement, key?: string): void {
   frameFrom = from;
+  const at = key ?? suggested(purseNow(), 1)[0]?.key;
+  if (at) lookAt(at);
   paintLevers();
   turnTo(frames);
   el('#frame-close').focus({ preventScroll: true });
 }
 
 function paintLevers(): void {
-  const going = shift !== null && (shift.stage === 'yard' || shift.stage === 'choose');
-  paintFrame({ yards: career.yards, levers: career.levers, going }, (levers) => {
-    chime(levers.length > career.levers.length ? 'upgrade' : 'clank');
+  const save = (levers: string[]): void => {
     career = { ...career, levers };
     writeStore(CAREER_KEY, writeCareer(career));
     paintLevers();
+  };
+  paintLines(purseNow(), {
+    add: (key) => {
+      const going = goingNow();
+      if (going) {
+        if (!addLever(going, key, purse(career))) return;
+        keepShift();
+      }
+      save(going ? [...going.levers] : throwLever(career.levers, key, purse(career)));
+      chime('lever');
+      swing(key);
+      el('#frame-lines [data-looking]').focus({ preventScroll: true });
+    },
+    back: (levers) => {
+      chime('clank');
+      save(levers);
+      el('#frame-lines [data-looking]').focus({ preventScroll: true });
+    },
   });
 }
 
 function closeFrame(): void {
   if (frames.hidden) return;
-  if (frameFrom === end) {
-    showShift();
-    el('#end-frame').focus({ preventScroll: true });
+  if (frameFrom === end || frameFrom === between) {
+    if (frameFrom === end) showShift();
+    else showChoices();
+    (frameFrom.querySelector('.paid__all') as HTMLElement).focus({ preventScroll: true });
   } else {
     openDepot();
     el('#depot-frame').focus({ preventScroll: true });
@@ -1003,7 +1036,7 @@ function wire(): void {
   el('#depot-close').addEventListener('click', closeDepot);
   el('#depot-go').addEventListener('click', goShift);
   el('#depot-frame').addEventListener('click', () => openFrame(depot));
-  el('#end-frame').addEventListener('click', () => openFrame(end));
+  swipeLines(el('#frame-lines'), () => getComputedStyle(el('#frame-chips')).display !== 'none');
   el('#frame-close').addEventListener('click', closeFrame);
   el('#depot-drop').addEventListener('click', dropShift);
   el('#end-depot').addEventListener('click', openDepot);

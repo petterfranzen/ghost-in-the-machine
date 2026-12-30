@@ -3,6 +3,9 @@
 //   node tools/shifts.ts 60              how often each player wins
 //   node tools/shifts.ts 60 grades       the same on every grade; 'grade 2' for one of them
 //   node tools/shifts.ts 60 levers       the same with each line of the lever frame thrown
+//   node tools/shifts.ts 60 lever        what each lever adds to the ones it needs
+//   node tools/shifts.ts 60 builds 48    whole frames of that many tallies, on each grade
+//   node tools/shifts.ts 60 career 0     twelve shifts in a row from an empty frame, on that grade
 //   node tools/shifts.ts 24 upgrades     what each upgrade is worth, held from the first yard on
 
 import { availableParallelism } from 'node:os';
@@ -10,14 +13,16 @@ import { Worker, isMainThread } from 'node:worker_threads';
 
 import { MACHINE_ORDER } from '../src/config.ts';
 import { GRADES, asGrade } from '../src/grades.ts';
-import { LEVER_ORDER, LINES, leversOf, mainLine } from '../src/levers.ts';
+import { LEVERS, LEVER_ORDER, LINES, leversOf, mainLine, met, spent, throwLever } from '../src/levers.ts';
 import { makeRng, pick } from '../src/rng.ts';
-import { LEGS, closeLeg, goesWith, newShift, openLeg, promote, promotions, reroll, suits, take } from '../src/shift.ts';
+import { payWin, payYard, purse, readCareer } from '../src/save.ts';
+import { LEGS, addLever, closeLeg, goesWith, newShift, openLeg, promote, promotions, reroll, suits, take } from '../src/shift.ts';
 import { UPGRADES, UPGRADE_ORDER } from '../src/upgrades.ts';
 import { playOut } from './players.ts';
 import { HABITS, SENSIBLE } from './simulate.ts';
 import type { LineKey } from '../src/levers.ts';
 import type { Habit } from './players.ts';
+import type { Career } from '../src/save.ts';
 import type { Shift } from '../src/shift.ts';
 import type { MachineKey } from '../src/types.ts';
 
@@ -27,6 +32,9 @@ interface Player {
   /** 0 takes any ticket; 1 takes one it can use; 2 looks for what goes together. */
   care: 0 | 1 | 2;
 }
+
+/** The line a strong player goes for, by the table of whole frames. */
+const BEST: LineKey = 'express';
 
 const habit = (name: string): Habit => HABITS.find((h) => h.name.startsWith(name)) as Habit;
 export const PLAYERS: Record<PlayerKey, Player> = {
@@ -51,8 +59,26 @@ function downTheLine(h: Habit, way: LineKey | undefined): Habit {
     case 'express': return { ...h, call: h.casual ? 'when clear' : 'when thin' };
     case 'skeleton': return { ...h, crew: Math.min(h.crew, 5), close: -0.15 };
     case 'gang': return { ...h, crew: h.crew + 2, close: 0.03 };
+    // One of each kind, over and over, shoulder to shoulder.
+    case 'couplings': return { ...h, order: ['shoe', 'brake', 'crane', 'caps', ...h.order], close: 0.02 };
     default: return h;
   }
+}
+
+/** What a player wants from the frame, dearest wish first. Whatever it can pay for is thrown in this order. */
+export function planFor(first: LineKey, end = true): string[] {
+  const line = (key: LineKey): string[] => leversOf(key).filter((l) => !l.but || (key === first && end)).map((l) => l.key);
+  const rest = (['couplings', 'office', 'signals', 'gang', 'express', 'skeleton'] as LineKey[]).filter((k) => k !== first);
+  return [...line(first), ...rest.flatMap(line)];
+}
+export function fill(plan: string[], tallies: number, from: string[] = [], add = (levers: string[], key: string): string[] => throwLever(levers, key, tallies)): string[] {
+  let levers = from;
+  for (const key of plan) if (!levers.includes(key) && met(LEVERS[key], levers)) {
+    // It saves up for the next one on its list.
+    if (spent(levers) + LEVERS[key].cost > tallies) break;
+    levers = add(levers, key);
+  }
+  return levers;
 }
 
 function choose(shift: Shift, care: number, rng: () => number): void {
@@ -74,6 +100,11 @@ export interface Job {
   levers?: string[];
   /** How hard the shift is; the day turn if left out. */
   grade?: number;
+  /** Shifts in a row, each with the levers the ones before it paid for. */
+  career?: number;
+  /** The career this shift is part of, which buys levers between its yards too. */
+  saved?: Career;
+  plan?: string[];
   /** Played the way of this line, whatever is thrown. */
   way?: LineKey;
 }
@@ -90,6 +121,8 @@ export interface Result {
   /** Waves sent for a bonus, and machines standing at the end of each yard. */
   early: number;
   stood: number[];
+  /** Every shift of a career, and the tallies earned by the end of it. */
+  row?: { won: boolean; yards: number; tallies: number }[];
 }
 
 export function playShift(job: Job): Result {
@@ -111,11 +144,45 @@ export function playShift(job: Job): Result {
     });
     stood.push(state.machines.length);
     sheds.push(state.condition);
+    if (job.saved) payYard(job.saved, state);
     closeLeg(shift, state);
-    if (shift.stage === ('choose' as string)) choose(shift, care, rng);
+    if (shift.stage === ('choose' as string)) {
+      choose(shift, care, rng);
+      if (job.saved) {
+        const has = purse(job.saved);
+        fill(job.plan ?? [], has, shift.levers, (levers, key) => (addLever(shift, key, has) ? [...shift.levers] : levers));
+      }
+    } else if (job.saved && shift.stage === ('won' as string)) payWin(job.saved, shift.grade);
   }
   return { id: job.id, won: shift.stage === ('won' as string), waves: shift.waves, yards: shift.leg, minutes: clock / 60, picks: shift.picks, learned: shift.learned, sheds, clean: shift.clean, early, stood };
 }
+
+/** A new player's shifts, one after the other. */
+export function playCareer(job: Job): Result {
+  const saved = readCareer(null);
+  const rng = makeRng(`${job.seed}|frame`);
+  const lines = LINES.map((l) => l.key);
+  // A beginner throws whatever can be thrown; the others know what they are after.
+  const plan = job.player === 'beginner' ? [...LEVER_ORDER].map((k) => ({ k, r: rng() })).sort((a, b) => a.r - b.r).map((o) => o.k)
+    : planFor(job.player === 'strong' ? BEST : pick(rng, lines.slice(1)));
+  // Levers that stand on others come after them.
+  const sorted: string[] = [];
+  while (sorted.length < plan.length) {
+    const next = plan.find((k) => !sorted.includes(k) && met(LEVERS[k], sorted));
+    if (!next) break;
+    sorted.push(next);
+  }
+  const row: NonNullable<Result['row']> = [];
+  let last: Result | undefined;
+  for (let i = 0; i < (job.career ?? 0); i += 1) {
+    const levers = fill(sorted, purse(saved));
+    last = playShift({ ...job, seed: `${job.seed}-${i}`, levers, saved, plan: sorted });
+    row.push({ won: last.won, yards: last.yards + Number(last.won), tallies: purse(saved) });
+  }
+  return { ...(last as Result), row };
+}
+
+export const playJob = (job: Job): Result => (job.career ? playCareer(job) : playShift(job));
 
 /** Share the shifts out over every core. */
 export async function playAll(jobs: Omit<Job, 'id'>[]): Promise<Result[]> {
@@ -177,11 +244,64 @@ async function lineWorth(runs: number): Promise<void> {
 
 /** What each lever adds by itself, to the levers it needs. */
 async function leverWorth(runs: number): Promise<void> {
-  const jobs = LEVER_ORDER.flatMap((_, i) => Array.from({ length: runs }, (__, n) => ({ seed: `lever-${n}`, player: 'average' as PlayerKey, levers: [LEVER_ORDER[i]] })));
-  const out = await playAll([...Array.from({ length: runs }, (_, n) => ({ seed: `lever-${n}`, player: 'average' as PlayerKey })), ...jobs]);
-  ['nothing', ...LEVER_ORDER].forEach((name, i) => {
-    const mine = out.slice(i * runs, (i + 1) * runs);
-    console.log(`${mean(mine.map((r) => r.waves)).toFixed(1).padStart(5)} waves ${percent(mean(mine.map((r) => Number(r.won)))).padStart(4)}  ${name}`);
+  // The cheapest way to it.
+  const under = (key: string): string[] => {
+    const have: string[] = [];
+    const need = (k: string): void => {
+      const l = LEVERS[k];
+      const by = (l.needs ?? []).slice(0, l.ofThem ?? 1);
+      if ((l.notch ?? 1) > 1) by.push(leversOf(l.line).find((o) => o.name === l.name && o.notch === (l.notch ?? 1) - 1)?.key as string);
+      for (const n of by) need(n);
+      if (!have.includes(k)) have.push(k);
+    };
+    need(key);
+    return have.filter((k) => k !== key);
+  };
+  const names: PlayerKey[] = ['average', 'strong'];
+  const sets = LEVER_ORDER.map((key) => ({ key, levers: under(key) }));
+  const tried = [...new Set(sets.flatMap(({ key, levers }) => [levers, [...levers, key]]).map((l) => l.join()))];
+  const out = await playAll(tried.flatMap((l) => names.flatMap((player) => Array.from({ length: runs }, (_, n) => {
+    const levers = l ? l.split(',') : [];
+    return { seed: `lever-${n}`, player, levers, way: mainLine(levers)?.key, grade: player === 'strong' ? 1 : 0 };
+  }))));
+  const wins = (levers: string[], p: number): number => {
+    const at = (tried.indexOf(levers.join()) * names.length + p) * runs;
+    return mean(out.slice(at, at + runs).map((r) => Number(r.won)));
+  };
+  console.log('| Lever | Costs | Average, day | Strong, late |\n| --- | --- | --- | --- |');
+  for (const { key, levers } of sets) {
+    const cells = names.map((_, p) => `${percent(wins([...levers, key], p))} (${Math.round(100 * (wins([...levers, key], p) - wins(levers, p)))})`);
+    console.log(`| ${key} | ${LEVERS[key].cost} | ${cells.join(' | ')} |`);
+  }
+}
+
+/** Whole frames, each around one line, for every player and grade. */
+async function buildWorth(runs: number, tallies: number): Promise<void> {
+  const names: PlayerKey[] = ['beginner', 'average', 'strong'];
+  const sets = [{ name: 'Nothing', levers: [] as string[] }, ...LINES.slice(1).flatMap((l) => [true, false].map((end) => ({ name: `${l.name}${end ? '' : ', no end'}`, levers: fill(planFor(l.key, end), tallies) })))];
+  const out = await playAll(sets.flatMap(({ levers }) => names.flatMap((player) => GRADES.flatMap((_, grade) => Array.from({ length: runs }, (__, n) => ({ seed: `build-${n}`, player, levers, grade }))))));
+  console.log(`| Frame of ${tallies} | ${names.map((n) => `${n}: ${GRADES.map((g) => g.name).join(' / ')}`).join(' | ')} |\n| --- | --- | --- | --- |`);
+  sets.forEach(({ name }, s) => {
+    const cell = (p: number): string => GRADES.map((_, g) => {
+      const at = ((s * names.length + p) * GRADES.length + g) * runs;
+      return percent(mean(out.slice(at, at + runs).map((r) => Number(r.won))));
+    }).join(' / ');
+    console.log(`| ${name} | ${names.map((_, p) => cell(p)).join(' | ')} |`);
+  });
+}
+
+/** Twelve shifts from an empty frame. */
+async function careers(runs: number, grade: number): Promise<void> {
+  const names = Object.keys(PLAYERS) as PlayerKey[];
+  const career = 12;
+  const out = await playAll(names.flatMap((player) => Array.from({ length: runs }, (_, n) => ({ seed: `career-${n}`, player, grade, career }))));
+  console.log(`| ${GRADES[grade].name} | ${Array.from({ length: career }, (_, i) => i + 1).join(' | ')} | First win |\n|${' --- |'.repeat(career + 2)}`);
+  names.forEach((player, p) => {
+    const rows = out.slice(p * runs, (p + 1) * runs).map((r) => r.row ?? []);
+    const each = (f: (o: { won: boolean; yards: number; tallies: number }) => number): number[] => Array.from({ length: career }, (_, i) => mean(rows.map((r) => f(r[i]))));
+    const firsts = rows.map((r) => r.findIndex((o) => o.won) + 1 || career + 1).sort((a, b) => a - b);
+    console.log(`| ${player}, wins | ${each((o) => Number(o.won)).map(percent).join(' | ')} | ${firsts[Math.floor(runs / 2)]} |`);
+    console.log(`| ${player}, tallies | ${each((o) => o.tallies).map((v) => v.toFixed(0)).join(' | ')} | |`);
   });
 }
 
@@ -190,6 +310,8 @@ if (isMainThread && process.argv[1]?.endsWith('shifts.ts')) {
   if (process.argv[3] === 'upgrades') await upgradeWorth(runs);
   else if (process.argv[3] === 'levers') await lineWorth(runs);
   else if (process.argv[3] === 'lever') await leverWorth(runs);
+  else if (process.argv[3] === 'builds') await buildWorth(runs, Number(process.argv[4] ?? 32));
+  else if (process.argv[3] === 'career') await careers(runs, asGrade(Number(process.argv[4] ?? 0)));
   else if (process.argv[3] === 'grade') await winRates(runs, asGrade(Number(process.argv[4] ?? 1)));
   else if (process.argv[3] === 'grades') {
     for (const [grade, { name }] of GRADES.entries()) {

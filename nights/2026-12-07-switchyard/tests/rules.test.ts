@@ -47,7 +47,7 @@ let ids = 1000;
 function wagon(key: WagonKey, dist: number, hp = WAGONS[key].hp, more: Partial<Wagon> = {}): Wagon {
   ids += 1;
   return {
-    id: ids, key, route: 0, dist, wave: 1, hp, maxHp: Math.max(hp, WAGONS[key].hp), armor: WAGONS[key].armor, slow: 1, golden: false,
+    id: ids, key, route: 0, dist, wave: 1, hp, maxHp: Math.max(hp, WAGONS[key].hp), armor: WAGONS[key].armor, slow: 1, golden: false, bangedAt: -Infinity,
     oiled: false, heldUntil: 0, heldBy: [], lifts: 0, lift: null, by: 0, dealt: {}, heat: 0, pressed: false, dragUntil: 0, shoved: 0, last: null,
     bounty: 1, squeezed: false, stops: 0, ...more,
   };

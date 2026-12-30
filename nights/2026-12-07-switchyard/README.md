@@ -45,6 +45,8 @@ node tools/simulate.ts 40 points   # the same in another yard
 npm run shifts     # whole shifts on every core: how often three players win
 node tools/shifts.ts 60 grade 1    # a harder turn, 1 to 3; `grades` plays all four
 node tools/shifts.ts 16 upgrades   # what each ticket is worth, held from the first yard
+node tools/shifts.ts 60 career 0   # twelve shifts in a row from an empty lever frame, on that turn
+node tools/shifts.ts 60 builds 32  # whole frames of that many tallies, each around one line, on all four turns
 node tools/shifts.ts 60 levers 2,5 # each line of the lever frame, two levers deep and thrown to its end
 node tools/shifts.ts 60 lever      # what each lever does by itself
 ```
@@ -91,7 +93,7 @@ yard, a different roll of it. The simulator uses the same seeds.
 | **Sound** | The yard's sounds, made in the browser: each machine, each thing that happens. Off until you turn it on, and then remembered. |
 | **Arrow keys on the yard** | Move from square to square; Enter builds the machine in hand, Shift+Enter keeps it. |
 | **Depot** | Start a shift or carry on with one, or pick any of the six yards by itself, with a map and your best in each. Once a shift is won, choose here how hard the next one is. |
-| **The lever frame** | In the Depot, and at the end of a shift. Tap a lever to read it, then throw it or put it back. |
+| **The lever frame** | In the Depot, after every yard, and at the end of a shift. Tap a lever to read it, then throw it for the tallies it costs. Between shifts it can be put back for nothing. A phone shows one line at a time: tap its name, or swipe. Arrow keys go from lever to lever. |
 | **A ticket** | One tap picks it, the red button (or Enter, or a second tap) takes it. Arrow keys go from one to the next. **Deal again** gives three others, once for each yard. |
 | **Ledger** | What this shift has changed, every machine, what it becomes, and every wagon. |
 
@@ -152,35 +154,90 @@ from before there were turns is a day turn, and if it has a win in it the late t
 
 ## The lever frame
 
-What lasts from one shift to the next. Every yard you hold in a shift counts, won or lost,
-and the 1st, 3rd, 6th, 10th, 15th, 21st, 28th and 36th earn a lever each. Eight levers, and twenty to
-throw: no one ever has them all. Any of them can be put back at any time, for nothing, so a
-line can be tried and dropped. A shift keeps the levers it began with, and a yard played by
-itself knows nothing of them.
+What lasts from one shift to the next, and the one thing you choose for yourself: a tree of 32
+levers in six lines. Every yard pays **tallies**, and tallies buy levers.
+
+```mermaid
+flowchart LR
+  A[Play a yard] --> B{Held?}
+  B -- yes --> C[1 tally]
+  B -- no --> D{3 waves cleared?}
+  D -- yes --> C
+  D -- no --> E[nothing]
+  C --> F[Throw a lever, or save up]
+  F --> G[It works from the next yard, and in every shift after]
+  G --> A
+  G -. between shifts .-> H[Put any back, for nothing]
+  H -.-> F
+```
+
+The first shift won on each turn pays 2 more. Yards pay 24 in all, and the four turns 8, so a
+frame is 32 tallies at most, and all the levers together cost far more: you choose a line and go
+deep, or two and stay shallow, and you can always move. That limit is one place in the code,
+`FRAME` in `src/levers.ts`. Only one line can be thrown to its end. A yard played by itself knows
+nothing of levers.
 
 | Line | How it asks to be played | The lever at its end, and its price |
 | --- | --- | --- |
+| **Yard office** | Small helps for any way of playing. Start anywhere. | none |
 | **Express** | Send waves early, and be paid and hurried along for it. | **Non-stop**: a longer, harder rush, but everything is slower outside it. |
 | **Skeleton crew** | Few machines, far apart, every one of them strong. | **Five and no more**: harder blows and a longer reach, but only five machines may stand. |
 | **Big gang** | Many cheap machines, packed close together. | **All hands**: machines cost less, but every mark costs more. |
 | **Signals** | Hold the wagons up, and forgive what gets through. | **Slow orders**: every wagon is slower, but machines hit softer. |
+| **Couplings** | Put different machines side by side, and they help each other. | none; **Full set** is its last lever |
 
-Each line opens with one lever, forks into two (either will do to go on, or take both), and
-closes again. Only one line can be thrown to its end. The simulator's three players won this
-many of 200 whole shifts each, `node tools/shifts.ts 200 levers 2,5` (four minutes):
+Couplings draws itself on the board: a pale link where two different machines help each other, a
+brass one where a lever makes that pair stronger, also on a square you are about to build on.
+With **Old hands** a machine that has wrecked 10 wagons in a yard wears a stripe.
 
-| Line | Two levers: beginner | average | strong | Whole line: beginner | average | strong |
-| --- | --- | --- | --- | --- | --- | --- |
-| *No levers* | 11% | 58% | 86% | | | |
-| Express | 16% | 60% | 88% | 44% | 84% | 99% |
-| Skeleton crew | 42% | 82% | 92% | 78% | 78% | 94% |
-| Big gang | 16% | 75% | 97% | 54% | 91% | 99% |
-| Signals | 44% | 81% | 96% | 59% | 89% | 98% |
+### How strong it is
 
-With 200 shifts a row, up to seven points either way is chance. The best line is not the
-same for everyone: being held to five machines helps a beginner most by far, and helps the
-average player least. For that player and the strong one the other three are too close to
-tell apart.
+The simulator's three players, twelve shifts in a row on one turn, starting with an empty frame.
+Shifts won, 60 careers a row, `node tools/shifts.ts 60 career 0` to `3`:
+
+| Turn, player | 1 | 2 | 3 | 4 | 5 | 6 | 8 | 10 | 12 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Day, beginner | 25% | 28% | 40% | 43% | 50% | 60% | 53% | 57% | 62% |
+| Late, beginner | 8% | 8% | 12% | 23% | 28% | 45% | 33% | 40% | 43% |
+| Night, beginner | 0% | 2% | 5% | 5% | 7% | 23% | 18% | 17% | 23% |
+| Frost, beginner | 0% | 2% | 3% | 3% | 7% | 12% | 5% | 12% | 13% |
+| Day, average | 62% | 78% | 93% | 97% | 88% | 93% | 88% | 82% | 82% |
+| Late, average | 47% | 45% | 85% | 78% | 77% | 78% | 77% | 73% | 67% |
+| Night, average | 50% | 43% | 67% | 80% | 72% | 63% | 65% | 67% | 67% |
+| Frost, average | 23% | 22% | 50% | 67% | 57% | 50% | 50% | 52% | 57% |
+| Day, strong | 92% | 93% | 92% | 100% | 97% | 98% | 98% | 97% | 95% |
+| Late, strong | 78% | 92% | 90% | 98% | 97% | 95% | 98% | 97% | 95% |
+| Night, strong | 67% | 83% | 90% | 95% | 95% | 88% | 92% | 95% | 93% |
+| Frost, strong | 45% | 58% | 78% | 90% | 85% | 87% | 85% | 88% | 92% |
+
+With 60 a row, up to 13 points either way is chance.
+
+A full frame around each line, on the Day · Late · Night · Frost turn, 100 shifts each,
+`node tools/shifts.ts 100 builds 32` (up to 10 points either way is chance):
+
+| Frame of 32 tallies | Beginner | Average | Strong |
+| --- | --- | --- | --- |
+| Nothing | 11% · 1% · 0% · 1% | 54% · 34% · 31% · 20% | 86% · 66% · 47% · 35% |
+| Express | 35% · 25% · 12% · 4% | 81% · 76% · 78% · 70% | 93% · 92% · 93% · 87% |
+| Express, no end | 46% · 34% · 15% · 12% | 88% · 86% · 82% · 74% | 96% · 96% · 97% · 95% |
+| Skeleton crew | 48% · 21% · 7% · 3% | 85% · 72% · 54% · 39% | 93% · 84% · 72% · 66% |
+| Skeleton crew, no end | 51% · 24% · 15% · 2% | 88% · 75% · 69% · 52% | 98% · 96% · 82% · 72% |
+| Big gang | 57% · 29% · 9% · 3% | 94% · 82% · 66% · 53% | 97% · 93% · 90% · 89% |
+| Big gang, no end | 68% · 36% · 14% · 7% | 98% · 93% · 46% · 34% | 100% · 99% · 96% · 90% |
+| Signals | 50% · 36% · 18% · 7% | 93% · 87% · 75% · 62% | 96% · 94% · 92% · 85% |
+| Signals, no end | 63% · 41% · 20% · 10% | 95% · 93% · 79% · 69% | 99% · 98% · 94% · 88% |
+| Couplings | 43% · 18% · 7% · 1% | 92% · 71% · 78% · 57% | 95% · 89% · 78% · 69% |
+
+The lines are not equal. By day the average player wins with any of them, 81 to 98 in a hundred.
+On the harder turns they are further apart: the night's one lamp is hard on a big gang, and frost,
+which stops the pay for cleared waves, leaves Express its pay for sending early. The simulator
+does not move its levers between turns; you can. The first shifts of a career are the hard ones,
+and from about the third the average player should look to the harder turns.
+
+A save from before there were tallies keeps every lever it had, and gets one tally for each yard
+it held (24 at most), or what its levers cost if that is more.
+
+The design this was built from, and where it was left, is in [docs/tree.md](docs/tree.md).
 
 ## The yards
 
@@ -427,12 +484,24 @@ for the last wave, so a yard now says at its start which engines that wave bring
 "save up", at its word and lost with a full purse; it now names the machine to build instead: cranes. The first
 four waves are still too quiet; that is next.
 
+**30 Dec 2026 — a tree of levers.** The owner asked for something that grows between rounds, also
+after a loss. The frame was that already, but slow and hidden in the Depot. Now every yard
+pays, the page after it shows what the pay can buy, and there are twelve levers more, with a sixth line
+about machines that help each other. The simulator set the economy: with the
+design's first prices the day turn was soon a formality for the average player, so there are fewer
+tallies, and the deeper levers cost more.
+
+Someone who had never seen it then played it blind. They wanted one more go, but found the levers
+too many at once and their words like homework. So the first yard now offers three plain levers,
+also on a phone; a tap in the frame only reads, and the button throws; no ticket looks chosen
+before you choose; and the bonus for sending early stands on the button also between waves.
+
 ## What I would do next
 
 - Give **waves 1 to 4** of a yard something to threaten, or make them go faster. In most yards
   only wave 5 hurts. Look at the **cap layer** at the same time: it may be too strong.
 - Plainer words on the **lever frame** and the tickets: a first-time player could not tell what
-  "Squeezing brakes gain nothing" or "Not dealt beside it" meant.
+  "Not dealt beside it" meant, or why some levers do nothing for brakes that only slow.
 - Something to *do* against the last **engine** once it has rolled past every machine. Now it is
   only quicker to watch.
 - A **scrap yard**: some runs, a wagon you stop stays on the ballast as an

@@ -63,7 +63,7 @@ export function outlook(m: Machine, spec: SpecKey | null, rules: Rules = PLAIN):
 export function broke(state: GameState): string[] {
   const { through } = state.tally;
   const kinds = (Object.keys(through) as WagonKey[])
-    .map((key) => ({ ...WAGONS[key], n: through[key] ?? 0, cost: (through[key] ?? 0) * biteOf(key) }))
+    .map((key) => ({ ...WAGONS[key], n: through[key] ?? 0, cost: (through[key] ?? 0) * biteOf(key, state.rules.padding) }))
     .sort((a, b) => b.cost - a.cost);
   if (kinds.length === 0) return [];
   const said = kinds.slice(0, 3).map((k, i) => `${k.n} ${k.name.toLowerCase()}${k.n === 1 ? '' : 's'} (${i === 0 ? `${k.cost} of the sheds` : k.cost})`);

@@ -148,6 +148,17 @@ export const RECIPES: Record<string, Recipe> = {
     span: 0.36,
     weight: 'minor',
   },
+  // A long iron lever going home in its frame.
+  lever: {
+    parts: [
+      { wave: 'triangle', hz: 240, to: 150, gain: 0.13, fall: 0.10 },
+      { wave: 'triangle', hz: 520, to: 500, gain: 0.06, fall: 0.22, at: 0.09 },
+      { wave: 'sine', hz: 1310, gain: 0.03, fall: 0.16, at: 0.09 },
+    ],
+    grain: { gain: 0.09, fall: 0.07, band: [1800, 700] },
+    span: 0.34,
+    weight: 'minor',
+  },
   evolve: {
     parts: [
       { wave: 'triangle', hz: 196, to: 150, gain: 0.12, fall: 0.10 },

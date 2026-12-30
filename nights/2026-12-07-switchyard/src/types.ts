@@ -148,6 +148,8 @@ export interface Wagon extends Place {
   /** Brakes have had hold of it, and how often a shoe has stopped it dead. */
   squeezed: boolean;
   stops: number;
+  /** When a bang last touched it, by the yard's clock. */
+  bangedAt: number;
 }
 
 export interface Lift {
@@ -191,6 +193,8 @@ export interface Shot {
   /** Set on a shoe that has already skipped, and on every fourth one. */
   skipped?: boolean;
   fourth?: boolean;
+  /** The cap a shoe carries, and goes off with. */
+  cap?: Stats;
 }
 
 /** A bang that will go off again. */

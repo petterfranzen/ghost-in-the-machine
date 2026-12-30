@@ -28,7 +28,7 @@ const has = (...picks: string[]): Rules => {
 
 let ids = 9000;
 const wagon = (key: WagonKey, dist: number, hp: number, more: Partial<Wagon> = {}): Wagon => ({
-  id: (ids += 1), key, route: 0, dist, wave: 1, hp, maxHp: hp, armor: WAGONS[key].armor, slow: 1, golden: false, oiled: false, heldUntil: 0, heldBy: [],
+  id: (ids += 1), key, route: 0, dist, wave: 1, hp, maxHp: hp, armor: WAGONS[key].armor, slow: 1, golden: false, bangedAt: -Infinity, oiled: false, heldUntil: 0, heldBy: [],
   lifts: 0, lift: null, by: 0, dealt: {}, heat: 0, pressed: false, dragUntil: 0, shoved: 0, last: null, bounty: 1, squeezed: false, stops: 0, ...more,
 });
 
@@ -318,8 +318,8 @@ test('a damaged, forged or older save never breaks the game', () => {
   const odd = readShift(text.replace(/"picks":\[\]/, '"picks":["nonsense","__proto__","constructor"]').replace(/"shoe":\d+/, '"shoe":"lots"').replace(/"rerolls":1/, '"rerolls":900'));
   assert.deepEqual([odd?.picks, odd?.learned.shoe, odd?.rerolls], [[], 0, 1]);
 
-  assert.deepEqual(readCareer(writeCareer({ shifts: 4, wins: 1, furthest: 22, yards: 15, levers: ['tools', 'corner'] })), { shifts: 4, wins: 1, furthest: 22, yards: 15, levers: ['tools', 'corner'] });
-  for (const bad of [null, '', '{', '[]', '{"shifts":"many","wins":-2,"furthest":1.5}']) assert.deepEqual(readCareer(bad), { shifts: 0, wins: 0, furthest: 0, yards: 0, levers: [] });
+  assert.deepEqual(readCareer(writeCareer({ shifts: 4, wins: 1, furthest: 22, yards: 15, tallies: 20, firsts: [0], levers: ['tools', 'corner'] })), { shifts: 4, wins: 1, furthest: 22, yards: 15, tallies: 20, firsts: [0], levers: ['tools', 'corner'] });
+  for (const bad of [null, '', '{', '[]', '{"shifts":"many","wins":-2,"furthest":1.5}']) assert.deepEqual(readCareer(bad), { shifts: 0, wins: 0, furthest: 0, yards: 0, tallies: 0, firsts: [], levers: [] });
 });
 
 test('a yard says at its start how many engines its last wave really brings', () => {
