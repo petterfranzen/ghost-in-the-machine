@@ -215,7 +215,9 @@ export function useCup(s: State, id: string): State | null {
 
 /** The tiles a stone's light would put in shadow, from the standing stone outwards. */
 export function shadow(id: string): XY[] {
-  const { at: [x, y] } = findCup(id);
+  const cup = PLACES.valley.cups.find((c) => c.id === id);
+  if (!cup) return [];
+  const [x, y] = cup.at;
   const open = (a: number, b: number): boolean => '.~'.includes(PLACES.valley.rows[b]?.[a] ?? '#');
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
     let k = 1;

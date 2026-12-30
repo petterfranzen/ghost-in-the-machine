@@ -8,8 +8,8 @@ const Q = 3;
 export interface Layout { size: [number, number]; at: Record<PlaceId, [number, number, number]>; rope: [number, number] }
 /** Left, top and width of each place on the map, in its own pixels: on a screen that is tall enough, and on a phone on its side. */
 export const TALL: Layout = {
-  size: [162, 260], rope: [97, 8],
-  at: { valley: [2, 22, 26 * Q], clearing: [5, 158, 24 * Q], mill: [82, 53, 26 * Q], underroot: [82, 158, 26 * Q] },
+  size: [162, 282], rope: [97, 2],
+  at: { valley: [2, 22, 26 * Q], clearing: [5, 177, 24 * Q], mill: [82, 63, 26 * Q], underroot: [82, 194, 26 * Q] },
 };
 export const WIDE: Layout = {
   size: [326, 146], rope: [99, 116],

@@ -523,7 +523,9 @@
     return s2.place === "valley" ? { ...to, bales: follow(to, id) } : to;
   }
   function shadow(id) {
-    const { at: [x, y] } = findCup(id);
+    const cup2 = PLACES.valley.cups.find((c) => c.id === id);
+    if (!cup2) return [];
+    const [x, y] = cup2.at;
     const open = (a, b) => ".~".includes(PLACES.valley.rows[b]?.[a] ?? "#");
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       let k = 1;
@@ -2025,9 +2027,9 @@
   // src/map.ts
   var Q = 3;
   var TALL = {
-    size: [162, 260],
-    rope: [97, 8],
-    at: { valley: [2, 22, 26 * Q], clearing: [5, 158, 24 * Q], mill: [82, 53, 26 * Q], underroot: [82, 158, 26 * Q] }
+    size: [162, 282],
+    rope: [97, 2],
+    at: { valley: [2, 22, 26 * Q], clearing: [5, 177, 24 * Q], mill: [82, 63, 26 * Q], underroot: [82, 194, 26 * Q] }
   };
   var WIDE = {
     size: [326, 146],

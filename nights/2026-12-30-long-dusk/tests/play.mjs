@@ -136,7 +136,7 @@ await send('S', 12, 27, '12,22', 'pond');
 await tap(18, 24); await send('Q', 18, 22, '8,22', 'to-the-carving');
 await tap(8, 26); await tap(8, 22); await tap(8, 18); await read(); await must('the carving in the cliff', (s) => s.carvings.includes(6));
 await tap(8, 26); await tap(6, 24); await send('P', 6, 22, '16,22', 'pond-across');
-await tap(16, 26); await tap(16, 22); await tap(16, 17); await must('over the pond', (s) => s.at[1] <= 17); await look('over');
+await tap(9, 28); await tap(14, 28); await tap(16, 26); await tap(16, 22); await tap(16, 17); await must('over the pond', (s) => s.at[1] <= 17); await look('over');
 await tap(7, 14); await send('V', 6, 13, '13,13', 'big-one');
 await send('D', 13, 16, '13,11', 'big-two');
 // Left in the middle of it: the Bales have to be where they were.
