@@ -1,7 +1,7 @@
 // Every number in the yard. Tuning this file is the whole balance of the game:
 // `npm run sim` plays it with a dozen different habits and prints the table.
 
-import type { Aim, Evolution, MachineKey, MachineSpec, SpecKey, Vec, WagonKey, WagonSpec } from './types.ts';
+import type { Aim, Evolution, MachineKey, MachineSpec, SpecKey, Vec, RareKey, WagonKey, WagonSpec } from './types.ts';
 
 export const GRID = { cols: 7, rows: 11, tile: 60 } as const;
 
@@ -50,7 +50,7 @@ export const AIMS: Record<Aim, { label: string; says: string }> = {
   weak: { label: 'Weak', says: 'the wagon with the least strength left' },
   fast: { label: 'Fast', says: 'the fastest wagon' },
   crowd: { label: 'Crowd', says: 'where most wagons are close together' },
-  helper: { label: 'Vans', says: 'workshop vans and oil tanks, then the first wagon' },
+  helper: { label: 'Vans', says: 'vans of every kind and oil tanks, then the first wagon' },
 };
 
 /** What you can build on the ballast beside the rails. */
@@ -182,7 +182,38 @@ export const WAGONS: Record<WagonKey, WagonSpec> = {
     role: 'A locomotive with nobody on board. It is too heavy to lift or stop, and brakes only half work on it. It does 18 damage to the sheds.',
     answer: 'An engine cannot be lifted or held. Raise the machines that do most damage to higher levels, all along the track.',
   },
+  mail: {
+    key: 'mail', name: 'Mail van', hp: 60, speed: 2.1, reward: 45, armor: 0, leak: 5, carries: 0, len: 0.8,
+    brief: 'very fast, and brakes do not slow it. It pays 45 brass.',
+    role: 'Very fast, and brakes do nothing to it. It is light, and pays 45 brass if you wreck it. Quick machines have the best chance.',
+    answer: 'Brakes do not slow a mail van. Set quick machines to aim at Vans, all along the track.',
+  },
+  straw: {
+    key: 'straw', name: 'Straw wagon', hp: 90, speed: 1, reward: 16, armor: 0, leak: 8, carries: 0, len: 0.92,
+    brief: 'it takes 12 hits, however hard they are.',
+    role: 'Soft all the way through: no hit takes more than a twelfth of its strength. Many quick hits wreck it. A crane does little.',
+    answer: 'A straw wagon takes at least 12 hits. Use drag shoes and other quick machines, not cranes.',
+  },
+  powder: {
+    key: 'powder', name: 'Powder van', hp: 110, speed: 1, reward: 14, armor: 0, leak: 18, carries: 0, len: 0.8,
+    brief: 'it explodes when wrecked, and takes the wagons around it along.',
+    role: 'Full of gunpowder. When it is wrecked, the wagons around it take heavy damage. At the sheds it does 18 damage.',
+    answer: 'Wreck a powder van while other wagons are around it. Set a machine to aim at Vans.',
+  },
+  plough: {
+    key: 'plough', name: 'Snow plough', hp: 210, speed: 0.8, reward: 20, armor: 4, leak: 10, carries: 0, len: 0.96,
+    brief: 'wagons close behind it take half damage.',
+    role: 'Goes first, and the wagons close behind it take half damage until it is wrecked. Set machines to aim at First.',
+    answer: 'Wagons close behind a snow plough take half damage. Set your strong machines to aim at First.',
+  },
+  ghost: {
+    key: 'ghost', name: 'Ghost wagon', hp: 130, speed: 1.05, reward: 18, armor: 0, leak: 8, carries: 0, len: 0.84,
+    brief: 'hits barely touch it unless a brake slows it.',
+    role: 'Hits do only a quarter of their damage to it, unless a brake is slowing it or holding it. Then it takes full damage.',
+    answer: 'A ghost wagon takes full damage only while a brake slows it. Put machines around a brake.',
+  },
 };
+export const RARE: RareKey[] = ['mail', 'straw', 'powder', 'plough', 'ghost'];
 
 /** The least room between two wagons' buffers, in tiles. */
 export const BUFFER = 0.06;
@@ -190,12 +221,28 @@ export const BUFFER = 0.06;
 export const OIL_REACH = 1.6;
 export const MEND_REACH = 1.8;
 export const MEND_RATE = 0.07;
+/** A straw wagon takes at least this many hits. Behind a snow plough this far, in tiles,
+ *  only this share of a hit lands, and on a ghost wagon this share while nothing brakes it. */
+export const STRAW_HITS = 12;
+export const SHELTER_REACH = 2.4;
+export const SHELTERED = 0.5;
+export const GHOSTLY = 0.25;
+/** A powder van going off is a bang of this many times its own strength, felt this far, in tiles. */
+export const POWDER_SHARE = 1.5;
+export const POWDER_REACH = 1.7;
 /** A bang does this share of its damage to the wagons beside the one it hit. */
 export const SPLASH_SHARE = 0.6;
 
 /** What a wave has to spend, and what each kind costs it. */
 export const wavePoints = (n: number): number => 1.3 + 2.35 * n + 0.05 * n * n;
-export const POINTS: Record<WagonKey, number> = { skate: 1, box: 2, plate: 3, well: 3.2, oil: 3.4, shop: 6, loco: 0 };
+export const POINTS: Record<WagonKey, number> = { skate: 1, box: 2, plate: 3, well: 3.2, oil: 3.4, shop: 6, loco: 0, mail: 3, straw: 4, powder: 3.5, plough: 6, ghost: 4.5 };
+
+/** Rare wagons in Endless: from this wave on, every second one has them for sure, and those
+ *  between with a chance that grows by this much a wave. Every so many waves on, one more kind can come at once, and then two of each. */
+export const RARE_FROM = 10;
+export const RARE_MORE = 0.05;
+export const RARE_STEP = 6;
+export const RARE_MOST = 3;
 
 /** A kind of wave: what share of its points goes on each wagon. The first three
  *  waves are fixed; after that the seed picks, never the same twice running. */

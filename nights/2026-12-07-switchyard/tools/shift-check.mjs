@@ -65,13 +65,19 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
         await place(...next);
         if ((await text('#hud-brass')) !== before) built.push(squares.shift());
       } else if (built.length > 0) {
-        // All of them stand: raise one after the other to level 2.
+        // All of them stand: raise one after the other to level 2, then 3.
         const [, col, row] = built[0];
         await tab.mouse.click(...await spot(col, row));
         if (await tab.isVisible('#upgrade') && await tab.isEnabled('#upgrade') && await tab.locator('#upgrade').getAttribute('aria-disabled') !== 'true') {
           await tab.click('#upgrade');
+          built.push(built.shift());
+        } else if (await tab.locator('.choice:visible:not(.choice--short)').count() === 2) {
+          // The first tap reads, the second buys.
+          await tab.locator('.choice:visible').first().click();
+          await tab.locator('.choice:visible').first().click();
           built.shift();
         }
+        
         await tab.keyboard.press('Escape');
       }
       // Small steps: the page must be met as it comes up.
@@ -202,8 +208,8 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
 const paper = mkdtempSync(join(tmpdir(), 'switchyard-'));
 cpSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'dist'), paper, { recursive: true });
 const app = readFileSync(join(paper, 'app.js'), 'utf8');
-const thin = app.replace(/hp: 2\.05, engines: 2/, 'hp: 0.01, engines: 0');
-const paperYards = thin.replace(/hp: 1\.15, engines: 1, brass: 240/, 'hp: 0.05, engines: 1, brass: 900');
+const thin = app.replace(/hp: 1\.98, engines: 2/, 'hp: 0.01, engines: 0');
+const paperYards = thin.replace(/hp: 1\.13, engines: 1, brass: 240/, 'hp: 0.05, engines: 1, brass: 900');
 const solid = paperYards.replace(/hp: 640,/, 'hp: 12800,');
 pass(thin !== app && paperYards !== thin && solid !== paperYards, 'the paper yard could be made');
 writeFileSync(join(paper, 'app.js'), solid);

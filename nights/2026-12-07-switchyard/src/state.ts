@@ -11,7 +11,7 @@ import { ordinary, planWave } from './waves.ts';
 import type { Rules } from './rules.ts';
 import type { Deal, Turn } from './waves.ts';
 import type {
-  Aim, Cap, Cell, Echo, Machine, MachineKey, Mark, Phase, Pop, Shot, SpecKey, Train, Vec, Wagon, WagonKey, Words, YardKey,
+  Aim, Cap, Cell, Echo, Machine, MachineKey, Mark, Phase, Pop, RareKey, Shot, SpecKey, Train, Vec, Wagon, WagonKey, Words, YardKey,
 } from './types.ts';
 
 /** What the end of a run has to say. */
@@ -49,6 +49,8 @@ export interface Leg {
   turn?: Turn;
   /** What to say soon after a wave has been sent, by its number: what is coming, while there is time to build for it. */
   signs?: Readonly<Record<number, string>>;
+  /** The rare wagon that comes with a wave, by the wave's number. */
+  rare?: Readonly<Record<number, RareKey>>;
 }
 
 export interface GameState {
@@ -167,6 +169,7 @@ export function dealFor(state: GameState, n: number): Deal {
   return {
     ...plain, grade: n + leg.grade, engines: n === leg.waves ? leg.engines : 0, golden: n % rules.goldenEvery === 0,
     size: leg.shape?.[n - 1] ?? 1, turn: leg.turn && { name: leg.turn.name, at: leg.turn.at + leg.grade },
+    rare: leg.rare?.[n] ? [{ key: leg.rare[n], count: 1 }] : [],
   };
 }
 

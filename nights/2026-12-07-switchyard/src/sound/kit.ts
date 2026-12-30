@@ -239,4 +239,9 @@ export const WAGON_PITCH: Record<WagonKey, number> = {
   oil: 0.95,
   shop: 0.88,
   loco: 0.62,
+  mail: 1.26,
+  straw: 0.92,
+  powder: 0.78,
+  plough: 0.72,
+  ghost: 1.12,
 };

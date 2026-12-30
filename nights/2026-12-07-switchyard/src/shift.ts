@@ -12,11 +12,12 @@ import { makeRng } from './rng.ts';
 import { plainRules } from './rules.ts';
 import { newGame } from './state.ts';
 import { UPGRADES, UPGRADE_ORDER } from './upgrades.ts';
+import { rareOrder } from './waves.ts';
 import { YARDS, YARD_ORDER } from './yards.ts';
 import type { Habit } from './crews.ts';
 import type { Rules } from './rules.ts';
 import type { GameState, Leg } from './state.ts';
-import type { MachineKey, YardKey } from './types.ts';
+import type { MachineKey, RareKey, YardKey } from './types.ts';
 
 /** How big the waves of a yard are next to their place in the long count. They start small
  *  and close together, the fourth is the first real test, then there is a breather. The
@@ -28,11 +29,11 @@ export const TURN_AT = 8;
 
 /** What each yard of a shift asks: where on the long count its first wave stands, how
  *  strong its wagons are, how many engines its last wave brings, and the brass there is. */
-export const LEGS: (Leg & { brass: number })[] = [
+export const LEGS: (Omit<Leg, 'rare'> & { brass: number; rareAt?: number[] })[] = [
   { waves: 12, grade: 0, hp: 0.9, engines: 1, brass: 180, shape: SHAPE, turn: { name: 'Well wagons', at: TURN_AT } },
-  { waves: 12, grade: 1, hp: 1.15, engines: 1, brass: 240, shape: SHAPE, turn: { name: 'Oil', at: TURN_AT } },
-  { waves: 12, grade: 2, hp: 1.6, engines: 1, brass: 300, shape: SHAPE, turn: { name: 'Workshops', at: TURN_AT } },
-  { waves: 12, grade: 3, hp: 2.05, engines: 2, brass: 370, shape: SHAPE, turn: { name: 'All sorts', at: TURN_AT } },
+  { waves: 12, grade: 1, hp: 1.13, engines: 1, brass: 240, shape: SHAPE, turn: { name: 'Oil', at: TURN_AT } },
+  { waves: 12, grade: 2, hp: 1.55, engines: 1, brass: 300, shape: SHAPE, turn: { name: 'Workshops', at: TURN_AT }, rareAt: [10] },
+  { waves: 12, grade: 3, hp: 1.98, engines: 2, brass: 370, shape: SHAPE, turn: { name: 'All sorts', at: TURN_AT }, rareAt: [9, 10] },
 ];
 
 /** Every wave of a whole shift. */
@@ -76,12 +77,20 @@ export function turnWord(leg: number): string {
   return turn ? ` ${TURNS[turn.name].what} come from wave ${turn.at}.` : '';
 }
 
+/** The rare wagons of a yard, by wave. A shift has three, never two of a kind. */
+export function raresOf(seed: string, leg: number): Record<number, RareKey> {
+  const before = LEGS.slice(0, leg).reduce((n, l) => n + (l.rareAt?.length ?? 0), 0);
+  const order = rareOrder(seed);
+  return Object.fromEntries((LEGS[leg].rareAt ?? []).map((at, i) => [at, order[before + i]]));
+}
+
 /** What the board says as a yard goes on, by the wave that has just been sent. Each comes
  *  early enough to build for: a wave ahead, and the engine two. */
-export function signsOf(leg: number, yard: YardKey): Record<number, string> {
+export function signsOf(leg: number, yard: YardKey, rare: Record<number, RareKey> = {}): Record<number, string> {
   const { turn, waves } = LEGS[leg];
   const signs: Record<number, string> = { [TEST_AT - 1]: `Wave ${TEST_AT} is the first big one. Get ready for it now.` };
   if (turn) signs[turn.at - 1] = `${TURNS[turn.name].what} come from wave ${turn.at}. ${TURNS[turn.name].tip}`;
+  for (const [at, key] of Object.entries(rare)) signs[Number(at) - 1] = `Wave ${at} has a ${WAGONS[key].name.toLowerCase()}: ${WAGONS[key].brief}`;
   const engine = engineWord(leg, yard, false).trim();
   if (engine) signs[waves - 2] = engine;
   return signs;
@@ -180,10 +189,11 @@ export const shedsAt = (shift: Shift, rules = rulesFor(shift)): number => Math.m
 
 /** The yard the shift is at, ready to play. */
 export function openLeg(shift: Shift, carried: Partial<Pick<GameState, 'seen' | 'habits' | 'run'>> = {}): GameState {
-  const { brass, ...leg } = LEGS[shift.leg];
+  const { brass, rareAt: _at, ...leg } = LEGS[shift.leg];
+  const rare = raresOf(shift.seed, shift.leg);
   const rules = rulesFor(shift);
   const state = newGame(`${shift.seed}|${shift.leg}`, carried.run ?? 0, {
-    seen: carried.seen ?? [], habits: carried.habits ?? {}, yard: shift.order[shift.leg], leg: { ...leg, signs: signsOf(shift.leg, shift.order[shift.leg]) }, rules, brass: brass + rules.brass,
+    seen: carried.seen ?? [], habits: carried.habits ?? {}, yard: shift.order[shift.leg], leg: { ...leg, rare, signs: signsOf(shift.leg, shift.order[shift.leg], rare) }, rules, brass: brass + rules.brass,
   });
   state.condition = shedsAt(shift, rules);
   // Only the first yard waits for a machine: by the next one the player knows the work.

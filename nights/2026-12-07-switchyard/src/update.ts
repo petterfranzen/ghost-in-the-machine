@@ -2,7 +2,7 @@
 // fall, caps go off, the sheds take what gets through, and a cleared wave pays.
 
 import {
-  BUFFER, ENDLESS_HP, MACHINE_ORDER, MEND_RATE, MEND_REACH, OIL_REACH, POINTS, WAGONS, WAVE_BONUS_BASE, WAVE_BONUS_PER, WAVE_BONUS_SINGLE, cellCentre, hpMulForWave,
+  BUFFER, ENDLESS_HP, MACHINE_ORDER, MEND_RATE, MEND_REACH, OIL_REACH, POINTS, POWDER_REACH, POWDER_SHARE, SHELTERED, SHELTER_REACH, STRAW_HITS, GHOSTLY, WAGONS, WAVE_BONUS_BASE, WAVE_BONUS_PER, WAVE_BONUS_SINGLE, cellCentre, hpMulForWave,
 } from './config.ts';
 import { TILE, fieldOf } from './field.ts';
 import { credit, creditBlow, creditOwn, tickNames } from './gave.ts';
@@ -82,7 +82,7 @@ function roll(state: GameState, key: Wagon['key'], wave: number, at: Place, gold
   const grade = wave + (leg?.grade ?? 0);
   const hp = Math.round(spec.hp * hpMulForWave(grade) * fieldOf(state.yard).yard.hp * (golden ? 3 : 1) * (leg?.hp ?? ENDLESS_HP));
   const w: Wagon = {
-    id: state.nextId, key, wave, route: at.route, dist: at.dist, hp, maxHp: hp, armor: spec.armor, slow: 1, golden, oiled: false,
+    id: state.nextId, key, wave, route: at.route, dist: at.dist, hp, maxHp: hp, armor: spec.armor, slow: 1, golden, oiled: false, sheltered: false,
     heldUntil: 0, heldBy: [], lifts: 0, lift: null, by: 0, dealt: {}, heat: 0, pressed: false, dragUntil: 0, shoved: 0, last: null, bounty: 1,
     squeezed: false, stops: 0, bangedAt: -Infinity,
   };
@@ -134,6 +134,9 @@ export const engineAlone = (state: GameState): boolean =>
   state.phase === 'wave' && allSent(state) && state.sinceOut !== null && state.shots.length === 0 && state.wagons.length > 0
   && state.wagons.every((w) => w.key === 'loco') && state.machines.every((m) => inReach(state, m).length === 0);
 
+/** What the aim at vans takes first. */
+const VANS: Partial<Record<Wagon['key'], number>> = { mail: 4, powder: 3, shop: 2, oil: 1 };
+
 /** Put the wagons in reach in the order a machine's aim takes them. The list comes
  *  in first to last, and a tie keeps that order. */
 export function sortByAim(state: GameState, m: Machine, near: Wagon[]): Wagon[] {
@@ -143,7 +146,7 @@ export function sortByAim(state: GameState, m: Machine, near: Wagon[]): Wagon[] 
     case 'heavy': return by((w) => w.hp);
     case 'weak': return by((w) => -w.hp);
     case 'fast': return by((w) => WAGONS[w.key].speed);
-    case 'helper': return by((w) => (w.key === 'shop' ? 2 : w.key === 'oil' ? 1 : 0));
+    case 'helper': return by((w) => VANS[w.key] ?? 0);
     case 'crowd': {
       const r = (statsOf(m, state.rules).splash ?? 0) * TILE;
       const standing = state.wagons.filter((w) => open(state, w)).map((w) => spot(state, w));
@@ -159,7 +162,7 @@ export function pickTargets(state: GameState, m: Machine): Wagon[] {
   const stats = statsOf(m, state.rules);
   let near = inReach(state, m);
   if (stats.haul) near = near.filter((w) => canLift(state, m, w));
-  if (stats.hold) near = near.filter((w) => (!w.oiled || state.rules.grip === 1) && (w.key !== 'loco' || state.rules.vice) && !w.heldBy.includes(m.id));
+  if (stats.hold) near = near.filter((w) => w.key !== 'mail' && (!w.oiled || state.rules.grip === 1) && (w.key !== 'loco' || state.rules.vice) && !w.heldBy.includes(m.id));
   return sortByAim(state, m, near).slice(0, stats.targets ?? 1);
 }
 
@@ -176,7 +179,17 @@ function wear(state: GameState, w: Wagon, amount: number, by: number): number {
   return done;
 }
 
-const hurt = (state: GameState, w: Wagon, amount: number, by: number): number => wear(state, w, Math.max(1, amount), by);
+/** Does a brake have it, so that a ghost wagon can be hit? */
+export const caught = (state: GameState, w: Wagon): boolean => w.slow < 0.95 || state.elapsed < w.heldUntil;
+
+/** One hit, less what the wagon's kind or a plough ahead of it takes off. */
+function hurt(state: GameState, w: Wagon, amount: number, by: number): number {
+  let hit = Math.max(1, amount);
+  if (w.sheltered) hit *= SHELTERED;
+  if (w.key === 'ghost' && !caught(state, w)) hit *= GHOSTLY;
+  if (w.key === 'straw') hit = Math.min(hit, w.maxHp / STRAW_HITS);
+  return wear(state, w, hit, by);
+}
 
 /** Machines standing next to this one, corners too. */
 export const beside = (state: GameState, m: Machine): Machine[] =>
@@ -503,6 +516,7 @@ function brakeWagons(state: GameState, m: Machine, stats: Stats, dt: number): vo
     if (near.some((w) => apart(p, spot(state, w)) > was)) credit(state, 'sprags', dt, p);
   }
   for (const w of near) {
+    if (w.key === 'mail') continue;
     const grip = w.oiled && m.spec !== 'sand' ? rules.grip : 1;
     if (grip === 0) continue;
     const full = 1 - (1 - (stats.slow ?? 1)) * grip;
@@ -517,7 +531,7 @@ function brakeWagons(state: GameState, m: Machine, stats: Stats, dt: number): vo
   }
   if (rules.bell === 0) return;
   m.bell = Math.max(0, m.bell - dt);
-  const first = near.find((w) => (w.key !== 'loco' || rules.vice) && !w.heldBy.includes(-m.id));
+  const first = near.find((w) => w.key !== 'mail' && (w.key !== 'loco' || rules.vice) && !w.heldBy.includes(-m.id));
   if (m.bell > 0 || !first) return;
   m.bell = rules.bell;
   first.heldBy.push(-m.id);
@@ -573,17 +587,18 @@ function tripCaps(state: GameState, w: Wagon, from: number): void {
 
 // ---- the wagons
 
-/** Oil and fitters work on whatever rolls close to them. */
+/** Oil and fitters work on whatever rolls close to them, a plough on what is behind it. */
 function tickCompany(state: GameState, dt: number): void {
   const field = fieldOf(state.yard);
-  const helpers = state.wagons.filter((w) => (w.key === 'oil' || w.key === 'shop') && w.hp > 0 && !w.lift);
+  const helpers = state.wagons.filter((w) => (w.key === 'oil' || w.key === 'shop' || w.key === 'plough') && w.hp > 0 && !w.lift);
   for (const w of state.wagons) {
     const close = (key: Wagon['key'], reach: number): boolean => helpers.some((o) => {
       if (o.key !== key) return false;
       const d = field.onto(o, w.route);
-      return d !== null && Math.abs(d - w.dist) <= reach && (key === 'oil' || o !== w);
+      return d !== null && Math.abs(d - w.dist) <= reach && (key === 'oil' || o !== w) && (key !== 'plough' || d > w.dist);
     });
     w.oiled = close('oil', OIL_REACH);
+    w.sheltered = w.key !== 'loco' && w.key !== 'plough' && close('plough', SHELTER_REACH);
     if (w.hp > 0 && w.hp < w.maxHp && close('shop', MEND_REACH)) w.hp = Math.min(w.maxHp, w.hp + w.maxHp * MEND_RATE * dt);
   }
 }
@@ -619,6 +634,7 @@ function wreck(state: GameState, w: Wagon): void {
   // What it was carrying rolls off either end and runs.
   for (let i = 0; i < spec.carries; i += 1) roll(state, 'skate', w.wave, { route: w.route, dist: w.dist + 0.36 - i * 0.72 }, false);
   if (rules.chain > 0 && w.last === 'bang') bang(state, at, { range: 0, rate: 0, dmg: w.maxHp * rules.chain, splash: CHAIN_REACH }, w.by, 0, true);
+  if (w.key === 'powder') bang(state, at, { range: 0, rate: 0, dmg: w.maxHp * POWDER_SHARE, splash: POWDER_REACH }, w.by, 0, true);
   if (w.golden) news(state, `Brass skate wrecked: ${brass} brass.`);
 }
 

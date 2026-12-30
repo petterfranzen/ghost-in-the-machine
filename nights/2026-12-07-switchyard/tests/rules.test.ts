@@ -48,7 +48,7 @@ function wagon(key: WagonKey, dist: number, hp = WAGONS[key].hp, more: Partial<W
   ids += 1;
   return {
     id: ids, key, route: 0, dist, wave: 1, hp, maxHp: Math.max(hp, WAGONS[key].hp), armor: WAGONS[key].armor, slow: 1, golden: false, bangedAt: -Infinity,
-    oiled: false, heldUntil: 0, heldBy: [], lifts: 0, lift: null, by: 0, dealt: {}, heat: 0, pressed: false, dragUntil: 0, shoved: 0, last: null,
+    oiled: false, sheltered: false, heldUntil: 0, heldBy: [], lifts: 0, lift: null, by: 0, dealt: {}, heat: 0, pressed: false, dragUntil: 0, shoved: 0, last: null,
     bounty: 1, squeezed: false, stops: 0, ...more,
   };
 }
@@ -178,7 +178,7 @@ test('a late wave brings two kinds of trouble, and its bunches come in pairs', (
   assert.equal(sideFor('yard|0', MIX_FROM - 1), null);
   for (let n = MIX_FROM; n < 24; n += 1) assert.notEqual(sideFor('yard|0', n)?.name, themeFor('yard|0', n).name);
   const lulls = (n: number, routes = 1): number => {
-    const plan = planWave(ordinary('yard|0', n), routes).filter((s) => !s.golden);
+    const plan = planWave({ ...ordinary('yard|0', n), rare: [] }, routes).filter((s) => !s.golden);
     return plan.slice(1).filter((s, i) => s.at - plan[i].at > 1).length;
   };
   assert.equal(lulls(PAIRS_FROM - 1), bunchesForWave(PAIRS_FROM - 1) - 1);
@@ -206,7 +206,8 @@ test('a grab crane sets every wagon down clear of the others, and further back',
         for (const o of state.wagons) {
           const d = o === w || o.lift ? null : field.onto(o, w.route);
           // Skates tumbling off a wrecked well wagon find their own feet.
-          if (d !== null && o.key !== 'skate' && w.key !== 'skate') assert.ok(Math.abs(d - w.dist) >= (WAGONS[o.key].len + WAGONS[w.key].len) / 2 - 1e-6, yard);
+          // Where two ways meet, a wagon may have rolled on for one step more, a hair's width.
+          if (d !== null && o.key !== 'skate' && w.key !== 'skate') assert.ok(Math.abs(d - w.dist) >= (WAGONS[o.key].len + WAGONS[w.key].len) / 2 - (o.route === w.route ? 1e-6 : 0.05), yard);
         }
       }
     }
@@ -222,7 +223,11 @@ test('a rack does more to a crowd of light wagons, a derail more to heavy ones',
     state.wave = 16;
     sendWave(state);
     state.trains[0].spawns = Array.from({ length: 12 }, (_, i) => ({ at: i * 0.55, key, golden: false, route: 0 }));
-    for (let i = 0; i < 60 * 60 && state.phase === 'wave'; i += 1) step(state, DT);
+    for (let i = 0; i < 60 * 60 && state.phase === 'wave'; i += 1) {
+      step(state, DT);
+      // Only these twelve: what the next waves bring would count as well.
+      for (const t of state.trains.slice(1)) t.next = t.spawns.length;
+    }
     return state.machines[0].work;
   };
   for (const key of ['skate', 'box'] as const) assert.ok(work('twin', key) > work('derail', key), key);

@@ -16,7 +16,7 @@ import { POP_FONT, drawLink, drawStripe } from './sprites.ts';
 import { linksAt, reachOf, standing } from './pairs.ts';
 import { VETERAN } from './rules.ts';
 import { costOf, dealFor, dealSeed, lampBearer, machineAt, machineById, nextWave, statsOf } from './state.ts';
-import { FALL_SECONDS, LIFT_SECONDS, hurries, inReach, pace, pickTargets } from './update.ts';
+import { FALL_SECONDS, LIFT_SECONDS, caught, hurries, inReach, pace, pickTargets } from './update.ts';
 import { BLEED, place, railPoint } from './view.ts';
 import { planWave } from './waves.ts';
 import type { Field } from './field.ts';
@@ -517,7 +517,10 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
       const hit = tipped.find((m) => Math.hypot(m.x - q.x, m.y - q.y) < 22);
       if (hit) ang += 0.3 * Math.sin((hit.age / 0.35) * Math.PI);
     }
+    // A ghost wagon is faint until a brake has it: then it can be hit, and looks it.
+    if (w.key === 'ghost' && !caught(state, w)) ctx.globalAlpha = 0.5;
     drawWagon(ctx, w.key, p, ang, w.golden, scale);
+    ctx.globalAlpha = 1;
     if (w.heat > 0.01 * w.maxHp) drawHeat(ctx, at(p, half + 12), half, ang, reduced ? 0 : state.elapsed + w.id);
     hide(ctx, over, wide, p, Math.abs(nose.x) + 30, Math.abs(nose.y) + 30);
   }

@@ -31,7 +31,7 @@ const turn = (a: number): number => ((a % TAU) + TAU) % TAU;
 
 function box(id: number, dist: number): Wagon {
   return {
-    id, key: 'box', route: 0, wave: 1, dist, hp: 40, maxHp: 40, armor: 0, slow: 1, golden: false, bangedAt: -Infinity, oiled: false, heldUntil: 0, heldBy: [],
+    id, key: 'box', route: 0, wave: 1, dist, hp: 40, maxHp: 40, armor: 0, slow: 1, golden: false, bangedAt: -Infinity, oiled: false, sheltered: false, heldUntil: 0, heldBy: [],
     lifts: 0, lift: null, by: 0, dealt: {}, heat: 0, pressed: false, dragUntil: 0,
     shoved: 0, last: null, bounty: 1, squeezed: false, stops: 0,
   };

@@ -2,7 +2,7 @@
 // ledger, the walkthrough and the end of a run. The world itself lives in state.ts
 // and update.ts; nothing here decides rules.
 
-import { AIMS, EVOLUTIONS, MACHINE_ORDER, MACHINES, MAX_LEVEL, WAGONS } from './config.ts';
+import { AIMS, EVOLUTIONS, MACHINE_ORDER, MACHINES, MAX_LEVEL, RARE, RARE_FROM, WAGONS } from './config.ts';
 import { cellAt, choose, letGo, reread, setRanges, shown, nextCell, tapCell } from './input.ts';
 import { reachOf } from './pairs.ts';
 import type { View } from './input.ts';
@@ -563,11 +563,13 @@ function buildLedger(): void {
       pic: machinePicture(key, 56, spec, 3), name: EVOLUTIONS[spec].name, tag: `${EVOLUTIONS[spec].costs[0]} brass`, role: EVOLUTIONS[spec].role, sub: true,
     })),
   ]);
-  const wagons = (Object.keys(WAGONS) as WagonKey[]).map((key) => {
+  const rows = (keys: WagonKey[]) => keys.map((key) => {
     const spec = WAGONS[key];
     const plate = spec.armor > 0 ? ` \u00b7 armour ${spec.armor}` : '';
     return { pic: wagonPicture(key, 56), name: spec.name, tag: `${spec.hp} hp${plate}`, role: spec.role };
   });
+  const rare = new Set<WagonKey>(RARE);
+  const wagons: Parameters<typeof ledgerRows>[0] = rows((Object.keys(WAGONS) as WagonKey[]).filter((key) => !rare.has(key)));
   wagons.splice(1, 0, { pic: wagonPicture('skate', 56, true), name: 'Brass skate', tag: `${WAGONS.skate.hp * 3} hp`, role: 'One comes with every fifth wave. It is three times as strong as a skate, and pays eight times as much brass.' });
   const old = oldBest > 0 ? [heading('Before the rework'), text(`Your best was ${oldBest} waves. The rules are new, so Best counts from the start again.`)] : [];
   const mine = document.createElement('div');
@@ -577,7 +579,10 @@ function buildLedger(): void {
     text(`Every machine can be raised to level 2. At level 3 you choose one of two forms for it, and it keeps that form. Level ${MAX_LEVEL} is the top. Each extra machine of the same kind costs more than the one before.`),
     text('Wagons cannot pass each other, so fast ones get stuck behind slow ones. A second brake on the same rail does not slow a wagon further.'),
     text('Waves come by themselves. When the last wagon of a wave is on the rails, the countdown to the next wave starts. It runs faster when the rails are empty. If you send the wave before that, you get extra brass: the sooner, the more.'),
-    heading('Machines you build'), ledgerRows(machines), heading('What rolls down the rails'), ledgerRows(wagons), ...old,
+    heading('Machines you build'), ledgerRows(machines), heading('What rolls down the rails'), ledgerRows(wagons),
+    heading('Rare wagons'),
+    text(`You meet these from wave ${RARE_FROM} in Endless, and near the end of a shift. More of them come the longer you last.`),
+    ledgerRows(rows(RARE)), ...old,
   );
 }
 

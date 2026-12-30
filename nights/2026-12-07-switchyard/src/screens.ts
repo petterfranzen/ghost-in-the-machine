@@ -118,7 +118,7 @@ export interface Behind {
 }
 
 /** Said where a yard was defended for the first time. */
-const opensSay = (fresh: YardKey | null): string => (fresh ? ' It is now open in Endless.' : '');
+const opensSay = (fresh: YardKey | null): string => (fresh ? ` ${YARDS[fresh].name} is now open in Endless.` : '');
 
 export function paintChoices(shift: Shift, behind: Behind | null, fresh: YardKey | null, on: Choices): void {
   const [promotion] = promotions(shift);
@@ -128,7 +128,7 @@ export function paintChoices(shift: Shift, behind: Behind | null, fresh: YardKey
   picked = null;
   el('#between-title').textContent = `Yard ${shift.leg} defended`;
   const mended = !behind || behind.sheds >= behind.full ? '' : hard ? ` They get back a third of what they lost, and start the next yard at ${shedsAt(shift)}.` : shedsAt(shift) >= SHED_CONDITION ? ' They are fully repaired for the next one.' : ` They are repaired to ${shedsAt(shift)} for the next one.`;
-  el('#between-note').textContent = !behind ? '' : `${last.name}, with ${behind.sheds >= behind.full ? 'the sheds untouched' : `the sheds at ${behind.sheds} of ${behind.full}`}.${opensSay(fresh)}${mended}`;
+  el('#between-note').textContent = !behind ? '' : `${last.name}, with ${behind.sheds >= behind.full ? 'the sheds untouched' : `the sheds at ${behind.sheds} of ${behind.full}`}.${mended}${opensSay(fresh)}`;
   el('#between-line').replaceChildren(lineMap(shift));
 
   const more = promotions(shift).length;
@@ -264,7 +264,7 @@ export function paintEnd({ shift, record, yard, worker, lost, opened, next }: En
   const waves = `${shift.waves} ${shift.waves === 1 ? 'wave' : 'waves'} cleared`;
   const yards = won ? `All ${LEGS.length} yards defended` : `${shift.leg} of ${LEGS.length} yards defended`;
   const { name } = GRADES[shift.grade];
-  el('#end-note').textContent = `${name}. ${yards}, ${waves}.${record ? ' Your furthest yet.' : ''}${yard ? ` ${YARDS[yard].name} is now open in Endless.` : ''}`;
+  el('#end-note').textContent = `${name}. ${yards}, ${waves}.${record ? ' Your furthest yet.' : ''}${opensSay(yard)}`;
   const why = el('#end-why');
   why.hidden = won;
   why.replaceChildren(...lost.map((line) => node('p', '', line)));

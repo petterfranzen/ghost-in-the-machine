@@ -6,7 +6,7 @@
 //   node tools/shifts.ts 60 levers       the same with each line of the lever frame thrown
 //   node tools/shifts.ts 60 lever        what each lever adds to the ones it needs
 //   node tools/shifts.ts 60 builds 48    whole frames of that many tallies, on each grade
-//   node tools/shifts.ts 60 career 0     twelve shifts in a row from an empty frame, on that grade
+//   node tools/shifts.ts 60 career 0     twelve shifts in a row from an empty frame, on that grade; a last number for fewer
 //   node tools/shifts.ts 24 upgrades     what each upgrade is worth, held from the first yard on
 
 import { availableParallelism } from 'node:os';
@@ -323,7 +323,7 @@ async function buildWorth(runs: number, tallies: number): Promise<void> {
 /** Twelve shifts from an empty frame. */
 async function careers(runs: number, grade: number): Promise<void> {
   const names = Object.keys(PLAYERS) as PlayerKey[];
-  const career = 12;
+  const career = Number(process.argv[5] ?? 12);
   const out = await playAll(names.flatMap((player) => Array.from({ length: runs }, (_, n) => ({ seed: `career-${n}`, player, grade, career }))));
   console.log(`| ${GRADES[grade].name} | ${Array.from({ length: career }, (_, i) => i + 1).join(' | ')} | First win |\n|${' --- |'.repeat(career + 2)}`);
   names.forEach((player, p) => {

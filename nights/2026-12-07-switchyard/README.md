@@ -6,9 +6,9 @@ cranes, rail brakes and detonating caps.
 
 There are two ways to play. **A shift** is four yards in a row, twelve waves in each: after
 every yard you take two tickets, each one of three, which change how something works for the rest
-of the shift, and the crews of the machines you use learn as they go. **One yard by
-itself** goes on until the sheds are full, with nothing carried over; its **Best** is the
-most waves you have cleared there.
+of the shift, and the crews of the machines you use learn as they go. **Endless** is one yard that goes on until the sheds are lost, with nothing
+carried over; its **Best** is the most waves you have cleared there. A yard opens in Endless once you
+have defended it in a shift.
 
 It is about choices. Every machine turns into one of two things, you tell it which
 wagon to go for, and the waves come by themselves, one into the next; you may send one sooner, for
@@ -49,6 +49,8 @@ node tools/shifts.ts 60 career 0   # twelve shifts in a row from an empty lever 
 node tools/shifts.ts 60 builds 32  # whole frames of that many tallies, each around one line, on all four difficulties
 node tools/shifts.ts 60 levers 2,5 # each line of the lever frame, two levers deep and thrown to its end
 node tools/shifts.ts 60 lever      # what each lever does by itself
+node tools/shifts.ts 60 growth 0   # machines and upgrades after waves 3, 6, 9 and 12 of each yard
+node tools/endless.ts 12           # how many waves each way of playing gets through in Endless
 node tools/pace.ts 60              # seconds a yard takes, and how much of waves 1 to 4 is quiet
 ```
 
@@ -67,6 +69,7 @@ gesture turns it on, nothing in a hidden tab, and the choice is remembered.
 ```bash
 node tools/sound-check.mjs   # needs Playwright and a Chromium
 node tools/send-check.mjs    # the Send button on phones, same needs
+node tools/endless-check.mjs # yards open in Endless, old saves, past wave 12, same needs
 node tools/pause-check.mjs   # the yard holds behind the Ledger and the Depot, same needs
 node tools/shift-check.mjs   # a yard, a ticket, a reload, the lever frame and the harder shifts, same needs
 node tools/taps-check.mjs    # a double tap that closes a page, Send as it settles, keyboard focus, and random taps that must never buy unasked, same needs
@@ -88,15 +91,15 @@ yard, a different roll of it. The simulator uses the same seeds.
 | **Level 2, 3, 4** | Improves it. At level 3 you pick one of two: the first tap explains, the second buys. |
 | **Sell** | Refunds 60% of everything you put in. |
 | **Long press the yard** | Shows every machine's reach at once, until you let go. |
-| **Wave 4 in 5 s** | Waves come by themselves, and this button is the clock. It says **Wave 4 next** while the rails may still empty, and counts seconds only once they are certain. Once the last wagon of a wave is on the rails the next wave is 15 seconds away in a shift, or 3 to 5 seconds once the rails are empty (30, and 3 to 8, in a yard by itself). A tap sends it at once, for a bonus that runs out just as the wave would have come. A shift's first yard waits for its first machine; the later ones start in 25 seconds, or at a tap. An open page, Pause and a hidden tab hold the clock. With the lever Whistle up, half the bonus is paid at once and half only if no wagon at all gets through before the wave is cleared. |
+| **Wave 4 in 5 s** | Waves come by themselves, and this button is the clock. It says **Wave 4 next** while the rails may still empty, and counts seconds only once they are certain. Once the last wagon of a wave is on the rails the next wave is 15 seconds away in a shift, or 3 to 5 seconds once the rails are empty (30, and 3 to 8, in Endless). A tap sends it at once, for a bonus that runs out just as the wave would have come. A shift's first yard waits for its first machine; the later ones start in 25 seconds, or at a tap. An open page, Pause and a hidden tab hold the clock. With the lever Whistle up, half the bonus is paid at once and half only if no wagon at all gets through before the wave is cleared. |
 | **Pause** or **P** (Space too, when no button has focus) | Holds everything still and quiet. You can still look, build, upgrade and aim; the clock to the next wave stands still and none can be sent until you resume. Leaving the tab pauses it too, whenever wagons roll or the clock runs. The Guide and the Depot hold the yard while they are open; P in the Guide keeps it paused after you close it. |
 | **2x** | Runs the same rules twice as fast. When only an engine is left and no machine can reach it, time runs quicker by itself until one can; any tap or key slows it again. |
 | **Sound** | The yard's sounds, made in the browser: each machine, each thing that happens. Off until you turn it on, and then remembered. |
 | **Arrow keys on the yard** | Move from square to square; Enter builds the machine in hand, Shift+Enter keeps it. |
-| **Depot** | Start a shift or carry on with one, or pick any of the six yards by itself, with a map and your best in each. Once a shift is won, choose here how hard the next one is. |
+| **Depot** | Start a shift or carry on with one, or play a yard in Endless, with a map and your best in each. A yard you have not defended yet says what opens it. Once a shift is won, choose here how hard the next one is. |
 | **Levers** | In the Depot, after every yard, and at the end of a shift. Tap a picture to read it, then buy it with tokens, a step at a time. Between shifts you can get all its tokens back. A phone shows one line at a time: tap its name, or swipe. Arrow keys go from lever to lever. |
 | **A ticket** | One tap picks it, the red button (or Enter, or a second tap) takes it. Arrow keys go from one to the next. **Swap tickets** gives three others, once after each yard. |
-| **Guide** | What this shift has changed, every machine, what it becomes, and every wagon. |
+| **Guide** | What this shift has changed, every machine, what it becomes, every wagon, and the rare ones. |
 
 The first visit also opens a short walkthrough pointing at each counter; it is
 skippable, and it will not come back once skipped.
@@ -110,6 +113,7 @@ skippable, and it will not come back once skipped.
 - **A workshop van** repairs its neighbours. Tell a crane to aim at vans.
 - **A machine between two runs** of rail covers both, and a grab crane there can set
   a wagon down a long way back.
+- **Five rare wagons** come late, and each needs another answer. See Machines and wagons.
 - **A brass skate every fifth wave** is worth eight times the brass.
 
 ## A shift
@@ -151,7 +155,7 @@ The shift is written down in the browser as you play, every few seconds and when
 can be left on wave 7 and picked up on wave 7. The yard then waits, paused, until you press play
 (`src/yardsave.ts`). If that part of the save is damaged, only the yard starts over. A shift that ends stays in
 the count of shifts, wins and furthest. A save that is damaged or from another version is
-dropped, never repaired by guessing, and your bests in the single yards are kept apart from it.
+dropped, never repaired by guessing, and your bests in Endless are kept apart from it.
 
 ### Harder shifts
 
@@ -161,14 +165,13 @@ the ones before it and adds one:
 
 | Shift | The rule it adds | Beginner | Average | Strong |
 | --- | --- | --- | --- | --- |
-| **Day shift** | None. The sheds are whole again in every yard. | 17% | 49% | 90% |
-| **Late shift** | Between two yards the sheds get back only a third of what they lost. | 4% | 30% | 70% |
-| **Night shift** | It is dark. The first machine you build in a yard carries the lamp: more than two squares from it, machines work 20% slower. | 1% | 22% | 48% |
-| **Frost shift** | A cleared wave pays only what your tickets add. Wrecks and sending early still pay. | 0% | 13% | 38% |
+| **Day shift** | None. The sheds are whole again in every yard. | 27% | 54% | 91% |
+| **Late shift** | Between two yards the sheds get back only a third of what they lost. | 8% | 35% | 86% |
+| **Night shift** | It is dark. The first machine you build in a yard carries the lamp: more than two squares from it, machines work 20% slower. | 3% | 25% | 55% |
+| **Frost shift** | A cleared wave pays only what your tickets add. Wrecks and sending early still pay. | 1% | 7% | 51% |
 
 The figures are shifts won by the simulator's three players, 200 each and with no levers,
-`node tools/shifts.ts 200 grades`. **They are from six yards of five waves and are still to be measured for
-twelve.** A shift keeps its difficulty when you leave it and come back. A save
+`node tools/shifts.ts 200 grades`. A won shift takes them 22 to 26 minutes. A shift keeps its difficulty when you leave it and come back. A save
 from before there were harder ones is a day shift, and if it has a win in it the late shift is open.
 
 ## Levers
@@ -210,7 +213,7 @@ flowchart LR
 The first shift won at each difficulty pays 2 more. Yards pay 24 in all, and the four difficulties 8, so a
 career has 32 tokens at most, and all the levers together cost 180: you choose a line and go
 deep, or two and stay shallow, and you can always move. That limit is one place in the code,
-`FRAME` in `src/levers.ts`. You can buy the last lever of one line only. A yard played by itself knows
+`FRAME` in `src/levers.ts`. You can buy the last lever of one line only. Endless knows
 nothing of levers.
 
 | Line | How it asks to be played | The lever at its end, and its price |
@@ -239,59 +242,65 @@ one blow, each gets its share of the extra.
 
 ### How strong it is
 
-**The tables here are from shifts of six yards with five waves. For twelve waves only the day shift has been
-measured so far:**
+The simulator's three players, eight shifts in a row at one difficulty, starting with an empty frame.
+Shifts won, 40 careers a row, `node tools/shifts.ts 40 career 0 8` to `3 8`:
 
-| Day shift, twelve waves | 1 | 2 | 3 | 4 | 5 | 6 | 8 | 10 | 12 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Beginner | 50% | 58% | 75% | 82% | 87% | 87% | 90% | 87% | 85% |
-| Average | 88% | 92% | 90% | 83% | 93% | 90% | 82% | 80% | 87% |
-| Strong | 95% | 100% | 93% | 98% | 100% | 100% | 98% | 100% | 100% |
+| Shift, player | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Day, beginner | 40% | 55% | 60% | 80% | 83% | 78% | 75% | 88% |
+| Late, beginner | 25% | 45% | 53% | 80% | 80% | 73% | 70% | 85% |
+| Night, beginner | 3% | 23% | 30% | 50% | 53% | 57% | 43% | 50% |
+| Frost, beginner | 0% | 3% | 5% | 10% | 15% | 25% | 23% | 35% |
+| Day, average | 85% | 78% | 88% | 88% | 85% | 85% | 90% | 78% |
+| Late, average | 63% | 75% | 85% | 80% | 80% | 85% | 90% | 78% |
+| Night, average | 40% | 68% | 75% | 65% | 80% | 83% | 88% | 57% |
+| Frost, average | 18% | 45% | 65% | 55% | 70% | 73% | 85% | 68% |
+| Day, strong | 93% | 100% | 88% | 95% | 100% | 100% | 98% | 90% |
+| Late, strong | 88% | 100% | 88% | 95% | 100% | 100% | 98% | 90% |
+| Night, strong | 83% | 93% | 90% | 95% | 90% | 100% | 95% | 98% |
+| Frost, strong | 73% | 80% | 83% | 93% | 88% | 88% | 93% | 90% |
 
-The first two shifts are easier than they were with five waves; from the third on it is about the same.
+With 40 a row, up to 16 points either way is chance.
 
-The simulator's three players, twelve shifts in a row at one difficulty, starting with an empty frame.
-Shifts won, 60 careers a row, `node tools/shifts.ts 60 career 0` to `3`:
-
-| Shift, player | 1 | 2 | 3 | 4 | 5 | 6 | 8 | 10 | 12 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Day, beginner | 30% | 32% | 45% | 75% | 78% | 80% | 73% | 67% | 85% |
-| Late, beginner | 7% | 20% | 28% | 43% | 60% | 63% | 52% | 55% | 68% |
-| Night, beginner | 5% | 7% | 7% | 18% | 33% | 43% | 38% | 40% | 43% |
-| Frost, beginner | 0% | 2% | 3% | 5% | 18% | 22% | 27% | 18% | 30% |
-| Day, average | 72% | 83% | 97% | 93% | 87% | 92% | 93% | 87% | 85% |
-| Late, average | 60% | 55% | 80% | 82% | 80% | 87% | 80% | 78% | 72% |
-| Night, average | 50% | 47% | 72% | 87% | 72% | 70% | 67% | 72% | 73% |
-| Frost, average | 28% | 22% | 57% | 67% | 63% | 62% | 60% | 57% | 68% |
-| Day, strong | 92% | 93% | 100% | 100% | 97% | 98% | 98% | 97% | 95% |
-| Late, strong | 78% | 93% | 98% | 100% | 97% | 98% | 98% | 97% | 95% |
-| Night, strong | 70% | 85% | 92% | 97% | 97% | 95% | 92% | 97% | 93% |
-| Frost, strong | 57% | 85% | 85% | 98% | 92% | 93% | 92% | 92% | 93% |
-
-With 60 a row, up to 13 points either way is chance.
-
-A full frame around each line, on the Day · Late · Night · Frost shift, 100 shifts each,
-`node tools/shifts.ts 100 builds 32` (up to 10 points either way is chance):
+A full frame around each line, on the Day · Late · Night · Frost shift, 40 shifts each,
+`node tools/shifts.ts 40 builds 32` (again, up to 16 points either way is chance):
 
 | 32 tokens of levers | Beginner | Average | Strong |
 | --- | --- | --- | --- |
-| Nothing | 9% · 3% · 1% · 0% | 51% · 29% · 25% · 17% | 81% · 69% · 49% · 40% |
-| Express | 55% · 47% · 33% · 25% | 85% · 81% · 83% · 70% | 95% · 95% · 91% · 90% |
-| Express, no end | 70% · 60% · 44% · 29% | 93% · 92% · 82% · 80% | 98% · 97% · 98% · 95% |
-| Skeleton crew | 88% · 69% · 46% · 31% | 91% · 86% · 77% · 69% | 100% · 98% · 92% · 88% |
-| Skeleton crew, no end | 56% · 35% · 20% · 10% | 91% · 82% · 66% · 55% | 97% · 91% · 88% · 80% |
-| Big gang | 61% · 34% · 11% · 4% | 93% · 81% · 65% · 57% | 98% · 96% · 94% · 86% |
-| Big gang, no end | 78% · 51% · 26% · 12% | 100% · 94% · 53% · 41% | 100% · 100% · 95% · 94% |
-| Signals | 60% · 49% · 33% · 16% | 89% · 86% · 82% · 63% | 98% · 97% · 93% · 92% |
-| Signals, no end | 71% · 60% · 42% · 32% | 96% · 96% · 92% · 93% | 98% · 98% · 96% · 95% |
-| Couplings | 55% · 24% · 14% · 6% | 97% · 92% · 86% · 69% | 96% · 93% · 84% · 87% |
+| Nothing | 35% · 20% · 5% · 3% | 53% · 40% · 18% · 10% | 90% · 83% · 68% · 45% |
+| Express | 70% · 70% · 53% · 38% | 93% · 93% · 88% · 88% | 98% · 98% · 95% · 98% |
+| Express, no end | 78% · 75% · 53% · 50% | 100% · 100% · 90% · 88% | 100% · 100% · 98% · 98% |
+| Skeleton crew | 98% · 90% · 75% · 68% | 98% · 98% · 90% · 85% | 100% · 100% · 100% · 100% |
+| Skeleton crew, no end | 93% · 90% · 57% · 35% | 98% · 98% · 88% · 80% | 100% · 100% · 100% · 100% |
+| Big gang | 63% · 35% · 25% · 13% | 73% · 63% · 65% · 45% | 88% · 80% · 68% · 60% |
+| Big gang, no end | 80% · 70% · 55% · 38% | 95% · 88% · 65% · 57% | 98% · 98% · 95% · 93% |
+| Signals | 75% · 73% · 50% · 30% | 93% · 93% · 70% · 63% | 98% · 98% · 98% · 95% |
+| Signals, no end | 83% · 78% · 57% · 40% | 98% · 98% · 95% · 85% | 100% · 100% · 98% · 98% |
+| Couplings | 80% · 65% · 40% · 10% | 93% · 90% · 88% · 83% | 98% · 95% · 98% · 90% |
+| Couplings, no end | 80% · 65% · 40% · 10% | 93% · 90% · 88% · 83% | 98% · 95% · 98% · 90% |
 
-The lines are not equal. By day the average player wins with any of them, 85 to 100 in a hundred.
-A beginner does best with few machines: **Five and no more** makes them improve what they have.
-On the harder shifts they are further apart: the night's one lamp is hard on a big gang, and frost,
-which stops the pay for cleared waves, leaves Express its pay for sending early. The simulator
-does not move its levers between difficulties; you can. The first shifts of a career are the hard ones,
-and from about the third the average player should look to the harder shifts.
+The lines are not equal. A beginner does best with few machines: **Skeleton crew** makes them improve
+what they have. The big gang is the weakest line for an average player, most of all at night and in frost.
+The simulator does not move its levers between difficulties; you can. The first two or three shifts of a
+career are the hard ones, and after them the average player should look to the harder shifts.
+
+### How many upgrades
+
+A yard has twelve waves so that there is time to upgrade what you built. Machines · upgrades bought ·
+machines at level 3 or higher, on the day shift without levers, `node tools/shifts.ts 60 growth`:
+
+| Player, yard | After wave 6 | After wave 9 | After wave 12 |
+| --- | --- | --- | --- |
+| Beginner, yard 1 | 9 · 1 · 0 | 10 · 10 · 0 | 11 · 17 · 6 |
+| Beginner, yard 2 | 9 · 5 · 0 | 10 · 12 · 3 | 11 · 20 · 10 |
+| Beginner, yard 3 | 9 · 9 · 1 | 10 · 15 · 5 | 10 · 22 · 10 |
+| Beginner, yard 4 | 10 · 13 · 4 | 10 · 19 · 8 | 11 · 24 · 11 |
+| Average, yard 1 | 7 · 6 · 0 | 8 · 10 · 2 | 9 · 18 · 9 |
+| Average, yard 2 | 7 · 8 · 1 | 8 · 13 · 5 | 9 · 19 · 9 |
+| Average, yard 3 | 7 · 10 · 3 | 8 · 15 · 7 | 8 · 19 · 8 |
+| Average, yard 4 | 7 · 13 · 6 | 8 · 17 · 8 | 9 · 22 · 9 |
+
+With five waves, a yard ended with 5 upgrades for an average player in yard 1, and no machine at level 3.
 
 A save from before there were tokens keeps every lever it had, all its steps, and gets one token for each yard
 it held (24 at most), or what its levers cost if that is more. `tests/old-saves.json` holds 144
@@ -337,9 +346,21 @@ armour, vans, engines and late waves.
 | Well wagon | Carries two skates, which roll off when it is wrecked. |
 | Oil tank | Brakes slip on it and its neighbours. |
 | Workshop van | Repairs its neighbours as they roll. |
-| Runaway engine | Wave 7 and every fifth after. Cannot be lifted or held, and takes 18 of the 100 sheds. |
+| Runaway engine | The last wave of a yard; in Endless wave 7 and every fifth after. Cannot be lifted or held, and takes 18 of the 100 sheds. |
 
-The first three waves are always the same kind. After that the seed gives each wave
+**Rare wagons** come from wave 10 in Endless, and at wave 10 of a shift's third yard and waves 9 and 10 of its
+fourth. In Endless every second wave has them for sure, and the waves between more often the further you get: one kind
+at first, up to three later. The first of each kind is announced in one line, and the Guide says what works.
+
+| Rare wagon | What it does | What works |
+| --- | --- | --- |
+| Mail van | Very fast, and brakes do not slow it. Pays well. | Quick machines that aim at Vans, all along the track |
+| Straw wagon | Takes at least 12 hits, however hard they are. | Drag shoes, not cranes |
+| Powder van | Explodes when wrecked and takes the wagons around it along. 18 damage at the sheds. | Wreck it in a crowd |
+| Snow plough | Wagons close behind it take half damage. | Strong machines that aim at First |
+| Ghost wagon | Takes a quarter of the damage unless a brake slows it. | Machines around a brake |
+
+In Endless the first three waves are always the same kind. After that the seed gives each wave
 a theme, and the page shows it before it comes. From wave 8 a wave brings a second
 kind of trouble as well, and from wave 12 its bunches come in pairs (from wave 5 where
 there are two ways down), so one good answer stops being enough.
@@ -625,9 +646,17 @@ the harder turns are the Late, Night and Frost shift (the lever of that name is 
 At 2x the minutes halve. A yard pays two tokens, or one if you lose it after six waves, so
 the levers come at about the same pace. A shift saved before this carries on: the yards past the fourth are left out.
 
+**30 Dec 2026 — time to upgrade, Endless and rare wagons.** The owner chose twelve waves, because "5 is not enough
+time to upgrade towers", and asked for an endless mode "with some more rare trains at later levels". So brass
+and strength were set again with that in mind: see How many upgrades. The mode was half there: one yard by
+itself already counted waves. It is now Endless, starts softer, and opens yard by yard; a save
+from before keeps all six open. The rares had to change what you do, not just last longer, so each breaks one habit:
+leaning on brakes, on heavy hits, on one spot. The first try put them in every late yard of a shift, and the average player's
+day fell from 70 to 53 wins in a hundred; ordinary wagons there are a little weaker now to make room for them.
+
 ## What I would do next
 
-- Measure **twelve waves** on the three harder shifts, and with a full frame of levers. Look at the **cap layer** at the same time: it may be too strong.
+- **Levers with fewer steps that change a rule**, in place of three small ones. It waits until twelve waves have been played for a while.
 - Something to *do* against the last **engine** once it has rolled past every machine. Now it is
   only quicker to watch.
 - A **scrap yard**: some runs, a wagon you stop stays on the ballast as an

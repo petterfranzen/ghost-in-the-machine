@@ -3,7 +3,9 @@
 export type MachineKey = 'shoe' | 'crane' | 'brake' | 'caps';
 /** What a machine can become at its third mark. */
 export type SpecKey = 'twin' | 'derail' | 'ball' | 'grab' | 'sand' | 'clasp' | 'charge' | 'row';
-export type WagonKey = 'skate' | 'box' | 'plate' | 'well' | 'oil' | 'shop' | 'loco';
+export type WagonKey = 'skate' | 'box' | 'plate' | 'well' | 'oil' | 'shop' | 'loco' | RareKey;
+/** The kinds that only come late, and seldom. */
+export type RareKey = 'mail' | 'straw' | 'powder' | 'plough' | 'ghost';
 /** Which wagon in reach a machine goes for. */
 export type Aim = 'first' | 'last' | 'heavy' | 'weak' | 'fast' | 'crowd' | 'helper';
 export type YardKey = 'hairpin' | 'flyover' | 'tunnel' | 'points' | 'corners' | 'roads';
@@ -126,6 +128,8 @@ export interface Wagon extends Place {
   golden: boolean;
   /** Oil on its wheels: brakes slip. */
   oiled: boolean;
+  /** Close behind a snow plough: it takes half of every hit. */
+  sheltered: boolean;
   heldUntil: number;
   /** Clasps that have held it; none holds the same wagon twice. */
   heldBy: number[];

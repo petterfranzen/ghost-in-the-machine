@@ -28,7 +28,7 @@ const has = (...picks: string[]): Rules => {
 
 let ids = 9000;
 const wagon = (key: WagonKey, dist: number, hp: number, more: Partial<Wagon> = {}): Wagon => ({
-  id: (ids += 1), key, route: 0, dist, wave: 1, hp, maxHp: hp, armor: WAGONS[key].armor, slow: 1, golden: false, bangedAt: -Infinity, oiled: false, heldUntil: 0, heldBy: [],
+  id: (ids += 1), key, route: 0, dist, wave: 1, hp, maxHp: hp, armor: WAGONS[key].armor, slow: 1, golden: false, bangedAt: -Infinity, oiled: false, sheltered: false, heldUntil: 0, heldBy: [],
   lifts: 0, lift: null, by: 0, dealt: {}, heat: 0, pressed: false, dragUntil: 0, shoved: 0, last: null, bounty: 1, squeezed: false, stops: 0, ...more,
 });
 
