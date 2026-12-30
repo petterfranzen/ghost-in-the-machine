@@ -6,7 +6,7 @@
 // it and hide there. Between two bunches there is a lull, later only between two pairs.
 
 import {
-  BUNCH_GAP, GOLDEN_EVERY, MIX_FROM, MIX_SHARE, OPENERS, PAIRS_FROM, PAIRS_FROM_TWO_WAYS, POINTS, THEMES, WAGONS, bunchesForWave, hasLoco, lullForWave, wavePoints,
+  BUNCH_GAP, GOLDEN_EVERY, MIX_FROM, MIX_SHARE, OPENERS, PAIRS_FROM, PAIRS_FROM_TWO_WAYS, POINTS, THEMES, WAGONS, LEG_LULL, bunchesForWave, hasLoco, lullForWave, wavePoints,
 } from './config.ts';
 import { makeRng, pick } from './rng.ts';
 import type { Theme } from './config.ts';
@@ -17,23 +17,41 @@ export interface Group {
   count: number;
 }
 
+/** The theme a yard in a shift keeps for later, and the wave of the long count it comes with. */
+export interface Turn {
+  name: string;
+  at: number;
+}
+
+/** The kind that is new in a yard keeps away until its wave, and those after it on the list
+ *  belong to the yards further on. */
+const mayCome = (theme: Theme, n: number, turn?: Turn): boolean => {
+  if (!turn) return true;
+  const first = THEMES.findIndex((t) => t.name === turn.name);
+  return THEMES.indexOf(theme) < first || (theme === THEMES[first] && n >= turn.at);
+};
+
 /** Which theme wave `n` has. Worked out from the first themed wave on, so that no
  *  theme can follow itself. */
-export function themeFor(seed: string, n: number): Theme {
+export function themeFor(seed: string, n: number, turn?: Turn): Theme {
   if (n <= OPENERS.length) return OPENERS[n - 1];
   let last = -1;
   for (let w = OPENERS.length + 1; w <= n; w += 1) {
-    const open = THEMES.map((t, i) => ({ t, i })).filter(({ t, i }) => t.from <= w && i !== last);
+    const open = THEMES.map((t, i) => ({ t, i })).filter(({ t, i }) => t.from <= w && i !== last && mayCome(t, w, turn));
+    if (turn && w === turn.at) {
+      last = THEMES.findIndex((t) => t.name === turn.name);
+      continue;
+    }
     last = open[Math.floor(makeRng(`${seed}|theme|${w}`)() * open.length)].i;
   }
   return THEMES[last];
 }
 
 /** The second kind of trouble a later wave brings along, or null. */
-export function sideFor(seed: string, n: number): Theme | null {
+export function sideFor(seed: string, n: number, turn?: Turn): Theme | null {
   if (n < MIX_FROM) return null;
-  const main = themeFor(seed, n);
-  return pick(makeRng(`${seed}|side|${n}`), THEMES.filter((t) => t !== main));
+  const main = themeFor(seed, n, turn);
+  return pick(makeRng(`${seed}|side|${n}`), THEMES.filter((t) => t !== main && mayCome(t, n, turn)));
 }
 
 /** Everything that decides what a wave holds. In a single yard `grade` is the wave's
@@ -46,22 +64,25 @@ export interface Deal {
   grade: number;
   engines: number;
   golden: boolean;
+  /** How big it is next to others at its place; 1 if left out. */
+  size?: number;
+  turn?: Turn;
 }
 
 export const ordinary = (seed: string, n: number): Deal => ({ seed, n, grade: n, engines: hasLoco(n) ? 1 : 0, golden: n % GOLDEN_EVERY === 0 });
 
 /** How many of each kind a wave holds, the engine last. */
 export function waveCounts(deal: Deal): Group[] {
-  const { seed, grade: n } = deal;
-  const side = sideFor(seed, n);
-  const share = { ...themeFor(seed, n).share };
+  const { seed, grade: n, size = 1, turn } = deal;
+  const side = sideFor(seed, n, turn);
+  const share = { ...themeFor(seed, n, turn).share };
   if (side) {
     for (const key of Object.keys(share) as WagonKey[]) share[key] = (share[key] ?? 0) * (1 - MIX_SHARE);
     for (const key of Object.keys(side.share) as WagonKey[]) share[key] = (share[key] ?? 0) + (side.share[key] ?? 0) * MIX_SHARE;
   }
   const groups = (Object.keys(share) as WagonKey[]).map((key) => ({
     key,
-    count: Math.max(1, Math.round((wavePoints(n) * (share[key] ?? 0)) / POINTS[key])),
+    count: Math.max(1, Math.round((wavePoints(n) * size * (share[key] ?? 0)) / POINTS[key])),
   }));
   if (deal.engines > 0) groups.push({ key: 'loco', count: deal.engines });
   return groups;
@@ -83,7 +104,9 @@ function bunches(groups: Group[], count: number, from: number): WagonKey[][] {
 
 /** The timetable for a wave: when each wagon rolls on, in seconds, and by which way. */
 export function planWave(deal: Deal, routes = 1): Spawn[] {
-  const { seed, grade: n } = deal;
+  const { seed, grade: n, size } = deal;
+  // In a shift's yard the bunches follow closer, and in a small wave closer still.
+  const lull = lullForWave(n) * (size === undefined ? 1 : LEG_LULL * Math.min(1, size));
   const rng = makeRng(`${seed}|wave|${n}`);
   const dealt = bunches(waveCounts(deal), bunchesForWave(n), Math.floor(rng() * 5));
   const pairs = n >= (routes > 1 ? PAIRS_FROM_TWO_WAYS : PAIRS_FROM);
@@ -95,7 +118,7 @@ export function planWave(deal: Deal, routes = 1): Spawn[] {
       spawns.push({ at, key, golden: false, route });
       at += BUNCH_GAP * (0.8 + 0.4 * rng());
     }
-    if (!pairs || b % 2 === 1) at += lullForWave(n) * (0.8 + 0.4 * rng());
+    if (!pairs || b % 2 === 1) at += lull * (0.8 + 0.4 * rng());
   });
   if (deal.golden) spawns.push({ at: at - 1, key: 'skate', golden: true, route: deal.n % routes });
   return spawns;

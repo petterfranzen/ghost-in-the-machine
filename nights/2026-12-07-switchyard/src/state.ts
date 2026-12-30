@@ -2,14 +2,14 @@
 // scrap, send a wave, and roll a fresh run once the last one has been read.
 
 import {
-  AIMS, CROWD, EARLY_BASE, EARLY_PER, EVOLUTIONS, EARLY_SECONDS, EVOLVE_AT, FIRST_SECONDS, LAMP_REACH, MACHINES, MAX_LEVEL, START_BRASS, WAGONS, cellCentre, gapAfter,
+  AIMS, CROWD, EARLY_BASE, EARLY_PER, EVOLUTIONS, EARLY_SECONDS, EVOLVE_AT, FIRST_SECONDS, LAMP_REACH, LEG_SECONDS, MACHINES, MAX_LEVEL, START_BRASS, WAGONS, cellCentre, gapAfter, legGapAfter,
 } from './config.ts';
 import { fieldOf } from './field.ts';
 import { credit } from './gave.ts';
 import { HEAD_MOST, PLAIN } from './rules.ts';
 import { ordinary, planWave } from './waves.ts';
 import type { Rules } from './rules.ts';
-import type { Deal } from './waves.ts';
+import type { Deal, Turn } from './waves.ts';
 import type {
   Aim, Cap, Cell, Echo, Machine, MachineKey, Mark, Phase, Pop, Shot, SpecKey, Train, Vec, Wagon, WagonKey, Words, YardKey,
 } from './types.ts';
@@ -43,6 +43,12 @@ export interface Leg {
   hp: number;
   /** Engines that come with the last wave. */
   engines: number;
+  /** How big each wave is next to its place in the long count; 1 where nothing is said. */
+  shape?: readonly number[];
+  /** The kind of trouble that is new in this yard, by its theme, and the wave it comes with. */
+  turn?: Turn;
+  /** What to say soon after a wave has been sent, by its number: what is coming, while there is time to build for it. */
+  signs?: Readonly<Record<number, string>>;
 }
 
 export interface GameState {
@@ -158,7 +164,10 @@ export function dealFor(state: GameState, n: number): Deal {
   const { leg, rules } = state;
   const plain = ordinary(dealSeed(state), n);
   if (!leg) return plain;
-  return { ...plain, grade: n + leg.grade, engines: n === leg.waves ? leg.engines : 0, golden: n % rules.goldenEvery === 0 };
+  return {
+    ...plain, grade: n + leg.grade, engines: n === leg.waves ? leg.engines : 0, golden: n % rules.goldenEvery === 0,
+    size: leg.shape?.[n - 1] ?? 1, turn: leg.turn && { name: leg.turn.name, at: leg.turn.at + leg.grade },
+  };
 }
 
 export { statsOf } from './rules.ts';
@@ -313,7 +322,8 @@ export const canSend = (state: GameState): boolean =>
 export const nextWave = (state: GameState): number => (state.phase === 'wave' ? state.wave + 1 : state.wave);
 
 /** The wait once the rails are empty. A longer clock is as much longer here. */
-const gapFor = (state: GameState, seconds: number): number => gapAfter(nextWave(state) - 1) + seconds - EARLY_SECONDS;
+const gapFor = (state: GameState, seconds: number): number =>
+  (state.leg ? legGapAfter(nextWave(state) - 1) - LEG_SECONDS : gapAfter(nextWave(state) - 1) - EARLY_SECONDS) + seconds;
 
 /** When the next wave comes by itself, on the clock that `sinceOut` counts. Empty rails bring it nearer. */
 function dueAt(state: GameState, seconds: number): number {
@@ -339,8 +349,8 @@ export function sureOfNext(state: GameState): boolean {
   return state.emptyAt !== null || (untilNext(state) ?? 0) <= gapFor(state, state.rules.earlySeconds);
 }
 
-/** What to say first: that something was lost, what a new wagon is, anything else. */
-const WEIGHTS = ['loss', 'wagon', 'other'] as const;
+/** What to say first: that something was lost, what a new wagon is, what a later wave brings, anything else. */
+const WEIGHTS = ['loss', 'wagon', 'sign', 'other'] as const;
 type Weight = (typeof WEIGHTS)[number];
 const READING_TIME = 5;
 
@@ -435,6 +445,11 @@ export function sendWave(state: GameState, byItself = false): boolean {
   let said = `Wave ${state.wave}: ${spawns.length} wagons on the way.${bonus > 0 ? ` ${bonus - stake} brass for sending it early${stake > 0 ? `, ${stake} more if no wagon gets through before it is cleared` : ''}.` : ''}`;
   if (rules.head > 0 && (state.head > 0 || had > 0)) said += state.head > 0 ? ` Head of steam: ${Math.round(rules.head * state.head * 100)}% faster.` : ' Head of steam starts again from zero.';
   news(state, said);
+  const sign = state.leg?.signs?.[state.wave];
+  if (sign) {
+    state.waiting.sign = sign;
+    state.nextWaiting = Math.max(state.nextWaiting, state.elapsed + READING_TIME);
+  }
   return true;
 }
 

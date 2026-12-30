@@ -91,10 +91,10 @@ test('a yard pays: held, or lost late; and the frame fills up once', () => {
   const state = openLeg(newShift('pay'));
   state.tally.held = true;
   state.condition = 95;
-  assert.deepEqual(payYard(career, state), { held: 1, lost: 0 });
+  assert.deepEqual(payYard(career, state), { held: 2, lost: 0 });
   state.condition = 40;
-  assert.deepEqual(payYard(career, state), { held: 1, lost: 0 });
-  assert.deepEqual([career.yards, career.tallies], [2, 2]);
+  assert.deepEqual(payYard(career, state), { held: 2, lost: 0 });
+  assert.deepEqual([career.yards, career.tallies], [2, 4]);
   career.tallies = FRAME.yards - 1;
   assert.equal(bank(career, 2), 1);
   assert.equal(bank(career, 2), 0);
@@ -146,7 +146,7 @@ test('an early wave hurries the machines and sweeps the sheds, a late one does n
   assert.equal(nextWave(state), 2);
   const was = state.condition;
   sendWave(state);
-  assert.deepEqual([state.condition, state.rushUntil > state.elapsed], [was + 8, true]);
+  assert.deepEqual([state.condition, state.rushUntil > state.elapsed], [was + 4, true]);
 });
 
 test('an old save is turned into tallies and loses nothing', () => {
@@ -281,11 +281,11 @@ test('news that comes while a card or a machine is open waits until it is put aw
 test('a lever with every notch thrown does what is written here, and costs what it did in one go', () => {
   // The cost is what it was before there were notches, so that an old career's tallies still go round.
   const was: [string, number, (r: ReturnType<typeof rulesFor>) => number, number][] = [
-    ['steam', 5, (r) => r.rush, 0.2], ['swept', 5, (r) => r.sweep, 8], ['latefare', 5, (r) => r.earlySeconds, 15], ['head', 8, (r) => r.head, 0.04],
+    ['steam', 5, (r) => r.rush, 0.2], ['swept', 5, (r) => r.sweep, 4], ['latefare', 5, (r) => r.earlySeconds, 8], ['head', 8, (r) => r.head, 0.04],
     ['nonstop', 12, (r) => r.rushSeconds, 24], ['nonstop', 12, (r) => r.kind.shoe.rate, -0.05], ['corner', 5, (r) => r.alone, 0.25], ['oldiron', 5, (r) => r.mark4Cost, -0.3],
     ['masterwork', 5, (r) => r.topDmg, 0.25], ['oldhands', 8, (r) => r.veteran, 0.1], ['five', 12, (r) => r.kind.crane.dmg, 0.2],
     ['shoulder', 5, (r) => r.elbow, 0.03], ['daylabour', 5, (r) => r.crowding, 0.5], ['rough', 5, (r) => r.lowDmg, 0.06], ['across', 8, (r) => r.across, 0.1],
-    ['allhands', 12, (r) => r.markCost, 0.3], ['allhands', 12, (r) => r.kind.caps.cost, -0.15], ['sprags', 5, (r) => r.kind.brake.reach, 0.3], ['nightshift', 5, (r) => r.mend, 3],
+    ['allhands', 12, (r) => r.markCost, 0.3], ['allhands', 12, (r) => r.kind.caps.cost, -0.15], ['sprags', 5, (r) => r.kind.brake.reach, 0.3], ['nightshift', 5, (r) => r.mend, 2],
     ['redlight', 5, (r) => r.signal, 4], ['slow', 12, (r) => r.speed, -0.08], ['sanded', 5, (r) => r.sanded, 0.4], ['hold', 5, (r) => r.hold, 0.4],
     ['weight', 5, (r) => r.weight, 0.4], ['fullset', 8, (r) => r.fullSet, 0.8]];
   for (const [key, cost, of, amount] of was) {

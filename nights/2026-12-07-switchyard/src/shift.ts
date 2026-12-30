@@ -1,10 +1,10 @@
-// A shift: six yards one after the other, five waves in each. This is the part of the
+// A shift: four yards one after the other, twelve waves in each. This is the part of the
 // game that lasts longer than a yard: which yard comes next, what the crews have
 // learned, what you have picked, and what is on offer now. It is plain data, so it can
 // be written down between two yards and picked up again, and everything random in it
 // comes from its seed.
 
-import { MACHINE_ORDER, OPEN_SECONDS, WAGONS, hpMulForWave } from './config.ts';
+import { LEG_SECONDS, MACHINE_ORDER, OPEN_SECONDS, WAGONS, hpMulForWave } from './config.ts';
 import { CREW_HABITS, FOREMAN, habitsFor, rankOf } from './crews.ts';
 import { GRADES, MENDED } from './grades.ts';
 import { LEVERS, LEVER_ORDER, PAYS, lockedBy } from './levers.ts';
@@ -18,16 +18,25 @@ import type { Rules } from './rules.ts';
 import type { GameState, Leg } from './state.ts';
 import type { MachineKey, YardKey } from './types.ts';
 
+/** How big the waves of a yard are next to their place in the long count. They start small
+ *  and close together, the fourth is the first real test, then there is a breather. The
+ *  eighth brings a kind of wagon the yard has not had, and the last one the engines. */
+const SHAPE = [0.75, 0.8, 0.85, 1.25, 0.65, 0.9, 1, 1.2, 0.7, 1, 1.15, 1] as const;
+/** The first wave worth a warning, and the one with something new in it. */
+export const TEST_AT = 4;
+export const TURN_AT = 8;
+
 /** What each yard of a shift asks: where on the long count its first wave stands, how
  *  strong its wagons are, how many engines its last wave brings, and the brass there is. */
 export const LEGS: (Leg & { brass: number })[] = [
-  { waves: 5, grade: 0, hp: 1, engines: 0, brass: 160 },
-  { waves: 5, grade: 2, hp: 1.05, engines: 1, brass: 210 },
-  { waves: 5, grade: 4, hp: 0.97, engines: 1, brass: 270 },
-  { waves: 5, grade: 5, hp: 1.25, engines: 1, brass: 330 },
-  { waves: 5, grade: 6, hp: 1.6, engines: 1, brass: 390 },
-  { waves: 5, grade: 7, hp: 2, engines: 2, brass: 450 },
+  { waves: 12, grade: 0, hp: 0.85, engines: 1, brass: 160, shape: SHAPE, turn: { name: 'Well wagons', at: TURN_AT } },
+  { waves: 12, grade: 1, hp: 1.2, engines: 1, brass: 230, shape: SHAPE, turn: { name: 'Oil', at: TURN_AT } },
+  { waves: 12, grade: 2, hp: 1.5, engines: 1, brass: 300, shape: SHAPE, turn: { name: 'Workshops', at: TURN_AT } },
+  { waves: 12, grade: 3, hp: 1.9, engines: 2, brass: 370, shape: SHAPE, turn: { name: 'All sorts', at: TURN_AT } },
 ];
+
+/** Every wave of a whole shift. */
+export const ALL_WAVES = LEGS.reduce((n, leg) => n + leg.waves, 0);
 
 /** How strong an engine is in the last wave of a yard, standing at this place in the shift. */
 export function engineStrength(leg: number, yard: YardKey): number {
@@ -48,15 +57,42 @@ export function engineWord(leg: number, yard: YardKey, full = true): string {
   if (engines === 0) return '';
   const crane = engineStrength(leg, yard) < DERAIL_FROM;
   const best = full
-    ? `Best: ${crane ? 'a Yard crane, or one' : 'a Drag shoe upgraded to Derail, or a Yard crane'} upgraded to a Drop ball.`
+    ? `Best: a ${crane ? 'Yard crane, or one upgraded to a Drop ball' : 'Drag shoe upgraded to Derail, or a Yard crane to Drop ball'}.`
     : `A ${crane ? 'Yard crane' : 'Derail'} or Drop ball works best.`;
   return ` Wave ${waves} has ${engines === 1 ? 'an engine' : 'two engines'}. ${best}`;
+}
+
+/** What is new in each yard, as the page before it and the board say it. */
+const TURNS: Record<string, { what: string; tip: string }> = {
+  'Well wagons': { what: 'Well wagons', tip: 'Wreck them early: each one drops two skates.' },
+  Oil: { what: 'Oil tanks', tip: 'Brakes slip near them.' },
+  Workshops: { what: 'Workshop vans', tip: 'They repair other wagons. Set a machine to aim at Vans.' },
+  'All sorts': { what: 'All kinds of wagon', tip: 'Fast, heavy and armoured ones come together.' },
+};
+
+/** What this yard has that the ones before it did not, for the page before it. */
+export function turnWord(leg: number): string {
+  const { turn } = LEGS[leg];
+  return turn ? ` ${TURNS[turn.name].what} come from wave ${turn.at}.` : '';
+}
+
+/** What the board says as a yard goes on, by the wave that has just been sent. Each comes
+ *  early enough to build for: a wave ahead, and the engine two. */
+export function signsOf(leg: number, yard: YardKey): Record<number, string> {
+  const { turn, waves } = LEGS[leg];
+  const signs: Record<number, string> = { [TEST_AT - 1]: `Wave ${TEST_AT} is the first big one. Get ready for it now.` };
+  if (turn) signs[turn.at - 1] = `${TURNS[turn.name].what} come from wave ${turn.at}. ${TURNS[turn.name].tip}`;
+  const engine = engineWord(leg, yard, false).trim();
+  if (engine) signs[waves - 2] = engine;
+  return signs;
 }
 
 /** Sheds left at or over this make a clean yard. */
 export const CLEAN = 90;
 export const OFFERED = 3;
 export const REROLLS = 1;
+/** Tickets you pick after each yard. */
+export const TICKETS = 2;
 
 /** Where the shift stands: in a yard, choosing before the next, or done. */
 export type Stage = 'yard' | 'choose' | 'won' | 'lost';
@@ -78,6 +114,8 @@ export interface Shift {
   /** What kinds of machine stood in the last yard, for a useful offer. */
   used: MachineKey[];
   offer: string[];
+  /** Tickets still to pick after the one on the table. */
+  more: number;
   rerolls: number;
   /** Tickets already dealt at this table and passed over. */
   passed: string[];
@@ -102,8 +140,8 @@ export function newShift(seed: string, first = false, levers: string[] = [], gra
     }
   }
   return {
-    seed, levers: [...levers], grade, order: [YARD_ORDER[0], ...rest], leg: 0, stage: 'yard', picks: [], learned: { shoe: 0, crane: 0, brake: 0, caps: 0 }, habits: [],
-    used: [], offer: [], rerolls: 0, passed: [], paid: 0, waves: 0, clean: 0, worn: 0,
+    seed, levers: [...levers], grade, order: [YARD_ORDER[0], ...rest].slice(0, LEGS.length), leg: 0, stage: 'yard', picks: [], learned: { shoe: 0, crane: 0, brake: 0, caps: 0 }, habits: [],
+    used: [], offer: [], more: 0, rerolls: 0, passed: [], paid: 0, waves: 0, clean: 0, worn: 0,
   };
 }
 
@@ -115,6 +153,7 @@ type Rebuilt = Pick<Shift, 'grade' | 'levers' | 'picks' | 'habits' | 'learned'>;
  *  so the shift is kept as it was when the yard opened. */
 export function rulesFor(shift: Rebuilt): Rules {
   const r = plainRules();
+  r.earlySeconds = LEG_SECONDS;
   for (const g of GRADES.slice(0, shift.grade + 1)) g.apply?.(r);
   for (const key of shift.levers) {
     const lever = LEVERS[key];
@@ -144,7 +183,7 @@ export function openLeg(shift: Shift, carried: Partial<Pick<GameState, 'seen' | 
   const { brass, ...leg } = LEGS[shift.leg];
   const rules = rulesFor(shift);
   const state = newGame(`${shift.seed}|${shift.leg}`, carried.run ?? 0, {
-    seen: carried.seen ?? [], habits: carried.habits ?? {}, yard: shift.order[shift.leg], leg, rules, brass: brass + rules.brass,
+    seen: carried.seen ?? [], habits: carried.habits ?? {}, yard: shift.order[shift.leg], leg: { ...leg, signs: signsOf(shift.leg, shift.order[shift.leg]) }, rules, brass: brass + rules.brass,
   });
   state.condition = shedsAt(shift, rules);
   // Only the first yard waits for a machine: by the next one the player knows the work.
@@ -183,6 +222,7 @@ export function closeLeg(shift: Shift, state: GameState): void {
   shift.stage = 'choose';
   shift.rerolls = REROLLS + rulesFor(shift).deals;
   shift.passed = [];
+  shift.more = TICKETS - 1;
   shift.offer = deal(shift);
 }
 
@@ -245,7 +285,7 @@ export function bring(shift: Shift, frame: string[]): boolean {
 // ---- the offer
 
 /** How often each class comes up in the first offer, and how much more so each yard. */
-const CHANCE = { 3: { at: 60, per: -5 }, 2: { at: 32, per: 2 }, 1: { at: 8, per: 3 } } as const;
+const CHANCE = { 3: { at: 60, per: -9 }, 2: { at: 32, per: 3 }, 1: { at: 8, per: 6 } } as const;
 
 /** May this be offered at all to someone with these picks? */
 export function mayOffer(shift: Shift, key: string): boolean {
@@ -266,7 +306,7 @@ export const suits = (shift: Shift, key: string): boolean => {
  *  building, so there is always something to use and now and then a new idea. */
 function deal(shift: Shift, keep: string[] = []): string[] {
   const seen = shift.passed;
-  const rng = makeRng(`${shift.seed}|offer|${shift.leg}|${seen.length}`);
+  const rng = makeRng(`${shift.seed}|offer|${shift.leg}|${shift.picks.length}|${seen.length}`);
   const out = [...keep];
   while (out.length < OFFERED) {
     const strange = out.some((k) => !suits(shift, k));
@@ -299,10 +339,16 @@ export function reroll(shift: Shift): boolean {
   return true;
 }
 
-/** Take one, and go on to the next yard. Promotions come first. */
+/** Take one. After the last of them it goes on to the next yard. Promotions come first. */
 export function take(shift: Shift, key: string): boolean {
   if (shift.stage !== 'choose' || !shift.offer.includes(key) || promotions(shift).length > 0) return false;
   shift.picks.push(key);
+  if (shift.more > 0) {
+    shift.more -= 1;
+    shift.passed.push(...shift.offer.filter((k) => k !== key));
+    shift.offer = deal(shift);
+    if (shift.offer.length > 0) return true;
+  }
   shift.offer = [];
   shift.stage = 'yard';
   return true;

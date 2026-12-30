@@ -85,9 +85,11 @@ function choose(shift: Shift, care: number, rng: () => number): void {
   for (let p = promotions(shift); p.length > 0; p = promotions(shift)) promote(shift, pick(rng, p[0].options).key);
   const worth = (key: string): number => (care === 0 ? 0 : (suits(shift, key) ? 2 : 0) + (care === 2 ? 1.5 * goesWith(shift, key).length : 0) + (3 - UPGRADES[key].class) * 0.5) + rng() * (care === 2 ? 0.8 : 1.5);
   const best = (): { key: string; worth: number } => shift.offer.map((key) => ({ key, worth: worth(key) })).sort((a, b) => b.worth - a.worth)[0];
-  let b = best();
-  if (care === 2 && b.worth < 3 && reroll(shift)) b = best();
-  take(shift, b.key);
+  while (shift.stage === 'choose') {
+    let b = best();
+    if (care === 2 && b.worth < 3 && reroll(shift)) b = best();
+    take(shift, b.key);
+  }
 }
 
 export interface Job {
@@ -208,11 +210,11 @@ const percent = (v: number): string => `${Math.round(v * 100)}%`;
 async function winRates(runs: number, grade = 0): Promise<void> {
   const names = Object.keys(PLAYERS) as PlayerKey[];
   const out = await playAll(names.flatMap((player) => Array.from({ length: runs }, (_, i) => ({ seed: `shift-${i}`, player, grade }))));
-  console.log('| Player | Wins | Yards held | Minutes | Lost in yard 1..6 | Learned |\n| --- | --- | --- | --- | --- | --- |');
+  console.log(`| Player | Wins | Yards held | Minutes | Lost in yard 1..${LEGS.length} | Learned at the last one |\n| --- | --- | --- | --- | --- | --- |`);
   names.forEach((player, p) => {
     const mine = out.slice(p * runs, (p + 1) * runs);
     const lost = LEGS.map((_, i) => mine.filter((r) => !r.won && r.yards === i).length).join(' ');
-    const learned = MACHINE_ORDER.map((k) => `${k} ${Math.round(mean(mine.filter((r) => r.yards === 5).map((r) => r.learned[k])))}`).join(' ');
+    const learned = MACHINE_ORDER.map((k) => `${k} ${Math.round(mean(mine.filter((r) => r.yards === LEGS.length - 1).map((r) => r.learned[k])))}`).join(' ');
     console.log(`| ${player} | ${percent(mean(mine.map((r) => Number(r.won))))} | ${mean(mine.map((r) => r.yards + Number(r.won))).toFixed(1)} | ${mean(mine.filter((r) => r.won).map((r) => r.minutes)).toFixed(0)} | ${lost} | ${learned} |`);
   });
 }

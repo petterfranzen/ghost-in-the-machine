@@ -12,11 +12,11 @@ import type { Machine, SpecKey, Stats, WagonKey } from './types.ts';
 export function preview(state: GameState): { n: number; name: string; groups: { key: WagonKey; count: number; golden: boolean }[] } {
   const n = nextWave(state);
   const deal = dealFor(state, n);
-  const { seed, grade } = deal;
+  const { seed, grade, turn } = deal;
   const groups = waveCounts(deal).map((g) => ({ ...g, golden: false })).sort((a, b) => WAGONS[a.key].speed - WAGONS[b.key].speed);
   if (deal.golden) groups.push({ key: 'skate', count: 1, golden: true });
-  const side = sideFor(seed, grade);
-  return { n, name: `${themeFor(seed, grade).name}${side ? ` + ${side.name.toLowerCase()}` : ''}`, groups };
+  const side = sideFor(seed, grade, turn);
+  return { n, name: `${themeFor(seed, grade, turn).name}${side ? ` + ${side.name.toLowerCase()}` : ''}`, groups };
 }
 
 /** The numbers worth telling apart, in words, in the order they are told. */

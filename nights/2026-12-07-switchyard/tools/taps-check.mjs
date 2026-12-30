@@ -25,7 +25,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = await import('playwright').catch(() => require('playwright'));
 const site = `file://${join(dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'index.html')}?seed=check`;
 // A shift just past its first yard, at the Depot, with a ticket to take.
-const SHIFT = { v: 1, seed: 'x', levers: [], order: YARD_ORDER, leg: 1, stage: 'choose', picks: [], learned: { shoe: 0, crane: 0, brake: 0, caps: 0 }, habits: [], used: ['shoe'], offer: ['skip', 'racks', 'longbeams'], rerolls: 1, waves: 5, clean: 0 };
+const SHIFT = { v: 1, seed: 'x', levers: [], order: YARD_ORDER, leg: 1, stage: 'choose', more: 0, picks: [], learned: { shoe: 0, crane: 0, brake: 0, caps: 0 }, habits: [], used: ['shoe'], offer: ['skip', 'racks', 'longbeams'], rerolls: 1, waves: 5, clean: 0 };
 
 // Three free squares of the first single yard, and a square of its rails.
 const free = fieldOf(YARD_ORDER[0]);

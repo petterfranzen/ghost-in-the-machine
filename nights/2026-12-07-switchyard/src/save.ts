@@ -6,7 +6,7 @@ import { MACHINE_ORDER } from './config.ts';
 import { CREW_HABITS } from './crews.ts';
 import { asGrade } from './grades.ts';
 import { FRAME, PAYS, inNotches, oldTallies, spent, throwLever, trueLevers } from './levers.ts';
-import { LEGS, OFFERED, REROLLS, bring, heldBack, mayOffer, paidFor, rulesFor } from './shift.ts';
+import { ALL_WAVES, LEGS, OFFERED, REROLLS, TICKETS, bring, heldBack, mayOffer, paidFor, rulesFor } from './shift.ts';
 import { UPGRADES } from './upgrades.ts';
 import { YARD_ORDER } from './yards.ts';
 import type { Shift } from './shift.ts';
@@ -18,6 +18,9 @@ export const CAREER_KEY = 'switchyard.career';
 const VERSION = 1;
 /** More than any sheds can be short of. */
 const WORST = 1000;
+/** Yards in a shift from before each had twelve waves. A save from then may have counted more
+ *  of them than there are now, and a shift that was on has a longer list. */
+const OLD_YARDS = 6;
 
 /** Everything that outlasts a shift. */
 export interface Career {
@@ -99,7 +102,7 @@ export function readCareer(text: string | null): Career {
   const got = parse(text) ?? {};
   const shifts = count(got.shifts);
   // The yards of a shift that is not over yet are counted already.
-  const yards = count(got.yards, (shifts + 1) * LEGS.length);
+  const yards = count(got.yards, (shifts + 1) * Math.max(OLD_YARDS, LEGS.length));
   const wins = Math.min(shifts, count(got.wins));
   // No more can be open than there were wins.
   const opened = Math.min(asGrade(got.opened), wins);
@@ -116,7 +119,7 @@ export function readCareer(text: string | null): Career {
   const levers = trueLevers(wanted, purse({ tallies, firsts }));
   const newest = words(got.newest).filter((k) => levers.includes(k));
   return {
-    shifts, wins, furthest: count(got.furthest, LEGS.length * 5), yards, tallies, firsts, levers, ...(opened > 0 ? { opened } : {}),
+    shifts, wins, furthest: count(got.furthest, ALL_WAVES), yards, tallies, firsts, levers, ...(opened > 0 ? { opened } : {}),
     ...(newest.length > 0 ? { newest, told: got.told === true } : {}),
   };
 }
@@ -157,9 +160,12 @@ export function readShift(text: string | null): Shift | null {
   const got = parse(text);
   if (!got || got.v !== VERSION || typeof got.seed !== 'string' || got.seed.length > 80) return null;
   if (got.stage !== 'yard' && got.stage !== 'choose') return null;
-  const order = words(got.order).filter((k): k is YardKey => (YARD_ORDER as string[]).includes(k));
-  const leg = count(got.leg);
-  if (order.length !== LEGS.length || leg >= LEGS.length) return null;
+  const had = words(got.order).filter((k): k is YardKey => (YARD_ORDER as string[]).includes(k));
+  const at = count(got.leg);
+  if ((had.length !== LEGS.length && had.length !== OLD_YARDS) || at >= had.length) return null;
+  // The yard you were in stays the one you are in. The ones past the new end were held already.
+  const leg = Math.min(at, LEGS.length - 1);
+  const order = [...had.slice(0, leg), had[at], ...had.slice(at + 1)].slice(0, LEGS.length);
   const learnedIn = got.learned && typeof got.learned === 'object' ? (got.learned as Loose) : {};
   const amount = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(v, 1e5) : 0);
   const shift: Shift = {
@@ -168,14 +174,14 @@ export function readShift(text: string | null): Shift | null {
     learned: { shoe: amount(learnedIn.shoe), crane: amount(learnedIn.crane), brake: amount(learnedIn.brake), caps: amount(learnedIn.caps) },
     habits: words(got.habits).filter((k) => known(CREW_HABITS, k)),
     used: MACHINE_ORDER.filter((k) => words(got.used).includes(k)),
-    offer: [], rerolls: count(got.rerolls, REROLLS + 1), paid: count(got.paid, leg), passed: words(got.passed).filter((k) => known(UPGRADES, k)), waves: count(got.waves, 1000), clean: count(got.clean, LEGS.length), worn: 0,
+    offer: [], rerolls: count(got.rerolls, REROLLS + 1), more: got.more === undefined && got.stage === 'choose' ? TICKETS - 1 : count(got.more, TICKETS - 1), paid: Math.max(0, leg - at + count(got.paid, at)), passed: words(got.passed).filter((k) => known(UPGRADES, k)), waves: count(got.waves, 1000), clean: count(got.clean, LEGS.length), worn: 0,
   };
   shift.rerolls = Math.min(shift.rerolls, REROLLS + rulesFor(shift).deals);
   if (shift.grade > 0) shift.worn = count(got.worn, WORST);
   shift.offer = words(got.offer).filter((k) => mayOffer(shift, k)).slice(0, OFFERED);
   if (shift.stage === 'choose' && (shift.offer.length === 0 || leg === 0)) return null;
-  // One ticket for each yard behind it, and no more.
-  return shift.picks.length > shift.leg ? null : shift;
+  // So many tickets for each yard behind it, and no more.
+  return shift.picks.length > shift.leg * TICKETS ? null : shift;
 }
 
 export const writeShift = (shift: Shift): string => JSON.stringify({ v: VERSION, notches: true, ...shift });

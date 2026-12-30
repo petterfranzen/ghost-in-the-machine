@@ -15,6 +15,9 @@
   var EARLY_PER = 2.5;
   var EARLY_SECONDS = 30;
   var gapAfter = (n) => Math.min(8, 2 + n);
+  var LEG_SECONDS = 15;
+  var LEG_LULL = 0.7;
+  var legGapAfter = (n) => Math.min(5, 2 + n);
   var FIRST_SECONDS = 15;
   var OPEN_SECONDS = 25;
   var RUSH_SECONDS = 12;
@@ -658,10 +661,10 @@
     ends: 1
   };
   var PAYS = {
-    held: 1,
+    held: 2,
     /** For a yard that was lost, once this many of its waves were cleared. */
     lost: 1,
-    lostAfter: 3,
+    lostAfter: 6,
     /** The first shift ever won on each turn. These are paid on top of `FRAME.yards`. */
     firstWin: 2
   };
@@ -704,10 +707,10 @@
     { key: "steam", line: "express", at: 1, costs: SMALL, sums: [[12], [16], [20]], unit: "+{0}%", needs: ["whistle"], name: "Full steam", text: `After you send a wave early, every machine works {0}% faster for 12 seconds. ${NO_GAIN}`, apply: (r, n) => {
       r.rush += n / 100;
     } },
-    { key: "swept", line: "express", at: 1, costs: SMALL, sums: [[4], [6], [8]], unit: "+{0}", needs: ["whistle"], name: "Swept platforms", text: "Every wave you send early gives the sheds {0} strength back.", apply: (r, n) => {
+    { key: "swept", line: "express", at: 1, costs: SMALL, sums: [[2], [3], [4]], unit: "+{0}", needs: ["whistle"], name: "Swept platforms", text: "Every wave you send early gives the sheds {0} strength back.", apply: (r, n) => {
       r.sweep += n;
     } },
-    { key: "latefare", line: "express", at: 2, costs: SMALL, sums: [[10], [13], [15]], unit: "+{0} s", needs: ["steam", "swept"], name: "Late fare", text: "The countdown to each wave is {0} seconds longer, and the bonus for sending early lasts as long.", apply: (r, n) => {
+    { key: "latefare", line: "express", at: 2, costs: SMALL, sums: [[5], [6], [8]], unit: "+{0} s", needs: ["steam", "swept"], name: "Late fare", text: "The countdown to each wave is {0} seconds longer, and the bonus for sending early lasts as long.", apply: (r, n) => {
       r.earlySeconds += n;
     } },
     { key: "head", line: "express", at: 3, costs: DEEP, sums: [[3, 9], [3.5, 10.5], [4, 12]], unit: "+{1}%", needs: ["latefare"], name: "Head of steam", text: `Machines work {0}% faster for every wave in a row you send early in a yard, {1}% at most. ${NO_GAIN}`, apply: (r, n) => {
@@ -810,7 +813,7 @@
     { key: "sprags", line: "signals", at: 1, costs: SMALL, sums: [[0.2], [0.25], [0.3]], unit: "+{0}", needs: ["sandbags"], name: "Long arms", text: "Brakes reach {0} squares further.", apply: (r, n) => {
       r.kind.brake.reach += n;
     } },
-    { key: "nightshift", line: "signals", at: 1, costs: [2, 3], sums: [[2], [3]], unit: "+{0}", needs: ["sandbags"], name: "Night shift", text: "The sheds get {0} strength back after every cleared wave.", apply: (r, n) => {
+    { key: "nightshift", line: "signals", at: 1, costs: [2, 3], sums: [[1], [2]], unit: "+{0}", needs: ["sandbags"], name: "Night shift", text: "The sheds get {0} strength back after every cleared wave.", apply: (r, n) => {
       r.mend += n;
     } },
     { key: "redlight", line: "signals", at: 2, costs: SMALL, sums: [[2], [3], [4]], unit: "{0} s", needs: ["sprags", "nightshift"], name: "Red light", text: "Once in each wave, when a wagon comes close to the sheds, all wagons stop. They stand still for {0} seconds.", apply: (r, n) => {
@@ -884,7 +887,7 @@
   var throwLever = (thrown, key, tallies) => thrown.includes(key) || lockedBy(thrown, key, tallies) ? thrown : [...thrown, key];
   var putBack = (thrown, key) => LIST.reduce((left, l) => thrown.includes(l.key) && l.key !== key && met(l, left) ? [...left, l.key] : left, []);
   var trueLevers = (list, tallies) => LEVER_ORDER.filter((k) => list.includes(k)).reduce((thrown, k) => throwLever(thrown, k, tallies), []);
-  var talliesFor = (yards) => Math.min(FRAME.yards, yards * PAYS.held);
+  var talliesFor = (yards) => Math.min(FRAME.yards, yards);
   var EARNED_AT = [1, 3, 6, 10, 15, 21, 28, 36];
   var DEAREST = [0, 1, 6, 11, 23, 28, 29, 34, FRAME.old];
   var oldTallies = (yards) => Math.max(talliesFor(yards), DEAREST[EARNED_AT.filter((at2) => yards >= at2).length]);
@@ -1030,8 +1033,8 @@
   function creditBlow(state2, done, at2, shares, all) {
     const { rules } = state2;
     for (const [rule, share] of shares) {
-      const whole2 = rules[rule];
-      for (const k of FROM[rule]) if (k in rules.thrown) credit(state2, k, done * share / all * (1 - rules.without(k)[rule] / whole2), at2);
+      const whole3 = rules[rule];
+      for (const k of FROM[rule]) if (k in rules.thrown) credit(state2, k, done * share / all * (1 - rules.without(k)[rule] / whole3), at2);
     }
   }
   function creditOwn(state2, m, done, at2) {
@@ -1148,32 +1151,41 @@
   var pick = (rng, items) => items[Math.floor(rng() * items.length) % items.length];
 
   // src/waves.ts
-  function themeFor(seed2, n) {
+  var mayCome = (theme, n, turn) => {
+    if (!turn) return true;
+    const first = THEMES.findIndex((t) => t.name === turn.name);
+    return THEMES.indexOf(theme) < first || theme === THEMES[first] && n >= turn.at;
+  };
+  function themeFor(seed2, n, turn) {
     if (n <= OPENERS.length) return OPENERS[n - 1];
     let last = -1;
     for (let w = OPENERS.length + 1; w <= n; w += 1) {
-      const open2 = THEMES.map((t, i) => ({ t, i })).filter(({ t, i }) => t.from <= w && i !== last);
+      const open2 = THEMES.map((t, i) => ({ t, i })).filter(({ t, i }) => t.from <= w && i !== last && mayCome(t, w, turn));
+      if (turn && w === turn.at) {
+        last = THEMES.findIndex((t) => t.name === turn.name);
+        continue;
+      }
       last = open2[Math.floor(makeRng(`${seed2}|theme|${w}`)() * open2.length)].i;
     }
     return THEMES[last];
   }
-  function sideFor(seed2, n) {
+  function sideFor(seed2, n, turn) {
     if (n < MIX_FROM) return null;
-    const main = themeFor(seed2, n);
-    return pick(makeRng(`${seed2}|side|${n}`), THEMES.filter((t) => t !== main));
+    const main = themeFor(seed2, n, turn);
+    return pick(makeRng(`${seed2}|side|${n}`), THEMES.filter((t) => t !== main && mayCome(t, n, turn)));
   }
   var ordinary = (seed2, n) => ({ seed: seed2, n, grade: n, engines: hasLoco(n) ? 1 : 0, golden: n % GOLDEN_EVERY === 0 });
   function waveCounts(deal2) {
-    const { seed: seed2, grade: n } = deal2;
-    const side = sideFor(seed2, n);
-    const share = { ...themeFor(seed2, n).share };
+    const { seed: seed2, grade: n, size = 1, turn } = deal2;
+    const side = sideFor(seed2, n, turn);
+    const share = { ...themeFor(seed2, n, turn).share };
     if (side) {
       for (const key of Object.keys(share)) share[key] = (share[key] ?? 0) * (1 - MIX_SHARE);
       for (const key of Object.keys(side.share)) share[key] = (share[key] ?? 0) + (side.share[key] ?? 0) * MIX_SHARE;
     }
     const groups = Object.keys(share).map((key) => ({
       key,
-      count: Math.max(1, Math.round(wavePoints(n) * (share[key] ?? 0) / POINTS[key]))
+      count: Math.max(1, Math.round(wavePoints(n) * size * (share[key] ?? 0) / POINTS[key]))
     }));
     if (deal2.engines > 0) groups.push({ key: "loco", count: deal2.engines });
     return groups;
@@ -1191,7 +1203,8 @@
     return out2.filter((b) => b.length > 0).map((b) => b.sort(slowFirst));
   }
   function planWave(deal2, routes = 1) {
-    const { seed: seed2, grade: n } = deal2;
+    const { seed: seed2, grade: n, size } = deal2;
+    const lull = lullForWave(n) * (size === void 0 ? 1 : LEG_LULL * Math.min(1, size));
     const rng = makeRng(`${seed2}|wave|${n}`);
     const dealt = bunches(waveCounts(deal2), bunchesForWave(n), Math.floor(rng() * 5));
     const pairs = n >= (routes > 1 ? PAIRS_FROM_TWO_WAYS : PAIRS_FROM);
@@ -1203,7 +1216,7 @@
         spawns.push({ at: at2, key, golden: false, route });
         at2 += BUNCH_GAP * (0.8 + 0.4 * rng());
       }
-      if (!pairs || b % 2 === 1) at2 += lullForWave(n) * (0.8 + 0.4 * rng());
+      if (!pairs || b % 2 === 1) at2 += lull * (0.8 + 0.4 * rng());
     });
     if (deal2.golden) spawns.push({ at: at2 - 1, key: "skate", golden: true, route: deal2.n % routes });
     return spawns;
@@ -1276,7 +1289,14 @@
     const { leg, rules } = state2;
     const plain = ordinary(dealSeed(state2), n);
     if (!leg) return plain;
-    return { ...plain, grade: n + leg.grade, engines: n === leg.waves ? leg.engines : 0, golden: n % rules.goldenEvery === 0 };
+    return {
+      ...plain,
+      grade: n + leg.grade,
+      engines: n === leg.waves ? leg.engines : 0,
+      golden: n % rules.goldenEvery === 0,
+      size: leg.shape?.[n - 1] ?? 1,
+      turn: leg.turn && { name: leg.turn.name, at: leg.turn.at + leg.grade }
+    };
   }
   var wordsOf = (m) => m.spec ? EVOLUTIONS[m.spec] : MACHINES[m.key];
   function costOf(state2, key) {
@@ -1389,7 +1409,7 @@
   var allSent = (state2) => state2.leg !== null && nextWave(state2) > state2.leg.waves;
   var canSend = (state2) => !allSent(state2) && (state2.phase === "rest" || state2.phase === "wave" && state2.sinceOut !== null);
   var nextWave = (state2) => state2.phase === "wave" ? state2.wave + 1 : state2.wave;
-  var gapFor = (state2, seconds) => gapAfter(nextWave(state2) - 1) + seconds - EARLY_SECONDS;
+  var gapFor = (state2, seconds) => (state2.leg ? legGapAfter(nextWave(state2) - 1) - LEG_SECONDS : gapAfter(nextWave(state2) - 1) - EARLY_SECONDS) + seconds;
   function dueAt(state2, seconds) {
     if (state2.emptyAt === null) return seconds;
     return Math.min(seconds, state2.emptyAt + gapFor(state2, seconds));
@@ -1405,7 +1425,7 @@
     if (state2.sinceOut === null) return state2.phase === "rest";
     return state2.emptyAt !== null || (untilNext(state2) ?? 0) <= gapFor(state2, state2.rules.earlySeconds);
   }
-  var WEIGHTS = ["loss", "wagon", "other"];
+  var WEIGHTS = ["loss", "wagon", "sign", "other"];
   var READING_TIME = 5;
   var reading = (state2) => state2.placing !== null || state2.reading !== null || state2.inspecting !== null;
   function news(state2, text, weight = "other", later = text) {
@@ -1471,6 +1491,11 @@
     let said2 = `Wave ${state2.wave}: ${spawns.length} wagons on the way.${bonus > 0 ? ` ${bonus - stake} brass for sending it early${stake > 0 ? `, ${stake} more if no wagon gets through before it is cleared` : ""}.` : ""}`;
     if (rules.head > 0 && (state2.head > 0 || had > 0)) said2 += state2.head > 0 ? ` Head of steam: ${Math.round(rules.head * state2.head * 100)}% faster.` : " Head of steam starts again from zero.";
     news(state2, said2);
+    const sign = state2.leg?.signs?.[state2.wave];
+    if (sign) {
+      state2.waiting.sign = sign;
+      state2.nextWaiting = Math.max(state2.nextWaiting, state2.elapsed + READING_TIME);
+    }
     return true;
   }
   function wagonsLeft(state2) {
@@ -2100,7 +2125,7 @@
     return { x: c * long + d * across2, y: d * long + c * across2 };
   };
   function drawWagon(ctx2, key, at2, ang, golden, scale = 0) {
-    const whole2 = (c, turn) => {
+    const whole3 = (c, turn) => {
       wagonShadow(c, key, { x: 0, y: 0 }, turn);
       c.rotate(turn);
       wagonBody(c, key, golden, litSide(turn));
@@ -2110,12 +2135,12 @@
       const [step3, turn] = nearest(ang);
       const { x, y } = extent(turn, l / 2 + 3, w / 2 + EDGE);
       const box = { x: -x, y: -y, w: 2 * x + LIGHT.x * h, h: 2 * y + LIGHT.y * h };
-      stamp(ctx2, scale, `${key}|${golden}|${step3}`, at2.x, at2.y, box, (c) => whole2(c, turn));
+      stamp(ctx2, scale, `${key}|${golden}|${step3}`, at2.x, at2.y, box, (c) => whole3(c, turn));
       return;
     }
     ctx2.save();
     ctx2.translate(at2.x, at2.y);
-    whole2(ctx2, ang);
+    whole3(ctx2, ang);
     ctx2.restore();
   }
   function drawHealth(ctx2, at2, share, scale = 0) {
@@ -4014,11 +4039,11 @@
   function preview(state2) {
     const n = nextWave(state2);
     const deal2 = dealFor(state2, n);
-    const { seed: seed2, grade } = deal2;
+    const { seed: seed2, grade, turn } = deal2;
     const groups = waveCounts(deal2).map((g) => ({ ...g, golden: false })).sort((a, b) => WAGONS[a.key].speed - WAGONS[b.key].speed);
     if (deal2.golden) groups.push({ key: "skate", count: 1, golden: true });
-    const side = sideFor(seed2, grade);
-    return { n, name: `${themeFor(seed2, grade).name}${side ? ` + ${side.name.toLowerCase()}` : ""}`, groups };
+    const side = sideFor(seed2, grade, turn);
+    return { n, name: `${themeFor(seed2, grade, turn).name}${side ? ` + ${side.name.toLowerCase()}` : ""}`, groups };
   }
   var TOLD2 = [
     ["damage", (s) => s.dmg ? String(Math.round(s.dmg)) : null],
@@ -4523,7 +4548,7 @@
 
   // src/crews.ts
   var RANKS = ["Hands", "Fitters", "Foremen", "Masters"];
-  var RANK_AT = [0, 45, 130, 260];
+  var RANK_AT = [0, 90, 250, 500];
   var FOREMAN = 2;
   var rankOf = (learned) => RANK_AT.filter((at2) => learned >= at2).length - 1;
   function progress(learned) {
@@ -5031,10 +5056,10 @@
       class: 3,
       kind: null,
       pairs: ["advance", "apprentice"],
-      text: "When you scrap a machine you get all its brass back. Each cleared wave pays 8 brass more.",
+      text: "When you scrap a machine you get all its brass back. Each cleared wave pays 4 brass more.",
       apply: (r) => {
         r.refund = 1;
-        r.wavePay += 8;
+        r.wavePay += 4;
       }
     },
     {
@@ -5043,10 +5068,10 @@
       class: 3,
       kind: null,
       pairs: ["strongbox", "fitters"],
-      text: "Sending a wave early pays twice as much. The countdown and the bonus last 15 seconds longer.",
+      text: "Sending a wave early pays twice as much. The countdown and the bonus last 8 seconds longer.",
       apply: (r) => {
         r.early += 1;
-        r.earlySeconds += 15;
+        r.earlySeconds += 8;
       }
     },
     {
@@ -5055,11 +5080,11 @@
       class: 2,
       kind: null,
       pairs: ["overtime", "dealer"],
-      text: "Each cleared wave pays you 15% of the brass you have, 60 at most, plus 6 more.",
+      text: "Each cleared wave pays you 8% of the brass you have, 30 at most, plus 3 more.",
       apply: (r) => {
-        r.interest = 0.15;
-        r.interestMax = 60;
-        r.wavePay += 6;
+        r.interest = 0.08;
+        r.interestMax = 30;
+        r.wavePay += 3;
       }
     },
     {
@@ -5081,9 +5106,9 @@
       class: 3,
       kind: null,
       pairs: ["advance", "overtime"],
-      text: "The sheds get 8 strength back after every cleared wave.",
+      text: "The sheds get 4 strength back after every cleared wave.",
       apply: (r) => {
-        r.mend += 8;
+        r.mend += 4;
       }
     },
     {
@@ -5114,14 +5139,16 @@
   var CLASS_NAMES = { 3: "Third class", 2: "Second class", 1: "First class" };
 
   // src/shift.ts
+  var SHAPE = [0.75, 0.8, 0.85, 1.25, 0.65, 0.9, 1, 1.2, 0.7, 1, 1.15, 1];
+  var TEST_AT = 4;
+  var TURN_AT = 8;
   var LEGS = [
-    { waves: 5, grade: 0, hp: 1, engines: 0, brass: 160 },
-    { waves: 5, grade: 2, hp: 1.05, engines: 1, brass: 210 },
-    { waves: 5, grade: 4, hp: 0.97, engines: 1, brass: 270 },
-    { waves: 5, grade: 5, hp: 1.25, engines: 1, brass: 330 },
-    { waves: 5, grade: 6, hp: 1.6, engines: 1, brass: 390 },
-    { waves: 5, grade: 7, hp: 2, engines: 2, brass: 450 }
+    { waves: 12, grade: 0, hp: 0.85, engines: 1, brass: 160, shape: SHAPE, turn: { name: "Well wagons", at: TURN_AT } },
+    { waves: 12, grade: 1, hp: 1.2, engines: 1, brass: 230, shape: SHAPE, turn: { name: "Oil", at: TURN_AT } },
+    { waves: 12, grade: 2, hp: 1.5, engines: 1, brass: 300, shape: SHAPE, turn: { name: "Workshops", at: TURN_AT } },
+    { waves: 12, grade: 3, hp: 1.9, engines: 2, brass: 370, shape: SHAPE, turn: { name: "All sorts", at: TURN_AT } }
   ];
+  var ALL_WAVES = LEGS.reduce((n, leg) => n + leg.waves, 0);
   function engineStrength(leg, yard2) {
     const { waves, grade, hp } = LEGS[leg];
     return Math.round(WAGONS.loco.hp * hpMulForWave(waves + grade) * YARDS[yard2].hp * hp);
@@ -5131,12 +5158,31 @@
     const { engines, waves } = LEGS[leg];
     if (engines === 0) return "";
     const crane = engineStrength(leg, yard2) < DERAIL_FROM;
-    const best2 = full ? `Best: ${crane ? "a Yard crane, or one" : "a Drag shoe upgraded to Derail, or a Yard crane"} upgraded to a Drop ball.` : `A ${crane ? "Yard crane" : "Derail"} or Drop ball works best.`;
+    const best2 = full ? `Best: a ${crane ? "Yard crane, or one upgraded to a Drop ball" : "Drag shoe upgraded to Derail, or a Yard crane to Drop ball"}.` : `A ${crane ? "Yard crane" : "Derail"} or Drop ball works best.`;
     return ` Wave ${waves} has ${engines === 1 ? "an engine" : "two engines"}. ${best2}`;
+  }
+  var TURNS2 = {
+    "Well wagons": { what: "Well wagons", tip: "Wreck them early: each one drops two skates." },
+    Oil: { what: "Oil tanks", tip: "Brakes slip near them." },
+    Workshops: { what: "Workshop vans", tip: "They repair other wagons. Set a machine to aim at Vans." },
+    "All sorts": { what: "All kinds of wagon", tip: "Fast, heavy and armoured ones come together." }
+  };
+  function turnWord(leg) {
+    const { turn } = LEGS[leg];
+    return turn ? ` ${TURNS2[turn.name].what} come from wave ${turn.at}.` : "";
+  }
+  function signsOf(leg, yard2) {
+    const { turn, waves } = LEGS[leg];
+    const signs = { [TEST_AT - 1]: `Wave ${TEST_AT} is the first big one. Get ready for it now.` };
+    if (turn) signs[turn.at - 1] = `${TURNS2[turn.name].what} come from wave ${turn.at}. ${TURNS2[turn.name].tip}`;
+    const engine2 = engineWord(leg, yard2, false).trim();
+    if (engine2) signs[waves - 2] = engine2;
+    return signs;
   }
   var CLEAN = 90;
   var OFFERED = 3;
   var REROLLS = 1;
+  var TICKETS = 2;
   function newShift(seed2, first = false, levers = [], grade = 0) {
     const rng = makeRng(`${seed2}|order`);
     const rest = YARD_ORDER.slice(1);
@@ -5150,7 +5196,7 @@
       seed: seed2,
       levers: [...levers],
       grade,
-      order: [YARD_ORDER[0], ...rest],
+      order: [YARD_ORDER[0], ...rest].slice(0, LEGS.length),
       leg: 0,
       stage: "yard",
       picks: [],
@@ -5158,6 +5204,7 @@
       habits: [],
       used: [],
       offer: [],
+      more: 0,
       rerolls: 0,
       passed: [],
       paid: 0,
@@ -5168,6 +5215,7 @@
   }
   function rulesFor(shift2) {
     const r = plainRules();
+    r.earlySeconds = LEG_SECONDS;
     for (const g of GRADES.slice(0, shift2.grade + 1)) g.apply?.(r);
     for (const key of shift2.levers) {
       const lever = LEVERS[key];
@@ -5180,10 +5228,10 @@
     for (const kind of MACHINE_ORDER) if (rankOf(shift2.learned[kind]) >= FOREMAN) r.kind[kind].headStart = true;
     const { grade, levers, picks, habits, learned } = shift2;
     const was = { grade, levers: [...levers], picks: [...picks], habits: [...habits], learned: { ...learned } };
-    const kept2 = /* @__PURE__ */ new Map();
+    const kept3 = /* @__PURE__ */ new Map();
     r.without = (base) => {
-      const known2 = kept2.get(base) ?? rulesFor({ ...was, levers: was.levers.filter((k) => LEVERS[k]?.base !== base) });
-      kept2.set(base, known2);
+      const known2 = kept3.get(base) ?? rulesFor({ ...was, levers: was.levers.filter((k) => LEVERS[k]?.base !== base) });
+      kept3.set(base, known2);
       return known2;
     };
     return r;
@@ -5196,7 +5244,7 @@
       seen: carried2.seen ?? [],
       habits: carried2.habits ?? {},
       yard: shift2.order[shift2.leg],
-      leg,
+      leg: { ...leg, signs: signsOf(shift2.leg, shift2.order[shift2.leg]) },
       rules,
       brass: brass + rules.brass
     });
@@ -5229,6 +5277,7 @@
     shift2.stage = "choose";
     shift2.rerolls = REROLLS + rulesFor(shift2).deals;
     shift2.passed = [];
+    shift2.more = TICKETS - 1;
     shift2.offer = deal(shift2);
   }
   function promotions(shift2) {
@@ -5260,7 +5309,7 @@
     if (good.length < shift2.offer.length) shift2.offer = deal(shift2, good);
     return true;
   }
-  var CHANCE = { 3: { at: 60, per: -5 }, 2: { at: 32, per: 2 }, 1: { at: 8, per: 3 } };
+  var CHANCE = { 3: { at: 60, per: -9 }, 2: { at: 32, per: 3 }, 1: { at: 8, per: 6 } };
   function mayOffer(shift2, key) {
     const u = UPGRADES[key];
     if (!u || shift2.picks.includes(key)) return false;
@@ -5274,7 +5323,7 @@
   };
   function deal(shift2, keep = []) {
     const seen = shift2.passed;
-    const rng = makeRng(`${shift2.seed}|offer|${shift2.leg}|${seen.length}`);
+    const rng = makeRng(`${shift2.seed}|offer|${shift2.leg}|${shift2.picks.length}|${seen.length}`);
     const out2 = [...keep];
     while (out2.length < OFFERED) {
       const strange = out2.some((k) => !suits(shift2, k));
@@ -5283,8 +5332,8 @@
       const weights2 = open2.map((k) => {
         const c = CHANCE[UPGRADES[k].class];
         const goes = shift2.picks.some((p) => UPGRADES[p].pairs.includes(k) || UPGRADES[k].pairs.includes(p));
-        const alike = open2.filter((o) => UPGRADES[o].class === UPGRADES[k].class).length;
-        return (c.at + c.per * shift2.leg) / alike * (goes ? 1.8 : 1);
+        const alike2 = open2.filter((o) => UPGRADES[o].class === UPGRADES[k].class).length;
+        return (c.at + c.per * shift2.leg) / alike2 * (goes ? 1.8 : 1);
       });
       let at2 = rng() * weights2.reduce((a, b) => a + b, 0);
       let i = 0;
@@ -5306,6 +5355,12 @@
   function take(shift2, key) {
     if (shift2.stage !== "choose" || !shift2.offer.includes(key) || promotions(shift2).length > 0) return false;
     shift2.picks.push(key);
+    if (shift2.more > 0) {
+      shift2.more -= 1;
+      shift2.passed.push(...shift2.offer.filter((k) => k !== key));
+      shift2.offer = deal(shift2);
+      if (shift2.offer.length > 0) return true;
+    }
     shift2.offer = [];
     shift2.stage = "yard";
     return true;
@@ -5317,6 +5372,7 @@
   var CAREER_KEY = "switchyard.career";
   var VERSION = 1;
   var WORST = 1e3;
+  var OLD_YARDS = 6;
   function parse(text) {
     try {
       const got = JSON.parse(text ?? "");
@@ -5357,7 +5413,7 @@
   function readCareer(text) {
     const got = parse(text) ?? {};
     const shifts = count(got.shifts);
-    const yards = count(got.yards, (shifts + 1) * LEGS.length);
+    const yards = count(got.yards, (shifts + 1) * Math.max(OLD_YARDS, LEGS.length));
     const wins = Math.min(shifts, count(got.wins));
     const opened2 = Math.min(asGrade(got.opened), wins);
     const firsts = Array.isArray(got.firsts) ? [...new Set(got.firsts.filter((g) => typeof g === "number" && Number.isInteger(g) && g >= 0 && asGrade(g) === g))].slice(0, wins) : Array.from({ length: Math.max(opened2, wins > 0 ? 1 : 0) }, (_, g) => g);
@@ -5368,7 +5424,7 @@
     return {
       shifts,
       wins,
-      furthest: count(got.furthest, LEGS.length * 5),
+      furthest: count(got.furthest, ALL_WAVES),
       yards,
       tallies,
       firsts,
@@ -5400,9 +5456,11 @@
     const got = parse(text);
     if (!got || got.v !== VERSION || typeof got.seed !== "string" || got.seed.length > 80) return null;
     if (got.stage !== "yard" && got.stage !== "choose") return null;
-    const order = words(got.order).filter((k) => YARD_ORDER.includes(k));
-    const leg = count(got.leg);
-    if (order.length !== LEGS.length || leg >= LEGS.length) return null;
+    const had = words(got.order).filter((k) => YARD_ORDER.includes(k));
+    const at2 = count(got.leg);
+    if (had.length !== LEGS.length && had.length !== OLD_YARDS || at2 >= had.length) return null;
+    const leg = Math.min(at2, LEGS.length - 1);
+    const order = [...had.slice(0, leg), had[at2], ...had.slice(at2 + 1)].slice(0, LEGS.length);
     const learnedIn = got.learned && typeof got.learned === "object" ? got.learned : {};
     const amount = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.min(v, 1e5) : 0;
     const shift2 = {
@@ -5418,7 +5476,8 @@
       used: MACHINE_ORDER.filter((k) => words(got.used).includes(k)),
       offer: [],
       rerolls: count(got.rerolls, REROLLS + 1),
-      paid: count(got.paid, leg),
+      more: got.more === void 0 && got.stage === "choose" ? TICKETS - 1 : count(got.more, TICKETS - 1),
+      paid: Math.max(0, leg - at2 + count(got.paid, at2)),
       passed: words(got.passed).filter((k) => known(UPGRADES, k)),
       waves: count(got.waves, 1e3),
       clean: count(got.clean, LEGS.length),
@@ -5428,7 +5487,7 @@
     if (shift2.grade > 0) shift2.worn = count(got.worn, WORST);
     shift2.offer = words(got.offer).filter((k) => mayOffer(shift2, k)).slice(0, OFFERED);
     if (shift2.stage === "choose" && (shift2.offer.length === 0 || leg === 0)) return null;
-    return shift2.picks.length > shift2.leg ? null : shift2;
+    return shift2.picks.length > shift2.leg * TICKETS ? null : shift2;
   }
   var writeShift = (shift2) => JSON.stringify({ v: VERSION, notches: true, ...shift2 });
 
@@ -5663,14 +5722,14 @@
       cells.find((c) => c.dataset.key === looking)?.scrollIntoView({ block: "nearest" });
     };
     el("#frame-chips").replaceChildren(...LINES.map((l) => {
-      const whole2 = WHOLE.filter((o) => o.line === l.key);
-      const n = whole2.filter((o) => levers.includes(o.key)).length;
-      const can = whole2.some((o) => stateOf(o) === "free");
-      const chip = node("button", `chip${can ? " has-free" : ""}`, "", shape("chip__sign", ...SIGN[l.key]), pips(n, whole2.length));
+      const whole3 = WHOLE.filter((o) => o.line === l.key);
+      const n = whole3.filter((o) => levers.includes(o.key)).length;
+      const can = whole3.some((o) => stateOf(o) === "free");
+      const chip = node("button", `chip${can ? " has-free" : ""}`, "", shape("chip__sign", ...SIGN[l.key]), pips(n, whole3.length));
       chip.type = "button";
       chip.dataset.line = l.key;
-      chip.setAttribute("aria-label", `${l.name}, ${n} of ${whole2.length} bought${can ? ", something to buy" : ""}`);
-      chip.addEventListener("click", () => look((whole2.find((o) => stateOf(o) === "free") ?? whole2[0]).key));
+      chip.setAttribute("aria-label", `${l.name}, ${n} of ${whole3.length} bought${can ? ", something to buy" : ""}`);
+      chip.addEventListener("click", () => look((whole3.find((o) => stateOf(o) === "free") ?? whole3[0]).key));
       chips.push(chip);
       return chip;
     }));
@@ -5815,11 +5874,12 @@
     el("#between-note").textContent = !behind2 ? "" : `${last.name}, with ${behind2.sheds >= behind2.full ? "the sheds untouched" : `the sheds at ${behind2.sheds} of ${behind2.full}`}.${mended}`;
     el("#between-line").replaceChildren(lineMap(shift2));
     const more = promotions(shift2).length;
-    el("#between-ask").textContent = promotion ? `Your ${CREW[promotion.kind].toLowerCase()} crew are ${RANKS[promotion.rank].toLowerCase()} now` : "Choose one ticket for the rest of the shift";
+    el("#between-ask").textContent = promotion ? `Your ${CREW[promotion.kind].toLowerCase()} crew are ${RANKS[promotion.rank].toLowerCase()} now` : `Choose ticket ${TICKETS - shift2.more} of ${TICKETS} for the whole shift`;
     const aside = document.createElement("span");
     aside.className = "between__idea";
     aside.textContent = promotion ? "" : ` ${next2.idea}`;
-    el("#between-step").replaceChildren(promotion ? `Choose what they are good at${more > 1 ? `. ${more - 1} more to come` : ""}` : `Next: ${next2.name}.${engineWord(shift2.leg, shift2.order[shift2.leg])}${hard ? ` Sheds start at ${shedsAt(shift2)}.` : ""}`, aside);
+    const turn = node("span", "between__turn", promotion ? "" : turnWord(shift2.leg));
+    el("#between-step").replaceChildren(promotion ? `Choose what they are good at${more > 1 ? `. ${more - 1} more to come` : ""}` : `Next: ${next2.name}.`, turn, promotion ? "" : `${engineWord(shift2.leg, shift2.order[shift2.leg])}${hard ? ` Sheds start at ${shedsAt(shift2)}.` : ""}`, aside);
     const list = promotion ? promotion.options.map((h) => habitTicket(promotion, h.key)) : shift2.offer.map((k) => upgradeTicket(shift2, k));
     const take2 = el("#between-take");
     const reroll2 = el("#between-reroll");
@@ -5836,7 +5896,7 @@
       }
       take2.disabled = !picked;
       const name2 = picked ? promotion ? CREW_HABITS[picked].name : UPGRADES[picked].name : "";
-      take2.textContent = !picked ? promotion ? "Choose one of the two" : "Choose a ticket" : promotion ? `Take ${name2}` : `Take it to ${next2.name}`;
+      take2.textContent = !picked ? promotion ? "Choose one of the two" : "Choose a ticket" : promotion || shift2.more > 0 ? `Take ${name2}` : `Take it to ${next2.name}`;
     };
     const tickets = list.map((t) => ticket2(t, (key) => {
       picked = key;
@@ -5941,14 +6001,14 @@
     input.addEventListener("change", () => choose2(i));
     return node("label", "grade", "", input, node("span", "", name2, ...open2 ? [] : [node("small", "", `Win a ${GRADES[i - 1].name}`)]));
   }
-  function paintDepot({ shift: shift2, shifts, wins, furthest, purse: purse2, busy, opened: opened2, grade, choose: choose2 }) {
+  function paintDepot({ shift: shift2, shifts, wins, furthest, purse: purse2, busy, opened: opened2, grade, choose: choose2, at: at2 }) {
     const yard2 = shift2 ? shift2.order[shift2.leg] : "hairpin";
     const hero = yardMap(yard2, true, 1.3);
     hero.className = "depot__view";
     el("#depot-view").replaceChildren(hero);
     el("#depot-line").replaceChildren(lineMap(shift2));
     el("#depot-go").textContent = shift2 ? `Carry on in yard ${shift2.leg + 1}` : opened2 > 0 ? `Start a ${GRADES[grade].name}` : shifts > 0 ? "Start a new shift" : "Start your first shift";
-    el("#depot-say").textContent = shift2 ? `Next is ${YARDS[yard2].name}. ${shift2.stage === "choose" ? "A ticket is waiting for you first." : "The yard starts from its first wave."}` : `Hold ${LEGS.length} yards in a row, five waves in each. After every yard you choose a ticket that helps you, and your crews get better as they work.`;
+    el("#depot-say").textContent = shift2 && at2 !== null ? `You are in ${YARDS[yard2].name}, at wave ${at2} of ${LEGS[shift2.leg].waves}. The yard is saved as you left it.` : shift2 ? `Next is ${YARDS[yard2].name}. ${shift2.stage === "choose" ? "You have tickets to choose first." : ""}`.trim() : `Hold ${LEGS.length} yards in a row, ${LEGS[0].waves} waves in each. After every yard you choose ${TICKETS} tickets that help you, and your crews get better as they work.`;
     const picker = el("#depot-grades");
     picker.hidden = Boolean(shift2) || opened2 === 0;
     picker.querySelectorAll("label").forEach((n) => n.remove());
@@ -5958,9 +6018,55 @@
     const { text, free } = purseSay(purse2);
     el("#depot-levers").textContent = text;
     el("#depot-frame").classList.toggle("has-free", free);
-    const best2 = shifts === 0 ? "" : `${shifts} ${shifts === 1 ? "shift" : "shifts"}, ${wins} won. Furthest: ${furthest} of ${LEGS.length * 5} waves.${opened2 === 0 ? ` Win one to open the ${GRADES[1].name}, which is harder.` : ""}`;
+    const best2 = shifts === 0 ? "" : `${shifts} ${shifts === 1 ? "shift" : "shifts"}, ${wins} won. Furthest: ${furthest} of ${ALL_WAVES} waves.${opened2 === 0 ? ` Win one to open the ${GRADES[1].name}, which is harder.` : ""}`;
     el("#depot-best").textContent = best2;
     el("#depot-note").textContent = busy ? "Going to another yard ends the one you are in." : "Clear as many waves as you can, without tickets or levers. Each yard keeps its own best.";
+  }
+
+  // src/yardsave.ts
+  var YARD_KEY = "switchyard.yard-now";
+  var VERSION2 = 1;
+  var NEVER = -1e9;
+  var worthKeeping = (state2) => state2.leg !== null && state2.phase !== "over" && (state2.machines.length > 0 || state2.wave > 1 || state2.phase === "wave");
+  function writeYard(state2, openedWith2) {
+    const { rules: _rules, leg: _leg, ...rest } = state2;
+    return JSON.stringify({ v: VERSION2, levers: openedWith2, state: rest }, (_, v) => v === -Infinity ? NEVER : v);
+  }
+  var isLoose = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  var alike = (a, b) => typeof a === typeof b && Array.isArray(a) === Array.isArray(b) && a === null === (b === null);
+  var MAYBE = { sinceOut: "number", emptyAt: "number", opens: "object" };
+  function whole2(got, fresh2) {
+    for (const key of Object.keys(fresh2)) {
+      if (key === "rules" || key === "leg" || key === "selected" || key === "placing" || key === "reading" || key === "inspecting") continue;
+      const kind = MAYBE[key];
+      if (kind ? got[key] !== null && typeof got[key] !== kind : !alike(got[key], fresh2[key])) return false;
+    }
+    return true;
+  }
+  function readYard(text, shift2) {
+    if (!text || shift2.stage !== "yard") return null;
+    try {
+      const got = JSON.parse(text);
+      if (!isLoose(got) || got.v !== VERSION2 || !isLoose(got.state) || !Array.isArray(got.levers)) return null;
+      const levers = trueLevers(got.levers.filter((k) => typeof k === "string" && shift2.levers.includes(k)), Infinity);
+      const fresh2 = openLeg({ ...shift2, levers });
+      const was = got.state;
+      if (!whole2(was, fresh2) || was.seed !== fresh2.seed || was.yard !== fresh2.yard) return null;
+      const state2 = { ...fresh2, ...was, rules: fresh2.rules, leg: fresh2.leg, paused: true, selected: null, placing: null, reading: null, inspecting: null };
+      if (!sound(state2)) return null;
+      const trial = structuredClone({ ...state2, rules: null });
+      const running = { ...trial, rules: fresh2.rules, paused: false };
+      for (let i = 0; i < 20; i += 1) step(running, 0.05);
+      return sound(running) ? { state: state2, openedWith: levers } : null;
+    } catch {
+      return null;
+    }
+  }
+  function sound(state2) {
+    const { waves } = state2.leg;
+    const cells = new Set(fieldOf(state2.yard).plots().map(({ col, row }) => `${col},${row}`));
+    const stands2 = state2.machines.map(({ cell }) => `${cell.col},${cell.row}`);
+    return (state2.phase === "wave" || state2.phase === "rest") && Number.isInteger(state2.wave) && state2.wave >= 1 && state2.wave <= waves && Number.isFinite(state2.brass) && state2.brass >= 0 && state2.condition > 0 && state2.condition <= state2.rules.sheds && state2.elapsed >= 0 && state2.phase === "wave" === state2.trains.length > 0 && state2.trains.every((t) => t.n >= 1 && t.n <= waves && Array.isArray(t.spawns) && t.spawns.every((s) => s.key in WAGONS)) && state2.machines.every((m) => m.key in MACHINES && m.level >= 1 && m.level <= MAX_LEVEL) && new Set(stands2).size === stands2.length && stands2.every((s) => cells.has(s)) && state2.wagons.every((w) => w.key in WAGONS && Number.isFinite(w.hp) && Number.isFinite(w.dist) && Array.isArray(w.heldBy));
   }
 
   // src/sound/kit.ts
@@ -6903,7 +7009,7 @@
     { text: "Brass is your money. You get it for wrecking wagons and clearing waves. Tap a machine to raise its level. At level 3 you choose what it becomes.", target: "#hud-brass" },
     { text: "You can also tell most machines which wagon to aim at. Tap a machine to choose. Try the weakest wagon for a drag shoe, and the heaviest for a crane.", target: ".yard" },
     { text: "Waves come by themselves, and this says when. The first one waits for your first machine. Tap to send a wave sooner: from the second on, that pays extra.", target: "#send" },
-    { text: "The depot is where a shift starts and where you can pick a single yard. A shift waits for you there between yards.", target: "#yards-btn" }
+    { text: "The depot is where a shift starts and where you can pick a single yard. Your shift is saved as you play, so you can leave at any time.", target: "#yards-btn" }
   ];
   var pageUp = () => !depot.hidden || !between.hidden || !end.hidden || !frames.hidden;
   var pausedBefore = false;
@@ -6955,11 +7061,21 @@
   function keepShift() {
     const going = shift && (shift.stage === "yard" || shift.stage === "choose") ? shift : null;
     writeStore(SHIFT_KEY, going ? writeShift(going) : "");
+    if (going?.stage !== "yard") writeStore(YARD_KEY, "");
   }
+  var openedWith = [];
+  var KEEP_EVERY = 3e3;
+  var kept2 = 0;
+  function keepYard() {
+    kept2 = performance.now();
+    if (begun && !settled && shift?.stage === "yard" && worthKeeping(state)) writeStore(YARD_KEY, writeYard(state, openedWith));
+  }
+  var leftYard = () => shift ? readYard(readStore(YARD_KEY, ""), shift) : null;
   var learnedNow = (key) => (shift?.learned[key] ?? 0) + (settled ? 0 : state.tally.learned[key]);
   function startShift() {
     const given = new URLSearchParams(location.search).get("seed");
     shift = newShift(given ? `${given}|${career.shifts}` : Date.now().toString(36), career.shifts === 0, career.levers, gradeNow());
+    writeStore(YARD_KEY, "");
     enterYard();
   }
   function listen() {
@@ -6971,17 +7087,21 @@
   function opening({ grade, leg }) {
     const { name: name2, idea } = YARDS[state.yard];
     if (grade > 0 && leg === 0) return `${GRADES[grade].name}: ${shortOf(grade)}.`;
-    const warning = engineWord(leg, state.yard, false);
-    if (warning) return warning.trim();
     return `${name2}. ${state.rules.lamp > 0 ? "Your first machine here carries the lamp." : idea}`;
   }
   function enterYard() {
     if (!shift) return;
     shiftLeg = shift.leg;
     settled = false;
-    Object.assign(state, openLeg(shift, { seen: state.seen, habits: state.habits, run: state.run + 1 }));
-    state.hint = opening(shift);
-    pausedBefore = false;
+    const left = leftYard();
+    const run = state.run + 1;
+    openedWith = left ? left.openedWith : [...shift.levers];
+    if (left) Object.assign(state, left.state, { habits: state.habits, run, hint: `You are back at wave ${left.state.wave}. Press play when you are ready.` });
+    else {
+      Object.assign(state, openLeg(shift, { seen: state.seen, habits: state.habits, run }));
+      state.hint = opening(shift);
+    }
+    pausedBefore = left !== null;
     listen();
     keepShift();
     turnTo(null);
@@ -7055,7 +7175,10 @@
       take: (key) => {
         if (!take(going, key)) return;
         chime("upgrade");
-        enterYard();
+        if (going.stage === "yard") return enterYard();
+        keepShift();
+        showChoices();
+        el("#between-ask").focus({ preventScroll: true });
       },
       reroll: () => {
         if (!reroll(going)) return;
@@ -7080,7 +7203,8 @@
       purse: purseNow(),
       opened: openedBy(career),
       grade: gradeNow(),
-      busy: busy && begun,
+      busy: busy && begun && !state.leg,
+      at: going?.stage !== "yard" ? null : begun && state.leg && !settled ? busy ? state.wave : null : leftYard()?.state.wave ?? null,
       choose: (grade) => {
         wished = grade;
         page();
@@ -7182,6 +7306,7 @@
   }
   function goTo(key) {
     const same2 = begun && !state.leg && key === state.yard;
+    keepYard();
     begun = true;
     if (!same2) {
       best = bestOf(key);
@@ -7464,6 +7589,7 @@
     render(ctx, state, reduced, { ...board, hover, nextRange: nextRange() });
     sway();
     paint();
+    if (now - kept2 > KEEP_EVERY) keepYard();
     requestAnimationFrame((t) => frame(t, last));
   }
   var board = fit();
@@ -7479,6 +7605,7 @@
   });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
+      keepYard();
       mixer.clear();
       watch = null;
       engine?.hush();
@@ -7494,6 +7621,7 @@
       engine?.open();
     }
   });
+  window.addEventListener("pagehide", keepYard);
   buildPalette();
   buildAims();
   buildLedger();

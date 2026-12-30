@@ -7,7 +7,7 @@ import { CREW_HABITS, RANKS, progress, rankOf } from './crews.ts';
 import { GRADES, TOP_GRADE, rulesOf } from './grades.ts';
 import { leverList, purseSay } from './frame.ts';
 import { EDGE, machinePicture, scenePicture, yardMap } from './pictures.ts';
-import { LEGS, engineWord, goesWith, promotions, shedsAt } from './shift.ts';
+import { ALL_WAVES, LEGS, TICKETS, engineWord, goesWith, promotions, shedsAt, turnWord } from './shift.ts';
 import { CLASS_NAMES, UPGRADES } from './upgrades.ts';
 import { YARDS } from './yards.ts';
 import type { Purse } from './frame.ts';
@@ -36,7 +36,7 @@ export function svg(tag: string, attrs: Record<string, string | number>, ...chil
 /** The plural a crew goes by. */
 export const CREW: Record<MachineKey, string> = { shoe: 'Drag shoes', crane: 'Cranes', brake: 'Brakes', caps: 'Rail caps' };
 
-// ---- the line: six stations on one track
+// ---- the line: a station for each yard, on one track
 
 /** How the shift stands, as a stretch of line with a station for each yard. */
 export function lineMap(shift: Shift | null, lost = false): HTMLElement {
@@ -129,11 +129,13 @@ export function paintChoices(shift: Shift, behind: Behind | null, on: Choices): 
   el('#between-line').replaceChildren(lineMap(shift));
 
   const more = promotions(shift).length;
-  el('#between-ask').textContent = promotion ? `Your ${CREW[promotion.kind].toLowerCase()} crew are ${RANKS[promotion.rank].toLowerCase()} now` : 'Choose one ticket for the rest of the shift';
+  el('#between-ask').textContent = promotion ? `Your ${CREW[promotion.kind].toLowerCase()} crew are ${RANKS[promotion.rank].toLowerCase()} now` : `Choose ticket ${TICKETS - shift.more} of ${TICKETS} for the whole shift`;
   const aside = document.createElement('span');
   aside.className = 'between__idea';
   aside.textContent = promotion ? '' : ` ${next.idea}`;
-  el('#between-step').replaceChildren(promotion ? `Choose what they are good at${more > 1 ? `. ${more - 1} more to come` : ''}` : `Next: ${next.name}.${engineWord(shift.leg, shift.order[shift.leg])}${hard ? ` Sheds start at ${shedsAt(shift)}.` : ''}`, aside);
+  // What is new in the yard is said again in the yard itself, so a short screen may leave it out here.
+  const turn = node('span', 'between__turn', promotion ? '' : turnWord(shift.leg));
+  el('#between-step').replaceChildren(promotion ? `Choose what they are good at${more > 1 ? `. ${more - 1} more to come` : ''}` : `Next: ${next.name}.`, turn, promotion ? '' : `${engineWord(shift.leg, shift.order[shift.leg])}${hard ? ` Sheds start at ${shedsAt(shift)}.` : ''}`, aside);
   const list = promotion ? promotion.options.map((h) => habitTicket(promotion, h.key)) : shift.offer.map((k) => upgradeTicket(shift, k));
   const take = el<HTMLButtonElement>('#between-take');
   const reroll = el<HTMLButtonElement>('#between-reroll');
@@ -150,7 +152,7 @@ export function paintChoices(shift: Shift, behind: Behind | null, on: Choices): 
     }
     take.disabled = !picked;
     const name = picked ? (promotion ? CREW_HABITS[picked].name : UPGRADES[picked].name) : '';
-    take.textContent = !picked ? (promotion ? 'Choose one of the two' : 'Choose a ticket') : promotion ? `Take ${name}` : `Take it to ${next.name}`;
+    take.textContent = !picked ? (promotion ? 'Choose one of the two' : 'Choose a ticket') : promotion || shift.more > 0 ? `Take ${name}` : `Take it to ${next.name}`;
   };
   const tickets = list.map((t) => ticket(t, (key) => { picked = key; paint(); }, go));
   const row = el('#between-tickets');
@@ -290,6 +292,8 @@ export interface DepotPage {
   choose: (grade: number) => void;
   /** A single yard is being played: starting a shift ends it. */
   busy: boolean;
+  /** The wave the yard of the shift was left at, or null if it has not begun. */
+  at: number | null;
 }
 
 /** One grade to choose: a radio button with its name as the label. */
@@ -299,16 +303,17 @@ function gradeChoice(i: number, name: string, open: boolean, on: boolean, choose
   return node('label', 'grade', '', input, node('span', '', name, ...(open ? [] : [node('small', '', `Win a ${GRADES[i - 1].name}`)])));
 }
 
-export function paintDepot({ shift, shifts, wins, furthest, purse, busy, opened, grade, choose }: DepotPage): void {
+export function paintDepot({ shift, shifts, wins, furthest, purse, busy, opened, grade, choose, at }: DepotPage): void {
   const yard = shift ? shift.order[shift.leg] : 'hairpin';
   const hero = yardMap(yard, true, 1.3);
   hero.className = 'depot__view';
   el('#depot-view').replaceChildren(hero);
   el('#depot-line').replaceChildren(lineMap(shift));
   el('#depot-go').textContent = shift ? `Carry on in yard ${shift.leg + 1}` : opened > 0 ? `Start a ${GRADES[grade].name}` : shifts > 0 ? 'Start a new shift' : 'Start your first shift';
-  el('#depot-say').textContent = shift
-    ? `Next is ${YARDS[yard].name}. ${shift.stage === 'choose' ? 'A ticket is waiting for you first.' : 'The yard starts from its first wave.'}`
-    : `Hold ${LEGS.length} yards in a row, five waves in each. After every yard you choose a ticket that helps you, and your crews get better as they work.`;
+  el('#depot-say').textContent = shift && at !== null
+    ? `You are in ${YARDS[yard].name}, at wave ${at} of ${LEGS[shift.leg].waves}. The yard is saved as you left it.`
+    : shift ? `Next is ${YARDS[yard].name}. ${shift.stage === 'choose' ? 'You have tickets to choose first.' : ''}`.trim()
+    : `Hold ${LEGS.length} yards in a row, ${LEGS[0].waves} waves in each. After every yard you choose ${TICKETS} tickets that help you, and your crews get better as they work.`;
   const picker = el('#depot-grades');
   picker.hidden = Boolean(shift) || opened === 0;
   picker.querySelectorAll('label').forEach((n) => n.remove());
@@ -318,7 +323,7 @@ export function paintDepot({ shift, shifts, wins, furthest, purse, busy, opened,
   const { text, free } = purseSay(purse);
   el('#depot-levers').textContent = text;
   el('#depot-frame').classList.toggle('has-free', free);
-  const best = shifts === 0 ? '' : `${shifts} ${shifts === 1 ? 'shift' : 'shifts'}, ${wins} won. Furthest: ${furthest} of ${LEGS.length * 5} waves.${opened === 0 ? ` Win one to open the ${GRADES[1].name}, which is harder.` : ''}`;
+  const best = shifts === 0 ? '' : `${shifts} ${shifts === 1 ? 'shift' : 'shifts'}, ${wins} won. Furthest: ${furthest} of ${ALL_WAVES} waves.${opened === 0 ? ` Win one to open the ${GRADES[1].name}, which is harder.` : ''}`;
   el('#depot-best').textContent = best;
   el('#depot-note').textContent = busy ? 'Going to another yard ends the one you are in.' : 'Clear as many waves as you can, without tickets or levers. Each yard keeps its own best.';
 }

@@ -215,18 +215,18 @@ const LIST: Upgrade[] = [
   // ---- brass and sheds
   {
     key: 'dealer', name: 'Scrap dealer', class: 3, kind: null, pairs: ['advance', 'apprentice'],
-    text: 'When you scrap a machine you get all its brass back. Each cleared wave pays 8 brass more.',
-    apply: (r) => { r.refund = 1; r.wavePay += 8; },
+    text: 'When you scrap a machine you get all its brass back. Each cleared wave pays 4 brass more.',
+    apply: (r) => { r.refund = 1; r.wavePay += 4; },
   },
   {
     key: 'overtime', name: 'Overtime', class: 3, kind: null, pairs: ['strongbox', 'fitters'],
-    text: 'Sending a wave early pays twice as much. The countdown and the bonus last 15 seconds longer.',
-    apply: (r) => { r.early += 1; r.earlySeconds += 15; },
+    text: 'Sending a wave early pays twice as much. The countdown and the bonus last 8 seconds longer.',
+    apply: (r) => { r.early += 1; r.earlySeconds += 8; },
   },
   {
     key: 'strongbox', name: 'Strongbox', class: 2, kind: null, pairs: ['overtime', 'dealer'],
-    text: 'Each cleared wave pays you 15% of the brass you have, 60 at most, plus 6 more.',
-    apply: (r) => { r.interest = 0.15; r.interestMax = 60; r.wavePay += 6; },
+    text: 'Each cleared wave pays you 8% of the brass you have, 30 at most, plus 3 more.',
+    apply: (r) => { r.interest = 0.08; r.interestMax = 30; r.wavePay += 3; },
   },
   {
     key: 'advance', name: 'Wages in advance', class: 3, kind: null, pairs: ['apprentice', 'dealer', 'fitters'],
@@ -235,8 +235,8 @@ const LIST: Upgrade[] = [
   },
   {
     key: 'fitters', name: 'Shed fitters', class: 3, kind: null, pairs: ['advance', 'overtime'],
-    text: 'The sheds get 8 strength back after every cleared wave.',
-    apply: (r) => { r.mend += 8; },
+    text: 'The sheds get 4 strength back after every cleared wave.',
+    apply: (r) => { r.mend += 4; },
   },
   {
     key: 'buffers', name: 'New buffer stops', class: 2, kind: null, pairs: ['advance', 'overtime'],

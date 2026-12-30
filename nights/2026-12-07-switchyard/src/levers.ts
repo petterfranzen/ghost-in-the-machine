@@ -41,10 +41,10 @@ export const FRAME = {
 
 /** What each thing pays. */
 export const PAYS = {
-  held: 1,
+  held: 2,
   /** For a yard that was lost, once this many of its waves were cleared. */
   lost: 1,
-  lostAfter: 3,
+  lostAfter: 6,
   /** The first shift ever won on each turn. These are paid on top of `FRAME.yards`. */
   firstWin: 2,
 };
@@ -119,8 +119,8 @@ const LIST: Lever[] = ([
 
   { key: 'whistle', line: 'express', at: 0, costs: [1], sums: [[1]], unit: 'x2', name: 'Whistle up', text: 'Sending a wave early pays twice as much. You get half at once, and half when the wave is cleared, if no wagon got through before then.', apply: (r) => { r.early += 1; r.stake += 1; } },
   { key: 'steam', line: 'express', at: 1, costs: SMALL, sums: [[12], [16], [20]], unit: '+{0}%', needs: ['whistle'], name: 'Full steam', text: `After you send a wave early, every machine works {0}% faster for 12 seconds. ${NO_GAIN}`, apply: (r, n) => { r.rush += n / 100; } },
-  { key: 'swept', line: 'express', at: 1, costs: SMALL, sums: [[4], [6], [8]], unit: '+{0}', needs: ['whistle'], name: 'Swept platforms', text: 'Every wave you send early gives the sheds {0} strength back.', apply: (r, n) => { r.sweep += n; } },
-  { key: 'latefare', line: 'express', at: 2, costs: SMALL, sums: [[10], [13], [15]], unit: '+{0} s', needs: ['steam', 'swept'], name: 'Late fare', text: 'The countdown to each wave is {0} seconds longer, and the bonus for sending early lasts as long.', apply: (r, n) => { r.earlySeconds += n; } },
+  { key: 'swept', line: 'express', at: 1, costs: SMALL, sums: [[2], [3], [4]], unit: '+{0}', needs: ['whistle'], name: 'Swept platforms', text: 'Every wave you send early gives the sheds {0} strength back.', apply: (r, n) => { r.sweep += n; } },
+  { key: 'latefare', line: 'express', at: 2, costs: SMALL, sums: [[5], [6], [8]], unit: '+{0} s', needs: ['steam', 'swept'], name: 'Late fare', text: 'The countdown to each wave is {0} seconds longer, and the bonus for sending early lasts as long.', apply: (r, n) => { r.earlySeconds += n; } },
   { key: 'head', line: 'express', at: 3, costs: DEEP, sums: [[3, 9], [3.5, 10.5], [4, 12]], unit: '+{1}%', needs: ['latefare'], name: 'Head of steam', text: `Machines work {0}% faster for every wave in a row you send early in a yard, {1}% at most. ${NO_GAIN}`, apply: (r, n) => { r.head += n / 100; } },
   {
     key: 'nonstop', line: 'express', at: 3, costs: END, sums: [[10, 18, 3], [15, 20, 4], [20, 22, 5], [25, 24, 5]], from: [0, RUSH_SECONDS, 0], unit: '+{0}%', needs: ['latefare'], name: 'Non-stop', text: `After you send a wave early, machines work another {0}% faster, for {1} seconds. ${NO_GAIN}`, but: 'Machines work {2}% slower all the time, also during those seconds.',
@@ -149,7 +149,7 @@ const LIST: Lever[] = ([
 
   { key: 'sandbags', line: 'signals', at: 0, costs: [1], sums: [[1]], unit: '\u2212{0}', name: 'Sandbags', text: 'Each wagon that gets through does {0} less damage to the sheds.', apply: (r) => { r.padding += 1; } },
   { key: 'sprags', line: 'signals', at: 1, costs: SMALL, sums: [[0.2], [0.25], [0.3]], unit: '+{0}', needs: ['sandbags'], name: 'Long arms', text: 'Brakes reach {0} squares further.', apply: (r, n) => { r.kind.brake.reach += n; } },
-  { key: 'nightshift', line: 'signals', at: 1, costs: [2, 3], sums: [[2], [3]], unit: '+{0}', needs: ['sandbags'], name: 'Night shift', text: 'The sheds get {0} strength back after every cleared wave.', apply: (r, n) => { r.mend += n; } },
+  { key: 'nightshift', line: 'signals', at: 1, costs: [2, 3], sums: [[1], [2]], unit: '+{0}', needs: ['sandbags'], name: 'Night shift', text: 'The sheds get {0} strength back after every cleared wave.', apply: (r, n) => { r.mend += n; } },
   { key: 'redlight', line: 'signals', at: 2, costs: SMALL, sums: [[2], [3], [4]], unit: '{0} s', needs: ['sprags', 'nightshift'], name: 'Red light', text: 'Once in each wave, when a wagon comes close to the sheds, all wagons stop. They stand still for {0} seconds.', apply: (r, n) => { r.signal += n; } },
   {
     key: 'slow', line: 'signals', at: 3, costs: END, sums: [[4, 3], [6, 4], [7, 5], [8, 6]], unit: '\u2212{0}%', needs: ['redlight'], name: 'Slow orders', text: 'All wagons roll {0}% slower.', but: 'Machines do {1}% less damage.',
@@ -229,8 +229,8 @@ export const putBack = (thrown: string[], key: string): string[] =>
 export const trueLevers = (list: string[], tallies: number): string[] =>
   LEVER_ORDER.filter((k) => list.includes(k)).reduce<string[]>((thrown, k) => throwLever(thrown, k, tallies), []);
 
-/** What the yards someone has held pay. */
-export const talliesFor = (yards: number): number => Math.min(FRAME.yards, yards * PAYS.held);
+/** What yards paid when a shift was six short ones: one each. */
+export const talliesFor = (yards: number): number => Math.min(FRAME.yards, yards);
 
 /** Before there were tallies, a lever was earned at each of these many yards. */
 const EARNED_AT = [1, 3, 6, 10, 15, 21, 28, 36];

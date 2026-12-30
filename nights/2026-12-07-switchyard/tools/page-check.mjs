@@ -23,7 +23,7 @@ const pass = (ok, what) => { failed += Number(!ok); console.log((ok ? 'ok   ' : 
 
 /** A shift with a ticket to take before its second yard. */
 const CHOOSING = {
-  v: 1, seed: 'x', levers: [], order: YARD_ORDER, leg: 1, stage: 'choose', picks: [],
+  v: 1, seed: 'x', levers: [], order: YARD_ORDER, leg: 1, stage: 'choose', more: 0, picks: [],
   learned: { shoe: 0, crane: 0, brake: 0, caps: 0 }, habits: [], used: ['shoe'], offer: ['skip', 'racks', 'longbeams'], rerolls: 1, waves: 5, clean: 0,
 };
 
@@ -104,7 +104,7 @@ async function check(width, height) {
   await tab.click('#yards-btn');
   await tab.click('#depot-go');
   await tab.clock.runFor(2000);
-  pass(await tab.isHidden('#end') && (await text('#hud-best')) === '1/6', `${at}a new shift is not covered by the end of the old one`);
+  pass(await tab.isHidden('#end') && (await text('#hud-best')) === '1/4', `${at}a new shift is not covered by the end of the old one`);
 
   // Tab and Shift+Tab stay on what lies on top.
   const inside = async (sel, key, times) => {
@@ -162,7 +162,7 @@ async function tickets(width, height) {
     await tab.evaluate((shift) => {
       localStorage.setItem('switchyard.career', JSON.stringify({ v: 1, notches: true, shifts: 2, wins: 0, furthest: 14, yards: 7, tallies: 9, firsts: [], levers: ['whistle', 'coupled', 'steam', 'sanded'] }));
       localStorage.setItem('switchyard.shift', JSON.stringify(shift));
-    }, { ...CHOOSING, leg: 5, offer });
+    }, { ...CHOOSING, order: YARD_ORDER.slice(0, 4), leg: 3, offer });
     await tab.reload();
     await tab.click('#depot-go');
     hid.push(...await tab.evaluate(() => {

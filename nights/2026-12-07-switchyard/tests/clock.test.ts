@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { EARLY_BASE, EARLY_PER, EARLY_SECONDS, FIRST_SECONDS, OPEN_SECONDS, gapAfter } from '../src/config.ts';
+import { EARLY_BASE, EARLY_PER, FIRST_SECONDS, LEG_SECONDS, OPEN_SECONDS, gapAfter, legGapAfter } from '../src/config.ts';
 import { fieldOf } from '../src/field.ts';
 import { choose, letGo, reread, tapCell } from '../src/input.ts';
 import { readShift } from '../src/save.ts';
@@ -89,7 +89,7 @@ test('a wave nobody sends comes when the clock runs out, just as sending it pays
     if (state.trains.length === 1) {
       assert.ok(earlyBonus(state) <= last, 'it only falls');
       last = earlyBonus(state);
-      assert.ok(Math.abs((untilNext(state) as number) - (EARLY_SECONDS - (state.sinceOut as number))) < 1e-9);
+      assert.ok(Math.abs((untilNext(state) as number) - (LEG_SECONDS - (state.sinceOut as number))) < 1e-9);
     }
     step(state, DT);
   }
@@ -116,15 +116,15 @@ test('a wave that comes by itself sets off no lever that asks for an early one',
 });
 
 test('empty rails bring the next wave near, soonest after the first ones', () => {
-  for (let n = 1; n < 12; n += 1) assert.ok(gapAfter(n) <= gapAfter(n + 1) && gapAfter(n) >= 3 && gapAfter(n) <= 8);
+  for (let n = 1; n < 12; n += 1) assert.ok(gapAfter(n) <= gapAfter(n + 1) && gapAfter(n) >= 3 && gapAfter(n) <= 8 && legGapAfter(n) <= gapAfter(n));
   const state = rolling();
   run(state, 2);
   clear(state);
-  assert.ok(Math.abs((untilNext(state) as number) - gapAfter(1)) < 0.05);
-  assert.ok(until(state, () => state.phase === 'wave') <= gapAfter(1) + 0.1);
+  assert.ok(Math.abs((untilNext(state) as number) - legGapAfter(1)) < 0.05);
+  assert.ok(until(state, () => state.phase === 'wave') <= legGapAfter(1) + 0.1);
   // Near the end of the clock it is the clock that counts, and never more than it.
   const late = rolling();
-  late.sinceOut = EARLY_SECONDS - 1;
+  late.sinceOut = LEG_SECONDS - 1;
   clear(late);
   assert.ok((untilNext(late) as number) <= 1);
 });
@@ -132,7 +132,7 @@ test('empty rails bring the next wave near, soonest after the first ones', () =>
 test('empty rails never make an early wave pay more, and a wave dragged out pays less', () => {
   const most = EARLY_BASE + EARLY_PER * 2;
   for (const levers of [[], ['whistle', 'latefare']]) {
-    for (const at of [0, 3, 10, 20, 27]) {
+    for (const at of [0, 3, 6, 10, 13]) {
       const state = rolling(levers);
       const { earlySeconds } = state.rules;
       state.sinceOut = at;
@@ -146,14 +146,14 @@ test('empty rails never make an early wave pay more, and a wave dragged out pays
         step(state, DT);
       }
       assert.ok(last < 0.02 + DT / 3, 'it runs out as the wave comes');
-      if (levers.length === 0) assert.ok(before * most <= most * (1 - at / EARLY_SECONDS) + 1e-9);
+      if (levers.length === 0) assert.ok(before * most <= most * (1 - at / LEG_SECONDS) + 1e-9);
     }
   }
 });
 
 test('Late fare gives more seconds before the wave comes, on full rails and empty', () => {
   const [plain, fare] = [rolling(), rolling(['whistle', 'latefare'])];
-  assert.ok((untilNext(fare) as number) > (untilNext(plain) as number) + 9);
+  assert.ok((untilNext(fare) as number) > (untilNext(plain) as number) + 4);
   clear(plain);
   clear(fare);
   assert.ok((untilNext(fare) as number) > (untilNext(plain) as number));
@@ -252,8 +252,8 @@ test('Late fare gives its seconds after empty rails too, all of them', () => {
     clear(state);
     return untilNext(state) as number;
   };
-  const extra = rolling(['latefare']).rules.earlySeconds - EARLY_SECONDS;
-  assert.ok(extra >= 10);
+  const extra = rolling(['latefare']).rules.earlySeconds - LEG_SECONDS;
+  assert.ok(extra >= 5);
   assert.ok(Math.abs(wait(['latefare']) - wait([]) - extra) < 1e-6);
 });
 

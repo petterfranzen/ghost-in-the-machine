@@ -6,7 +6,7 @@ import type { MachineKey } from './types.ts';
 
 export const RANKS = ['Hands', 'Fitters', 'Foremen', 'Masters'] as const;
 /** What a crew has to have learned for each rank after the first. */
-export const RANK_AT = [0, 45, 130, 260] as const;
+export const RANK_AT = [0, 90, 250, 500] as const;
 /** The rank that brings the same for every crew: a head start in each yard. */
 export const FOREMAN = 2;
 

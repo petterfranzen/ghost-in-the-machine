@@ -16,7 +16,7 @@ import { crewList, el, gradeList, kitList, node, paintChoices, paintDepot, paint
 import { leverList, lookAt, paintLines, paintPaid, suggested, swing, swipeLines } from './frame.ts';
 import { ranWith, report } from './gave.ts';
 import type { Gift } from './gave.ts';
-import { LEGS, closeLeg, engineWord, newShift, openLeg, promote, reroll, shedsAt, take } from './shift.ts';
+import { LEGS, closeLeg, newShift, openLeg, promote, reroll, shedsAt, take } from './shift.ts';
 import { RANKS, rankOf } from './crews.ts';
 import { isWide } from './view.ts';
 import { allSent, canEvolve, canSend, costOf, earlyBonus, earlyShare, evolve, evolveCost, machineById, news as sayNews, newGame, nextRun, nextWave, noRoom, openYard, scrap, scrapValue, sendWave, setAim, stakeOf, statsOf, sureOfNext, untilNext, upgrade, upgradeCostFor, wagonsLeft, wordsOf } from './state.ts';
@@ -24,6 +24,8 @@ import type { GameState } from './state.ts';
 import type { Paid, Purse } from './frame.ts';
 import type { Shift } from './shift.ts';
 import { engineAlone, step } from './update.ts';
+import type { Left } from './yardsave.ts';
+import { YARD_KEY, readYard, worthKeeping, writeYard } from './yardsave.ts';
 import { YARDS, YARD_ORDER } from './yards.ts';
 import type { Aim, Cell, MachineKey, SpecKey, WagonKey, YardKey } from './types.ts';
 import { Watch } from './sound/cues.ts';
@@ -577,7 +579,7 @@ const TOUR: { text: string; target: string | null }[] = [
   { text: 'Brass is your money. You get it for wrecking wagons and clearing waves. Tap a machine to raise its level. At level 3 you choose what it becomes.', target: '#hud-brass' },
   { text: 'You can also tell most machines which wagon to aim at. Tap a machine to choose. Try the weakest wagon for a drag shoe, and the heaviest for a crane.', target: '.yard' },
   { text: 'Waves come by themselves, and this says when. The first one waits for your first machine. Tap to send a wave sooner: from the second on, that pays extra.', target: '#send' },
-  { text: 'The depot is where a shift starts and where you can pick a single yard. A shift waits for you there between yards.', target: '#yards-btn' },
+  { text: 'The depot is where a shift starts and where you can pick a single yard. Your shift is saved as you play, so you can leave at any time.', target: '#yards-btn' },
 ];
 // ---- the shift, and the pages between its yards
 
@@ -648,7 +650,24 @@ function turnTo(page: HTMLElement | null): void {
 function keepShift(): void {
   const going = shift && (shift.stage === 'yard' || shift.stage === 'choose') ? shift : null;
   writeStore(SHIFT_KEY, going ? writeShift(going) : '');
+  // Between two yards there is none to go back to.
+  if (going?.stage !== 'yard') writeStore(YARD_KEY, '');
 }
+
+/** The levers the yard on the board opened with. Any bought since count from the next yard. */
+let openedWith: string[] = [];
+/** How often the yard is written down while it is played, in ms. */
+const KEEP_EVERY = 3000;
+let kept = 0;
+
+/** Write the yard of the shift down as it stands, so that closing the game loses nothing. */
+function keepYard(): void {
+  kept = performance.now();
+  if (begun && !settled && shift?.stage === 'yard' && worthKeeping(state)) writeStore(YARD_KEY, writeYard(state, openedWith));
+}
+
+/** That yard as it was left, if there is one. */
+const leftYard = (): Left | null => (shift ? readYard(readStore(YARD_KEY, ''), shift) : null);
 
 /** What a crew knows now, this yard included. */
 const learnedNow = (key: MachineKey): number =>
@@ -657,6 +676,7 @@ const learnedNow = (key: MachineKey): number =>
 function startShift(): void {
   const given = new URLSearchParams(location.search).get('seed');
   shift = newShift(given ? `${given}|${career.shifts}` : Date.now().toString(36), career.shifts === 0, career.levers, gradeNow());
+  writeStore(YARD_KEY, '');
   enterYard();
 }
 
@@ -674,20 +694,24 @@ function listen(): void {
 function opening({ grade, leg }: Shift): string {
   const { name, idea } = YARDS[state.yard];
   if (grade > 0 && leg === 0) return `${GRADES[grade].name}: ${shortOf(grade)}.`;
-  // One line, so only the engine: the page before named the yard, the board says the sheds, and the first machine placed says the lamp.
-  const warning = engineWord(leg, state.yard, false);
-  if (warning) return warning.trim();
   return `${name}. ${state.rules.lamp > 0 ? 'Your first machine here carries the lamp.' : idea}`;
 }
 
-/** Open the yard the shift is at. */
+/** Open the yard the shift is at, where it was left if it has begun. */
 function enterYard(): void {
   if (!shift) return;
   shiftLeg = shift.leg;
   settled = false;
-  Object.assign(state, openLeg(shift, { seen: state.seen, habits: state.habits, run: state.run + 1 }));
-  state.hint = opening(shift);
-  pausedBefore = false;
+  const left = leftYard();
+  const run = state.run + 1;
+  openedWith = left ? left.openedWith : [...shift.levers];
+  if (left) Object.assign(state, left.state, { habits: state.habits, run, hint: `You are back at wave ${left.state.wave}. Press play when you are ready.` });
+  else {
+    Object.assign(state, openLeg(shift, { seen: state.seen, habits: state.habits, run }));
+    state.hint = opening(shift);
+  }
+  // It waits as it was left, until the player says go.
+  pausedBefore = left !== null;
   listen();
   keepShift();
   turnTo(null);
@@ -772,7 +796,10 @@ function showChoices(): void {
     take: (key) => {
       if (!take(going, key)) return;
       chime('upgrade');
-      enterYard();
+      if (going.stage === 'yard') return enterYard();
+      keepShift();
+      showChoices();
+      el('#between-ask').focus({ preventScroll: true });
     },
     reroll: () => {
       if (!reroll(going)) return;
@@ -797,7 +824,8 @@ function openDepot(): void {
   const going = shift && (shift.stage === 'yard' || shift.stage === 'choose') ? shift : null;
   const busy = state.phase !== 'over' && (state.wave > 1 || state.phase === 'wave' || state.machines.length > 0);
   const page = (): void => paintDepot({
-    shift: going, ...career, purse: purseNow(), opened: openedBy(career), grade: gradeNow(), busy: busy && begun,
+    shift: going, ...career, purse: purseNow(), opened: openedBy(career), grade: gradeNow(), busy: busy && begun && !state.leg,
+    at: going?.stage !== 'yard' ? null : begun && state.leg && !settled ? (busy ? state.wave : null) : leftYard()?.state.wave ?? null,
     choose: (grade) => {
       wished = grade;
       page();
@@ -917,6 +945,7 @@ function dropShift(): void {
 /** Play one yard by itself. */
 function goTo(key: YardKey): void {
   const same = begun && !state.leg && key === state.yard;
+  keepYard();
   begun = true;
   if (!same) {
     best = bestOf(key);
@@ -1227,6 +1256,7 @@ function frame(now: number, last = { t: now }): void {
   render(ctx, state, reduced, { ...board, hover, nextRange: nextRange() });
   sway();
   paint();
+  if (now - kept > KEEP_EVERY) keepYard();
   requestAnimationFrame((t) => frame(t, last));
 }
 
@@ -1241,6 +1271,7 @@ window.addEventListener('resize', () => { board = fit(); });
 // The yard is quiet while the tab is away, and picks up where it left off.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    keepYard();
     mixer.clear();
     watch = null;
     engine?.hush();
@@ -1254,6 +1285,7 @@ document.addEventListener('visibilitychange', () => {
   else if (wantsSound && !engine) startSound();
   else if (wantsSound) { watch = new Watch(); engine?.open(); }
 });
+window.addEventListener('pagehide', keepYard);
 
 buildPalette();
 buildAims();

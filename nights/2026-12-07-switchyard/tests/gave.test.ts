@@ -62,11 +62,11 @@ test('what a ticket does is not put down to a lever', () => {
   const mended = at(['sandbags', ...night], ['fitters']);
   mended.condition = 50;
   mendSheds(mended, 'mend', 'nightshift');
-  assert.deepEqual([mended.condition, mended.tally.gave.nightshift], [61, 3]);
+  assert.deepEqual([mended.condition, mended.tally.gave.nightshift], [56, 2]);
   // Shed fitters alone would have made them whole.
-  mended.condition = 95;
+  mended.condition = 97;
   mendSheds(mended, 'mend', 'nightshift');
-  assert.deepEqual([mended.condition, mended.tally.gave.nightshift], [100, 3]);
+  assert.deepEqual([mended.condition, mended.tally.gave.nightshift], [100, 2]);
 
   const crew = at(['spares', 'daylabour'], ['bigcrew']);
   crew.brass = 9999;

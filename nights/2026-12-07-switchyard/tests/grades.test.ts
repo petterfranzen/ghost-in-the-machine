@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { MACHINES, WAGONS } from '../src/config.ts';
+import { LEG_SECONDS, MACHINES, WAGONS } from '../src/config.ts';
 import { fieldOf } from '../src/field.ts';
 import { GRADES, TOP_GRADE, asGrade, rulesOf, shortOf } from '../src/grades.ts';
 import { choose, letGo, tapCell } from '../src/input.ts';
@@ -31,7 +31,7 @@ const flat = (r: ReturnType<typeof plainRules>) => ({ ...r, without: null });
 test('a day turn is the shift as it always was', () => {
   const shift = newShift('same');
   assert.equal(shift.grade, 0);
-  assert.deepEqual(flat(rulesFor(shift)), flat(plainRules()));
+  assert.deepEqual(flat(rulesFor(shift)), { ...flat(plainRules()), earlySeconds: LEG_SECONDS });
   closeLeg(shift, held(openLeg(shift), 20));
   assert.equal(shift.worn, 0);
   assert.equal(shedsAt(shift), 100, 'and its sheds are whole again');
@@ -49,7 +49,7 @@ test('every grade keeps the rules of the one below and adds one it can say', () 
     }
   }
   const at = (g: number) => rulesFor(newShift('x', false, [], g));
-  assert.deepEqual(flat(at(1)), flat(plainRules()), 'worn sheds are the whole of the first');
+  assert.deepEqual(flat(at(1)), flat(at(0)), 'worn sheds are the whole of the first');
   assert.ok(at(2).lamp > 0 && !at(2).unpaid);
   assert.ok(at(3).lamp === at(2).lamp && at(3).unpaid);
 });
@@ -317,6 +317,6 @@ test('a lost yard says what broke through, the dearest first', () => {
   s.wave = 4;
   s.tally.through = { skate: 2, plate: 3 };
   const [what, how] = broke(s);
-  assert.equal(what, `Lost on wave 4 of 5. Through in this yard: 3 plate wagons (${3 * WAGONS.plate.leak} of the sheds) and 2 skates (${2 * WAGONS.skate.leak}).`);
+  assert.equal(what, `Lost on wave 4 of 12. Through in this yard: 3 plate wagons (${3 * WAGONS.plate.leak} of the sheds) and 2 skates (${2 * WAGONS.skate.leak}).`);
   assert.equal(how, WAGONS.plate.answer);
 });

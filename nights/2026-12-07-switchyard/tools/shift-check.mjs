@@ -34,30 +34,44 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
   pass(await tab.isVisible('#depot-go') && await tab.isHidden('#depot-close'), `${width}x${height}: it opens at the depot`);
   await tab.click('#depot-go');
   await tab.click('#tour-skip');
-  pass((await text('#hud-best')) === '1/6' && (await text('#hud-wave')) === '1/5', 'the first yard of six, the first wave of five');
+  pass((await text('#hud-best')) === '1/4' && (await text('#hud-wave')) === '1/12', 'the first yard of four, the first wave of twelve');
 
-  /** Build on a square of the board, whichever way it lies. */
-  const place = async (key, col, row) => {
-    if (await tab.locator(`.card[data-key=${key}]`).getAttribute('aria-disabled') === 'true') return;
-    if (await tab.locator('#inspect').isVisible()) await tab.keyboard.press('Escape');
-    await tab.click(`.card[data-key=${key}]`);
+  /** Where a square is on the screen, whichever way the board lies. */
+  const spot = async (col, row) => {
     const b = await tab.locator('#stage').boundingBox();
     const wide = b.width > b.height;
     const u = b.width / (wide ? 692 : 452);
     const [x, y] = wide ? [row, col] : [col, row];
-    await tab.mouse.click(b.x + (46 + 60 * x) * u, b.y + (46 + 60 * y) * u);
+    return [b.x + (46 + 60 * x) * u, b.y + (46 + 60 * y) * u];
+  };
+  /** Build on a square of the board. */
+  const place = async (key, col, row) => {
+    if (await tab.locator(`.card[data-key=${key}]`).getAttribute('aria-disabled') === 'true') return;
+    if (await tab.locator('#inspect').isVisible()) await tab.keyboard.press('Escape');
+    await tab.click(`.card[data-key=${key}]`);
+    await tab.mouse.click(...await spot(col, row));
     await tab.keyboard.press('Escape');
   };
   /** Play the open yard until its page comes up. */
   const play = async () => {
     const squares = [['shoe', 3, 1], ['caps', 4, 1], ['shoe', 2, 3], ['crane', 3, 3], ['shoe', 4, 3], ['caps', 2, 1], ['shoe', 3, 5], ['crane', 4, 5], ['caps', 2, 5], ['shoe', 5, 1], ['shoe', 1, 3], ['crane', 2, 7]];
+    const built = [];
     await tab.click('#speed');
-    for (let i = 0; i < 150 && await tab.isHidden('#between') && await tab.isHidden('#end'); i += 1) {
+    for (let i = 0; i < 500 && await tab.isHidden('#between') && await tab.isHidden('#end'); i += 1) {
       if (squares.length > 0) {
         const [next] = squares;
         const before = await text('#hud-brass');
         await place(...next);
-        if ((await text('#hud-brass')) !== before) squares.shift();
+        if ((await text('#hud-brass')) !== before) built.push(squares.shift());
+      } else if (built.length > 0) {
+        // All of them stand: raise one after the other to level 2.
+        const [, col, row] = built[0];
+        await tab.mouse.click(...await spot(col, row));
+        if (await tab.isVisible('#upgrade') && await tab.isEnabled('#upgrade') && await tab.locator('#upgrade').getAttribute('aria-disabled') !== 'true') {
+          await tab.click('#upgrade');
+          built.shift();
+        }
+        await tab.keyboard.press('Escape');
       }
       // Small steps: the page must be met as it comes up.
       for (let t = 0; t < 2500 && await tab.isHidden('#between') && await tab.isHidden('#end'); t += 250) await tab.clock.runFor(250);
@@ -98,7 +112,26 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
   await tab.keyboard.press('ArrowRight');
   pass((await tab.locator('.ticket[aria-checked=true]').count()) === 1, 'an arrow key picks one');
   await tab.keyboard.press('Enter');
-  pass((await text('#hud-best')) === '2/6' && await tab.isHidden('#between'), 'Enter takes it, and the next yard opens');
+  pass(/^Choose ticket 2 of 2/.test(await text('#between-ask')) && (await names()).every((n) => !second.includes(n)), 'Enter takes it, and there is a second one to choose');
+  await tab.keyboard.press('ArrowRight');
+  await tab.keyboard.press('Enter');
+  pass((await text('#hud-best')) === '2/4' && await tab.isHidden('#between'), 'Enter takes that too, and the next yard opens');
+
+  // Left in the middle of a wave, the yard is there again as it was, and waits.
+  await tab.clock.runFor(900);
+  await place('shoe', 3, 3);
+  await place('shoe', 4, 3);
+  await tab.click('#send');
+  await tab.clock.runFor(9000);
+  const left = await tab.locator('.hud').textContent();
+  await tab.reload();
+  pass(/at wave \d+ of 12\. The yard is saved/.test(await text('#depot-say')), `the depot says where it was left: ${await text('#depot-say')}`);
+  await tab.click('#depot-go');
+  pass((await text('#paused')) === 'Paused' && /Press play/.test(await text('#hint')), `it waits, and says: ${await text('#hint')}`);
+  pass((await tab.locator('.hud').textContent()) === left, 'with the same brass, sheds and wave');
+  await tab.click('#pause');
+  await tab.clock.runFor(1000);
+  pass((await text('#paused')) === '', 'and plays on');
 
   // A yard played with levers: the page tells of one, the rest and all that is for sale are at hand.
   if (width === 390) {
@@ -115,9 +148,9 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
     const seen = await tab.evaluate(() => {
       const foot = document.querySelector('#between .page__foot').getBoundingClientRect().top;
       const all = [...document.querySelectorAll('#between .lever, #between .ticket__words > :last-child')];
-      return all.length === 6 && all.every((e) => e.getBoundingClientRect().bottom <= foot);
+      return all.length === 5 && all.every((e) => e.getBoundingClientRect().bottom <= foot);
     });
-    pass(one && seen, `after a yard with levers, one line tells of them, and three tickets and three levers are in sight: ${await tell.textContent()}`);
+    pass(one && seen, `after a yard with levers, one line tells of them, and two tickets and three levers are in sight: ${await tell.textContent()}`);
     const tall = (await tell.boundingBox()).height;
     await tell.click();
     const rest = await tab.locator('#between-paid .paid__rest .paid__gift:visible').allTextContents();
@@ -149,11 +182,11 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
   await tab.click('#depot-drop');
   pass(await tallies() === before, 'giving a shift up pays nothing twice');
   await tab.click('#depot-go');
-  for (let i = 0; i < 60 && await tab.isHidden('#end'); i += 1) {
+  for (let i = 0; i < 200 && await tab.isHidden('#end'); i += 1) {
     if (await tab.isEnabled('#send')) await tab.click('#send');
     await tab.clock.runFor(4000);
   }
-  pass(await tab.isVisible('#end-paid') && /All levers/.test(await text('#end-paid')), `a lost shift ends with: ${await text('#end-paid .paid__sum')}, ${await text('#end-paid .paid__why')}`);
+  pass(await tab.isVisible('#end-paid') && /All levers/.test(await text('#end-paid')), `a lost shift ends with: ${await text('#end-paid .paid__sum')}: ${await text('#end-paid .paid__head')}`);
   await tab.click('#end-paid .paid__all');
   await tab.click('#frame-clear');
   pass((await tab.locator('#frame .lever.has-notch').count()) === 0, 'they can all be put back');
@@ -163,13 +196,13 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
   await tab.close();
 }
 
-// The grades, on a copy of the page whose sixth yard has wagons made of paper, so that a
+// The grades, on a copy of the page whose last yard has wagons made of paper, so that a
 // shift can be won here in a moment. In its second one only the engine gets through.
 const paper = mkdtempSync(join(tmpdir(), 'switchyard-'));
 cpSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'dist'), paper, { recursive: true });
 const app = readFileSync(join(paper, 'app.js'), 'utf8');
-const thin = app.replace(/hp: 2, engines: 2/, 'hp: 0.01, engines: 0');
-const paperYards = thin.replace(/hp: 1\.05, engines: 1, brass: 210/, 'hp: 0.05, engines: 1, brass: 900');
+const thin = app.replace(/hp: 1\.9, engines: 2/, 'hp: 0.01, engines: 0');
+const paperYards = thin.replace(/hp: 1\.2, engines: 1, brass: 230/, 'hp: 0.05, engines: 1, brass: 900');
 const solid = paperYards.replace(/hp: 640,/, 'hp: 12800,');
 pass(thin !== app && paperYards !== thin && solid !== paperYards, 'the paper yard could be made');
 writeFileSync(join(paper, 'app.js'), solid);
@@ -182,8 +215,8 @@ for (const [width, height] of [[390, 844], [360, 640], [1280, 800]]) {
   const text = (sel) => tab.locator(sel).textContent();
   const kept = (key) => tab.evaluate((k) => JSON.parse(localStorage.getItem(k) || 'null'), key);
   pass(await tab.isHidden('#depot-grades'), `${width}x${height}: no grades to choose before the first win`);
-  const order = ['hairpin', 'flyover', 'tunnel', 'points', 'corners', 'roads'];
-  const last = { v: 1, seed: 'paper', levers: [], order, leg: 5, stage: 'yard', picks: [], learned: {}, habits: [], used: [], offer: [], rerolls: 0, waves: 25, clean: 0 };
+  const order = ['hairpin', 'flyover', 'tunnel', 'points'];
+  const last = { v: 1, seed: 'paper', levers: [], order, leg: 3, stage: 'yard', picks: [], learned: {}, habits: [], used: [], offer: [], rerolls: 0, waves: 36, clean: 0 };
   /** Come back with a career and a shift as they would have been saved. */
   const back = async (career, shift) => {
     await tab.evaluate(([c, s]) => {
@@ -205,7 +238,7 @@ for (const [width, height] of [[390, 844], [360, 640], [1280, 800]]) {
   /** Send all there is until the shift turns a page. */
   const through = async () => {
     await tab.clock.runFor(700);
-    for (let i = 0; i < 90 && await tab.isHidden('#end') && await tab.isHidden('#between'); i += 1) {
+    for (let i = 0; i < 260 && await tab.isHidden('#end') && await tab.isHidden('#between'); i += 1) {
       if (await tab.isEnabled('#send')) await tab.click('#send');
       await tab.clock.runFor(2500);
     }
@@ -238,7 +271,7 @@ for (const [width, height] of [[390, 844], [360, 640], [1280, 800]]) {
   pass(/lamp/.test(await text('#hint')), `the night's rule is said before the first machine: ${await text('#hint')}`);
   await through();
   pass(/^Night turn\./.test(await text('#end-note')) && /which asks/.test(await text('#end-grade')) && (await text('#end-again')) === 'Start a Night turn', 'lost, it says which it was and offers the same again');
-  pass(/^Lost on wave \d of \d\. Through in this yard: /.test(await text('#end-why')) && [2, 3].includes(await tab.locator('#end-why p').count()), `and what it was lost to: ${await text('#end-why')}`);
+  pass(/^Lost on wave \d+ of \d+\. Through in this yard: /.test(await text('#end-why')) && [2, 3].includes(await tab.locator('#end-why p').count()), `and what it was lost to: ${await text('#end-why')}`);
 
   // Nothing is bought unread where the cards have no room to say what they are.
   await back({ wins: 1 }, null);
@@ -290,12 +323,12 @@ for (const [width, height] of [[390, 844], [360, 640], [1280, 800]]) {
   // the same outcome either way.
   if (width === 390) {
     const crawl = async (tapping) => {
-      await back({}, { ...last, order: ['flyover', 'hairpin', 'tunnel', 'points', 'corners', 'roads'], leg: 1, waves: 5 });
+      await back({}, { ...last, order: ['flyover', 'hairpin', 'tunnel', 'points'], leg: 1, waves: 12 });
       await tab.click('#depot-go');
       await tab.clock.runFor(900);
       for (const at of [['shoe', 3, 3], ['shoe', 4, 3], ['crane', 3, 1], ['shoe', 4, 1], ['caps', 2, 1], ['shoe', 2, 3]]) await card(...at);
       let alone = -1;
-      for (let i = 0; i < 200; i += 1) {
+      for (let i = 0; i < 500; i += 1) {
         if (await tab.isVisible('#between') || await tab.isVisible('#end')) return { alone, seconds: i - alone, note: await text('#between-note') };
         if (await tab.isEnabled('#send')) await tab.click('#send');
         await tab.clock.runFor(1000);

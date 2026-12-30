@@ -28,6 +28,11 @@ export const EARLY_SECONDS = 30;
 /** With the rails empty nobody waits for all of that: the wave after wave `n` comes this soon. The
  *  first waves of a yard are small and soon looked over, so the gaps after them are the shortest. */
 export const gapAfter = (n: number): number => Math.min(8, 2 + n);
+/** The same two in a shift. Its yards have many waves and some of them are small, so the
+ *  next one comes sooner and the rails are seldom empty. */
+export const LEG_SECONDS = 15;
+export const LEG_LULL = 0.7;
+export const legGapAfter = (n: number): number => Math.min(5, 2 + n);
 /** The first yard waits for its first machine, and then this long for a few more. */
 export const FIRST_SECONDS = 15;
 /** Every later yard of a shift starts its clock as it opens: time to look and to build. */

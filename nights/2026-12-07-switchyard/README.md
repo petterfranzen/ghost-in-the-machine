@@ -4,8 +4,8 @@ A daylight shunting yard. Runaway wagons roll down the rails toward the sheds at
 the foot of the yard, and you stop them with what a real yard has: drag shoes,
 cranes, rail brakes and detonating caps.
 
-There are two ways to play. **A shift** is six yards in a row, five waves in each: after
-every yard you take one of three tickets, which changes how something works for the rest
+There are two ways to play. **A shift** is four yards in a row, twelve waves in each: after
+every yard you take two tickets, each one of three, which change how something works for the rest
 of the shift, and the crews of the machines you use learn as they go. **One yard by
 itself** goes on until the sheds are full, with nothing carried over; its **Best** is the
 most waves you have cleared there.
@@ -88,14 +88,14 @@ yard, a different roll of it. The simulator uses the same seeds.
 | **Level 2, 3, 4** | Improves it. At level 3 you pick one of two: the first tap explains, the second buys. |
 | **Scrap** | Refunds 60% of everything you put in. |
 | **Long press the yard** | Shows every machine's reach at once, until you let go. |
-| **Wave 4 in 5 s** | Waves come by themselves, and this button is the clock. It says **Wave 4 next** while the rails may still empty, and counts seconds only once they are certain. Once the last wagon of a wave is on the rails the next wave is 30 seconds away, or 3 to 8 seconds once the rails are empty. A tap sends it at once, for a bonus that runs out just as the wave would have come. A shift's first yard waits for its first machine; the later ones start in 25 seconds, or at a tap. An open page, Pause and a hidden tab hold the clock. With the lever Whistle up, half the bonus is paid at once and half only if no wagon at all gets through before the wave is cleared. |
+| **Wave 4 in 5 s** | Waves come by themselves, and this button is the clock. It says **Wave 4 next** while the rails may still empty, and counts seconds only once they are certain. Once the last wagon of a wave is on the rails the next wave is 15 seconds away in a shift, or 3 to 5 seconds once the rails are empty (30, and 3 to 8, in a yard by itself). A tap sends it at once, for a bonus that runs out just as the wave would have come. A shift's first yard waits for its first machine; the later ones start in 25 seconds, or at a tap. An open page, Pause and a hidden tab hold the clock. With the lever Whistle up, half the bonus is paid at once and half only if no wagon at all gets through before the wave is cleared. |
 | **Pause** or **P** (Space too, when no button has focus) | Holds everything still and quiet. You can still look, build, upgrade and aim; the clock to the next wave stands still and none can be sent until you resume. Leaving the tab pauses it too, whenever wagons roll or the clock runs. The Guide and the Depot hold the yard while they are open; P in the Guide keeps it paused after you close it. |
 | **2x** | Runs the same rules twice as fast. When only an engine is left and no machine can reach it, time runs quicker by itself until one can; any tap or key slows it again. |
 | **Sound** | The yard's sounds, made in the browser: each machine, each thing that happens. Off until you turn it on, and then remembered. |
 | **Arrow keys on the yard** | Move from square to square; Enter builds the machine in hand, Shift+Enter keeps it. |
 | **Depot** | Start a shift or carry on with one, or pick any of the six yards by itself, with a map and your best in each. Once a shift is won, choose here how hard the next one is. |
 | **Levers** | In the Depot, after every yard, and at the end of a shift. Tap a picture to read it, then buy it with tokens, a step at a time. Between shifts you can get all its tokens back. A phone shows one line at a time: tap its name, or swipe. Arrow keys go from lever to lever. |
-| **A ticket** | One tap picks it, the red button (or Enter, or a second tap) takes it. Arrow keys go from one to the next. **Swap tickets** gives three others, once for each yard. |
+| **A ticket** | One tap picks it, the red button (or Enter, or a second tap) takes it. Arrow keys go from one to the next. **Swap tickets** gives three others, once after each yard. |
 | **Guide** | What this shift has changed, every machine, what it becomes, and every wagon. |
 
 The first visit also opens a short walkthrough pointing at each counter; it is
@@ -114,16 +114,28 @@ skippable, and it will not come back once skipped.
 
 ## A shift
 
-Six yards, each once, Hairpin first and the rest in an order dealt from the seed. In a yard you
-start from an empty yard with more brass than the time before, and the fifth wave brings an
-engine (from the second yard; two in the last). The yard says so at its start, and what works
+Four of the six yards, Hairpin first and the rest dealt from the seed. In a yard you
+start from an empty yard with more brass than the time before, and its twelve waves have a shape:
+
+```mermaid
+flowchart LR
+  A[Waves 1 to 3<br>short and light] --> B[Wave 4<br>the first test]
+  B --> C[Waves 5 to 7<br>they overlap]
+  C --> D[Wave 8<br>something new]
+  D --> E[Waves 9 to 11<br>all of it mixed]
+  E --> F[Wave 12<br>the engine]
+```
+
+What is new at wave 8 differs from yard to yard: well wagons, oil tanks, workshop vans, and all sorts
+at once in the last. The last wave brings an engine (two in the last yard). The page before the yard
+says both, and what works
 best on that engine for its brass: a Yard crane or a Drop ball, and once the engine is strong
 enough, always in the last yard, a Derail or a Drop ball. The page before the yard also says which
 machine each of those grows from. A test plays every machine against
 every engine to keep that true. Between two yards the sheds are made whole again (on the day
 turn; see below) and you choose:
 
-- **Tickets.** One of three, from a pool of 43 in three classes. Third class is common,
+- **Tickets.** Two, each one of three, from a pool of 43 in three classes. Third class is common,
   first class is rare and turns up more as the shift goes on. At most one of the three is for a machine you have not
   been building, and a ticket that goes with one you hold turns up more often and says
   so. Most change how a machine works: shoes that skip to a second wagon or leave the
@@ -135,8 +147,9 @@ turn; see below) and you choose:
   built at level 2), then masters (one of two again, and these change a rule). The stripes on a
   machine's card are its crew's rank.
 
-The shift is written down in the browser at every yard, so it can be left and picked up
-again; a yard left half played starts from its first wave. A shift that ends stays in
+The shift is written down in the browser as you play, every few seconds and when the page is hidden, so it
+can be left on wave 7 and picked up on wave 7. The yard then waits, paused, until you press play
+(`src/yardsave.ts`). If that part of the save is damaged, only the yard starts over. A shift that ends stays in
 the count of shifts, wins and furthest. A save that is damaged or from another version is
 dropped, never repaired by guessing, and your bests in the single yards are kept apart from it.
 
@@ -154,7 +167,8 @@ the ones before it and adds one:
 | **Frost turn** | A cleared wave pays only what your tickets add. Wrecks and sending early still pay. | 0% | 13% | 38% |
 
 The figures are shifts won by the simulator's three players, 200 each and with no levers,
-`node tools/shifts.ts 200 grades`. A shift keeps its turn when you leave it and come back. A save
+`node tools/shifts.ts 200 grades`. **They are from six yards of five waves and are still to be measured for
+twelve.** A shift keeps its turn when you leave it and come back. A save
 from before there were turns is a day turn, and if it has a win in it the late turn is open.
 
 ## Levers
@@ -181,9 +195,10 @@ after it. The page after a yard shows up to three of them. The rail between the 
 ```mermaid
 flowchart LR
   A[Play a yard] --> B{Held?}
-  B -- yes --> C[1 token]
-  B -- no --> D{3 waves cleared?}
-  D -- yes --> C
+  B -- yes --> C[2 tokens]
+  B -- no --> D{6 waves cleared?}
+  D -- yes --> I[1 token]
+  I --> F
   D -- no --> E[nothing]
   C --> F[Buy a lever, or save up]
   F --> G[It works from the next yard, and in every shift after]
@@ -217,12 +232,23 @@ harder by a brake next door leaves a brass star. The page after the yard says wh
 there, such as "Coupled up 254 damage", and up to two more behind a tap. The lever you threw
 last is always the first of them, also when it did nothing, and then the page says why: "Sanded
 shoes did nothing: no drag shoe stood beside a brake". On a small screen the levers for sale are
-a row of names and prices there, so that they are seen together with all three tickets.
+a row of names and prices there, so that they are seen together with the tickets.
 `src/gave.ts` does the counting. A lever is credited only with what would be missing without it,
 so what a ticket or a crew adds is never counted as the lever's, and when two levers strengthen
 one blow, each gets its share of the extra.
 
 ### How strong it is
+
+**The tables here are from shifts of six yards with five waves. For twelve waves only the day turn has been
+measured so far:**
+
+| Day turn, twelve waves | 1 | 2 | 3 | 4 | 5 | 6 | 8 | 10 | 12 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Beginner | 50% | 58% | 75% | 82% | 87% | 87% | 90% | 87% | 85% |
+| Average | 88% | 92% | 90% | 83% | 93% | 90% | 82% | 80% | 87% |
+| Strong | 95% | 100% | 93% | 98% | 100% | 100% | 98% | 100% | 100% |
+
+The first two shifts are easier than they were with five waves; from the third on it is about the same.
 
 The simulator's three players, twelve shifts in a row on one turn, starting with an empty frame.
 Shifts won, 60 careers a row, `node tools/shifts.ts 60 career 0` to `3`:
@@ -576,10 +602,27 @@ effect first and takes two short sentences at most. The lever frame is now just 
 marks are levels and the Ledger is the Guide. `tests/words.test.ts` holds a short list of words that
 may not come back.
 
+**30 Dec 2026 — twelve waves.** The owner asked for more waves in each yard: "Try 12." Twelve of the same would
+only have been longer, so a yard now has a shape (see A shift), its waves are closer together, and
+the rails are rarely empty after wave 4. A yard takes about twice as long as before, so a shift
+is four yards, not six, and gives two tickets after each so that you still build up as much. It
+is still longer than it was, so the yard you are in is saved too. Measured by the simulator's
+three players on the day turn, 100 shifts each:
+
+| | Five waves, six yards | Twelve waves, four yards |
+| --- | --- | --- |
+| Minutes for a won shift at 1x (beginner, average, strong) | 22, 20, 16 | 26, 25, 23 |
+| Minutes for one yard at 1x | 3.3, 3.1, 2.8 | 6.5, 6.3, 6.1 |
+| Waves 1 to 4: part of the time with empty rails | 46, 26, 14% | 37, 27, 18% |
+| Waves 5 to 8 | | 7, 3, 0% |
+| Waves 9 to 12 | | 2, 0, 0% |
+
+At 2x the minutes halve. A yard pays two tokens, or one if you lose it after six waves, so
+the levers come at about the same pace. A shift saved before this carries on: the yards past the fourth are left out.
+
 ## What I would do next
 
-- Give **waves 1 to 4** of a yard something to threaten. The wait between them is short now, but
-  in most yards still only wave 5 hurts. Look at the **cap layer** at the same time: it may be too strong.
+- Measure **twelve waves** on the three harder turns, and with a full frame of levers. Look at the **cap layer** at the same time: it may be too strong.
 - Something to *do* against the last **engine** once it has rolled past every machine. Now it is
   only quicker to watch.
 - A **scrap yard**: some runs, a wagon you stop stays on the ballast as an
