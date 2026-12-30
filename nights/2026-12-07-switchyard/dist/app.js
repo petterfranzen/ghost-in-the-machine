@@ -1255,7 +1255,8 @@
       inspecting: null,
       hint: OPENING,
       told: "",
-      untold: false,
+      waiting: {},
+      nextWaiting: 0,
       showRanges: false,
       ...carried2
     };
@@ -1404,8 +1405,20 @@
     if (state2.sinceOut === null) return state2.phase === "rest";
     return state2.emptyAt !== null || (untilNext(state2) ?? 0) <= gapFor(state2, state2.rules.earlySeconds);
   }
-  function news(state2, text) {
-    if (!state2.placing && !state2.reading && state2.inspecting === null) state2.hint = text;
+  var WEIGHTS = ["loss", "wagon", "other"];
+  var READING_TIME = 5;
+  var reading = (state2) => state2.placing !== null || state2.reading !== null || state2.inspecting !== null;
+  function news(state2, text, weight = "other", later = text) {
+    if (!reading(state2)) state2.hint = text;
+    else if (later) state2.waiting[weight] = later;
+  }
+  function sayWaiting(state2) {
+    if (reading(state2) || state2.elapsed < state2.nextWaiting) return;
+    const first = WEIGHTS.find((w) => state2.waiting[w]);
+    if (!first) return;
+    state2.hint = state2.waiting[first];
+    delete state2.waiting[first];
+    state2.nextWaiting = state2.elapsed + READING_TIME;
   }
   function earlyShare(state2, seconds = state2.rules.earlySeconds) {
     if (!canSend(state2) || state2.sinceOut === null) return 0;
@@ -2855,7 +2868,7 @@
     if (state2.seen.includes(key)) return;
     state2.seen.push(key);
     state2.told = `${WAGONS[key].name}: ${WAGONS[key].brief}`;
-    state2.untold = true;
+    state2.waiting.wagon = state2.told;
   }
   function release(state2, train, dt) {
     train.time += dt;
@@ -3320,7 +3333,7 @@
     const lost = state2.trains.reduce((sum, t) => sum + t.stake, 0);
     if (lost > 0) {
       for (const t of state2.trains) t.stake = 0;
-      news(state2, `${/^[aeiou]/i.test(spec.name) ? "An" : "A"} ${spec.name.toLowerCase()} got through, and with it the ${lost} brass still to come for sending early.`);
+      news(state2, `${/^[aeiou]/i.test(spec.name) ? "An" : "A"} ${spec.name.toLowerCase()} got through, and with it the ${lost} brass still to come for sending early.`, "loss");
     }
     credit(state2, "sandbags", biteOf(w.key, state2.rules.without("sandbags").padding) - bite, at2);
     mark(state2, "leak", at2.x, at2.y);
@@ -3363,7 +3376,7 @@
     const { sheds } = fieldOf(state2.yard);
     credit(state2, "redlight", state2.rules.signal - state2.rules.without("redlight").signal, sheds);
     mark(state2, "halt", sheds.x, sheds.y);
-    news(state2, "Red light: all wagons stand still.");
+    news(state2, "Red light: all wagons stand still.", "other", "");
   }
   function tickWagons(state2, dt) {
     tickCompany(state2, dt);
@@ -3419,7 +3432,8 @@
         state2.best = train.n;
         state2.tally.record = true;
       }
-      news(state2, `Wave ${train.n} cleared${bonus > 0 ? `: ${bonus} brass` : ""}.${train.stake > 0 ? ` Nothing got through: ${train.stake} more for sending it early.` : ""}${state2.trains.length === 0 ? " The next one is on its way." : ""}`);
+      const said2 = `Wave ${train.n} cleared${bonus > 0 ? `: ${bonus} brass` : ""}.${train.stake > 0 ? ` Nothing got through: ${train.stake} more for sending it early.` : ""}`;
+      news(state2, `${said2}${state2.trains.length === 0 ? " The next one is on its way." : ""}`, "other", said2);
     }
     state2.wave += 1;
     state2.phase = "rest";
@@ -3433,7 +3447,7 @@
   }
   function close(state2) {
     state2.phase = "over";
-    state2.untold = false;
+    state2.waiting = {};
     state2.shots = [];
     state2.echoes = [];
     state2.inspecting = null;
@@ -3471,10 +3485,7 @@
       if (!overrun(state2)) clearWaves(state2);
     }
     if (canSend(state2) && untilNext(state2) === 0) sendWave(state2, true);
-    if (state2.untold && !state2.placing && !state2.reading) {
-      news(state2, state2.told);
-      state2.untold = false;
-    }
+    sayWaiting(state2);
     tickNames(state2);
     tickTrace(state2, dt);
   }

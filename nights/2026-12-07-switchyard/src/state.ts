@@ -102,7 +102,10 @@ export interface GameState {
   hint: string;
   /** What the newest kind of wagon is, and whether that still waits for a card to be put away. */
   told: string;
-  untold: boolean;
+  /** News that came while a card or a machine was open, the latest of each weight, to be
+   *  said once that is put away. A second one gets its turn when the first has been read. */
+  waiting: Partial<Record<Weight, string>>;
+  nextWaiting: number;
   showRanges: boolean;
   seen: WagonKey[];
 }
@@ -121,7 +124,7 @@ export function newGame(seed: string, run = 0, carried: Partial<Carried> = {}): 
     trains: [], sinceOut: null, emptyAt: null, opens: null, wagons: [], machines: [], shots: [], caps: [], marks: [], pops: [], names: [], nameAt: 0,
     echoes: [], built: [], buffers: rules.buffers, signal: rules.signal > 0, haltUntil: 0, rushUntil: 0, head: 0,
     tally: { cleared: 0, through: {}, wrecked: 0, early: 0, top: null, record: false, held: false, learned: { shoe: 0, crane: 0, brake: 0, caps: 0 }, gave: {} },
-    nextId: 1, selected: null, placing: null, reading: null, inspecting: null, hint: OPENING, told: '', untold: false, showRanges: false,
+    nextId: 1, selected: null, placing: null, reading: null, inspecting: null, hint: OPENING, told: '', waiting: {}, nextWaiting: 0, showRanges: false,
     ...carried,
   };
 }
@@ -336,10 +339,28 @@ export function sureOfNext(state: GameState): boolean {
   return state.emptyAt !== null || (untilNext(state) ?? 0) <= gapFor(state, state.rules.earlySeconds);
 }
 
-/** Something happened in the yard. It is said, unless the player has a card or a machine
- *  open: what they are reading stays until they put it away. */
-export function news(state: GameState, text: string): void {
-  if (!state.placing && !state.reading && state.inspecting === null) state.hint = text;
+/** What to say first: that something was lost, what a new wagon is, anything else. */
+const WEIGHTS = ['loss', 'wagon', 'other'] as const;
+type Weight = (typeof WEIGHTS)[number];
+const READING_TIME = 5;
+
+const reading = (state: GameState): boolean => state.placing !== null || state.reading !== null || state.inspecting !== null;
+
+/** Something happened in the yard. With a card or a machine open, what the player is
+ *  reading stays, and this waits until they put it away. */
+export function news(state: GameState, text: string, weight: Weight = 'other', later = text): void {
+  if (!reading(state)) state.hint = text;
+  else if (later) state.waiting[weight] = later;
+}
+
+/** Says what has waited, once nothing is open any more. */
+export function sayWaiting(state: GameState): void {
+  if (reading(state) || state.elapsed < state.nextWaiting) return;
+  const first = WEIGHTS.find((w) => state.waiting[w]);
+  if (!first) return;
+  state.hint = state.waiting[first]!;
+  delete state.waiting[first];
+  state.nextWaiting = state.elapsed + READING_TIME;
 }
 
 /** How much of the early bonus is left: all of it as the last wagon of the wave before

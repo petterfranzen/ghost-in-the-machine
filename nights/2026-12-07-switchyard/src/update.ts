@@ -7,7 +7,7 @@ import {
 import { TILE, fieldOf } from './field.ts';
 import { credit, creditBlow, creditOwn, tickNames } from './gave.ts';
 import type { Share } from './gave.ts';
-import { allSent, biteOf, canSend, lit, machineById, mark, mendSheds, news, noteTop, sendWave, statsOf, untilNext, wordsOf } from './state.ts';
+import { allSent, biteOf, canSend, lit, machineById, mark, mendSheds, news, sayWaiting, noteTop, sendWave, statsOf, untilNext, wordsOf } from './state.ts';
 import { linksOf, partner, reachOf } from './pairs.ts';
 import { PLAIN, VETERAN } from './rules.ts';
 import type { GameState } from './state.ts';
@@ -96,7 +96,8 @@ function introduce(state: GameState, key: Wagon['key']): void {
   if (state.seen.includes(key)) return;
   state.seen.push(key);
   state.told = `${WAGONS[key].name}: ${WAGONS[key].brief}`;
-  state.untold = true;
+  // Said as the last thing of the tick, or once whatever is open has been put away.
+  state.waiting.wagon = state.told;
 }
 
 function release(state: GameState, train: Train, dt: number): void {
@@ -637,7 +638,7 @@ function leak(state: GameState, w: Wagon): void {
   const lost = state.trains.reduce((sum, t) => sum + t.stake, 0);
   if (lost > 0) {
     for (const t of state.trains) t.stake = 0;
-    news(state, `${/^[aeiou]/i.test(spec.name) ? 'An' : 'A'} ${spec.name.toLowerCase()} got through, and with it the ${lost} brass still to come for sending early.`);
+    news(state, `${/^[aeiou]/i.test(spec.name) ? 'An' : 'A'} ${spec.name.toLowerCase()} got through, and with it the ${lost} brass still to come for sending early.`, 'loss');
   }
   credit(state, 'sandbags', biteOf(w.key, state.rules.without('sandbags').padding) - bite, at);
   mark(state, 'leak', at.x, at.y);
@@ -687,7 +688,7 @@ function redSignal(state: GameState): void {
   const { sheds } = fieldOf(state.yard);
   credit(state, 'redlight', state.rules.signal - state.rules.without('redlight').signal, sheds);
   mark(state, 'halt', sheds.x, sheds.y);
-  news(state, 'Red light: all wagons stand still.');
+  news(state, 'Red light: all wagons stand still.', 'other', ''); // over by the time a card is put away
 }
 
 function tickWagons(state: GameState, dt: number): void {
@@ -753,7 +754,8 @@ function clearWaves(state: GameState): void {
       state.best = train.n;
       state.tally.record = true;
     }
-    news(state, `Wave ${train.n} cleared${bonus > 0 ? `: ${bonus} brass` : ''}.${train.stake > 0 ? ` Nothing got through: ${train.stake} more for sending it early.` : ''}${state.trains.length === 0 ? ' The next one is on its way.' : ''}`);
+    const said = `Wave ${train.n} cleared${bonus > 0 ? `: ${bonus} brass` : ''}.${train.stake > 0 ? ` Nothing got through: ${train.stake} more for sending it early.` : ''}`;
+    news(state, `${said}${state.trains.length === 0 ? ' The next one is on its way.' : ''}`, 'other', said);
   }
   state.wave += 1;
   state.phase = 'rest';
@@ -771,7 +773,7 @@ function hold(state: GameState): void {
 /** Nothing more happens here; what stands stays, to be read. */
 function close(state: GameState): void {
   state.phase = 'over';
-  state.untold = false;
+  state.waiting = {};
   state.shots = [];
   state.echoes = [];
   state.inspecting = null;
@@ -815,11 +817,7 @@ export function step(state: GameState, dt: number): void {
   }
   // Nobody sent the next wave in time, so it comes by itself.
   if (canSend(state) && untilNext(state) === 0) sendWave(state, true);
-  // A new wagon is worth waiting for: with a card in hand it is told of once that is put away.
-  if (state.untold && !state.placing && !state.reading) {
-    news(state, state.told);
-    state.untold = false;
-  }
+  sayWaiting(state);
   tickNames(state);
   tickTrace(state, dt);
 }

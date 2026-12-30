@@ -12,7 +12,7 @@ import { linksAt, linksOf, reachOf, standing } from '../src/pairs.ts';
 import { bank, keepOnly, payOwed, payWin, payYard, purse, readCareer, readShift, throwNow, toldOf, writeCareer, writeShift } from '../src/save.ts';
 import { addLever, closeLeg, heldBack, mayOffer, newShift, openLeg, paidFor, rulesFor } from '../src/shift.ts';
 import { HEAD_MOST, VETERAN } from '../src/rules.ts';
-import { build, canSend, nextWave, sendWave } from '../src/state.ts';
+import { build, canSend, news, nextWave, sayWaiting, sendWave } from '../src/state.ts';
 import { UPGRADES } from '../src/upgrades.ts';
 import { step } from '../src/update.ts';
 
@@ -251,6 +251,31 @@ test('Whistle up pays half of its bonus at once, and half for letting nothing th
   for (let i = 0; i < 9000 && Object.keys(state.tally.through).length === 0 && state.phase !== 'over'; i += 1) step(state, 1 / 30);
   assert.ok(state.trains.every((t) => t.stake === 0));
   assert.match(state.hint, /got through, and with it the \d+ brass/);
+});
+
+test('news that comes while a card or a machine is open waits until it is put away', () => {
+  const state = openLeg(newShift('news'));
+  state.placing = 'cannon' as never;
+  state.hint = 'the card';
+  news(state, 'cleared one'); news(state, 'lost the bonus', 'loss'); news(state, 'cleared two');
+  sayWaiting(state);
+  assert.equal(state.hint, 'the card');
+  state.placing = null;
+  state.inspecting = 3;
+  sayWaiting(state);
+  assert.equal(state.hint, 'the card');
+  state.inspecting = null;
+  sayWaiting(state);
+  assert.equal(state.hint, 'lost the bonus');
+  sayWaiting(state);
+  assert.equal(state.hint, 'lost the bonus', 'there is time to read it');
+  state.elapsed += 5;
+  sayWaiting(state);
+  assert.equal(state.hint, 'cleared two');
+  state.elapsed += 5;
+  state.hint = 'something else';
+  sayWaiting(state);
+  assert.equal(state.hint, 'something else', 'nothing is said twice');
 });
 
 test('a lever with every notch thrown does what is written here, and costs what it did in one go', () => {

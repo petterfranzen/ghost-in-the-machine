@@ -568,7 +568,7 @@ and fell two waves short in the single yards. Those pay 5 more brass a wave, whi
 A review then found that the clock promised what it could not keep: it said 34 seconds and fell to 4 when
 the rails emptied. Now it counts only when it is sure. **Late fare** and **Overtime** add their
 seconds after empty rails too, where they used to give one or two. And what the yard has to tell no
-longer wipes the card or machine you are reading; a new kind of wagon waits until you put the card away.
+longer wipes the card or machine you are reading. It waits until you put that away, a loss first.
 
 **30 Dec 2026 — plain English.** The owner stopped at the word "dearer". Every text a player reads was
 gone through: names keep their flavour, but the sentence that explains uses everyday words, says the
