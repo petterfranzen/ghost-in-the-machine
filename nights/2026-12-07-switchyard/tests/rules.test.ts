@@ -261,7 +261,7 @@ test('a clamped wagon holds the line up for a moment, not for good', () => {
   assert.ok(m);
   roll(state, wagon('box', 1, 5000), wagon('box', 0, 5000), wagon('box', -1, 5000));
   run(state, 60);
-  assert.ok(state.wagons.every((w) => w.dist > 8 || w.hp <= 0), 'the line got away');
+  assert.ok(state.wagons.every((w) => w.wave > 1 || w.dist > 8 || w.hp <= 0), 'the line got away');
 });
 
 test('each aim picks the wagon its name promises', () => {

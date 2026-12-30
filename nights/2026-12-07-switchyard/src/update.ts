@@ -2,7 +2,7 @@
 // fall, caps go off, the sheds take what gets through, and a cleared wave pays.
 
 import {
-  BUFFER, MACHINE_ORDER, MEND_RATE, MEND_REACH, OIL_REACH, POINTS, WAGONS, WAVE_BONUS_BASE, WAVE_BONUS_PER, WAVE_BONUS_SINGLE, cellCentre, hpMulForWave,
+  BUFFER, ENDLESS_HP, MACHINE_ORDER, MEND_RATE, MEND_REACH, OIL_REACH, POINTS, WAGONS, WAVE_BONUS_BASE, WAVE_BONUS_PER, WAVE_BONUS_SINGLE, cellCentre, hpMulForWave,
 } from './config.ts';
 import { TILE, fieldOf } from './field.ts';
 import { credit, creditBlow, creditOwn, tickNames } from './gave.ts';
@@ -80,7 +80,7 @@ function roll(state: GameState, key: Wagon['key'], wave: number, at: Place, gold
   const spec = WAGONS[key];
   const { leg } = state;
   const grade = wave + (leg?.grade ?? 0);
-  const hp = Math.round(spec.hp * hpMulForWave(grade) * fieldOf(state.yard).yard.hp * (golden ? 3 : 1) * (leg?.hp ?? 1));
+  const hp = Math.round(spec.hp * hpMulForWave(grade) * fieldOf(state.yard).yard.hp * (golden ? 3 : 1) * (leg?.hp ?? ENDLESS_HP));
   const w: Wagon = {
     id: state.nextId, key, wave, route: at.route, dist: at.dist, hp, maxHp: hp, armor: spec.armor, slow: 1, golden, oiled: false,
     heldUntil: 0, heldBy: [], lifts: 0, lift: null, by: 0, dealt: {}, heat: 0, pressed: false, dragUntil: 0, shoved: 0, last: null, bounty: 1,

@@ -12,7 +12,7 @@ import { CLASS_NAMES, UPGRADES } from './upgrades.ts';
 import { YARDS } from './yards.ts';
 import type { Purse } from './frame.ts';
 import type { Promotion, Shift } from './shift.ts';
-import type { MachineKey } from './types.ts';
+import type { MachineKey, YardKey } from './types.ts';
 
 export const el = <T extends HTMLElement>(sel: string): T => document.querySelector(sel) as T;
 
@@ -117,7 +117,10 @@ export interface Behind {
   full: number;
 }
 
-export function paintChoices(shift: Shift, behind: Behind | null, on: Choices): void {
+/** Said where a yard was defended for the first time. */
+const opensSay = (fresh: YardKey | null): string => (fresh ? ' It is now open in Endless.' : '');
+
+export function paintChoices(shift: Shift, behind: Behind | null, fresh: YardKey | null, on: Choices): void {
   const [promotion] = promotions(shift);
   const hard = shift.grade > 0;
   const next = YARDS[shift.order[shift.leg]];
@@ -125,7 +128,7 @@ export function paintChoices(shift: Shift, behind: Behind | null, on: Choices): 
   picked = null;
   el('#between-title').textContent = `Yard ${shift.leg} defended`;
   const mended = !behind || behind.sheds >= behind.full ? '' : hard ? ` They get back a third of what they lost, and start the next yard at ${shedsAt(shift)}.` : shedsAt(shift) >= SHED_CONDITION ? ' They are fully repaired for the next one.' : ` They are repaired to ${shedsAt(shift)} for the next one.`;
-  el('#between-note').textContent = !behind ? '' : `${last.name}, with ${behind.sheds >= behind.full ? 'the sheds untouched' : `the sheds at ${behind.sheds} of ${behind.full}`}.${mended}`;
+  el('#between-note').textContent = !behind ? '' : `${last.name}, with ${behind.sheds >= behind.full ? 'the sheds untouched' : `the sheds at ${behind.sheds} of ${behind.full}`}.${opensSay(fresh)}${mended}`;
   el('#between-line').replaceChildren(lineMap(shift));
 
   const more = promotions(shift).length;
@@ -239,6 +242,8 @@ export function gradeList(grade: number): HTMLElement {
 }
 
 export interface EndPage {
+  /** The yard that has just opened in Endless, or null. */
+  yard: YardKey | null;
   /** The grade this win opened, or null. */
   opened: number | null;
   /** The grade the button starts. */
@@ -251,7 +256,7 @@ export interface EndPage {
   worker: { name: string; text: string; pic: HTMLCanvasElement } | null;
 }
 
-export function paintEnd({ shift, record, worker, lost, opened, next }: EndPage): void {
+export function paintEnd({ shift, record, yard, worker, lost, opened, next }: EndPage): void {
   const won = shift.stage === 'won';
   const here = YARDS[shift.order[shift.leg]].name;
   el('#end').classList.toggle('is-won', won);
@@ -259,7 +264,7 @@ export function paintEnd({ shift, record, worker, lost, opened, next }: EndPage)
   const waves = `${shift.waves} ${shift.waves === 1 ? 'wave' : 'waves'} cleared`;
   const yards = won ? `All ${LEGS.length} yards defended` : `${shift.leg} of ${LEGS.length} yards defended`;
   const { name } = GRADES[shift.grade];
-  el('#end-note').textContent = `${name}. ${yards}, ${waves}.${record ? ' Your furthest yet.' : ''}`;
+  el('#end-note').textContent = `${name}. ${yards}, ${waves}.${record ? ' Your furthest yet.' : ''}${yard ? ` ${YARDS[yard].name} is now open in Endless.` : ''}`;
   const why = el('#end-why');
   why.hidden = won;
   why.replaceChildren(...lost.map((line) => node('p', '', line)));
@@ -325,6 +330,6 @@ export function paintDepot({ shift, shifts, wins, furthest, purse, busy, opened,
   el('#depot-frame').classList.toggle('has-free', free);
   const best = shifts === 0 ? '' : `${shifts} ${shifts === 1 ? 'shift' : 'shifts'}, ${wins} won. Furthest: ${furthest} of ${ALL_WAVES} waves.${opened === 0 ? ` Win one to open the ${GRADES[1].name}, which is harder.` : ''}`;
   el('#depot-best').textContent = best;
-  el('#depot-note').textContent = busy ? 'Going to another yard ends the one you are in.' : 'Clear as many waves as you can, without tickets or levers. Each yard keeps its own best.';
+  el('#depot-note').textContent = busy ? 'Going to another yard ends the one you are in.' : 'One yard, and the waves go on until you lose the sheds. No tickets or levers. Each yard keeps its own best.';
 }
 

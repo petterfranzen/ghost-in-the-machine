@@ -8,6 +8,7 @@ import { reachOf } from './pairs.ts';
 import type { View } from './input.ts';
 import { render } from './render.ts';
 import type { Frame } from './render.ts';
+import { ENDLESS_KEY, readOpen, writeOpen } from './endless.ts';
 import { broke, lampSay, nextStats, outlook, preview, record } from './page.ts';
 import { EDGE, aimPicture, logical, machinePicture, wagonPicture, yardMap } from './pictures.ts';
 import { GRADES, TOP_GRADE, shortOf } from './grades.ts';
@@ -93,12 +94,17 @@ function writeStore(key: string, value: string): void {
 const seed = new URLSearchParams(location.search).get('seed') ?? 'switchyard';
 /** The rules changed with the rework, so Best starts again and each yard has its own. */
 const bestKey = (yard: YardKey): string => `switchyard.best2.${yard}`;
+/** What only somebody who has played before has saved. */
+const PLAYED = [CAREER_KEY, SHIFT_KEY, 'switchyard.toured', 'switchyard.yard', 'switchyard.best', ...YARD_ORDER.map(bestKey)];
 /** A saved count, or 0 when what is there is damaged. */
 const saved = (key: string): number => {
   const n = Number(readStore(key, '0'));
   return Number.isInteger(n) && n > 0 && n < 1000 ? n : 0;
 };
 const bestOf = (yard: YardKey): number => saved(bestKey(yard));
+/** The yards that are open in Endless. Written down at once, so that a first shift is not taken for an old save later. */
+let openYards = readOpen(readStore(ENDLESS_KEY, ''), PLAYED.some((key) => readStore(key, '') !== ''));
+writeStore(ENDLESS_KEY, writeOpen(openYards));
 const lastYard = YARD_ORDER.find((key) => key === readStore('switchyard.yard', '')) ?? 'hairpin';
 const oldBest = saved('switchyard.best');
 let best = bestOf(lastYard);
@@ -125,6 +131,8 @@ let shiftLeg = 0;
 let settled = false;
 let behind: { sheds: number; full: number } | null = null;
 let furthestYet = false;
+/** The yard that has just opened in Endless, or null. */
+let newYard: YardKey | null = null;
 /** The grade chosen for the next shift; null for the hardest there is open. */
 let wished: number | null = null;
 /** The grade the last shift opened, or null. */
@@ -579,7 +587,7 @@ const TOUR: { text: string; target: string | null }[] = [
   { text: 'Brass is your money. You get it for wrecking wagons and clearing waves. Tap a machine to raise its level. At level 3 you choose what it becomes.', target: '#hud-brass' },
   { text: 'You can also tell most machines which wagon to aim at. Tap a machine to choose. Try the weakest wagon for a drag shoe, and the heaviest for a crane.', target: '.yard' },
   { text: 'Waves come by themselves, and this says when. The first one waits for your first machine. Tap to send a wave sooner: from the second on, that pays extra.', target: '#send' },
-  { text: 'The depot is where a shift starts and where you can pick a single yard. Your shift is saved as you play, so you can leave at any time.', target: '#yards-btn' },
+  { text: 'The depot is where a shift starts and where you find Endless. Your shift is saved as you play, so you can leave at any time.', target: '#yards-btn' },
 ];
 // ---- the shift, and the pages between its yards
 
@@ -731,6 +739,11 @@ function settle(): void {
   // Told once, here: a lever thrown on the page that follows had no part in this yard.
   did = report(state, career.newest ?? []);
   toldOf(career, (key) => ranWith(state, key));
+  newYard = state.tally.held && !openYards.includes(state.yard) ? state.yard : null;
+  if (newYard) {
+    openYards = [...openYards, newYard];
+    writeStore(ENDLESS_KEY, writeOpen(openYards));
+  }
   closeLeg(shift, state);
   if (shift.stage === 'won') paid.win = payWin(career, shift.grade);
   if (shift.stage === 'choose') writeStore(CAREER_KEY, writeCareer(career));
@@ -766,7 +779,7 @@ function showShift(): void {
   if (shift.stage === 'choose') return showChoices();
   const { top } = state.tally;
   paintEnd({
-    shift, lost: shift.stage === 'lost' ? lossOf(shift) : [], record: furthestYet, opened: newGrade, next: gradeNow(),
+    shift, lost: shift.stage === 'lost' ? lossOf(shift) : [], record: furthestYet, yard: newYard, opened: newGrade, next: gradeNow(),
     worker: top && top.work > 0 ? { name: `${wordsOf(top).name}, level ${top.level}`, text: record(top), pic: machinePicture(top.key, 72, top.spec, top.level) } : null,
   });
   paintPaid(el('#end-paid'), purseNow(), paid, did, (key) => openFrame(end, key));
@@ -786,7 +799,7 @@ function showChoices(): void {
   const going = shift;
   turnTo(between);
   paintPaid(el('#between-paid'), purseNow(), paid, did, (key) => openFrame(between, key));
-  paintChoices(going, behind, {
+  paintChoices(going, behind, newYard, {
     promote: (key) => {
       if (!promote(going, key)) return;
       chime('evolve');
@@ -838,6 +851,12 @@ function openDepot(): void {
     button.type = 'button';
     button.className = 'plan';
     const here = begun && !state.leg && key === state.yard;
+    if (!openYards.includes(key)) {
+      button.disabled = true;
+      button.innerHTML = `<span class="plan__name">${YARDS[key].name}</span><span class="plan__idea">Defend it in a shift to open it.</span>`;
+      button.prepend(yardMap(key));
+      return button;
+    }
     button.innerHTML = `<span class="plan__name">${YARDS[key].name}</span><span class="plan__best">${here ? 'You are here \u00b7 ' : ''}Best ${key === state.yard && !state.leg ? state.best : bestOf(key)}</span><span class="plan__idea">${YARDS[key].idea}</span>`;
     if (here) button.setAttribute('aria-current', 'true');
     button.prepend(yardMap(key));
@@ -942,7 +961,7 @@ function dropShift(): void {
   openDepot();
 }
 
-/** Play one yard by itself. */
+/** Play a yard in Endless. */
 function goTo(key: YardKey): void {
   const same = begun && !state.leg && key === state.yard;
   keepYard();

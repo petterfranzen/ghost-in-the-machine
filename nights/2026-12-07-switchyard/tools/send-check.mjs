@@ -8,6 +8,7 @@
 
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { openYards } from './open-yards.mjs';
 import { dirname, join } from 'node:path';
 import { EARLY_BASE, EARLY_PER } from '../src/config.ts';
 
@@ -31,7 +32,7 @@ const SAYS = [
 ];
 const SIZES = [[320, 640], [360, 640], [375, 667], [390, 844], [393, 852], [412, 915], [430, 932]];
 
-const browser = await chromium.launch();
+const browser = openYards(await chromium.launch());
 let failed = 0;
 for (const [width, height] of SIZES) {
   const tab = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });

@@ -17,6 +17,7 @@
 //    where a square or a card was asked for twice, or a card is in hand.
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { openYards } from './open-yards.mjs';
 import { dirname, join } from 'node:path';
 import { fieldOf } from '../src/field.ts';
 import { YARD_ORDER } from '../src/yards.ts';
@@ -36,7 +37,7 @@ let failed = 0;
 const ok = (good, what) => { if (!good) failed += 1; console.log(`${good ? 'ok  ' : 'FAIL'} ${what}`); };
 const text = (tab, sel) => tab.locator(sel).textContent();
 
-const browser = await chromium.launch();
+const browser = openYards(await chromium.launch());
 async function open(w, h) {
   const tab = await browser.newPage({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true });
   tab.on('pageerror', (e) => { console.log('  page error:', e.message); failed += 1; });

@@ -6,6 +6,7 @@
 
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { openYards } from './open-yards.mjs';
 import { dirname, join } from 'node:path';
 
 async function loadPlaywright() {
@@ -14,7 +15,7 @@ async function loadPlaywright() {
 const { chromium } = await loadPlaywright();
 const page = 'file://' + join(dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'index.html');
 
-const browser = await chromium.launch();
+const browser = openYards(await chromium.launch());
 let failed = 0;
 const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (!ok) failed += 1; };
 

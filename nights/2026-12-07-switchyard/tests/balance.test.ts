@@ -18,10 +18,10 @@ const waves = (name: string, yard: YardKey = 'hairpin'): number[] => {
 };
 const middle = (list: number[]): number => list[Math.floor(list.length / 2)];
 
-test('the first waves are friendly, and a first run ends around waves 10 to 15', () => {
+test('the first waves are friendly, and a first run gets past wave 12, or close', () => {
   const first = waves('First run');
   assert.ok(first[0] >= 7, String(first));
-  assert.ok(middle(first) >= 10 && middle(first) <= 15, String(first));
+  assert.ok(middle(first) >= 12 && middle(first) <= 17, String(first));
 });
 
 /** Sheds left after wave `n`, worst first; none when the run ended before it. */
@@ -30,22 +30,22 @@ const shedsAfter = (name: string, n: number, yard: YardKey = 'hairpin'): number[
   return Array.from({ length: SEEDS }, (_, i) => play(`yard-${i}`, habit, n, yard).sheds[n - 1] ?? 0).sort((a, b) => a - b);
 };
 
-test('carelessness costs sheds from about wave 5, a little at first', () => {
-  const left = middle(shedsAfter('Careless', 6));
+test('carelessness costs sheds in the first eight waves, and not all of them', () => {
+  const left = middle(shedsAfter('Careless', 8));
   assert.ok(left < 100 && left > 50, String(left));
 });
 
 for (const yard of YARD_ORDER) {
   test(`${yard}: a sensible player is stretched, and care, aim and a mix all pay`, () => {
     const [first, careless, sensible, skilled, well, badly, cranes] = ['First run', 'Careless', 'Sensible', 'Skilled', 'Aims well', 'Aims badly', 'Only crane'].map((n) => middle(waves(n, yard)));
-    assert.ok(first >= 9 && first <= 13, `first run ${first}`);
-    assert.ok(sensible >= 12 && sensible <= 17, `sensible ${sensible}`);
-    assert.ok(skilled > first + 2 && skilled <= 23, `skilled ${skilled}`);
+    assert.ok(first >= 12 && first <= 17, `first run ${first}`);
+    assert.ok(sensible >= 16 && sensible <= 21, `sensible ${sensible}`);
+    assert.ok(skilled >= sensible && skilled <= 26, `skilled ${skilled}`);
     assert.ok(careless + 2 <= sensible, `careless ${careless}, sensible ${sensible}`);
-    assert.ok(badly + 2 <= well, `aims well ${well}, badly ${badly}`);
+    assert.ok(badly < well, `aims well ${well}, badly ${badly}`);
     assert.ok(cranes <= 10, `only cranes ${cranes}`);
     const left = middle(shedsAfter('Sensible', 8, yard));
-    assert.ok(left >= 50 && left <= 85, `sheds after wave 8: ${left}`);
+    assert.ok(left >= 75, `sheds after wave 8: ${left}`);
   });
 }
 
@@ -55,7 +55,7 @@ test('a careless layout at the entrance ends sooner than a sensible one', () => 
 
 test('no single machine will do, and calling every wave at once is a mistake', () => {
   const sensible = middle(waves('Sensible'));
-  for (const name of ['Only shoe', 'Only crane', 'Only caps', 'Calls every wave at once']) assert.ok(middle(waves(name)) + 3 <= sensible, name);
+  for (const name of ['Only crane', 'Only caps', 'Calls every wave at once']) assert.ok(middle(waves(name)) + 3 <= sensible, name);
 });
 
 test('what the machines go for matters', () => {

@@ -13,6 +13,7 @@
 
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { openYards } from './open-yards.mjs';
 import { dirname, join } from 'node:path';
 
 /** Playwright, however this machine has it: a plain import, or where NODE_PATH
@@ -26,7 +27,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const page = 'file://' + join(here, '..', 'dist', 'index.html');
 const pass = (ok, what) => console.log((ok ? 'ok   ' : 'FAIL ') + what);
 
-const browser = await chromium.launch();
+const browser = openYards(await chromium.launch());
 const tab = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 const errors = [];
 tab.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });

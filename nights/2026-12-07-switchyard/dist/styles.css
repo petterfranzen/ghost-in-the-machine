@@ -676,7 +676,7 @@ button:focus-visible,
 }
 
 @media (hover: hover) {
-  .plan:hover,
+  .plan:hover:not(:disabled),
   .card:hover,
   .act:hover:not(:disabled) {
     background: var(--panel-up);
@@ -856,6 +856,18 @@ button:focus-visible,
 
 .plan__idea {
   color: var(--brief);
+}
+
+/* Not open yet: the same dashed edge as a kind of shift that is not. */
+.plan:disabled {
+  color: var(--brief);
+  background: transparent;
+  border: 1px dashed var(--brief);
+  cursor: default;
+}
+
+.plan:disabled canvas {
+  opacity: 0.45;
 }
 
 .plan[aria-current='true'] {

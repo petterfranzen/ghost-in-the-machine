@@ -34,7 +34,7 @@ export interface Tally {
 }
 
 /** A yard played as part of a shift: how many waves it has and how hard they are.
- *  A single yard has none of this and goes on until the sheds are full. */
+ *  A single yard has none of this and goes on until the sheds are lost: that is Endless. */
 export interface Leg {
   waves: number;
   /** Which wave of the long count the first one here is, less one. */

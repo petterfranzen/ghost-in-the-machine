@@ -8,6 +8,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { openYards } from './open-yards.mjs';
 import { dirname, join } from 'node:path';
 
 async function loadPlaywright() {
@@ -18,7 +19,7 @@ const page = 'file://' + join(dirname(fileURLToPath(import.meta.url)), '..', 'di
 let failed = 0;
 const pass = (ok, what) => { failed += Number(!ok); console.log((ok ? 'ok   ' : 'FAIL ') + what); };
 
-const browser = await chromium.launch();
+const browser = openYards(await chromium.launch());
 /** Time on the page stands still but for `runFor`, so a busy machine sees the same shift. */
 const still = async (tab) => {
   await tab.clock.install({ time: 0 });
@@ -201,8 +202,8 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
 const paper = mkdtempSync(join(tmpdir(), 'switchyard-'));
 cpSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'dist'), paper, { recursive: true });
 const app = readFileSync(join(paper, 'app.js'), 'utf8');
-const thin = app.replace(/hp: 1\.9, engines: 2/, 'hp: 0.01, engines: 0');
-const paperYards = thin.replace(/hp: 1\.2, engines: 1, brass: 230/, 'hp: 0.05, engines: 1, brass: 900');
+const thin = app.replace(/hp: 2\.05, engines: 2/, 'hp: 0.01, engines: 0');
+const paperYards = thin.replace(/hp: 1\.15, engines: 1, brass: 240/, 'hp: 0.05, engines: 1, brass: 900');
 const solid = paperYards.replace(/hp: 640,/, 'hp: 12800,');
 pass(thin !== app && paperYards !== thin && solid !== paperYards, 'the paper yard could be made');
 writeFileSync(join(paper, 'app.js'), solid);
