@@ -7,17 +7,17 @@ import { cellAt, choose, letGo, setRanges, shown, nextCell, tapCell } from './in
 import type { View } from './input.ts';
 import { render } from './render.ts';
 import type { Frame } from './render.ts';
-import { nextStats, outlook, preview, record } from './page.ts';
+import { broke, lampSay, nextStats, outlook, preview, record } from './page.ts';
 import { EDGE, aimPicture, logical, machinePicture, wagonPicture, yardMap } from './pictures.ts';
 import { GRADES, TOP_GRADE, shortOf } from './grades.ts';
 import { CAREER_KEY, SHIFT_KEY, openedBy, readCareer, readShift, writeCareer, writeShift } from './save.ts';
-import { crewList, el, gradeList, kitList, leverList, leversSay, paintChoices, paintDepot, paintEnd, paintFrame } from './screens.ts';
+import { crewList, el, gradeList, kitList, leverList, leversSay, node, paintChoices, paintDepot, paintEnd, paintFrame } from './screens.ts';
 import { earned } from './levers.ts';
-import { LEGS, closeLeg, isClean, newShift, openLeg, promote, reroll, take } from './shift.ts';
+import { LEGS, closeLeg, engineWord, newShift, openLeg, promote, reroll, shedsAt, take } from './shift.ts';
 import { RANKS, rankOf } from './crews.ts';
 import { isWide } from './view.ts';
 import {
-  allSent, canEvolve, canSend, costOf, earlyBonus, evolve, evolveCost, machineById, newGame, nextRun, nextWave, noRoom, openYard, scrap, scrapValue, sendWave, setAim, upgrade,
+  allSent, canEvolve, canSend, costOf, earlyBonus, evolve, evolveCost, machineById, newGame, nextRun, nextWave, noRoom, openYard, scrap, scrapValue, sendWave, setAim, stakeOf, upgrade,
   upgradeCostFor, wagonsLeft, wordsOf,
 } from './state.ts';
 import type { GameState } from './state.ts';
@@ -116,7 +116,7 @@ let career = readCareer(readStore(CAREER_KEY, ''));
 /** The yard of it on the board, and whether that yard has been taken into the shift. */
 let shiftLeg = 0;
 let settled = false;
-let behind: { sheds: number; clean: boolean } | null = null;
+let behind: { sheds: number; full: number } | null = null;
 let furthestYet = false;
 /** The grade chosen for the next shift; null for the hardest there is open. */
 let wished: number | null = null;
@@ -232,8 +232,9 @@ function paintPanel(): void {
   show(panelPic, `${m.spec ?? m.key}${m.level}`, () => machinePicture(m.key, 72, m.spec, m.level));
   say(panelName, wordsOf(m).name);
   say(panelMark, `Mark ${m.level}`);
+  const lamp = lampSay(state, m);
   say(panelRecord, record(m));
-  say(panelText, outlook(m, pick?.spec ?? null, state.rules));
+  say(panelText, `${lamp ? `${lamp}. ` : ''}${outlook(m, pick?.spec ?? null, state.rules)}`);
   aimRow.hidden = wordsOf(m).aims.length === 0;
   for (const [aim, button] of aimButtons) {
     button.hidden = !wordsOf(m).aims.includes(aim);
@@ -280,7 +281,8 @@ function paintSend(): void {
   if (sendBtn.disabled !== !can) sendBtn.disabled = !can;
   able(sendBtn, ready);
   say(sendText, state.paused ? 'Paused' : can ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
-  const early = bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ''}` : `${left} left`;
+  const stake = stakeOf(state, bonus);
+  const early = stake > 0 ? roomy ? `+${bonus - stake} now, +${stake} if none through` : `+${bonus - stake}, +${stake} if clean` : bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ''}` : `${left} left`;
   say(sendSub, state.paused ? 'Resume to send' : state.phase === 'rest' ? 'When ready' : can ? early : `${left} left`);
   flag(sendBtn, 'send--early', state.phase === 'wave' && ready);
   const share = state.phase === 'rest' || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / state.rules.earlySeconds);
@@ -360,6 +362,7 @@ function paintNext(): void {
   const { n, name, groups } = preview(state);
   say(nextName, `${n}: ${name}`);
   flag(next, 'next--many', groups.length > 5);
+  flag(next, 'next--most', groups.length > 7);
   nextList.replaceChildren(...groups.map((g) => {
     const item = document.createElement('li');
     const name = g.golden ? 'Brass skate, worth extra' : WAGONS[g.key].name;
@@ -388,6 +391,7 @@ function paintOver(): void {
     return item;
   });
   el('#over-through').replaceChildren(...list);
+  el('#over-why').replaceChildren(...broke(state).map((line) => node('p', '', line)));
   el('#over-worker').hidden = !top;
   if (top) {
     el('#over-pic').replaceChildren(machinePicture(top.key, 72, top.spec, top.level));
@@ -535,6 +539,7 @@ function buildLedger(): void {
     const plate = spec.armor > 0 ? ` \u00b7 armour ${spec.armor}` : '';
     return { pic: wagonPicture(key, 56), name: spec.name, tag: `${spec.hp} hp${plate}`, role: spec.role };
   });
+  wagons.splice(1, 0, { pic: wagonPicture('skate', 56, true), name: 'Brass skate', tag: `${WAGONS.skate.hp * 3} hp`, role: 'One comes with every fifth wave. Three times as strong as a skate, and worth eight times the brass.' });
   const old = oldBest > 0 ? [heading('Before the rework'), text(`Your best was ${oldBest} waves. The rules are new, so Best counts from the start again.`)] : [];
   const mine = document.createElement('div');
   mine.id = 'ledger-shift';
@@ -551,7 +556,7 @@ const TOUR: { text: string; target: string | null }[] = [
   { text: 'Runaway wagons roll down the rails to your sheds. Each one that gets there costs you some. At none the run is over.', target: '#hud-sheds' },
   { text: 'Tap a square beside the rails, then a machine. Hold a finger on the yard to see what every machine reaches.', target: '#palette' },
   { text: 'Brass pays for machines. You get it for wrecking wagons and clearing waves. Tap a machine to improve it. At mark 3 you choose what it becomes.', target: '#hud-brass' },
-  { text: 'A picked machine can also be told what to go for: the first wagon, the heaviest, the weakest. It matters more each wave.', target: '.yard' },
+  { text: 'Most machines can also be told what to go for: a shoe the weakest wagon, a crane the heaviest. Tap one to choose. It matters more each wave.', target: '.yard' },
   { text: 'Send a wave when you are ready. Send the next one before this one is done and it pays extra, if you can hold both.', target: '#send' },
   { text: 'The depot is where a shift starts and where you can pick a single yard. A shift waits for you there between yards.', target: '#yards-btn' },
 ];
@@ -636,11 +641,15 @@ function listen(): void {
 }
 
 /** What the board says as a yard of the shift opens. On a graded shift that is which
- *  one it is and what it asks, and later on what the sheds have left. */
+ *  one it is and what it asks, and later on what the sheds have left and what engines
+ *  end the yard. The page before it has told the yard's idea. */
 function opening({ grade, leg }: Shift): string {
   const { name, idea } = YARDS[state.yard];
   if (grade > 0 && leg === 0) return `${GRADES[grade].name}: ${shortOf(grade)}.`;
-  return `${name}${grade > 0 && state.condition < state.rules.sheds ? `, with ${state.condition} of the sheds` : ''}. ${idea}`;
+  // One line, so only the engine: the page before named the yard, the board says the sheds, and the first machine placed says the lamp.
+  const warning = engineWord(leg, state.yard);
+  if (warning) return warning.trim();
+  return `${name}. ${state.rules.lamp > 0 ? 'Your first machine here carries the lamp.' : idea}`;
 }
 
 /** Open the yard the shift is at. */
@@ -664,7 +673,7 @@ function enterYard(): void {
 function settle(): void {
   if (!state.leg || !shift || settled || state.phase !== 'over') return;
   settled = true;
-  behind = { sheds: state.condition, clean: isClean(state) };
+  behind = { sheds: state.condition, full: state.rules.sheds };
   closeLeg(shift, state);
   if (shift.stage !== 'choose') endShift();
   keepShift();
@@ -698,12 +707,19 @@ function showShift(): void {
   if (shift.stage === 'choose') return showChoices();
   const { top } = state.tally;
   paintEnd({
-    shift, record: furthestYet, opened: newGrade, next: gradeNow(),
+    shift, lost: shift.stage === 'lost' ? lossOf(shift) : [], record: furthestYet, opened: newGrade, next: gradeNow(),
     levers: `${newLevers > 0 ? `You earned ${newLevers === 1 ? 'a lever' : `${newLevers} levers`}. ` : ''}${leversSay(career.yards, career.levers.length)}`,
     worker: top && top.work > 0 ? { name: `${wordsOf(top).name}, mark ${top.level}`, text: record(top), pic: machinePicture(top.key, 72, top.spec, top.level) } : null,
   });
   turnTo(end);
   el('#end-again').focus();
+}
+
+/** What broke through, and how worn the sheds were to begin with. */
+function lossOf(going: Shift): string[] {
+  const had = shedsAt(going);
+  const { sheds } = state.rules;
+  return [...broke(state), ...(had < sheds ? [`You came in with ${had} of ${sheds} sheds.`] : [])];
 }
 
 function showChoices(): void {

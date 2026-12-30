@@ -98,6 +98,8 @@ export interface WagonSpec {
   name: string;
   brief: string;
   role: string;
+  /** What to do about it, said where a run was lost to it. */
+  answer: string;
   hp: number;
   speed: number;
   reward: number;
@@ -234,6 +236,8 @@ export interface Train {
   spawns: Spawn[];
   next: number;
   time: number;
+  /** Brass still to come for sending it early, if nothing gets through before it is cleared. */
+  stake: number;
 }
 
 /** A floating number or puff, drawn then faded out. */

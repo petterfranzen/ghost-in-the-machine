@@ -128,6 +128,8 @@ export interface Rules {
   apprentice: boolean;
   /** More brass for sending early, and the seconds it lasts. */
   early: number;
+  /** How much of that `early` is a stake: paid only when the wave clears with nothing through the sheds since. */
+  stake: number;
   earlySeconds: number;
   /** What the sheds get back for a wave sent early, how much quicker every machine is after one, and for how long. */
   sweep: number;
@@ -144,6 +146,10 @@ export interface Rules {
   buffers: number;
   /** Seconds every wagon stands still, once a wave, when one comes close to the sheds. */
   signal: number;
+
+  // ---- the dark
+  /** How much slower a machine works out of the light of the lamp, which the oldest one standing carries. */
+  lamp: number;
 
   // ---- what rolls down
   speed: number;
@@ -163,8 +169,8 @@ export function plainRules(): Rules {
     chain: 0, echo: 0, flash: false, shove: 0, spread: SPLASH_SHARE, smoke: 0, packed: 0,
     opening: 0, closing: 0, jam: 0, rust: 0, topDmg: 0, lowDmg: 0, mixed: 0, trade: 0, small: 0, smallMax: 6, elbow: 0, alone: 0, most: Infinity,
     brass: 0, sheds: SHED_CONDITION, mend: 0, refund: SELL_REFUND, crowding: 1, markCost: 0, mark2Cost: 0, mark4Cost: 0, apprentice: false,
-    early: 0, earlySeconds: EARLY_SECONDS, rush: 0, sweep: 0, rushSeconds: 12, interest: 0, interestMax: 0, wavePay: 0, unpaid: false, goldenEvery: GOLDEN_EVERY, buffers: 0, signal: 0,
-    speed: 1,
+    early: 0, stake: 0, earlySeconds: EARLY_SECONDS, rush: 0, sweep: 0, rushSeconds: 12, interest: 0, interestMax: 0, wavePay: 0, unpaid: false, goldenEvery: GOLDEN_EVERY, buffers: 0, signal: 0,
+    lamp: 0, speed: 1,
     cache: new Map(),
   };
 }

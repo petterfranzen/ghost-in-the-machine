@@ -527,6 +527,20 @@ button:focus-visible,
   height: 24px;
 }
 
+/* All seven and a brass one. */
+.next--most .heads {
+  gap: 2px;
+}
+
+.next--most .heads li {
+  gap: 1px;
+}
+
+.next--most .heads .pic {
+  width: 21px;
+  height: 21px;
+}
+
 .foot {
   grid-row: 6;
   grid-column: 1;
@@ -1706,12 +1720,19 @@ button:focus-visible,
     grid-column: 1 / -1;
   }
 
-  .over__sheet > .over__worker {
+  /* Why it was lost stands above who did the work. */
+  .over__sheet > .why {
     grid-area: 2 / 2 / 5 / 3;
+    margin: 0;
+  }
+
+  .over__sheet > .over__worker {
+    grid-area: 5 / 2;
+    align-self: center;
   }
 
   .over__sheet > .over__rest {
-    grid-area: 5 / 2;
+    grid-area: 6 / 1 / 7 / 3;
   }
 
   .over .panel__h {
@@ -1821,7 +1842,8 @@ button:focus-visible,
 .line__stop {
   position: relative;
   display: grid;
-  gap: 4px;
+  /* Room for the ring round the lamp you are at. */
+  gap: 9px;
   justify-items: center;
 }
 
@@ -2249,6 +2271,25 @@ button:focus-visible,
   font-weight: 400;
 }
 
+/* What broke through, where a run is lost. */
+.why {
+  margin: 12px 0;
+}
+
+.why:empty,
+.why[hidden] {
+  display: none;
+}
+
+.why p {
+  margin: 0;
+}
+
+.why p + p {
+  margin-top: 4px;
+  color: var(--brief);
+}
+
 .grades__say {
   margin: 0 0 12px;
 }
@@ -2558,12 +2599,13 @@ button:focus-visible,
 @media (orientation: portrait) and (max-width: 699px) {
   /* The tickets share out what room there is. */
   .tickets {
-    flex: 0 1 540px;
+    flex: 1 1 500px;
+    max-height: 540px;
     grid-auto-rows: minmax(min-content, 1fr);
   }
 
   .tickets--two {
-    flex-basis: 340px;
+    flex: 0 1 340px;
   }
 
   /* The picture takes the height the words need, never the other way round. */
@@ -2627,10 +2669,12 @@ button:focus-visible,
   }
 
   .between__step {
-    overflow: hidden;
-    font-size: 15px;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    font-size: 16px;
+    line-height: 19px;
+  }
+
+  .between__idea {
+    display: none;
   }
 }
 
@@ -2808,6 +2852,10 @@ button:focus-visible,
     font-size: 16px;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+
+  .between__idea {
+    display: none;
   }
 
   .tickets {

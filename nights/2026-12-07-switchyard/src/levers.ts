@@ -41,7 +41,7 @@ export interface Lever {
 export const LAST = 3;
 
 const LIST: Lever[] = [
-  { key: 'whistle', line: 'express', at: 0, track: 0, name: 'Whistle up', text: 'Sending a wave early pays twice as much.', apply: (r) => { r.early += 1; } },
+  { key: 'whistle', line: 'express', at: 0, track: 0, name: 'Whistle up', text: 'Sending a wave early pays twice as much: half at once, half when it is cleared, if no wagon at all got through before then.', apply: (r) => { r.early += 1; r.stake += 1; } },
   { key: 'steam', line: 'express', at: 1, track: 0, name: 'Full steam', text: 'After a wave sent early, every machine works 20% faster for 12 seconds. Squeezing brakes gain nothing.', apply: (r) => { r.rush += 0.2; } },
   { key: 'swept', line: 'express', at: 1, track: 1, name: 'Swept platforms', text: 'Every wave sent early gives the sheds 8 back.', apply: (r) => { r.sweep += 8; } },
   { key: 'latefare', line: 'express', at: 2, track: 0, name: 'Late fare', text: 'You have 45 seconds to send a wave early, not 30.', apply: (r) => { r.earlySeconds = 45; } },

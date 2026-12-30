@@ -333,6 +333,23 @@ export function drawBadge(c: Ctx, aim: Aim, p: Vec): void {
   drawAim(c, aim, p.x - 15.5, p.y - 15.5);
 }
 
+/** The yard's one lamp, hung on the top right corner of the machine that carries it. */
+export function drawLamp(c: Ctx, p: Vec): void {
+  const [x, y] = [p.x + 17, p.y - 17];
+  c.fillStyle = C.navy;
+  c.beginPath();
+  c.arc(x, y, 8.5, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = '#FFD877';
+  c.beginPath();
+  c.arc(x, y, 5.5, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = '#FFF6DC';
+  c.beginPath();
+  c.arc(x - 1.2, y - 1.2, 2.2, 0, Math.PI * 2);
+  c.fill();
+}
+
 /**
  * The part of a machine that never moves: its slate, its brass bars (one a mark)
  * and whatever the moving part sits on. It goes in the still picture.

@@ -2,7 +2,7 @@
 
 import { EVOLUTIONS, MAX_LEVEL, WAGONS } from './config.ts';
 import { PLAIN } from './rules.ts';
-import { canEvolve, dealFor, nextWave, statsOf } from './state.ts';
+import { biteOf, canEvolve, dealFor, lampBearer, lit, nextWave, statsOf } from './state.ts';
 import type { Rules } from './rules.ts';
 import { sideFor, themeFor, waveCounts } from './waves.ts';
 import type { GameState } from './state.ts';
@@ -32,6 +32,10 @@ const TOLD: [string, (s: Stats) => string | null][] = [
   ['reach', (s) => s.range.toFixed(1)],
 ];
 
+/** Where a machine stands to the lamp, on a turn that has one. */
+export const lampSay = (state: GameState, m: Machine): string =>
+  state.rules.lamp === 0 ? '' : lampBearer(state) === m ? 'Carries the lamp' : lit(state, m.cell) ? '' : m.key === 'brake' && m.spec !== 'clasp' ? 'In the dark, but squeezes as hard' : 'In the dark: a fifth slower';
+
 /** What a machine's next mark changes, the most telling first. */
 export function gains(from: Stats, to: Stats): string {
   const said = TOLD.flatMap(([name, read]) => {
@@ -55,6 +59,24 @@ export function outlook(m: Machine, spec: SpecKey | null, rules: Rules = PLAIN):
   return next ? gains(statsOf(m, rules), next) : 'As good as it gets.';
 }
 
+/** What broke through, and what to do about the kind that cost the most. */
+export function broke(state: GameState): string[] {
+  const { through } = state.tally;
+  const kinds = (Object.keys(through) as WagonKey[])
+    .map((key) => ({ ...WAGONS[key], n: through[key] ?? 0, cost: (through[key] ?? 0) * biteOf(key) }))
+    .sort((a, b) => b.cost - a.cost);
+  if (kinds.length === 0) return [];
+  const said = kinds.slice(0, 3).map((k, i) => `${k.n} ${k.name.toLowerCase()}${k.n === 1 ? '' : 's'} (${i === 0 ? `${k.cost} of the sheds` : k.cost})`);
+  const rest = kinds.slice(3).reduce((sum, k) => sum + k.n, 0);
+  if (rest > 0) said.push(`${rest} more`);
+  const last = said.pop() as string;
+  const [worst] = kinds;
+  return [
+    `Lost on wave ${state.wave}${state.leg ? ` of ${state.leg.waves}` : ''}. Through in ${state.leg ? 'this yard' : 'all'}: ${said.length > 0 ? `${said.join(', ')} and ` : ''}${last}.`,
+    worst.answer,
+  ];
+}
+
 /** What a machine has done so far, for the panel and the end of a run. */
 export const record = (m: Machine): string =>
-  m.work > 0 ? `${Math.round(m.work).toLocaleString('en-GB')} damage, ${m.wrecks} wrecked` : 'Nothing done yet';
+  m.work > 0 ? `${Math.round(m.work).toLocaleString('en-GB')} damage, ${m.wrecks} wrecked` : m.key === 'brake' ? 'Slows what passes' : 'Nothing done yet';

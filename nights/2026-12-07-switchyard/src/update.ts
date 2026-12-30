@@ -5,7 +5,7 @@ import {
   BUFFER, MACHINE_ORDER, MEND_RATE, MEND_REACH, OIL_REACH, POINTS, WAGONS, WAVE_BONUS_BASE, WAVE_BONUS_PER, cellCentre, hpMulForWave,
 } from './config.ts';
 import { TILE, fieldOf } from './field.ts';
-import { allSent, machineById, mark, noteTop, statsOf } from './state.ts';
+import { allSent, biteOf, lit, machineById, mark, noteTop, statsOf } from './state.ts';
 import { PLAIN } from './rules.ts';
 import type { GameState } from './state.ts';
 import type { Cap, Machine, MachineKey, Place, Shot, Spawn, Stats, Train, Vec, Wagon } from './types.ts';
@@ -184,7 +184,7 @@ function commonest(state: GameState): { key: MachineKey; n: number } | null {
   return best;
 }
 
-/** How much quicker a machine works for where and with whom it stands. */
+/** How much quicker or slower a machine works for where and with whom it stands. */
 export function pace(state: GameState, m: Machine): number {
   const { rules } = state;
   if (rules === PLAIN) return 1;
@@ -194,6 +194,7 @@ export function pace(state: GameState, m: Machine): number {
   if (rules.mixed > 0 && MACHINE_ORDER.every((key) => state.machines.some((o) => o.key === key))) more += rules.mixed;
   if (state.elapsed < state.rushUntil) more += rules.rush;
   if (rules.alone > 0 && beside(state, m).length === 0) more += rules.alone;
+  if (rules.lamp > 0 && !lit(state, m.cell)) more -= rules.lamp;
   return 1 + more;
 }
 
@@ -544,11 +545,15 @@ function leak(state: GameState, w: Wagon): void {
     return wreck(state, { ...w, dist: w.dist - 1 });
   }
   const spec = WAGONS[w.key];
-  // A well wagon takes its skates in with it.
-  const bite = spec.leak + spec.carries * WAGONS.skate.leak;
+  const bite = biteOf(w.key);
   state.condition = Math.max(0, state.condition - bite);
   state.tally.through[w.key] = (state.tally.through[w.key] ?? 0) + 1;
   const at = spot(state, w);
+  const lost = state.trains.reduce((sum, t) => sum + t.stake, 0);
+  if (lost > 0) {
+    for (const t of state.trains) t.stake = 0;
+    state.hint = `${/^[aeiou]/i.test(spec.name) ? 'An' : 'A'} ${spec.name.toLowerCase()} got through, and with it the ${lost} brass still to come for sending early.`;
+  }
   mark(state, 'leak', at.x, at.y);
   pop(state, at, `\u2212${bite}`, '#d96a5a');
 }
@@ -648,7 +653,8 @@ function clearWaves(state: GameState): void {
     state.trains.shift();
     const { rules, leg } = state;
     const bonus = (rules.unpaid ? 0 : WAVE_BONUS_BASE + WAVE_BONUS_PER * (train.n + (leg?.grade ?? 0))) + rules.wavePay + Math.min(rules.interestMax, Math.floor(state.brass * rules.interest));
-    state.brass += bonus;
+    state.brass += bonus + train.stake;
+    state.tally.early += train.stake;
     state.tally.cleared = train.n;
     if (rules.mend > 0) state.condition = Math.min(rules.sheds, state.condition + rules.mend);
     if (leg && train.n >= leg.waves) return hold(state);
@@ -657,7 +663,7 @@ function clearWaves(state: GameState): void {
       state.best = train.n;
       state.tally.record = true;
     }
-    state.hint = `Wave ${train.n} cleared${bonus > 0 ? `: ${bonus} brass` : ''}.${state.trains.length === 0 ? ' Send the next when you are ready.' : ''}`;
+    state.hint = `Wave ${train.n} cleared${bonus > 0 ? `: ${bonus} brass` : ''}.${train.stake > 0 ? ` Nothing got through: ${train.stake} more for sending it early.` : ''}${state.trains.length === 0 ? ' Send the next when you are ready.' : ''}`;
   }
   state.wave += 1;
   state.phase = 'rest';

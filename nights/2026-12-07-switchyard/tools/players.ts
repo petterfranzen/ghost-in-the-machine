@@ -6,7 +6,7 @@
 import { MACHINES } from '../src/config.ts';
 import { fieldOf } from '../src/field.ts';
 import { makeRng } from '../src/rng.ts';
-import { build, canEvolve, canSend, costOf, evolve, evolveCost, newGame, noRoom, sendWave, setAim, statsOf, upgrade, upgradeCostFor, wordsOf } from '../src/state.ts';
+import { build, canEvolve, canSend, costOf, evolve, evolveCost, lit, newGame, noRoom, sendWave, setAim, statsOf, upgrade, upgradeCostFor, wordsOf } from '../src/state.ts';
 import type { GameState } from '../src/state.ts';
 import type { Aim, Cell, Machine, MachineKey, SpecKey, YardKey } from '../src/types.ts';
 import { step } from '../src/update.ts';
@@ -37,6 +37,9 @@ export interface Habit {
   call: 'at once' | 'when thin' | 'when clear' | 'late';
 }
 
+/** What a square loses, to a player's eye, for lying out of the lamp's light. */
+const IN_THE_DARK = 0.3;
+
 /** The square this habit likes best for a kind of machine. */
 function pickPlot(state: GameState, h: Habit, key: MachineKey): Cell | undefined {
   const field = fieldOf(state.yard);
@@ -47,7 +50,9 @@ function pickPlot(state: GameState, h: Habit, key: MachineKey): Cell | undefined
     if (rail.length === 0) continue;
     const mid = rail.reduce((a, q) => a + q.dist / field.routes[q.route].length, 0) / rail.length;
     const next = h.close ? state.machines.filter((m) => Math.max(Math.abs(m.cell.col - cell.col), Math.abs(m.cell.row - cell.row)) === 1).length : 0;
-    const score = (h.cover * rail.length) / 60 - Math.abs(mid - h.where) + (h.close ?? 0) * Math.min(5, next);
+    // On a night turn it reads the rule: it builds in the light, all else being near enough equal.
+    const dark = state.rules.lamp > 0 && !lit(state, cell) ? IN_THE_DARK : 0;
+    const score = (h.cover * rail.length) / 60 - Math.abs(mid - h.where) + (h.close ?? 0) * Math.min(5, next) - dark;
     found.push({ cell, score });
   }
   found.sort((a, b) => b.score - a.score);

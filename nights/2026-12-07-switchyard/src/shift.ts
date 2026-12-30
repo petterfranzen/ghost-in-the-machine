@@ -4,7 +4,7 @@
 // be written down between two yards and picked up again, and everything random in it
 // comes from its seed.
 
-import { MACHINE_ORDER } from './config.ts';
+import { MACHINE_ORDER, WAGONS, hpMulForWave } from './config.ts';
 import { CREW_HABITS, FOREMAN, habitsFor, rankOf } from './crews.ts';
 import { GRADES, MENDED } from './grades.ts';
 import { LEVERS } from './levers.ts';
@@ -12,7 +12,7 @@ import { makeRng } from './rng.ts';
 import { plainRules } from './rules.ts';
 import { newGame } from './state.ts';
 import { UPGRADES, UPGRADE_ORDER } from './upgrades.ts';
-import { YARD_ORDER } from './yards.ts';
+import { YARDS, YARD_ORDER } from './yards.ts';
 import type { Habit } from './crews.ts';
 import type { Rules } from './rules.ts';
 import type { GameState, Leg } from './state.ts';
@@ -28,6 +28,25 @@ export const LEGS: (Leg & { brass: number })[] = [
   { waves: 5, grade: 6, hp: 1.6, engines: 1, brass: 390 },
   { waves: 5, grade: 7, hp: 2, engines: 2, brass: 450 },
 ];
+
+/** How strong an engine is in the last wave of a yard, standing at this place in the shift. */
+export function engineStrength(leg: number, yard: YardKey): number {
+  const { waves, grade, hp } = LEGS[leg];
+  return Math.round(WAGONS.loco.hp * hpMulForWave(waves + grade) * YARDS[yard].hp * hp);
+}
+
+/** From this strength on, the share a derail takes is more than a yard crane does for the same
+ *  brass. A drop ball is good at any strength, and a grab crane never touches an engine.
+ *  The tests play every machine against every engine to see that this holds. */
+export const DERAIL_FROM = 4400;
+
+/** What the last wave of a yard brings and what stops it, told while there is time to build it. */
+export function engineWord(leg: number, yard: YardKey): string {
+  const { engines, waves } = LEGS[leg];
+  if (engines === 0) return '';
+  const best = engineStrength(leg, yard) < DERAIL_FROM ? 'Yard crane' : 'Derail';
+  return ` Wave ${waves} has ${engines === 1 ? 'an engine' : 'two engines'}. A ${best} or Drop ball works best.`;
+}
 
 /** Sheds left at or over this make a clean yard. */
 export const CLEAN = 90;

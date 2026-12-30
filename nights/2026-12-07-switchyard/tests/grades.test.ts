@@ -12,9 +12,10 @@ import { makeRng } from '../src/rng.ts';
 import { plainRules } from '../src/rules.ts';
 import { openedBy, readCareer, readShift, writeCareer, writeShift } from '../src/save.ts';
 import { LEGS, closeLeg, newShift, openLeg, rulesFor, shedsAt, take } from '../src/shift.ts';
-import { allSent, build, costOf, machineAt, newGame, scrap, sendWave, setAim } from '../src/state.ts';
+import { broke, lampSay } from '../src/page.ts';
+import { allSent, build, costOf, lampBearer, lit, machineAt, newGame, scrap, sendWave, setAim } from '../src/state.ts';
 import { UPGRADES } from '../src/upgrades.ts';
-import { engineAlone, step } from '../src/update.ts';
+import { engineAlone, pace, step } from '../src/update.ts';
 import type { GameState } from '../src/state.ts';
 import type { Cell, MachineKey } from '../src/types.ts';
 
@@ -46,8 +47,8 @@ test('every grade keeps the rules of the one below and adds one it can say', () 
   }
   const at = (g: number) => rulesFor(newShift('x', false, [], g));
   assert.deepEqual(at(1), plainRules(), 'worn sheds are the whole of the first');
-  assert.ok(at(2).speed > 1 && !at(2).unpaid);
-  assert.ok(at(3).speed === at(2).speed && at(3).unpaid);
+  assert.ok(at(2).lamp > 0 && !at(2).unpaid);
+  assert.ok(at(3).lamp === at(2).lamp && at(3).unpaid);
 });
 
 test('what the sheds lose lasts, but for a third', () => {
@@ -280,4 +281,39 @@ test('time may only run quicker behind an engine nothing can reach', () => {
   }
   assert.ok(met && s.phase === 'wave' && s.wagons.length === 1, 'and the usual pace is back once a crane can reach it');
   assert.ok(WAGONS.loco.leak > 0);
+});
+
+test('on a night turn the first machine carries the lamp, and work is slow out of its light', () => {
+  const night = (): GameState => newGame('lamp', 0, { rules: { ...plainRules(), lamp: 0.2 }, brass: 5000, leg: { ...LEGS[0] } });
+  const s = night();
+  assert.equal(lampBearer(s), null);
+  assert.ok(lit(s, { col: 0, row: 0 }), 'nothing is dark before there is a lamp');
+  // A square, one just in its light and one just out of it.
+  const free = fieldOf(s.yard).plots();
+  const gap = (a: Cell, b: Cell): number => Math.max(Math.abs(a.col - b.col), Math.abs(a.row - b.row));
+  const first = free[0];
+  const near = free.find((c) => gap(first, c) === 2) as Cell;
+  const far = free.find((c) => gap(first, c) === 3) as Cell;
+  for (const cell of [first, near, far]) assert.ok(build(s, cell, 'shoe'));
+  const [a, b, c] = s.machines;
+  assert.equal(lampBearer(s), a);
+  assert.deepEqual([pace(s, a), pace(s, b), pace(s, c)], [1, 1, 0.8]);
+  assert.deepEqual([lampSay(s, a), lampSay(s, b), lampSay(s, c)], ['Carries the lamp', '', 'In the dark: a fifth slower']);
+  scrap(s, a.id);
+  assert.equal(lampBearer(s), b, 'scrapped, it hands the lamp to the next oldest');
+  assert.match(s.hint, /The lamp goes to your next oldest, drag shoe/);
+  const day = newGame('lamp', 0, { rules: plainRules(), brass: 500, leg: { ...LEGS[0] } });
+  build(day, first, 'shoe');
+  assert.equal(lampBearer(day), null);
+  assert.equal(lampSay(day, day.machines[0]), '');
+});
+
+test('a lost yard says what broke through, the dearest first', () => {
+  const s = newGame('lost', 0, { rules: plainRules(), brass: 500, leg: { ...LEGS[0] } });
+  assert.deepEqual(broke(s), []);
+  s.wave = 4;
+  s.tally.through = { skate: 2, plate: 3 };
+  const [what, how] = broke(s);
+  assert.equal(what, `Lost on wave 4 of 5. Through in this yard: 3 plate wagons (${3 * WAGONS.plate.leak} of the sheds) and 2 skates (${2 * WAGONS.skate.leak}).`);
+  assert.equal(how, WAGONS.plate.answer);
 });

@@ -50,8 +50,8 @@ export const MACHINES: Record<MachineKey, MachineSpec> = {
   brake: {
     key: 'brake', name: 'Rail brake', cost: 45, up: 30, specs: ['sand', 'clasp'], aims: [],
     marks: [{ range: 1.15, rate: 0, dmg: 0, slow: 0.6 }, { range: 1.15, rate: 0, dmg: 0, slow: 0.5 }],
-    brief: 'Squeezes the wheels on the rails beside it. No damage.',
-    role: 'Beams beside the rail squeeze passing wheels, as in every hump yard. No damage, but wagons spend longer in front of everything else. Oily wheels slip through.',
+    brief: 'Squeezes the wheels on the rails beside it, to slow them.',
+    role: 'Beams beside the rail squeeze passing wheels, as in every hump yard. It does no damage of its own, but wagons spend longer in front of everything else. Oily wheels slip through.',
   },
   caps: {
     key: 'caps', name: 'Rail caps', cost: 55, up: 40, specs: ['charge', 'row'], aims: ['crowd', 'first', 'last'],
@@ -115,42 +115,52 @@ export const EVOLUTIONS: Record<SpecKey, Evolution> = {
   },
 };
 
+/** How many squares the lamp lights to every side of the machine that carries it. */
+export const LAMP_REACH = 2;
+
 /** What rolls down the rails. */
 export const WAGONS: Record<WagonKey, WagonSpec> = {
   skate: {
     key: 'skate', name: 'Skate', hp: 28, speed: 1.65, reward: 4, armor: 0, leak: 3, carries: 0, len: 0.6,
     brief: 'fast, and hides behind slower wagons.',
     role: 'Fast and light, and never alone. It runs up behind slower wagons and hides there. A crane is wasted on it.',
+    answer: 'Skates run in packs. Lay rail caps under the crowd, or tell a shoe to go for Fast.',
   },
   box: {
     key: 'box', name: 'Box wagon', hp: 85, speed: 1.1, reward: 7, armor: 0, leak: 6, carries: 0, len: 0.8,
     brief: 'solid and unhurried.',
     role: 'Solid and unhurried. Nothing special about it except the weight.',
+    answer: 'Box wagons only need more hits. Raise a mark, or brake them where your machines reach.',
   },
   plate: {
     key: 'plate', name: 'Plate wagon', hp: 125, speed: 0.95, reward: 11, armor: 8, leak: 9, carries: 0, len: 0.84,
     brief: 'takes 8 off every blow. Derail it.',
     role: 'Plate takes 8 off every blow, so a shoe hardly marks it. Drop something on it, derail it, or crack the plate.',
+    answer: 'Plate takes 8 off every blow. A crane goes through it, and a derail does not mind it.',
   },
   well: {
     key: 'well', name: 'Well wagon', hp: 105, speed: 1, reward: 6, armor: 0, leak: 6, carries: 2, len: 0.95,
     brief: 'wreck it and two skates roll off.',
     role: 'Carries two skates. Wreck it and they roll off and run, so do it early, or with something quick close behind.',
+    answer: 'Wreck a well wagon early, so there is line left to stop its two skates.',
   },
   oil: {
     key: 'oil', name: 'Oil tank', hp: 120, speed: 1.05, reward: 11, armor: 0, leak: 8, carries: 0, len: 0.87,
     brief: 'brakes slip near it. Sand still grips.',
     role: 'Leaks oil. Brakes and clasps slip on it and on every wagon close by. Sand still bites.',
+    answer: 'Brakes slip near an oil tank. Sand still grips.',
   },
   shop: {
     key: 'shop', name: 'Workshop van', hp: 190, speed: 0.85, reward: 18, armor: 3, leak: 12, carries: 0, len: 1,
     brief: 'mends the wagons close to it.',
     role: 'Fitters aboard mend the wagons close to it as they roll. Tell a machine to go for vans, or hit harder than they can mend.',
+    answer: 'A van mends its neighbours. Tell a machine to go for Vans.',
   },
   loco: {
     key: 'loco', name: 'Runaway engine', hp: 640, speed: 0.62, reward: 70, armor: 6, leak: 18, carries: 0, len: 1.3,
     brief: 'cannot be lifted or held.',
     role: 'A locomotive with nobody aboard. Too heavy to lift or hold, brakes only half work on it, and it takes 18 of the 100 sheds with it.',
+    answer: 'An engine cannot be lifted or held. Raise the marks of what hits hard, all along the line.',
   },
 };
 

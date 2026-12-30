@@ -2,7 +2,7 @@
 // scrap, send a wave, and roll a fresh run once the last one has been read.
 
 import {
-  AIMS, CROWD, EARLY_BASE, EARLY_PER, EVOLUTIONS, EVOLVE_AT, MACHINES, MAX_LEVEL, START_BRASS, WAGONS, cellCentre,
+  AIMS, CROWD, EARLY_BASE, EARLY_PER, EVOLUTIONS, EVOLVE_AT, LAMP_REACH, MACHINES, MAX_LEVEL, START_BRASS, WAGONS, cellCentre,
 } from './config.ts';
 import { fieldOf } from './field.ts';
 import { PLAIN } from './rules.ts';
@@ -220,7 +220,8 @@ export function build(state: GameState, cell: Cell, key: MachineKey): boolean {
   state.nextId += 1;
   const p = cellCentre(cell.col, cell.row);
   mark(state, 'build', p.x, p.y);
-  state.hint = level > 1 && !apprentice ? `${spec.name} in place, at mark 2 thanks to its foremen.` : `${spec.name} in place. Tap it to improve, aim or scrap it.`;
+  if (lampBearer(state) === m) state.hint = `${spec.name} in place, with the lamp. Build near it.`;
+  else state.hint = level > 1 && !apprentice ? `${spec.name} in place, at mark 2 thanks to its foremen.` : `${spec.name} in place. Tap it to improve, aim or scrap it.`;
   return true;
 }
 
@@ -252,6 +253,7 @@ export function scrap(state: GameState, id: number): boolean {
   const machine = machineById(state, id);
   if (!machine || state.phase === 'over') return false;
   const value = scrapValue(machine, state.rules);
+  const lamp = lampBearer(state);
   state.brass += value;
   noteTop(state, machine);
   state.machines = state.machines.filter((m) => m.id !== id);
@@ -259,7 +261,8 @@ export function scrap(state: GameState, id: number): boolean {
   state.inspecting = null;
   state.selected = null;
   state.reading = null;
-  state.hint = `Scrapped for ${value} brass.`;
+  const next = lamp === machine ? lampBearer(state) : null;
+  state.hint = `Scrapped for ${value} brass.${next ? ` The lamp goes to your next oldest, ${wordsOf(next).name.toLowerCase()}.` : ''}`;
   return true;
 }
 
@@ -267,6 +270,9 @@ export function scrap(state: GameState, id: number): boolean {
 export function noteTop(state: GameState, m: Machine): void {
   if (m.work > (state.tally.top?.work ?? 0)) state.tally.top = { ...m };
 }
+
+/** What a wagon takes from the sheds. A well wagon brings its skates in with it. */
+export const biteOf = (key: WagonKey): number => WAGONS[key].leak + WAGONS[key].carries * WAGONS.skate.leak;
 
 /** Has every wave this yard has been sent? */
 export const allSent = (state: GameState): boolean => state.leg !== null && nextWave(state) > state.leg.waves;
@@ -288,6 +294,18 @@ export function earlyBonus(state: GameState): number {
   return Math.max(0, Math.ceil(most * (1 - state.sinceOut / state.rules.earlySeconds)));
 }
 
+/** How much of a bonus is paid only once the wave is cleared with nothing through. */
+export const stakeOf = (state: GameState, bonus: number): number => bonus - Math.ceil(bonus * (1 - state.rules.stake / (1 + state.rules.early)) - 1e-9);
+
+/** The machine that carries the lamp, where there is one to carry: the oldest standing. */
+export const lampBearer = (state: GameState): Machine | null => (state.rules.lamp > 0 ? state.machines[0] ?? null : null);
+
+/** Is a square in the light? Everywhere is, where no lamp is needed or none is up yet. */
+export function lit(state: GameState, cell: Cell): boolean {
+  const lamp = lampBearer(state);
+  return !lamp || Math.max(Math.abs(lamp.cell.col - cell.col), Math.abs(lamp.cell.row - cell.row)) <= LAMP_REACH;
+}
+
 export function sendWave(state: GameState): boolean {
   // Not while paused: a bonus is for calling a wave into a moving yard.
   if (state.paused || !canSend(state)) return false;
@@ -300,13 +318,14 @@ export function sendWave(state: GameState): boolean {
   state.wave = nextWave(state);
   state.buffers = rules.buffers;
   state.signal = rules.signal > 0;
-  state.brass += bonus;
-  state.tally.early += bonus;
+  const stake = stakeOf(state, bonus);
+  state.brass += bonus - stake;
+  state.tally.early += bonus - stake;
   const spawns = planWave(dealFor(state, state.wave), fieldOf(state.yard).routes.length);
-  state.trains.push({ n: state.wave, spawns, next: 0, time: 0 });
+  state.trains.push({ n: state.wave, spawns, next: 0, time: 0, stake });
   state.sinceOut = null;
   state.phase = 'wave';
-  state.hint = `Wave ${state.wave}: ${spawns.length} wagons on the incline.${bonus > 0 ? ` ${bonus} brass for sending it early.` : ''}`;
+  state.hint = `Wave ${state.wave}: ${spawns.length} wagons on the incline.${bonus > 0 ? ` ${bonus - stake} brass for sending it early${stake > 0 ? `, ${stake} more if no wagon gets through before it is cleared` : ''}.` : ''}`;
   return true;
 }
 

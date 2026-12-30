@@ -53,8 +53,8 @@
       specs: ["sand", "clasp"],
       aims: [],
       marks: [{ range: 1.15, rate: 0, dmg: 0, slow: 0.6 }, { range: 1.15, rate: 0, dmg: 0, slow: 0.5 }],
-      brief: "Squeezes the wheels on the rails beside it. No damage.",
-      role: "Beams beside the rail squeeze passing wheels, as in every hump yard. No damage, but wagons spend longer in front of everything else. Oily wheels slip through."
+      brief: "Squeezes the wheels on the rails beside it, to slow them.",
+      role: "Beams beside the rail squeeze passing wheels, as in every hump yard. It does no damage of its own, but wagons spend longer in front of everything else. Oily wheels slip through."
     },
     caps: {
       key: "caps",
@@ -151,6 +151,7 @@
       role: "Lays caps along the rail and leaves them there for the next wheel, between waves too. A full row stops the head of a wave; an empty one stops little."
     }
   };
+  var LAMP_REACH = 2;
   var WAGONS = {
     skate: {
       key: "skate",
@@ -163,7 +164,8 @@
       carries: 0,
       len: 0.6,
       brief: "fast, and hides behind slower wagons.",
-      role: "Fast and light, and never alone. It runs up behind slower wagons and hides there. A crane is wasted on it."
+      role: "Fast and light, and never alone. It runs up behind slower wagons and hides there. A crane is wasted on it.",
+      answer: "Skates run in packs. Lay rail caps under the crowd, or tell a shoe to go for Fast."
     },
     box: {
       key: "box",
@@ -176,7 +178,8 @@
       carries: 0,
       len: 0.8,
       brief: "solid and unhurried.",
-      role: "Solid and unhurried. Nothing special about it except the weight."
+      role: "Solid and unhurried. Nothing special about it except the weight.",
+      answer: "Box wagons only need more hits. Raise a mark, or brake them where your machines reach."
     },
     plate: {
       key: "plate",
@@ -189,7 +192,8 @@
       carries: 0,
       len: 0.84,
       brief: "takes 8 off every blow. Derail it.",
-      role: "Plate takes 8 off every blow, so a shoe hardly marks it. Drop something on it, derail it, or crack the plate."
+      role: "Plate takes 8 off every blow, so a shoe hardly marks it. Drop something on it, derail it, or crack the plate.",
+      answer: "Plate takes 8 off every blow. A crane goes through it, and a derail does not mind it."
     },
     well: {
       key: "well",
@@ -202,7 +206,8 @@
       carries: 2,
       len: 0.95,
       brief: "wreck it and two skates roll off.",
-      role: "Carries two skates. Wreck it and they roll off and run, so do it early, or with something quick close behind."
+      role: "Carries two skates. Wreck it and they roll off and run, so do it early, or with something quick close behind.",
+      answer: "Wreck a well wagon early, so there is line left to stop its two skates."
     },
     oil: {
       key: "oil",
@@ -215,7 +220,8 @@
       carries: 0,
       len: 0.87,
       brief: "brakes slip near it. Sand still grips.",
-      role: "Leaks oil. Brakes and clasps slip on it and on every wagon close by. Sand still bites."
+      role: "Leaks oil. Brakes and clasps slip on it and on every wagon close by. Sand still bites.",
+      answer: "Brakes slip near an oil tank. Sand still grips."
     },
     shop: {
       key: "shop",
@@ -228,7 +234,8 @@
       carries: 0,
       len: 1,
       brief: "mends the wagons close to it.",
-      role: "Fitters aboard mend the wagons close to it as they roll. Tell a machine to go for vans, or hit harder than they can mend."
+      role: "Fitters aboard mend the wagons close to it as they roll. Tell a machine to go for vans, or hit harder than they can mend.",
+      answer: "A van mends its neighbours. Tell a machine to go for Vans."
     },
     loco: {
       key: "loco",
@@ -241,7 +248,8 @@
       carries: 0,
       len: 1.3,
       brief: "cannot be lifted or held.",
-      role: "A locomotive with nobody aboard. Too heavy to lift or hold, brakes only half work on it, and it takes 18 of the 100 sheds with it."
+      role: "A locomotive with nobody aboard. Too heavy to lift or hold, brakes only half work on it, and it takes 18 of the 100 sheds with it.",
+      answer: "An engine cannot be lifted or held. Raise the marks of what hits hard, all along the line."
     }
   };
   var BUFFER = 0.06;
@@ -568,6 +576,7 @@
       mark4Cost: 0,
       apprentice: false,
       early: 0,
+      stake: 0,
       earlySeconds: EARLY_SECONDS,
       rush: 0,
       sweep: 0,
@@ -579,6 +588,7 @@
       goldenEvery: GOLDEN_EVERY,
       buffers: 0,
       signal: 0,
+      lamp: 0,
       speed: 1,
       cache: /* @__PURE__ */ new Map()
     };
@@ -804,7 +814,8 @@
     state2.nextId += 1;
     const p = cellCentre(cell.col, cell.row);
     mark(state2, "build", p.x, p.y);
-    state2.hint = level > 1 && !apprentice ? `${spec.name} in place, at mark 2 thanks to its foremen.` : `${spec.name} in place. Tap it to improve, aim or scrap it.`;
+    if (lampBearer(state2) === m) state2.hint = `${spec.name} in place, with the lamp. Build near it.`;
+    else state2.hint = level > 1 && !apprentice ? `${spec.name} in place, at mark 2 thanks to its foremen.` : `${spec.name} in place. Tap it to improve, aim or scrap it.`;
     return true;
   }
   function upgrade(state2, id) {
@@ -832,6 +843,7 @@
     const machine = machineById(state2, id);
     if (!machine || state2.phase === "over") return false;
     const value = scrapValue(machine, state2.rules);
+    const lamp = lampBearer(state2);
     state2.brass += value;
     noteTop(state2, machine);
     state2.machines = state2.machines.filter((m) => m.id !== id);
@@ -839,12 +851,14 @@
     state2.inspecting = null;
     state2.selected = null;
     state2.reading = null;
-    state2.hint = `Scrapped for ${value} brass.`;
+    const next2 = lamp === machine ? lampBearer(state2) : null;
+    state2.hint = `Scrapped for ${value} brass.${next2 ? ` The lamp goes to your next oldest, ${wordsOf(next2).name.toLowerCase()}.` : ""}`;
     return true;
   }
   function noteTop(state2, m) {
     if (m.work > (state2.tally.top?.work ?? 0)) state2.tally.top = { ...m };
   }
+  var biteOf = (key) => WAGONS[key].leak + WAGONS[key].carries * WAGONS.skate.leak;
   var allSent = (state2) => state2.leg !== null && nextWave(state2) > state2.leg.waves;
   var canSend = (state2) => !allSent(state2) && (state2.phase === "rest" || state2.phase === "wave" && state2.sinceOut !== null);
   var nextWave = (state2) => state2.phase === "wave" ? state2.wave + 1 : state2.wave;
@@ -852,6 +866,12 @@
     if (!canSend(state2) || state2.sinceOut === null) return 0;
     const most = (EARLY_BASE + EARLY_PER * (nextWave(state2) + (state2.leg?.grade ?? 0))) * (1 + state2.rules.early);
     return Math.max(0, Math.ceil(most * (1 - state2.sinceOut / state2.rules.earlySeconds)));
+  }
+  var stakeOf = (state2, bonus) => bonus - Math.ceil(bonus * (1 - state2.rules.stake / (1 + state2.rules.early)) - 1e-9);
+  var lampBearer = (state2) => state2.rules.lamp > 0 ? state2.machines[0] ?? null : null;
+  function lit(state2, cell) {
+    const lamp = lampBearer(state2);
+    return !lamp || Math.max(Math.abs(lamp.cell.col - cell.col), Math.abs(lamp.cell.row - cell.row)) <= LAMP_REACH;
   }
   function sendWave(state2) {
     if (state2.paused || !canSend(state2)) return false;
@@ -864,13 +884,14 @@
     state2.wave = nextWave(state2);
     state2.buffers = rules.buffers;
     state2.signal = rules.signal > 0;
-    state2.brass += bonus;
-    state2.tally.early += bonus;
+    const stake = stakeOf(state2, bonus);
+    state2.brass += bonus - stake;
+    state2.tally.early += bonus - stake;
     const spawns = planWave(dealFor(state2, state2.wave), fieldOf(state2.yard).routes.length);
-    state2.trains.push({ n: state2.wave, spawns, next: 0, time: 0 });
+    state2.trains.push({ n: state2.wave, spawns, next: 0, time: 0, stake });
     state2.sinceOut = null;
     state2.phase = "wave";
-    state2.hint = `Wave ${state2.wave}: ${spawns.length} wagons on the incline.${bonus > 0 ? ` ${bonus} brass for sending it early.` : ""}`;
+    state2.hint = `Wave ${state2.wave}: ${spawns.length} wagons on the incline.${bonus > 0 ? ` ${bonus - stake} brass for sending it early${stake > 0 ? `, ${stake} more if no wagon gets through before it is cleared` : ""}.` : ""}`;
     return true;
   }
   function wagonsLeft(state2) {
@@ -1096,11 +1117,11 @@
       c.fillRect(hash(i, 7) * W2, hash(i, 8) * H2, 1 + hash(i, 9) * 1.6, 1 + hash(i, 10) * 1.2);
     }
   }
-  function paintPlot(c, p, lit) {
-    c.fillStyle = lit ? "rgba(232,169,44,0.34)" : "rgba(255,244,214,0.26)";
+  function paintPlot(c, p, lit2) {
+    c.fillStyle = lit2 ? "rgba(232,169,44,0.34)" : "rgba(255,244,214,0.26)";
     rr(c, p.x - 25, p.y - 25, 50, 50, 4);
     c.fill();
-    c.strokeStyle = lit ? "#A56A00" : C.bracket;
+    c.strokeStyle = lit2 ? "#A56A00" : C.bracket;
     c.lineWidth = 2;
     c.beginPath();
     for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
@@ -1371,7 +1392,7 @@
   }
   var litSide = (ang) => Math.sin(ang) * LIGHT.x - Math.cos(ang) * LIGHT.y < 0 ? -1 : 1;
   var EDGE = 1.6;
-  function wagonBody(ctx2, key, golden, lit) {
+  function wagonBody(ctx2, key, golden, lit2) {
     const { l: L, w: W2, a, b } = golden ? { ...WAGON[key], ...GOLD } : WAGON[key];
     ctx2.fillStyle = "rgba(20,37,45,0.5)";
     ctx2.beginPath();
@@ -1388,7 +1409,7 @@
     ctx2.fill();
     ctx2.fillStyle = a;
     ctx2.beginPath();
-    ctx2.roundRect(-L / 2, lit < 0 ? -W2 / 2 : 0, L, W2 / 2, 3);
+    ctx2.roundRect(-L / 2, lit2 < 0 ? -W2 / 2 : 0, L, W2 / 2, 3);
     ctx2.fill();
     if (key === "skate") {
       ctx2.fillStyle = C.sleeper;
@@ -1425,14 +1446,14 @@
         ctx2.fillStyle = WAGON.skate.b;
         ctx2.fillRect(x - 10, -7, 20, 14);
         ctx2.fillStyle = WAGON.skate.a;
-        ctx2.fillRect(x - 10, lit < 0 ? -7 : 0, 20, 7);
+        ctx2.fillRect(x - 10, lit2 < 0 ? -7 : 0, 20, 7);
         ctx2.fillStyle = C.sand;
         ctx2.fillRect(x - 4, -3.5, 7, 7);
       }
     }
     if (key === "oil") {
       ctx2.fillStyle = "rgba(245,233,207,0.28)";
-      ctx2.fillRect(-L / 2 + 4, lit < 0 ? -W2 / 2 + 3 : W2 / 2 - 5, L - 8, 2);
+      ctx2.fillRect(-L / 2 + 4, lit2 < 0 ? -W2 / 2 + 3 : W2 / 2 - 5, L - 8, 2);
       ctx2.fillStyle = "#F2B632";
       ctx2.fillRect(-L / 2 + 5, -W2 / 2, 4, W2);
       ctx2.fillRect(L / 2 - 9, -W2 / 2, 4, W2);
@@ -1465,7 +1486,7 @@
       ctx2.roundRect(-L / 2, -W2 / 2, 24, W2, 2);
       ctx2.fill();
       ctx2.fillStyle = C.redDim;
-      ctx2.fillRect(-L / 2, lit < 0 ? 0 : -W2 / 2, 24, W2 / 2);
+      ctx2.fillRect(-L / 2, lit2 < 0 ? 0 : -W2 / 2, 24, W2 / 2);
       ctx2.fillStyle = "rgba(245,233,207,0.85)";
       ctx2.fillRect(-L / 2 + 4, -1, 16, 2);
       ctx2.fillStyle = C.brass;
@@ -1603,6 +1624,21 @@
     c.roundRect(p.x - 22, p.y - 22, 13, 13, [6, 0, 5, 0]);
     c.fill();
     drawAim(c, aim, p.x - 15.5, p.y - 15.5);
+  }
+  function drawLamp(c, p) {
+    const [x, y] = [p.x + 17, p.y - 17];
+    c.fillStyle = C.navy;
+    c.beginPath();
+    c.arc(x, y, 8.5, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = "#FFD877";
+    c.beginPath();
+    c.arc(x, y, 5.5, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = "#FFF6DC";
+    c.beginPath();
+    c.arc(x - 1.2, y - 1.2, 2.2, 0, Math.PI * 2);
+    c.fill();
   }
   function drawMachineBase(c, m, p) {
     cast(c, 4, () => c.roundRect(p.x - 21, p.y - 21, 42, 42, 6));
@@ -2249,6 +2285,7 @@
     if (rules.mixed > 0 && MACHINE_ORDER.every((key) => state2.machines.some((o) => o.key === key))) more += rules.mixed;
     if (state2.elapsed < state2.rushUntil) more += rules.rush;
     if (rules.alone > 0 && beside(state2, m).length === 0) more += rules.alone;
+    if (rules.lamp > 0 && !lit(state2, m.cell)) more -= rules.lamp;
     return 1 + more;
   }
   function force(state2, w, by, how) {
@@ -2556,10 +2593,15 @@
       return wreck(state2, { ...w, dist: w.dist - 1 });
     }
     const spec = WAGONS[w.key];
-    const bite = spec.leak + spec.carries * WAGONS.skate.leak;
+    const bite = biteOf(w.key);
     state2.condition = Math.max(0, state2.condition - bite);
     state2.tally.through[w.key] = (state2.tally.through[w.key] ?? 0) + 1;
     const at2 = spot(state2, w);
+    const lost = state2.trains.reduce((sum, t) => sum + t.stake, 0);
+    if (lost > 0) {
+      for (const t of state2.trains) t.stake = 0;
+      state2.hint = `${/^[aeiou]/i.test(spec.name) ? "An" : "A"} ${spec.name.toLowerCase()} got through, and with it the ${lost} brass still to come for sending early.`;
+    }
     mark(state2, "leak", at2.x, at2.y);
     pop(state2, at2, `\u2212${bite}`, "#d96a5a");
   }
@@ -2643,7 +2685,8 @@
       state2.trains.shift();
       const { rules, leg } = state2;
       const bonus = (rules.unpaid ? 0 : WAVE_BONUS_BASE + WAVE_BONUS_PER * (train.n + (leg?.grade ?? 0))) + rules.wavePay + Math.min(rules.interestMax, Math.floor(state2.brass * rules.interest));
-      state2.brass += bonus;
+      state2.brass += bonus + train.stake;
+      state2.tally.early += train.stake;
       state2.tally.cleared = train.n;
       if (rules.mend > 0) state2.condition = Math.min(rules.sheds, state2.condition + rules.mend);
       if (leg && train.n >= leg.waves) return hold(state2);
@@ -2651,7 +2694,7 @@
         state2.best = train.n;
         state2.tally.record = true;
       }
-      state2.hint = `Wave ${train.n} cleared${bonus > 0 ? `: ${bonus} brass` : ""}.${state2.trains.length === 0 ? " Send the next when you are ready." : ""}`;
+      state2.hint = `Wave ${train.n} cleared${bonus > 0 ? `: ${bonus} brass` : ""}.${train.stake > 0 ? ` Nothing got through: ${train.stake} more for sending it early.` : ""}${state2.trains.length === 0 ? " Send the next when you are ready." : ""}`;
     }
     state2.wave += 1;
     state2.phase = "rest";
@@ -2822,14 +2865,40 @@
     if (sent.key !== key) sent = { key, routes: planWave(dealFor(state2, nextWave(state2)), fieldOf(state2.yard).routes.length).map((s) => s.route) };
     return sent.routes[0];
   }
+  function lightBox(cell, wide) {
+    const a = place({ x: (cell.col - LAMP_REACH) * TILE, y: (cell.row - LAMP_REACH) * TILE }, wide);
+    const b = place({ x: (cell.col + LAMP_REACH + 1) * TILE, y: (cell.row + LAMP_REACH + 1) * TILE }, wide);
+    return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) };
+  }
+  function paintNight(c, state2, frame2) {
+    const lamp = lampBearer(state2);
+    c.fillStyle = "rgba(16,28,58,0.46)";
+    c.beginPath();
+    c.rect(-BLEED, -BLEED, frame2.lw, frame2.lh);
+    if (lamp) {
+      const box2 = lightBox(lamp.cell, frame2.wide);
+      c.roundRect(box2.x, box2.y, box2.w, box2.h, 14);
+    }
+    c.fill("evenodd");
+    if (!lamp) return;
+    const p = centre(lamp.cell, frame2.wide);
+    const glow = c.createRadialGradient(p.x, p.y, 8, p.x, p.y, (LAMP_REACH + 0.5) * TILE);
+    glow.addColorStop(0, "rgba(255,206,110,0.42)");
+    glow.addColorStop(1, "rgba(255,206,110,0.06)");
+    const box = lightBox(lamp.cell, frame2.wide);
+    c.fillStyle = glow;
+    c.beginPath();
+    c.roundRect(box.x, box.y, box.w, box.h, 14);
+    c.fill();
+  }
   var armed = (state2) => state2.placing !== null && state2.brass >= costOf(state2, state2.placing);
   function readyStill(state2, frame2, w, h) {
     const { wide } = frame2;
     const field = fieldOf(state2.yard);
     const size = `${state2.yard}|${wide}|${w}|${h}`;
-    const lit = armed(state2) ? "all" : state2.selected ? `${state2.selected.col},${state2.selected.row}` : "";
+    const lit2 = armed(state2) ? "all" : state2.selected ? `${state2.selected.col},${state2.selected.row}` : "";
     const lamp = lampFor(state2.condition / SHED_CONDITION);
-    const built = `${size}|${lit}|${lamp}|${state2.machines.map((m) => `${m.spec ?? m.key}${m.cell.col},${m.cell.row}:${m.level}${m.aim}`).join(" ")}`;
+    const built = `${size}|${lit2}|${lamp}|${state2.machines.map((m) => `${m.spec ?? m.key}${m.cell.col},${m.cell.row}:${m.level}${m.aim}`).join(" ")}|${state2.rules.lamp > 0}`;
     if (built === stillKey) return false;
     if (size !== groundKey) {
       const [canvas3, c2] = sheet(ground, w, h, frame2);
@@ -2843,8 +2912,9 @@
     c.translate(BLEED, BLEED);
     for (const cell of field.plots()) {
       const picked2 = state2.selected && state2.selected.col === cell.col && state2.selected.row === cell.row;
-      if ((lit === "all" || picked2) && !machineAt(state2, cell)) paintPlot(c, centre(cell, wide), true);
+      if ((lit2 === "all" || picked2) && !machineAt(state2, cell)) paintPlot(c, centre(cell, wide), true);
     }
+    if (state2.rules.lamp > 0) paintNight(c, state2, frame2);
     for (const m of state2.machines) {
       if (m.spec === "sand") for (const s of stretches(state2, m.cell, statsOf(m, state2.rules).range, wide)) beneath(c, coverAt(field, s.at[0]), wide, () => drawSand(c, s.line));
     }
@@ -2973,6 +3043,14 @@
     if (!key || !cell || !fieldOf(state2.yard).canPlant(cell.col, cell.row) || machineAt(state2, cell)) return;
     const ghost = { key, spec: null, level: 1 };
     paintReach(c, state2, cell, statsOf(ghost, state2.rules).range, frame2.wide, at2);
+    if (state2.rules.lamp > 0 && state2.machines.length === 0) {
+      const box = lightBox(cell, frame2.wide);
+      at2({ x: box.x + box.w / 2, y: box.y + box.h / 2 }, box.w / 2 + 2, box.h / 2 + 2);
+      c.fillStyle = "rgba(255,206,110,0.2)";
+      c.beginPath();
+      c.roundRect(box.x, box.y, box.w, box.h, 14);
+      c.fill();
+    }
     const p = at2(centre(cell, frame2.wide), 56);
     c.globalAlpha = 0.6;
     drawMachineBase(c, ghost, p);
@@ -3092,6 +3170,12 @@
       }
       drawCrane(ctx2, m.spec, p, pose.aim, pose.reach, pose.h, scale);
     }
+    const bearer = state2.rules.lamp > 0 ? lampBearer(state2) : void 0;
+    if (bearer) {
+      const p = centre(bearer.cell, wide);
+      at2({ x: p.x + 17, y: p.y - 17 }, 9);
+      drawLamp(ctx2, p);
+    }
     if (state2.showRanges) for (const m of state2.machines) paintReach(ctx2, state2, m.cell, statsOf(m, state2.rules).range, wide, at2);
     const picked2 = state2.inspecting === null ? void 0 : machineById(state2, state2.inspecting);
     if (picked2) {
@@ -3184,6 +3268,7 @@
     ["strikes a minute", (s) => s.rate ? String(Math.round(s.rate * 60)) : null],
     ["reach", (s) => s.range.toFixed(1)]
   ];
+  var lampSay = (state2, m) => state2.rules.lamp === 0 ? "" : lampBearer(state2) === m ? "Carries the lamp" : lit(state2, m.cell) ? "" : m.key === "brake" && m.spec !== "clasp" ? "In the dark, but squeezes as hard" : "In the dark: a fifth slower";
   function gains(from, to) {
     const said = TOLD.flatMap(([name2, read]) => {
       const [a, b] = [read(from), read(to)];
@@ -3201,7 +3286,21 @@
     const next2 = nextStats(m, spec, rules);
     return next2 ? gains(statsOf(m, rules), next2) : "As good as it gets.";
   }
-  var record = (m) => m.work > 0 ? `${Math.round(m.work).toLocaleString("en-GB")} damage, ${m.wrecks} wrecked` : "Nothing done yet";
+  function broke(state2) {
+    const { through } = state2.tally;
+    const kinds = Object.keys(through).map((key) => ({ ...WAGONS[key], n: through[key] ?? 0, cost: (through[key] ?? 0) * biteOf(key) })).sort((a, b) => b.cost - a.cost);
+    if (kinds.length === 0) return [];
+    const said = kinds.slice(0, 3).map((k, i) => `${k.n} ${k.name.toLowerCase()}${k.n === 1 ? "" : "s"} (${i === 0 ? `${k.cost} of the sheds` : k.cost})`);
+    const rest = kinds.slice(3).reduce((sum, k) => sum + k.n, 0);
+    if (rest > 0) said.push(`${rest} more`);
+    const last = said.pop();
+    const [worst] = kinds;
+    return [
+      `Lost on wave ${state2.wave}${state2.leg ? ` of ${state2.leg.waves}` : ""}. Through in ${state2.leg ? "this yard" : "all"}: ${said.length > 0 ? `${said.join(", ")} and ` : ""}${last}.`,
+      worst.answer
+    ];
+  }
+  var record = (m) => m.work > 0 ? `${Math.round(m.work).toLocaleString("en-GB")} damage, ${m.wrecks} wrecked` : m.key === "brake" ? "Slows what passes" : "Nothing done yet";
 
   // src/pictures.ts
   var EDGE2 = { shoe: "#F2B632", crane: "#4C8FC9", brake: "#DE7A35", caps: "#D2452F" };
@@ -3396,10 +3495,10 @@
     },
     {
       name: "Night turn",
-      rule: "Dew on the rails: every wagon rolls 6% faster.",
-      short: "wagons 6% faster",
+      rule: "Your first machine in a yard carries the lamp. More than two squares from it, machines work a fifth slower.",
+      short: "one lamp a yard, slow work out of its light",
       apply: (r) => {
-        r.speed *= 1.06;
+        r.lamp = 0.2;
       }
     },
     {
@@ -3491,8 +3590,9 @@
   ];
   var LAST = 3;
   var LIST2 = [
-    { key: "whistle", line: "express", at: 0, track: 0, name: "Whistle up", text: "Sending a wave early pays twice as much.", apply: (r) => {
+    { key: "whistle", line: "express", at: 0, track: 0, name: "Whistle up", text: "Sending a wave early pays twice as much: half at once, half when it is cleared, if no wagon at all got through before then.", apply: (r) => {
       r.early += 1;
+      r.stake += 1;
     } },
     { key: "steam", line: "express", at: 1, track: 0, name: "Full steam", text: "After a wave sent early, every machine works 20% faster for 12 seconds. Squeezing brakes gain nothing.", apply: (r) => {
       r.rush += 0.2;
@@ -4168,6 +4268,17 @@
     { waves: 5, grade: 6, hp: 1.6, engines: 1, brass: 390 },
     { waves: 5, grade: 7, hp: 2, engines: 2, brass: 450 }
   ];
+  function engineStrength(leg, yard2) {
+    const { waves, grade, hp } = LEGS[leg];
+    return Math.round(WAGONS.loco.hp * hpMulForWave(waves + grade) * YARDS[yard2].hp * hp);
+  }
+  var DERAIL_FROM = 4400;
+  function engineWord(leg, yard2) {
+    const { engines, waves } = LEGS[leg];
+    if (engines === 0) return "";
+    const best2 = engineStrength(leg, yard2) < DERAIL_FROM ? "Yard crane" : "Derail";
+    return ` Wave ${waves} has ${engines === 1 ? "an engine" : "two engines"}. A ${best2} or Drop ball works best.`;
+  }
   var CLEAN = 90;
   var OFFERED = 3;
   var REROLLS = 1;
@@ -4442,11 +4553,15 @@
     const last = YARDS[shift2.order[shift2.leg - 1]];
     picked = null;
     el("#between-title").textContent = `Yard ${shift2.leg} is held`;
-    el("#between-note").textContent = !behind2 ? "" : behind2.clean ? `${last.name}, and clean: ${behind2.sheds} of the sheds left.` : `${last.name}, with ${behind2.sheds} of the sheds left. ${hard ? "A third of what they lost is mended." : "They are whole again in the next one."}`;
+    const mended = !behind2 || behind2.sheds >= behind2.full ? "" : hard ? ` A third of what they lost is mended: ${shedsAt(shift2)} for the next one.` : shedsAt(shift2) >= SHED_CONDITION ? " They are whole again in the next one." : ` They are mended to ${shedsAt(shift2)} for the next one.`;
+    el("#between-note").textContent = !behind2 ? "" : `${last.name}, with ${behind2.sheds >= behind2.full ? "the sheds untouched" : `${behind2.sheds} of the sheds left`}.${mended}`;
     el("#between-line").replaceChildren(lineMap(shift2));
     const more = promotions(shift2).length;
     el("#between-ask").textContent = promotion ? `Your ${CREW[promotion.kind].toLowerCase()} crew are ${RANKS[promotion.rank].toLowerCase()} now` : "Take one ticket for the rest of the shift";
-    el("#between-step").textContent = promotion ? `Choose what they are known for${more > 1 ? `. ${more - 1} more to come` : ""}` : `Next: ${next2.name}${hard ? `, with ${shedsAt(shift2)} of the sheds` : ""}. ${next2.idea}`;
+    const aside = document.createElement("span");
+    aside.className = "between__idea";
+    aside.textContent = promotion ? "" : ` ${next2.idea}`;
+    el("#between-step").replaceChildren(promotion ? `Choose what they are known for${more > 1 ? `. ${more - 1} more to come` : ""}` : `Next: ${next2.name}.${engineWord(shift2.leg, shift2.order[shift2.leg])}${hard ? ` Sheds start at ${shedsAt(shift2)}.` : ""}`, aside);
     const list = promotion ? promotion.options.map((h) => habitTicket(promotion, h.key)) : shift2.offer.map((k) => upgradeTicket(shift2, k));
     const take2 = el("#between-take");
     const reroll2 = el("#between-reroll");
@@ -4489,7 +4604,7 @@
     };
     reroll2.hidden = Boolean(promotion);
     reroll2.disabled = shift2.rerolls === 0;
-    reroll2.textContent = shift2.rerolls === 0 ? "No more deals" : shift2.rerolls > 1 ? `Deal again \xB7 ${shift2.rerolls}` : "Deal again";
+    reroll2.textContent = shift2.rerolls === 0 ? "No more deals" : shift2.rerolls > 1 ? `Deal again \xB7 ${shift2.rerolls}` : "Deal again, once";
     reroll2.onclick = on.reroll;
     take2.onclick = go;
     paint2();
@@ -4544,7 +4659,7 @@
   function gradeList(grade) {
     return node("div", "grades__say", "", ...gradeSay(grade));
   }
-  function paintEnd({ shift: shift2, record: record2, worker, levers, opened: opened2, next: next2 }) {
+  function paintEnd({ shift: shift2, record: record2, worker, levers, lost, opened: opened2, next: next2 }) {
     const won = shift2.stage === "won";
     const here = YARDS[shift2.order[shift2.leg]].name;
     el("#end").classList.toggle("is-won", won);
@@ -4553,7 +4668,10 @@
     const yards = won ? `All ${LEGS.length} yards held` : `${shift2.leg} of ${LEGS.length} yards held`;
     const { name: name2 } = GRADES[shift2.grade];
     el("#end-note").textContent = `${name2}. ${yards}, ${waves}.${record2 ? " Your furthest yet." : ""}`;
-    el("#end-grade").replaceChildren(...opened2 !== null ? [node("p", "", "", node("b", "", `You opened the ${GRADES[opened2].name}.`), ` It adds one rule: ${GRADES[opened2].rule}`)] : won && shift2.grade === TOP_GRADE ? [node("p", "", "", node("b", "", `The ${name2} is the hardest there is,`), " and you held it.")] : shift2.grade > 0 ? gradeSay(shift2.grade) : []);
+    const why = el("#end-why");
+    why.hidden = won;
+    why.replaceChildren(...lost.map((line) => node("p", "", line)));
+    el("#end-grade").replaceChildren(...opened2 !== null ? [node("p", "", "", node("b", "", `You opened the ${GRADES[opened2].name}.`), ` It adds one rule. ${GRADES[opened2].rule}`)] : won && shift2.grade === TOP_GRADE ? [node("p", "", "", node("b", "", `The ${name2} is the hardest there is,`), " and you held it.")] : shift2.grade > 0 ? gradeSay(shift2.grade) : []);
     el("#end-again").textContent = next2 > 0 || shift2.grade > 0 ? `Start a ${GRADES[next2].name}` : "Start a new shift";
     el("#end-line").replaceChildren(lineMap(shift2, !won));
     el("#end-levers-say").textContent = levers;
@@ -5282,8 +5400,9 @@
     show(panelPic, `${m.spec ?? m.key}${m.level}`, () => machinePicture(m.key, 72, m.spec, m.level));
     say(panelName, wordsOf(m).name);
     say(panelMark, `Mark ${m.level}`);
+    const lamp = lampSay(state, m);
     say(panelRecord, record(m));
-    say(panelText, outlook(m, pick2?.spec ?? null, state.rules));
+    say(panelText, `${lamp ? `${lamp}. ` : ""}${outlook(m, pick2?.spec ?? null, state.rules)}`);
     aimRow.hidden = wordsOf(m).aims.length === 0;
     for (const [aim, button] of aimButtons) {
       button.hidden = !wordsOf(m).aims.includes(aim);
@@ -5320,7 +5439,8 @@
     if (sendBtn.disabled !== !can) sendBtn.disabled = !can;
     able(sendBtn, ready);
     say(sendText, state.paused ? "Paused" : can ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
-    const early = bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ""}` : `${left} left`;
+    const stake = stakeOf(state, bonus);
+    const early = stake > 0 ? roomy ? `+${bonus - stake} now, +${stake} if none through` : `+${bonus - stake}, +${stake} if clean` : bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ""}` : `${left} left`;
     say(sendSub, state.paused ? "Resume to send" : state.phase === "rest" ? "When ready" : can ? early : `${left} left`);
     flag(sendBtn, "send--early", state.phase === "wave" && ready);
     const share = state.phase === "rest" || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / state.rules.earlySeconds);
@@ -5387,6 +5507,7 @@
     const { n, name: name2, groups } = preview(state);
     say(nextName, `${n}: ${name2}`);
     flag(next, "next--many", groups.length > 5);
+    flag(next, "next--most", groups.length > 7);
     nextList.replaceChildren(...groups.map((g) => {
       const item = document.createElement("li");
       const name3 = g.golden ? "Brass skate, worth extra" : WAGONS[g.key].name;
@@ -5413,6 +5534,7 @@
       return item;
     });
     el("#over-through").replaceChildren(...list);
+    el("#over-why").replaceChildren(...broke(state).map((line) => node("p", "", line)));
     el("#over-worker").hidden = !top;
     if (top) {
       el("#over-pic").replaceChildren(machinePicture(top.key, 72, top.spec, top.level));
@@ -5550,6 +5672,7 @@
       const plate = spec.armor > 0 ? ` \xB7 armour ${spec.armor}` : "";
       return { pic: wagonPicture(key, 56), name: spec.name, tag: `${spec.hp} hp${plate}`, role: spec.role };
     });
+    wagons.splice(1, 0, { pic: wagonPicture("skate", 56, true), name: "Brass skate", tag: `${WAGONS.skate.hp * 3} hp`, role: "One comes with every fifth wave. Three times as strong as a skate, and worth eight times the brass." });
     const old = oldBest > 0 ? [heading("Before the rework"), text(`Your best was ${oldBest} waves. The rules are new, so Best counts from the start again.`)] : [];
     const mine = document.createElement("div");
     mine.id = "ledger-shift";
@@ -5570,7 +5693,7 @@
     { text: "Runaway wagons roll down the rails to your sheds. Each one that gets there costs you some. At none the run is over.", target: "#hud-sheds" },
     { text: "Tap a square beside the rails, then a machine. Hold a finger on the yard to see what every machine reaches.", target: "#palette" },
     { text: "Brass pays for machines. You get it for wrecking wagons and clearing waves. Tap a machine to improve it. At mark 3 you choose what it becomes.", target: "#hud-brass" },
-    { text: "A picked machine can also be told what to go for: the first wagon, the heaviest, the weakest. It matters more each wave.", target: ".yard" },
+    { text: "Most machines can also be told what to go for: a shoe the weakest wagon, a crane the heaviest. Tap one to choose. It matters more each wave.", target: ".yard" },
     { text: "Send a wave when you are ready. Send the next one before this one is done and it pays extra, if you can hold both.", target: "#send" },
     { text: "The depot is where a shift starts and where you can pick a single yard. A shift waits for you there between yards.", target: "#yards-btn" }
   ];
@@ -5633,7 +5756,9 @@
   function opening({ grade, leg }) {
     const { name: name2, idea } = YARDS[state.yard];
     if (grade > 0 && leg === 0) return `${GRADES[grade].name}: ${shortOf(grade)}.`;
-    return `${name2}${grade > 0 && state.condition < state.rules.sheds ? `, with ${state.condition} of the sheds` : ""}. ${idea}`;
+    const warning = engineWord(leg, state.yard);
+    if (warning) return warning.trim();
+    return `${name2}. ${state.rules.lamp > 0 ? "Your first machine here carries the lamp." : idea}`;
   }
   function enterYard() {
     if (!shift) return;
@@ -5652,7 +5777,7 @@
   function settle2() {
     if (!state.leg || !shift || settled || state.phase !== "over") return;
     settled = true;
-    behind = { sheds: state.condition, clean: isClean(state) };
+    behind = { sheds: state.condition, full: state.rules.sheds };
     closeLeg(shift, state);
     if (shift.stage !== "choose") endShift();
     keepShift();
@@ -5680,6 +5805,7 @@
     const { top } = state.tally;
     paintEnd({
       shift,
+      lost: shift.stage === "lost" ? lossOf(shift) : [],
       record: furthestYet,
       opened: newGrade,
       next: gradeNow(),
@@ -5688,6 +5814,11 @@
     });
     turnTo(end);
     el("#end-again").focus();
+  }
+  function lossOf(going) {
+    const had = shedsAt(going);
+    const { sheds } = state.rules;
+    return [...broke(state), ...had < sheds ? [`You came in with ${had} of ${sheds} sheds.`] : []];
   }
   function showChoices() {
     if (!shift) return;
