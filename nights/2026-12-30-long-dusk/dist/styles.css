@@ -29,7 +29,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
 
 .bar { position: fixed; bottom: var(--bottom); left: var(--in); right: var(--in); max-width: 460px; margin: 0 auto; display: flex; gap: 8px; align-items: center; pointer-events: none; }
 .bar button { pointer-events: auto; background: rgba(23, 20, 42, 0.92); }
-.lantern { display: flex; gap: 9px; align-items: center; height: 48px; padding: 0 14px; margin-right: auto; background: rgba(23, 20, 42, 0.9); border: 2px solid var(--line); pointer-events: auto; }
+.lantern { display: flex; gap: 9px; align-items: center; height: 48px; padding: 0 14px; margin-right: auto; background: rgba(23, 20, 42, 0.9); border: 2px solid var(--line); pointer-events: none; }
 .pip { width: 10px; height: 14px; background: #37314f; box-shadow: 0 -2px 0 -1px #6f688c; }
 .pip.is-lit { background: #fff0cc; box-shadow: 0 0 0 2px var(--warm); }
 
@@ -49,6 +49,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
 .talk canvas { width: 256px; height: 152px; margin: 2px auto 0; }
 #talk-close { justify-self: center; min-width: 120px; }
 .marks, #map-names b { display: flex; gap: 9px; justify-content: center; }
+#end-count { justify-content: flex-start; }
 .mark { width: 10px; height: 13px; border: 2px solid #c9b9d8; }
 .mark.is-found { background: #c9b9d8; }
 .choice { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -75,6 +76,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
   #panel-map { width: auto; max-width: 100%; grid-template: auto 1fr auto / auto minmax(150px, auto); gap: 8px 20px; }
   #panel-map .map { grid-row: 1 / 4; width: calc((100dvh - 64px) * 0.757); }
   #panel-map h2, #panel-map p, #panel-map button { grid-column: 2; }
+  #panel-map button { grid-row: 3; align-self: end; }
 }
 
 .veil { position: fixed; inset: 0; background: #17142a; opacity: 0; pointer-events: none; transition: opacity 0.24s; }

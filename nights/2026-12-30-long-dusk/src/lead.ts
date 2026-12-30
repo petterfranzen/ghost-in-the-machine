@@ -1,71 +1,40 @@
 // Where there is something left to do, for the motes and moths that show the
-// way without words. Nothing here is told to the player outright.
+// way without words. They only ever head for something that can be done now.
 
-import { HALL, PLACES, PLACE_ORDER } from './places.ts';
-import type { PlaceId, XY } from './places.ts';
-import { BAITED, WEIR, closest, isLit, key, walkFrom } from './rules.ts';
-import type { State } from './rules.ts';
+import type { XY } from './places.ts';
+import { closest, same, walkFrom } from './rules.ts';
+import type { Flag, State } from './rules.ts';
+import { flood, nameOf, plan } from './plan.ts';
+import type { Move } from './plan.ts';
 
-/** The way out of this place that leads to another one, by a road that is open if there is one. */
-export function wayTo(s: State, to: PlaceId): XY {
-  const ways = PLACES[s.place].ways;
-  const straight = ways.find((v) => v.to === to)!;
-  const w = walkFrom(s);
-  if (w.cost.has(key(straight.at))) return straight.at;
-  return (ways.find((v) => w.cost.has(key(v.at))) ?? straight).at;
+const STORY: Flag[] = ['shy', 'bait', 'orrel', 'weir', 'copy', 'barefoot', 'wheel', 'seen', 'ladder'];
+
+/** What comes next, for every state that has been asked about or that lies on the way from one. */
+const known = new Map<string, Move | null>();
+
+/** The next thing to do from here, on the shortest way to whatever comes next. */
+export function step(s: State): Move | null {
+  const flag = STORY.find((f) => !(f === 'wheel' ? s.flags.wheel || s.flags.root : s.flags[f]));
+  if (!flag && s.carvings.length === 6) return null;
+  const id = nameOf(s, flood(s));
+  if (known.has(id)) return known.get(id)!;
+  const way = flag ? plan(s, (t) => !!t.flags[flag]) : plan(s, (t) => t.carvings.length > s.carvings.length, true);
+  known.set(id, way[0] ?? null);
+  for (let i = 1; i < way.length; i++) known.set(nameOf(way[i - 1]!.to, flood(way[i - 1]!.to)), way[i]!);
+  return way[0] ?? null;
 }
 
-/** Lights you have put down and could pick up: in this place, or on the way to it. */
-function lightsBack(s: State): XY[] {
-  for (const id of [s.place, ...PLACE_ORDER.filter((k) => k !== s.place)]) {
-    const c = PLACES[id].cups.find((k) => isLit(s, k.id) && !k.gift && k.id !== 'Z');
-    if (c) return [id === s.place ? c.at : wayTo(s, id)];
-  }
-  return [];
-}
-
-/** What the walk could go on with, as places to head for in the place you are in. */
-export function next(s: State, shy: XY = [11, 28]): XY[] {
-  const f = s.flags;
-  const at = (id: PlaceId, xy: XY): XY => (s.place === id ? xy : wayTo(s, id));
-  if (!f.shy) return [at('clearing', shy)];
-  if (!f.bait) return [at('clearing', isLit(s, 'A') ? BAITED : [15, 24])];
-  if (!f.orrel) return s.lantern ? [at('clearing', [11, 14])] : lightsBack(s);
-  if (!f.weir) {
-    if (s.place !== 'mill') return s.lantern ? [wayTo(s, 'mill')] : lightsBack(s);
-    // The ford is dry with the light in, and the weir is dry with it out.
-    if (closest(walkFrom(s), WEIR).off <= 1.01) return [WEIR];
-    return s.lantern || isLit(s, 'C') ? [[11, 11]] : lightsBack(s);
-  }
-  if (!f.copy) {
-    if (s.place === 'mill') {
-      if (closest(walkFrom(s), [7, 30]).off < 0.1) return [[7, 30]];
-      if (!s.lantern) return lightsBack(s);
-      return closest(walkFrom(s), [17, 24]).off <= 1.01 ? [[17, 24]] : [[11, 11]];
-    }
-    if (s.place !== 'underroot') return s.lantern ? [wayTo(s, 'mill')] : lightsBack(s);
-    if (closest(walkFrom(s), HALL.enter).off <= 1.01) return [HALL.rings.you];
-    if (s.lantern) return [[18, 14]];
-    return isLit(s, 'I') ? [[13, 14]] : lightsBack(s);
-  }
-  if (!f.barefoot) return [at('underroot', [7, 14])];
-  if (!f.wheel && !f.root) return s.lantern ? [at('mill', [9, 8]), at('underroot', [5, 13])] : lightsBack(s);
-  if (!f.seen) return s.lantern < 3 && lightsBack(s).length ? lightsBack(s) : [at('clearing', [9, 2])];
-  if (!f.ladder) return [at('clearing', [18, 3])];
-  return carving(s);
-}
-
-/** The closest carving still to be found here, or else the way to a place that has one. */
-export function carving(s: State): XY[] {
-  const left = PLACES[s.place].carvings.filter((c) => !s.carvings.includes(c.id));
-  if (left.length) {
-    const far = (a: XY): number => Math.hypot(a[0] - s.at[0], a[1] - s.at[1]);
-    return [left.map((c) => c.at).sort((a, b) => far(a) - far(b))[0]!];
-  }
-  const id = PLACE_ORDER.find((k) => PLACES[k].carvings.some((c) => !s.carvings.includes(c.id)));
-  return id ? [wayTo(s, id)] : [];
+/** Where to head for: the thing itself, or the right side of it if walking up to it would take you to the wrong one. */
+export function next(s: State, shy?: XY): XY | null {
+  const m = step(s);
+  if (!m) return null;
+  if (m.id === 'shy') return shy ?? m.what;
+  if (m.kind !== 'cup') return m.what;
+  const stand = closest(walkFrom(s), m.what).at;
+  if (same(stand, m.from)) return m.what;
+  const after = (at: XY): string => { const t = { ...m.to, at }; return nameOf(t, flood(t)); };
+  return after(stand) === after(m.from) ? m.what : m.from;
 }
 
 /** How far from a carving the glimmer can show, after this many seconds of looking. */
 export const glimmer = (seconds: number): number => Math.max(3, 10 - seconds * 0.08);
-

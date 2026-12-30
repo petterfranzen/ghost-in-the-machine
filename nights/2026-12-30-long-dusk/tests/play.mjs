@@ -37,19 +37,21 @@ async function read(pick = '') {
 }
 async function rest() {
   for (let i = 0; i < 400; i++) { const s = await state(); if (!s.busy && s.mode !== 'panel' && s.mode !== 'scene') return s; await page.waitForTimeout(50); }
-  throw new Error('never came to rest');
+  throw new Error(`never came to rest: ${JSON.stringify(await state())}`);
 }
 /** Taps a tile. If it is off the screen, taps as near as the screen allows and tries again. */
 async function tap(x, y, wait = true) {
   for (let i = 0; i < 12; i++) {
     const [sx, sy] = await page.evaluate(([a, b]) => window.longDusk.screen(a, b), [x, y]);
-    const cx = Math.max(12, Math.min(+w - 12, sx));
-    const cy = Math.max(100, Math.min(+h - 80, sy));
+    // straight at it if nothing is in front, else well clear of the buttons
+    const free = await page.evaluate(([a, b]) => document.elementFromPoint(a, b)?.id === 'stage', [sx, sy]);
+    const cx = free ? sx : Math.max(12, Math.min(+w - 12, sx));
+    const cy = free ? sy : Math.max(+h < 500 ? 62 : 100, Math.min(+h - 80, sy));
     await page.touchscreen.tap(cx, cy);
     if (!wait) return;
     await rest();
     await page.waitForTimeout(260);
-    if (await page.locator('#talk').isVisible() || (Math.abs(cx - sx) < 30 && Math.abs(cy - sy) < 30)) return;
+    if (await page.locator('#talk').isVisible() || (Math.abs(cx - sx) < 8 && Math.abs(cy - sy) < 8)) return;
   }
 }
 async function must(what, f) {
@@ -80,7 +82,7 @@ await tap(17, 24); await must('far bank', (s) => s.lit.includes('F')); await pag
 await tap(11, 4); await must('weir', (s) => s.flags.weir); await look('weir');
 await tap(11, 11); await must('sluice', (s) => s.lit.includes('C'));
 await tap(8, 13); await tap(11, 11); await must('sluice back', (s) => s.lantern === 1);
-await tap(5, 21); await tap(7, 25); await tap(7, 30, false); await must('underroot', (s) => s.mode === 'scene'); await page.waitForTimeout(800); await look('copycat-before'); await page.waitForTimeout(1700); await look('copycat-took-it'); await rest(); await look('underroot');
+await tap(5, 21); await tap(5, 24); await tap(7, 25); await tap(7, 30, false); await must('underroot', (s) => s.mode === 'scene'); await page.waitForTimeout(800); await look('copycat-before'); await page.waitForTimeout(1700); await look('copycat-took-it'); await rest(); await look('underroot');
 await tap(16, 7); await must('top stone', (s) => s.lantern === 0 && s.lit.includes('H')); await page.waitForTimeout(1500); await look('snail');
 await tap(7, 14); await read(); await look('tansy');
 await tap(6, 21);

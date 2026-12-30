@@ -169,7 +169,8 @@ for (const calm of [false, true]) {
 }
 // Every picture of what is missing or in the way.
 for (const [name, at, tap, more, text] of [
-  ['wide', [12, 19], [12, 23], { lantern: 2 }, /takes 3 lights. You carry 2/],
+  ['wide', [12, 19], [12, 23], { lantern: 2, lit: ['R', 'F'] }, /takes 3 lights. You carry 2/],
+  ['too wide', [12, 19], [12, 23], { lantern: 2 }, /even with all your lights/],
   ['empty', [15, 25], [15, 24], { lantern: 0, lit: [], flags: { shy: true } }, /Your lantern is empty/],
   ['stone', [11, 25], [9, 21], { lantern: 1, lit: [], flags: { shy: true } }, /hovers over the water/],
 ]) for (const calm of [false, true]) {

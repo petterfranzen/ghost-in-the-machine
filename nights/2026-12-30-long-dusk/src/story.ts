@@ -1,6 +1,7 @@
 // Every word in the game. There are few, and most of them have to be asked for.
 
-import { closest, walkFrom } from './rules.ts';
+import { step } from './lead.ts';
+import { closest, findCup, isLit, walkFrom } from './rules.ts';
 import { HALL, PLACES, PLACE_ORDER } from './places.ts';
 import type { PlaceId } from './places.ts';
 import type { State } from './rules.ts';
@@ -25,6 +26,15 @@ export function carvingsLeft(s: State): string {
   return `Still to find: ${out.map(([n, where]) => `${n === 1 ? 'one' : 'two'} ${where}`).join(', ')}.`;
 }
 
+/** The first thing to do about the next carving. The moths head for the same thing. */
+export function firstStep(s: State): string {
+  const m = step(s);
+  if (!m) return '';
+  if (m.kind === 'cup') return isLit(s, m.id) ? `First take the light from the ${findCup(m.id).name}.` : `First put a light in the ${findCup(m.id).name}.`;
+  if (m.kind === 'way') return `Next, look ${IN[m.id as PlaceId]}.`;
+  return 'You can walk to the one here.';
+}
+
 /** A nudge for the first tap on Hint, and something plainer for the second. */
 export function goal(s: State, been: readonly string[]): { now: string; hint: string } {
   const f = s.flags;
@@ -42,7 +52,7 @@ export function goal(s: State, been: readonly string[]): { now: string; hint: st
       return { now: 'Too dark. Fetch a light.', hint: `A stone gives back what you put in. ${lightsOut(s)}` };
     }
     if (s.lantern > 0) return { now: 'The snail won\u2019t move for a light.', hint: 'Leave your light in a stone, then walk past the snail.' };
-    return { now: 'It does what you do. There are two rings.', hint: 'Its ring is not straight across from yours. Let the pillar hold it back while you walk on, then go to your ring.' };
+    return { now: 'It is your mirror image. There are two rings.', hint: 'When you go left, it goes right. Let the pillar hold it back while you walk on, then go to your ring.' };
   }
   if (!f.barefoot) return { now: 'Go and tell Tansy.', hint: 'Tansy sits by the big root, on the left in Underroot.' };
   if (!f.wheel && !f.root) return { now: 'Only one can have a light: the wheel, or the root.', hint: s.lantern < 1 && s.lit.length
@@ -53,7 +63,7 @@ export function goal(s: State, been: readonly string[]): { now: string; hint: st
     return { now: 'There is a stone on the ledge, above the clearing.', hint: f.wheel ? 'A flat stone shows in the pond now, below the cliff. Hop from there.' : 'The root has grown into the pond, below the cliff. Hop from there.' };
   }
   if (!f.ladder) return { now: 'The ledge has a rope ladder.', hint: 'It is rolled up at the right end of the ledge.' };
-  if (s.carvings.length < 6) return { now: `Carvings: ${s.carvings.length} of 6. Stand still, and see where the moths go.`, hint: carvingsLeft(s) };
+  if (s.carvings.length < 6) return { now: `Carvings: ${s.carvings.length} of 6. Stand still, and see where the moths go.`, hint: `${carvingsLeft(s)} ${firstStep(s)}` };
   return { now: 'You found them all.', hint: 'The way on is still being written.' };
 }
 
@@ -121,6 +131,7 @@ export const TOLD = {
   moths: 'Moths fill the path. They like lit stones better.',
   mothsGone: 'The moths have flown to the lit stone.',
   water: 'Too wide to step over.',
+  tooWide: 'Too wide, even with all your lights. A light in a stone might help.',
   keeps: 'It does not take a light now.',
   either: 'A picture: one light, between the mill wheel and Tansy\u2019s root. Whichever you give it to will keep it.',
   gaveWheel: 'You gave your light to the mill wheel.',

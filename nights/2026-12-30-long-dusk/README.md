@@ -38,13 +38,16 @@ that stays made. Nothing chases you and nothing counts down. The walk is saved o
 the device after every step. Sound is off until you turn it on. The first page asks
 once, and after that it's in the menu. Reduced motion is respected.
 
-The light in Underroot stands across a pool and does what you do, mirrored. There
+The light in Underroot stands across a pool and is your mirror image. There
 are two rings on the floor, one on each side, and the light comes over when both of
 you stand on yours. The rings are not mirror images, so walking straight to your own
 never does it. The pillar on its side is what can put you out of step.
 
 For the carvings, the map shows how many each place holds and how many you've seen.
-Stand still for a while and moths gather and drift the way to go. Close to a carving
+Stand still for a while and moths gather and drift the way to go. They only lead to what
+can be done now, one step at a time: to the stone first, if the carving behind it needs
+a light there. Until you have hopped once, the nearest water you could cross barefoot
+shows how: moss grows from bank to bank and a pale you goes over. Close to a carving
 the moss starts to glimmer, in a ring that gets smaller the longer you look.
 
 ## How it's made
@@ -58,6 +61,7 @@ Licence).
 | `src/places.ts` | The three maps as text, with stones, ways, people and carvings |
 | `src/rules.ts` | Every rule, with no screen or clock in it |
 | `src/story.ts` | Every word in the game |
+| `src/plan.ts` | What can be done from here, and the shortest way to what comes next |
 | `src/lead.ts` | Where the moths drift and the moss glimmers |
 | `src/main.ts` | Walking, camera, talking, menus |
 | `src/art.ts`, `src/pixels.ts`, `src/map.ts` | The drawing |
@@ -68,7 +72,7 @@ Licence).
 ```sh
 bash build.sh                         # writes dist/, which is what the site serves
 node --test tests/*.test.ts           # rules and saves
-node tools/solve.ts                   # walks every state, fails on a dead end or a lost carving
+node tools/solve.ts                   # walks every state, fails on a dead end, a lost carving or a trail that misleads
 node tests/play.mjs root              # plays it through by touch, one choice
 node tests/play.mjs wheel out 1280 800  # the other, on a desktop, with pictures
 node tests/return.mjs                 # old saves, the last scene after a reload, hints, boxes, the map
@@ -78,5 +82,6 @@ node tests/luck.mjs                   # how far tapping at random gets you with 
 
 The `.mjs` tests need Playwright and a Chromium. Add `calm` last to play
 with reduced motion. The solver looks past the ending too. It finds 1,490 states, no
-dead end, and all six carvings within reach from every one of them. The shortest way
+dead end, and all six carvings within reach from every one of them. It also follows the
+moths from each state, 4,176 with the places they pass, to see that every step can be done. The shortest way
 through is 18 moves with the root and 20 with the wheel.

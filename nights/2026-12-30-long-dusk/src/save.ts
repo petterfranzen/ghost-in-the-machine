@@ -58,7 +58,8 @@ export function read(text: string | null): Save | null {
     for (const id of Object.keys(seen) as PlaceId[]) if (got.seen?.[id]?.length === seen[id].length) seen[id] = got.seen[id];
     return {
       ...base, state, seen, been: Array.isArray(got.been) ? got.been : [state.place],
-      met: Array.isArray(got.met) ? got.met : [], seconds: Number(got.seconds) || 0,
+      // Nobody gets to the ledge without a hop, so an older save needn't be shown one.
+      met: [...new Set([...(Array.isArray(got.met) ? got.met : []), ...(state.flags.seen ? ['hop'] : [])])], seconds: Number(got.seconds) || 0,
     };
   } catch { return null; }
 }

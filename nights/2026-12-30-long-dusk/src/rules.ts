@@ -85,17 +85,18 @@ export function tile(s: State, x: number, y: number): Tile {
 export interface Step { at: XY; over: XY[] }
 
 /** Every tile you can reach in one step or one hop. `stride` is how wide a gap may be. */
-export function steps(s: State, from: XY, stride = s.flags.barefoot ? s.lantern : 0, through?: Tile): Step[] {
+export function steps(s: State, from: XY, stride = s.flags.barefoot ? s.lantern : 0, through?: Tile, square = false, read = (x: number, y: number): Tile => tile(s, x, y)): Step[] {
   const out: Step[] = [];
   const [x, y] = from;
-  const ok = (dx: number, dy: number): boolean => { const k = tile(s, x + dx, y + dy); return k === 'walk' || k === through; };
+  const ok = (dx: number, dy: number): boolean => { const k = read(x + dx, y + dy); return k === 'walk' || k === through; };
   for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
     if (ok(dx, dy)) { out.push({ at: [x + dx, y + dy], over: [] }); continue; }
     const over: XY[] = [];
     let k = 1;
-    while (k <= stride && tile(s, x + dx * k, y + dy * k) === 'gap') { over.push([x + dx * k, y + dy * k]); k++; }
+    while (k <= stride && read(x + dx * k, y + dy * k) === 'gap') { over.push([x + dx * k, y + dy * k]); k++; }
     if (over.length && ok(dx * k, dy * k)) out.push({ at: [x + dx * k, y + dy * k], over });
   }
+  if (square) return out; // going round a corner never gets you anywhere new
   for (const [dx, dy] of [[1, -1], [1, 1], [-1, 1], [-1, -1]] as const) {
     if (ok(dx, dy) && ok(dx, 0) && ok(0, dy)) out.push({ at: [x + dx, y + dy], over: [] });
   }

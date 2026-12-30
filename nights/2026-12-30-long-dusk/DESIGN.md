@@ -31,7 +31,8 @@ sake:
 **Why you want to see the next place.** You always see it before you can reach
 it: a ledge with a dark stone on the first screen, an island in the pond, a light
 out on the weir. Six carvings, two in each place, tell what the last Lantern did. The map says
-which place still holds one, and moths and glimmering moss lead there if you wait.
+which place still holds one, and moths and glimmering moss lead there if you wait, one
+step that can be done at a time.
 
 **Who you meet.** Orrel, a boulder who rests loudly and knows more than they say.
 Mirren, a heron and baker who has been about to open for a hundred years. Tansy,
@@ -52,7 +53,7 @@ after every step, on the device.
 **What it will never do.** Chase you, count down, end the walk, let you get
 stuck, or put something out of reach for good. The solver in `tools/solve.ts` walks
 every state the game can be in, after the last scene too, and checks that the ending
-and all six carvings can be reached from each one.
+and all six carvings can be reached from each one, by following the moths too.
 
 **Later parts, in one line each.** The valley, with the other Lantern who is ahead
 of you and nearly full. Then the place where the sun was stopped, and the choice

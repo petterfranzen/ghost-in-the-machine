@@ -4,22 +4,22 @@
 
 import { HALL, PLACES } from '../src/places.ts';
 import type { XY } from '../src/places.ts';
-import {
-  BAITED, WEIR, across, catchLight, closest, copyStep, cupsHere, fresh, isLit, key, pathTo, ringsMet, sceneOver, useCup, walkFrom,
-} from '../src/rules.ts';
+import { next, step } from '../src/lead.ts';
+import { flood, moves as can, nameOf } from '../src/plan.ts';
+import type { Move } from '../src/plan.ts';
+import { across, closest, copyStep, fresh, key, pathTo, ringsMet, same, walkFrom } from '../src/rules.ts';
 import type { State } from '../src/rules.ts';
 
-export interface Move { name: string; to: State }
+const sorted = (s: State): string => nameOf(s, flood(s));
 
-const sorted = (s: State): string => {
-  const w = walkFrom(s);
-  const room = Math.min(...w.cost.keys());
-  return [s.place, room, s.lantern, [...s.lit].sort().join(''), Object.keys(s.flags).sort().join(','), [...s.carvings].sort().join('')].join('|');
-};
+/** The hall is the same whatever else you have done, so each way in is worked out once. */
+const hall = new Map<number, XY[]>();
 
 /** Fewest taps that bring the copycat over from one way in, or null if it can't be done. */
 export function hallTaps(s: State, start: XY): XY[] | null {
   const from: State = { ...s, at: start, copy: across(start) };
+  const known = hall.get(key(start));
+  if (known !== undefined) return known;
   let front: { t: State; way: XY[] }[] = [{ t: from, way: [] }];
   const seen = new Set<string>();
   while (front.length) {
@@ -27,7 +27,7 @@ export function hallTaps(s: State, start: XY): XY[] | null {
     for (const { t, way } of front) {
       for (let y = HALL.y0; y <= HALL.y1; y++) for (let x = HALL.x0; x < HALL.pool; x++) {
         const u = hallTap(t, [x, y]);
-        if (ringsMet(u)) return [...way, [x, y]];
+        if (ringsMet(u)) { hall.set(key(start), [...way, [x, y]]); return [...way, [x, y]]; }
         const k = `${key(u.at)},${key(u.copy)}`;
         if (!seen.has(k)) { seen.add(k); next.push({ t: u, way: [...way, [x, y]] }); }
       }
@@ -44,48 +44,41 @@ export function hallTap(t: State, goal: XY): State {
   return u;
 }
 
-export function moves(s: State, carvings = false): Move[] {
-  const out: Move[] = [];
-  const w = walkFrom(s);
-  const near = (at: XY): XY | null => { const c = closest(w, at); return c.off <= 1.01 ? c.at : null; };
-  const add = (name: string, at: XY, f: (t: State) => State | null): void => {
-    const a = near(at);
-    const to = a && f({ ...s, at: a });
-    if (to) out.push({ name, to });
-  };
-  for (const c of cupsHere(s)) {
-    // A stone can be used from any bank you can reach, and which one matters.
-    for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
-      const at: XY = [c.at[0] + dx, c.at[1] + dy];
-      const to = w.cost.has(key(at)) ? useCup({ ...s, at }, c.id) : null;
-      const verb = isLit(s, c.id) ? 'take' : c.gift ? 'give' : 'light';
-      if (to) out.push({ name: `${verb} ${c.name} from ${at}`, to: sceneOver(to) });
-    }
-  }
-  for (const v of PLACES[s.place].ways) {
-    if (w.cost.has(key(v.at))) out.push({ name: `go: ${v.name}`, to: { ...s, place: v.to, at: v.land } });
-  }
-  if (s.place === 'clearing') {
-    if (!s.flags.shy) add('catch the shy light', [11, 27], (t) => catchLight(t, 'shy'));
-    if (!s.flags.bait && isLit(s, 'A')) add('take the baited light', BAITED, (t) => catchLight(t, 'bait'));
-    if (!s.flags.ladder) add('kick down the ladder', [18, 3], (t) => ({ ...t, flags: { ...t.flags, ladder: true } }));
-  }
-  if (s.place === 'mill' && !s.flags.weir) add('take the weir light', WEIR, (t) => catchLight(t, 'weir'));
-  if (s.place === 'underroot') {
-    if (!s.flags.copy && w.cost.has(key([6, 21])) && hallTaps(s, HALL.enter)) {
-      out.push({ name: 'catch the copycat', to: catchLight({ ...s, at: [6, 21] }, 'copy') });
-    }
-    if (s.flags.copy && !s.flags.barefoot) add('talk to Tansy', [7, 14], (t) => ({ ...t, flags: { ...t.flags, barefoot: true } }));
-  }
-  if (carvings) {
-    for (const c of PLACES[s.place].carvings) {
-      if (!s.carvings.includes(c.id)) add(`carving ${c.id}`, c.at, (t) => ({ ...t, carvings: [...t.carvings, c.id] }));
-    }
-  }
-  return out;
-}
+/** What can be done, with the copycat only caught if there really are taps that do it. */
+const moves = (s: State): Move[] => can(s).filter((m) => m.kind !== 'carving' && (m.id !== 'copy' || hallTaps(s, HALL.enter)));
 
-export interface Report { states: number; stuck: string[]; best: Record<string, string[]>; first: Record<string, number>; lost: string[] }
+export interface Report { states: number; stuck: string[]; best: Record<string, string[]>; first: Record<string, number>; lost: string[]; misled: string[]; asked: number }
+
+/**
+ * Does what the trail says from every one of these states, by the game's own
+ * walking, until there is nothing left to do. Each time it has to lead to
+ * something that can be reached and done there and then, and never in a circle.
+ */
+export function follow(states: State[]): { misled: string[]; asked: number } {
+  const misled = new Set<string>();
+  const good = new Set<string>();
+  for (let s of states) {
+    const trip = new Set<string>();
+    for (;;) {
+      const id = `${sorted(s)}@${s.at}`;
+      if (good.has(id)) break;
+      if (trip.has(id)) { misled.add(`in a circle: ${id}`); break; }
+      trip.add(id);
+      const to = next(s);
+      if (!to) { if (s.carvings.length < 6 || !s.flags.ladder) misled.add(`nowhere to go: ${id}`); break; }
+      const near = closest(walkFrom(s), to);
+      const m = step(s)!;
+      if (near.off > 1.01) { misled.add(`${m.name} is out of reach: ${id}`); break; }
+      // Led to the right side of a stone first, or straight to the thing itself.
+      if (!same(to, m.what)) { s = { ...s, at: to }; continue; }
+      const done = can(s).find((k) => k.name === m.name && (same(k.from, near.at) || m.kind !== 'cup'));
+      if (!done) { misled.add(`${m.name} can't be done: ${id}`); break; }
+      s = done.to;
+    }
+    for (const id of trip) good.add(id);
+  }
+  return { misled: [...misled], asked: good.size };
+}
 
 export function solve(): Report {
   const start = fresh();
@@ -123,7 +116,8 @@ export function solve(): Report {
   };
   // The walk goes on after the last scene, so this looks past it too.
   const lost = beside.flatMap((these, n) => never(these).map((k) => `carving ${n}: ${k}`));
-  return { states: seen.size, stuck: never(ends), best, first, lost };
+  const trail = follow([...seen.values()].map((v) => v.s));
+  return { ...trail, states: seen.size, stuck: never(ends), best, first, lost };
 }
 
 if (process.argv[1]?.endsWith('solve.ts')) {
@@ -132,7 +126,9 @@ if (process.argv[1]?.endsWith('solve.ts')) {
   for (const s of r.stuck.slice(0, 8)) console.log('  stuck:', s);
   console.log(`${r.lost.length} from which a carving can no longer be reached`);
   for (const s of r.lost.slice(0, 8)) console.log('  lost:', s);
-  if (r.stuck.length || r.lost.length) process.exitCode = 1;
+  console.log(`${r.misled.length} of ${r.asked} from which the trail leads to something that can't be done yet`);
+  for (const s of r.misled.slice(0, 8)) console.log('  misled:', s);
+  if (r.stuck.length || r.lost.length || r.misled.length) process.exitCode = 1;
   for (const [k, v] of Object.entries(r.best)) console.log(`\nshortest with the ${k} (${v.length} moves):\n  ${v.join('\n  ')}`);
   console.log('\nfirst possible after this many moves:', r.first);
   const s: State = { ...fresh(), place: 'underroot' };

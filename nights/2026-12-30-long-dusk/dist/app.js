@@ -261,8 +261,8 @@
         const d = Math.hypot(x + 0.5 - r, y + 0.5 - r) / r;
         if (d >= 1) continue;
         const a = (1 - d) ** 1.6 * bands;
-        const step = Math.min(bands, Math.floor(a + dither(x, y) * 0.8)) / bands;
-        img.data.set([colour[0], colour[1], colour[2], step * strength * 255], (y * r * 2 + x) * 4);
+        const step2 = Math.min(bands, Math.floor(a + dither(x, y) * 0.8)) / bands;
+        img.data.set([colour[0], colour[1], colour[2], step2 * strength * 255], (y * r * 2 + x) * 4);
       }
     }
     made.g.putImageData(img, 0, 0);
@@ -287,6 +287,7 @@
   var same = (a, b) => a[0] === b[0] && a[1] === b[1];
   var far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   var isLit = (s2, cup2) => s2.lit.includes(cup2);
+  var cupsHere = (s2) => PLACES[s2.place].cups;
   var findCup = (id) => {
     for (const p of Object.values(PLACES)) for (const c of p.cups) if (c.id === id) return c;
     throw new Error(`no stone ${id}`);
@@ -336,11 +337,11 @@
     if (s2.lantern === 0 && !lamplit(s2, x, y)) return "dark";
     return "walk";
   }
-  function steps(s2, from, stride = s2.flags.barefoot ? s2.lantern : 0, through) {
+  function steps(s2, from, stride = s2.flags.barefoot ? s2.lantern : 0, through, square = false, read2 = (x, y) => tile(s2, x, y)) {
     const out2 = [];
     const [x, y] = from;
     const ok = (dx, dy) => {
-      const k = tile(s2, x + dx, y + dy);
+      const k = read2(x + dx, y + dy);
       return k === "walk" || k === through;
     };
     for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
@@ -350,12 +351,13 @@
       }
       const over2 = [];
       let k = 1;
-      while (k <= stride && tile(s2, x + dx * k, y + dy * k) === "gap") {
+      while (k <= stride && read2(x + dx * k, y + dy * k) === "gap") {
         over2.push([x + dx * k, y + dy * k]);
         k++;
       }
       if (over2.length && ok(dx * k, dy * k)) out2.push({ at: [x + dx * k, y + dy * k], over: over2 });
     }
+    if (square) return out2;
     for (const [dx, dy] of [[1, -1], [1, 1], [-1, 1], [-1, -1]]) {
       if (ok(dx, dy) && ok(dx, 0) && ok(0, dy)) out2.push({ at: [x + dx, y + dy], over: [] });
     }
@@ -716,15 +718,15 @@
   function walker(g2, x, y, face, phase, moving, lift, bare, other = false) {
     const key2 = face === "left" || face === "right" ? "side" : face;
     const body = once(`walk-${key2}${other ? "-other" : ""}`, () => sprite(WALK[key2], other ? OTHER : CLOAK));
-    const step = moving ? Math.sin(phase * Math.PI * 2) : 0;
-    const bob = moving ? Math.round(Math.abs(step)) : 0;
+    const step2 = moving ? Math.sin(phase * Math.PI * 2) : 0;
+    const bob = moving ? Math.round(Math.abs(step2)) : 0;
     g2.fillStyle = "rgba(8,10,16,0.35)";
     g2.fillRect(x - 5, y - 1, 10, 2);
     g2.fillRect(x - 4, y - 2, 8, 4);
     const top = y - 17 - lift - bob;
     for (const [i, sx] of [[1, -3], [-1, 1]]) {
-      const up = step * i > 0.3 ? 1 : 0;
-      const dx = key2 === "side" ? Math.round(step * i * 1.5) : 0;
+      const up = step2 * i > 0.3 ? 1 : 0;
+      const dx = key2 === "side" ? Math.round(step2 * i * 1.5) : 0;
       g2.fillStyle = bare ? SKIN : "#2b3628";
       g2.fillRect(x + sx + dx, y - 3 - up - lift, 2, 3);
     }
@@ -1416,57 +1418,110 @@
     }
   }
 
-  // src/lead.ts
-  function wayTo(s2, to) {
-    const ways = PLACES[s2.place].ways;
-    const straight = ways.find((v) => v.to === to);
-    const w = walkFrom(s2);
-    if (w.cost.has(key(straight.at))) return straight.at;
-    return (ways.find((v) => w.cost.has(key(v.at))) ?? straight).at;
+  // src/plan.ts
+  function flood(s2) {
+    const seen = /* @__PURE__ */ new Set([key(s2.at)]);
+    const open = [s2.at];
+    const known2 = /* @__PURE__ */ new Map();
+    const read2 = (x, y) => {
+      const k = key([x, y]);
+      return known2.get(k) ?? known2.set(k, tile(s2, x, y)).get(k);
+    };
+    while (open.length) for (const { at } of steps(s2, open.pop(), void 0, void 0, true, read2)) if (!seen.has(key(at))) {
+      seen.add(key(at));
+      open.push(at);
+    }
+    return seen;
   }
-  function lightsBack(s2) {
-    for (const id of [s2.place, ...PLACE_ORDER.filter((k) => k !== s2.place)]) {
-      const c = PLACES[id].cups.find((k) => isLit(s2, k.id) && !k.gift && k.id !== "Z");
-      if (c) return [id === s2.place ? c.at : wayTo(s2, id)];
+  var nameOf = (s2, room) => [s2.place, Math.min(...room), s2.lantern, [...s2.lit].sort().join(""), Object.keys(s2.flags).sort().join(","), [...s2.carvings].sort().join("")].join("|");
+  var AROUND = [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]];
+  function moves(s2, room = flood(s2)) {
+    const out2 = [];
+    const add = (kind, id, name, what, f, every = false) => {
+      for (const [dx, dy] of AROUND) {
+        const from = [what[0] + dx, what[1] + dy];
+        if (!room.has(key(from))) continue;
+        const to = f({ ...s2, at: from });
+        if (to) out2.push({ name, what, from, kind, id, to });
+        if (!every) return;
+      }
+    };
+    for (const c of cupsHere(s2)) {
+      const verb = isLit(s2, c.id) ? "take" : c.gift ? "give" : "light";
+      add("cup", c.id, `${verb} ${c.name}`, c.at, (t) => {
+        const to = useCup(t, c.id);
+        return to && sceneOver(to);
+      }, true);
+    }
+    for (const v of PLACES[s2.place].ways) {
+      if (room.has(key(v.at))) out2.push({ name: `go: ${v.name}`, what: v.at, from: v.at, kind: "way", id: v.to, to: { ...s2, place: v.to, at: v.land } });
+    }
+    const flag = (k) => (t) => ({ ...t, flags: { ...t.flags, [k]: true } });
+    if (s2.place === "clearing") {
+      if (!s2.flags.shy) add("light", "shy", "catch the shy light", [11, 27], (t) => catchLight(t, "shy"));
+      if (!s2.flags.bait && isLit(s2, "A")) add("light", "bait", "take the baited light", BAITED, (t) => catchLight(t, "bait"));
+      if (!s2.flags.ladder) add("ladder", "ladder", "kick down the ladder", [18, 3], flag("ladder"));
+    }
+    if (s2.place === "mill" && !s2.flags.weir) add("light", "weir", "take the weir light", WEIR, (t) => catchLight(t, "weir"));
+    if (s2.place === "underroot") {
+      if (!s2.flags.copy && room.has(key(HALL.enter))) {
+        out2.push({ name: "catch the copycat", what: HALL.rings.you, from: HALL.rings.you, kind: "light", id: "copy", to: catchLight({ ...s2, at: HALL.rings.you, copy: HALL.light }, "copy") });
+      }
+      if (s2.flags.copy && !s2.flags.barefoot) add("person", "tansy", "talk to Tansy", [7, 14], flag("barefoot"));
+    }
+    for (const c of PLACES[s2.place].carvings) {
+      if (!s2.carvings.includes(c.id)) add("carving", String(c.id), `carving ${c.id}`, c.at, (t) => ({ ...t, carvings: [...t.carvings, c.id] }));
+    }
+    return out2;
+  }
+  function plan(s2, done, carvings = false) {
+    const room = flood(s2);
+    const seen = /* @__PURE__ */ new Set([nameOf(s2, room)]);
+    const far2 = (m) => Math.hypot(m.what[0] - s2.at[0], m.what[1] - s2.at[1]);
+    const allowed = (t, r) => moves(t, r).filter((m) => carvings || m.kind !== "carving");
+    let front = allowed(s2, room).sort((a, b) => far2(a) - far2(b)).map((m) => [m]);
+    while (front.length) {
+      const hit = front.find((w) => done(w[w.length - 1].to));
+      if (hit) return hit;
+      const next2 = [];
+      for (const way of front) {
+        const t = way[way.length - 1].to;
+        const r = flood(t);
+        const id = nameOf(t, r);
+        if (seen.has(id)) continue;
+        seen.add(id);
+        for (const m of allowed(t, r)) next2.push([...way, m]);
+      }
+      front = next2;
     }
     return [];
   }
-  function next(s2, shy2 = [11, 28]) {
-    const f = s2.flags;
-    const at = (id, xy2) => s2.place === id ? xy2 : wayTo(s2, id);
-    if (!f.shy) return [at("clearing", shy2)];
-    if (!f.bait) return [at("clearing", isLit(s2, "A") ? BAITED : [15, 24])];
-    if (!f.orrel) return s2.lantern ? [at("clearing", [11, 14])] : lightsBack(s2);
-    if (!f.weir) {
-      if (s2.place !== "mill") return s2.lantern ? [wayTo(s2, "mill")] : lightsBack(s2);
-      if (closest(walkFrom(s2), WEIR).off <= 1.01) return [WEIR];
-      return s2.lantern || isLit(s2, "C") ? [[11, 11]] : lightsBack(s2);
-    }
-    if (!f.copy) {
-      if (s2.place === "mill") {
-        if (closest(walkFrom(s2), [7, 30]).off < 0.1) return [[7, 30]];
-        if (!s2.lantern) return lightsBack(s2);
-        return closest(walkFrom(s2), [17, 24]).off <= 1.01 ? [[17, 24]] : [[11, 11]];
-      }
-      if (s2.place !== "underroot") return s2.lantern ? [wayTo(s2, "mill")] : lightsBack(s2);
-      if (closest(walkFrom(s2), HALL.enter).off <= 1.01) return [HALL.rings.you];
-      if (s2.lantern) return [[18, 14]];
-      return isLit(s2, "I") ? [[13, 14]] : lightsBack(s2);
-    }
-    if (!f.barefoot) return [at("underroot", [7, 14])];
-    if (!f.wheel && !f.root) return s2.lantern ? [at("mill", [9, 8]), at("underroot", [5, 13])] : lightsBack(s2);
-    if (!f.seen) return s2.lantern < 3 && lightsBack(s2).length ? lightsBack(s2) : [at("clearing", [9, 2])];
-    if (!f.ladder) return [at("clearing", [18, 3])];
-    return carving2(s2);
+
+  // src/lead.ts
+  var STORY = ["shy", "bait", "orrel", "weir", "copy", "barefoot", "wheel", "seen", "ladder"];
+  var known = /* @__PURE__ */ new Map();
+  function step(s2) {
+    const flag = STORY.find((f) => !(f === "wheel" ? s2.flags.wheel || s2.flags.root : s2.flags[f]));
+    if (!flag && s2.carvings.length === 6) return null;
+    const id = nameOf(s2, flood(s2));
+    if (known.has(id)) return known.get(id);
+    const way = flag ? plan(s2, (t) => !!t.flags[flag]) : plan(s2, (t) => t.carvings.length > s2.carvings.length, true);
+    known.set(id, way[0] ?? null);
+    for (let i = 1; i < way.length; i++) known.set(nameOf(way[i - 1].to, flood(way[i - 1].to)), way[i]);
+    return way[0] ?? null;
   }
-  function carving2(s2) {
-    const left = PLACES[s2.place].carvings.filter((c) => !s2.carvings.includes(c.id));
-    if (left.length) {
-      const far2 = (a) => Math.hypot(a[0] - s2.at[0], a[1] - s2.at[1]);
-      return [left.map((c) => c.at).sort((a, b) => far2(a) - far2(b))[0]];
-    }
-    const id = PLACE_ORDER.find((k) => PLACES[k].carvings.some((c) => !s2.carvings.includes(c.id)));
-    return id ? [wayTo(s2, id)] : [];
+  function next(s2, shy2) {
+    const m = step(s2);
+    if (!m) return null;
+    if (m.id === "shy") return shy2 ?? m.what;
+    if (m.kind !== "cup") return m.what;
+    const stand = closest(walkFrom(s2), m.what).at;
+    if (same(stand, m.from)) return m.what;
+    const after = (at) => {
+      const t = { ...m.to, at };
+      return nameOf(t, flood(t));
+    };
+    return after(stand) === after(m.from) ? m.what : m.from;
   }
   var glimmer = (seconds) => Math.max(3, 10 - seconds * 0.08);
 
@@ -1579,7 +1634,8 @@
         state,
         seen,
         been: Array.isArray(got2.been) ? got2.been : [state.place],
-        met: Array.isArray(got2.met) ? got2.met : [],
+        // Nobody gets to the ledge without a hop, so an older save needn't be shown one.
+        met: [.../* @__PURE__ */ new Set([...Array.isArray(got2.met) ? got2.met : [], ...state.flags.seen ? ["hop"] : []])],
         seconds: Number(got2.seconds) || 0
       };
     } catch {
@@ -1740,6 +1796,13 @@
     const out2 = PLACE_ORDER.map((id) => [PLACES[id].carvings.filter((c) => !s2.carvings.includes(c.id)).length, IN[id]]).filter(([n]) => n > 0);
     return `Still to find: ${out2.map(([n, where]) => `${n === 1 ? "one" : "two"} ${where}`).join(", ")}.`;
   }
+  function firstStep(s2) {
+    const m = step(s2);
+    if (!m) return "";
+    if (m.kind === "cup") return isLit(s2, m.id) ? `First take the light from the ${findCup(m.id).name}.` : `First put a light in the ${findCup(m.id).name}.`;
+    if (m.kind === "way") return `Next, look ${IN[m.id]}.`;
+    return "You can walk to the one here.";
+  }
   function goal(s2, been) {
     const f = s2.flags;
     if (!f.shy) return { now: "The light by the pond is shy.", hint: "Walk close, then stand still and wait." };
@@ -1756,7 +1819,7 @@
         return { now: "Too dark. Fetch a light.", hint: `A stone gives back what you put in. ${lightsOut(s2)}` };
       }
       if (s2.lantern > 0) return { now: "The snail won\u2019t move for a light.", hint: "Leave your light in a stone, then walk past the snail." };
-      return { now: "It does what you do. There are two rings.", hint: "Its ring is not straight across from yours. Let the pillar hold it back while you walk on, then go to your ring." };
+      return { now: "It is your mirror image. There are two rings.", hint: "When you go left, it goes right. Let the pillar hold it back while you walk on, then go to your ring." };
     }
     if (!f.barefoot) return { now: "Go and tell Tansy.", hint: "Tansy sits by the big root, on the left in Underroot." };
     if (!f.wheel && !f.root) return { now: "Only one can have a light: the wheel, or the root.", hint: s2.lantern < 1 && s2.lit.length ? `Your lantern is empty. ${lightsOut(s2)}` : "Mirren\u2019s wheel is at the mill. Tansy\u2019s root is in Underroot. You can only wake one." };
@@ -1765,7 +1828,7 @@
       return { now: "There is a stone on the ledge, above the clearing.", hint: f.wheel ? "A flat stone shows in the pond now, below the cliff. Hop from there." : "The root has grown into the pond, below the cliff. Hop from there." };
     }
     if (!f.ladder) return { now: "The ledge has a rope ladder.", hint: "It is rolled up at the right end of the ledge." };
-    if (s2.carvings.length < 6) return { now: `Carvings: ${s2.carvings.length} of 6. Stand still, and see where the moths go.`, hint: carvingsLeft(s2) };
+    if (s2.carvings.length < 6) return { now: `Carvings: ${s2.carvings.length} of 6. Stand still, and see where the moths go.`, hint: `${carvingsLeft(s2)} ${firstStep(s2)}` };
     return { now: "You found them all.", hint: "The way on is still being written." };
   }
   function talk(who, s2, met) {
@@ -1822,6 +1885,7 @@
     moths: "Moths fill the path. They like lit stones better.",
     mothsGone: "The moths have flown to the lit stone.",
     water: "Too wide to step over.",
+    tooWide: "Too wide, even with all your lights. A light in a stone might help.",
     keeps: "It does not take a light now.",
     either: "A picture: one light, between the mill wheel and Tansy\u2019s root. Whichever you give it to will keep it.",
     gaveWheel: "You gave your light to the mill wheel.",
@@ -2005,6 +2069,7 @@
     me.step = null;
     me.lift = 0;
     steps2++;
+    if (st.over.length && !save.met.includes("hop")) save.met.push("hop");
     if (st.over.length) blip.hop(st.over.length);
     else if (steps2 % 2) blip.step(steps2 >> 1);
     look();
@@ -2081,10 +2146,11 @@
     if (t.kind === "person") chat(t.id);
     if (t.kind === "carving") readCarving(t.id);
   }
+  var owned = () => s.lantern + s.lit.filter((k) => !findCup(k).gift && k !== "Z").length;
   function why(at) {
     if (s.flags.barefoot && tile(s, at[0], at[1]) === "gap") {
       const n = widthAt(s, at);
-      if (n && n <= 4) {
+      if (n && n <= owned()) {
         reach(at);
         think("wide", wide(n, s.lantern), n, s.lantern);
       } else think("water", TOLD.water);
@@ -2105,8 +2171,8 @@
     }
     if (s.flags.barefoot) {
       const need = strideFor(s, at);
-      if (need !== null && need > 4) {
-        think("later", TOLD.water);
+      if (need !== null && need > owned()) {
+        think("stone", TOLD.tooWide);
         return;
       }
       if (need !== null && need > s.lantern) {
@@ -2118,16 +2184,32 @@
     const k = ground(s, at[0], at[1]);
     if (k === "~" || k === "water" || k === "_" || k === "hollow" || strideFor(s, at) !== null) think("water", TOLD.water);
   }
-  function showHop() {
-    for (const wait of [2200, 3100, 4e3]) setTimeout(() => {
-      if (s.place !== "underroot" || mode !== "play" || me.path.length || me.step) return;
-      if (wait === 2200) glance([HOP[0] + 1.5, HOP[1]], 2.8);
-      pads.push({ x: HOP[0], y: HOP[1], t: 0 });
-      puff([HOP[0], HOP[1] + 0.3], 8, "moss", 1.4);
-      blip.hop(1);
-    }, wait);
+  var shown = 0;
+  var nextDemo = 0;
+  var demo = null;
+  var DEMO = 2.6;
+  function showHop(dt) {
+    if (!s.flags.barefoot || save.met.includes("hop")) {
+      demo = null;
+      return;
+    }
+    if (demo && (demo.t += dt) < DEMO) return;
+    demo = null;
+    if (me.step || me.path.length || still < 0.5 || time < nextDemo) return;
+    nextDemo = time + 0.5;
+    const w = walkFrom(s, 0);
+    let best = 5.5;
+    for (const [k, c] of w.cost) {
+      const from = [k % 64, Math.floor(k / 64)];
+      if (c >= best) continue;
+      const hop = steps(s, from).find((st) => st.over.length && !w.cost.has(st.at[1] * 64 + st.at[0]));
+      if (hop) {
+        best = c;
+        demo = { from, to: hop.at, over: hop.over, t: 0 };
+      }
+    }
+    if (demo && !shown++ && best > 2.5) glance([(demo.from[0] + demo.to[0]) / 2, demo.from[1]], 2.2);
   }
-  var HOP = [3, 14];
   function reach(at) {
     const dx = at[0] - s.at[0];
     const dy = at[1] - s.at[1];
@@ -2429,7 +2511,6 @@
       blip.great();
       changed();
       told(TOLD.barefoot);
-      showHop();
     } else keep();
     say(id, lines);
   }
@@ -2494,6 +2575,7 @@
       save.seconds += dt;
       quiet += dt;
       drift(dt);
+      showHop(dt);
       still += dt;
       if (!me.step && follow) lead();
       if (!me.step && me.path.length) beginStep();
@@ -2557,7 +2639,7 @@
       heading = null;
       return;
     }
-    if (!heading) heading = next(s, [shy.x, shy.y])[0] ?? null;
+    if (!heading) heading = next(s, [shy.x, shy.y]);
     if (!heading) return;
     drifted -= dt;
     const dx = heading[0] - me.x;
@@ -2657,6 +2739,15 @@
       g.fillStyle = "#8fb271";
       g.fillRect(mid(q.x) - r + 1, q.y * T + 8 - (r >> 1), r * 2 - 2, Math.max(2, r - 2));
     }
+    if (demo) demo.over.forEach(([x, y], i) => {
+      const t = calm.matches ? 1 : demo.t - 0.3 - i * 0.18;
+      const r = t < 0 ? 0 : t < 0.15 ? 4 : demo.t > DEMO - 0.4 && !calm.matches ? 3 : 7;
+      if (!r) return;
+      g.fillStyle = "#3f6045";
+      g.fillRect(mid(x) - r, y * T + 8 - (r >> 1), r * 2, r + 2);
+      g.fillStyle = "#8fb271";
+      g.fillRect(mid(x) - r + 1, y * T + 8 - (r >> 1), r * 2 - 2, Math.max(2, r - 2));
+    });
     if (s.place === "underroot") {
       const on2 = hallOn();
       for (const [at, who] of [[HALL.rings.you, me], [HALL.rings.it, copy]]) {
@@ -2720,6 +2811,18 @@
     }
     const feet = foot(me.y);
     things.push({ y: feet, draw: () => walker(g, mid(me.x), feet, me.face, me.phase, !!me.step, me.lift, !!s.flags.barefoot) });
+    if (demo) {
+      const q = demo;
+      const k = calm.matches ? 1 : Math.max(0, Math.min(1, (q.t - 0.9) / 0.55));
+      const x = q.from[0] + (q.to[0] - q.from[0]) * k;
+      const y = q.from[1] + (q.to[1] - q.from[1]) * k;
+      const face = q.to[0] > q.from[0] ? "right" : q.to[0] < q.from[0] ? "left" : q.to[1] > q.from[1] ? "down" : "up";
+      if (q.t > 0.5 || calm.matches) things.push({ y: foot(y) + 1, draw: () => {
+        g.globalAlpha = q.t > DEMO - 0.4 && !calm.matches ? 0.35 : 0.75;
+        walker(g, mid(x), foot(y), face, 0, k > 0 && k < 1, Math.round(Math.sin(k * Math.PI) * (3 + q.over.length * 2)), true);
+        g.globalAlpha = 1;
+      } });
+    }
     if (s.place === "underroot" && !s.flags.copy) {
       const other = { left: "right", right: "left", up: "up", down: "down" };
       things.push({ y: foot(copy.y), draw: () => {
@@ -3157,7 +3260,7 @@
   }
   function* walkNext() {
     const w = walkFrom(s);
-    for (const { prev, step } of w.from.values()) if (prev === key(s.at)) yield step;
+    for (const { prev, step: step2 } of w.from.values()) if (prev === key(s.at)) yield step2;
   }
   var noteTimer = 0;
   function note2(text) {

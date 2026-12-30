@@ -183,6 +183,7 @@ function landed(): void {
   me.step = null;
   me.lift = 0;
   steps++;
+  if (st.over.length && !save.met.includes('hop')) save.met.push('hop');
   if (st.over.length) blip.hop(st.over.length); else if (steps % 2) blip.step(steps >> 1);
   look();
   if (s.flags.barefoot && !st.over.length && !calm.matches) puff([s.at[0], s.at[1] + 0.35], 2, 'moss', 0.25);
@@ -232,11 +233,14 @@ function arrive(): void {
   if (t.kind === 'carving') readCarving(t.id);
 }
 
+/** Every light that is still yours, in the lantern or in a stone. */
+const owned = (): number => s.lantern + s.lit.filter((k) => !findCup(k).gift && k !== 'Z').length;
+
 /** Shows, in a picture, what it was that stopped you. */
 function why(at: XY): void {
   if (s.flags.barefoot && tile(s, at[0], at[1]) === 'gap') {
     const n = widthAt(s, at);
-    if (n && n <= 4) { reach(at); think('wide', wide(n, s.lantern), n, s.lantern); } else think('water', TOLD.water);
+    if (n && n <= owned()) { reach(at); think('wide', wide(n, s.lantern), n, s.lantern); } else think('water', TOLD.water);
     return;
   }
   const by = blockedBy(s, at);
@@ -245,23 +249,37 @@ function why(at: XY): void {
   if (by === 'dark' || (s.lantern === 0 && !lamplit(s, at[0], at[1]))) { think('empty', TOLD.dark); return; }
   if (s.flags.barefoot) {
     const need = strideFor(s, at);
-    if (need !== null && need > 4) { think('later', TOLD.water); return; }
+    // Wider than all your lights together: there is another way over, and it starts at a stone.
+    if (need !== null && need > owned()) { think('stone', TOLD.tooWide); return; }
     if (need !== null && need > s.lantern) { reach(at); think('wide', wide(need, s.lantern), need, s.lantern); return; }
   }
   const k = ground(s, at[0], at[1]);
   if (k === '~' || k === 'water' || k === '_' || k === 'hollow' || strideFor(s, at) !== null) think('water', TOLD.water);
 }
-/** What bare feet are for: the moss comes up through the water next door, again and again. */
-function showHop(): void {
-  for (const wait of [2200, 3100, 4000]) setTimeout(() => {
-    if (s.place !== 'underroot' || mode !== 'play' || me.path.length || me.step) return;
-    if (wait === 2200) glance([HOP[0] + 1.5, HOP[1]], 2.8);
-    pads.push({ x: HOP[0], y: HOP[1], t: 0 });
-    puff([HOP[0], HOP[1] + 0.3], 8, 'moss', 1.4);
-    blip.hop(1);
-  }, wait);
+/**
+ * What bare feet are for. Until you have hopped once, the closest water you could
+ * cross from here shows it: moss comes up from bank to bank, and a pale you goes over.
+ */
+let shown = 0; // how many times it has been shown
+let nextDemo = 0;
+let demo: { from: XY; to: XY; over: XY[]; t: number } | null = null;
+const DEMO = 2.6;
+function showHop(dt: number): void {
+  if (!s.flags.barefoot || save.met.includes('hop')) { demo = null; return; }
+  if (demo && (demo.t += dt) < DEMO) return;
+  demo = null;
+  if (me.step || me.path.length || still < 0.5 || time < nextDemo) return;
+  nextDemo = time + 0.5;
+  const w = walkFrom(s, 0);
+  let best = 5.5;
+  for (const [k, c] of w.cost) {
+    const from: XY = [k % 64, Math.floor(k / 64)];
+    if (c >= best) continue;
+    const hop = hops(s, from).find((st) => st.over.length && !w.cost.has(st.at[1] * 64 + st.at[0]));
+    if (hop) { best = c; demo = { from, to: hop.at, over: hop.over, t: 0 }; }
+  }
+  if (demo && !shown++ && best > 2.5) glance([(demo.from[0] + demo.to[0]) / 2, demo.from[1]], 2.2);
 }
-const HOP: XY = [3, 14];
 
 /** The moss grows out as far as your lights can carry it, and no further. */
 function reach(at: XY): void {
@@ -489,7 +507,6 @@ function chat(id: Who): void {
     blip.great();
     changed();
     told(TOLD.barefoot);
-    showHop();
   } else keep();
   say(id, lines);
 }
@@ -551,6 +568,7 @@ function update(dt: number): void {
     save.seconds += dt;
     quiet += dt;
     drift(dt);
+    showHop(dt);
     still += dt;
     if (!me.step && follow) lead();
     if (!me.step && me.path.length) beginStep();
@@ -618,7 +636,7 @@ function drift(dt: number): void {
   const here = PLACES[s.place].carvings.some((c) => !s.carvings.includes(c.id));
   if (s.flags.seen && here) looked += dt;
   if (me.step || still < (hunting() ? 2.5 : 9) || (!hunting() && quiet < 25)) { heading = null; return; }
-  if (!heading) heading = onward(s, [shy.x, shy.y])[0] ?? null;
+  if (!heading) heading = onward(s, [shy.x, shy.y]);
   if (!heading) return;
   drifted -= dt;
   const dx = heading[0] - me.x;
@@ -728,6 +746,13 @@ function render(): void {
     g.fillStyle = '#3f6045'; g.fillRect(mid(q.x) - r, q.y * T + 8 - (r >> 1), r * 2, r + 2);
     g.fillStyle = '#8fb271'; g.fillRect(mid(q.x) - r + 1, q.y * T + 8 - (r >> 1), r * 2 - 2, Math.max(2, r - 2));
   }
+  if (demo) demo.over.forEach(([x, y], i) => {
+    const t = calm.matches ? 1 : demo!.t - 0.3 - i * 0.18;
+    const r = t < 0 ? 0 : t < 0.15 ? 4 : demo!.t > DEMO - 0.4 && !calm.matches ? 3 : 7;
+    if (!r) return;
+    g.fillStyle = '#3f6045'; g.fillRect(mid(x) - r, y * T + 8 - (r >> 1), r * 2, r + 2);
+    g.fillStyle = '#8fb271'; g.fillRect(mid(x) - r + 1, y * T + 8 - (r >> 1), r * 2 - 2, Math.max(2, r - 2));
+  });
   if (s.place === 'underroot') {
     const on = hallOn();
     for (const [at, who] of [[HALL.rings.you, me], [HALL.rings.it, copy]] as const) {
@@ -781,6 +806,19 @@ function render(): void {
   }
   const feet = foot(me.y);
   things.push({ y: feet, draw: () => walker(g, mid(me.x), feet, me.face, me.phase, !!me.step, me.lift, !!s.flags.barefoot) });
+  if (demo) {
+    const q = demo;
+    // Over the water once, and a moment on the far side. Without motion it just stands there.
+    const k = calm.matches ? 1 : Math.max(0, Math.min(1, (q.t - 0.9) / 0.55));
+    const x = q.from[0] + (q.to[0] - q.from[0]) * k;
+    const y = q.from[1] + (q.to[1] - q.from[1]) * k;
+    const face: Facing = q.to[0] > q.from[0] ? 'right' : q.to[0] < q.from[0] ? 'left' : q.to[1] > q.from[1] ? 'down' : 'up';
+    if (q.t > 0.5 || calm.matches) things.push({ y: foot(y) + 1, draw: () => {
+      g.globalAlpha = q.t > DEMO - 0.4 && !calm.matches ? 0.35 : 0.75;
+      walker(g, mid(x), foot(y), face, 0, k > 0 && k < 1, Math.round(Math.sin(k * Math.PI) * (3 + q.over.length * 2)), true);
+      g.globalAlpha = 1;
+    } });
+  }
   if (s.place === 'underroot' && !s.flags.copy) {
     const other: Record<Facing, Facing> = { left: 'right', right: 'left', up: 'up', down: 'down' };
     things.push({ y: foot(copy.y), draw: () => {

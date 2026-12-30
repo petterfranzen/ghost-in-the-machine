@@ -3,7 +3,7 @@ import test from 'node:test';
 import { HALL, PLACES, PLACE_ORDER, MOTH_HOME } from '../src/places.ts';
 import { across, blockedBy, copyStep, fresh, ground, inHall, lamplit, mothsAt, ringsMet, same, sceneOver, steps, tile, useCup } from '../src/rules.ts';
 import type { XY } from '../src/places.ts';
-import { carving, glimmer, next } from '../src/lead.ts';
+import { glimmer, next } from '../src/lead.ts';
 import { goal, lightsOut, talk } from '../src/story.ts';
 import type { State } from '../src/rules.ts';
 import { hallTap, hallTaps, solve } from '../tools/solve.ts';
@@ -121,18 +121,19 @@ test('tapping about at random does not meet the rings', () => {
   assert.ok(met <= 12, `${met} of 400 in twenty taps`);
 });
 
-test('the motes have somewhere to go at every step, and the moths lead to a carving', () => {
-  const s = fresh();
-  for (const f of ['shy', 'bait', 'orrel', 'weir', 'copy', 'barefoot', 'root', 'seen', 'ladder'] as const) {
-    for (const place of PLACE_ORDER) for (const lantern of [0, 1, 3]) for (const lit of [[], ['A', 'F']]) {
-      const t: State = { ...s, place, lantern, lit, at: PLACES[PLACES[place].ways[0]!.to].ways.find((w) => w.to === place)!.land };
-      if (lantern || lit.length) assert.ok(next(t).length, `${f} ${place} ${lantern} ${lit}`);
-    }
-    s.flags[f] = true;
-  }
-  const last: State = { ...late('root'), carvings: [0, 1, 2, 3, 5], place: 'underroot', at: [19, 16] };
-  assert.deepEqual(carving(last), [[20, 19]]);
-  assert.deepEqual(carving({ ...last, carvings: [0, 1, 2, 3, 4, 5] }), []);
+test('the trail only ever leads to what can be done now, and following it finishes the walk', () => {
+  assert.ok(r.asked > 1000);
+  assert.deepEqual(r.misled, []);
+});
+
+test('with three lights the trail goes to the top stone before the carving behind it', () => {
+  const end = late('root');
+  const s: State = { ...end, flags: { ...end.flags, seen: true, ladder: true }, carvings: [0, 1, 2, 4, 5], place: 'underroot', at: [19, 4] };
+  assert.equal(s.lantern, 3);
+  assert.deepEqual(next(s), [16, 7]);
+  assert.match(goal(s, PLACE_ORDER).hint, /First put a light in the top stone\./);
+  assert.deepEqual(next({ ...s, lantern: 2, lit: ['H'] }), [9, 6]);
+  assert.equal(next({ ...s, carvings: [0, 1, 2, 3, 4, 5] }), null);
 });
 
 test('the glimmer closes in on a carving, but never points at it', () => {
