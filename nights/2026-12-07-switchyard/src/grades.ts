@@ -30,9 +30,9 @@ export const GRADES: Grade[] = [
   },
   {
     name: 'Frost shift',
-    rule: 'A cleared wave pays no brass, except what your tickets add. Wrecked wagons and sending early still pay.',
-    short: 'no brass for a cleared wave',
-    apply: (r) => { r.unpaid = true; },
+    rule: 'A cleared wave pays half the brass. Tickets, wrecked wagons and sending early still pay in full.',
+    short: 'half the brass for a cleared wave',
+    apply: (r) => { r.halfPay = true; },
   },
 ];
 

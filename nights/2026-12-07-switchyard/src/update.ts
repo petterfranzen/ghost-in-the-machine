@@ -742,7 +742,7 @@ function clearWaves(state: GameState): void {
     if (train.next < train.spawns.length || state.wagons.some((w) => w.wave === train.n)) return;
     state.trains.shift();
     const { rules, leg } = state;
-    const bonus = (rules.unpaid ? 0 : WAVE_BONUS_BASE + WAVE_BONUS_PER * (train.n + (leg?.grade ?? 0)) + (leg ? 0 : WAVE_BONUS_SINGLE)) + rules.wavePay + Math.min(rules.interestMax, Math.floor(state.brass * rules.interest));
+    const bonus = Math.floor((WAVE_BONUS_BASE + WAVE_BONUS_PER * (train.n + (leg?.grade ?? 0)) + (leg ? 0 : WAVE_BONUS_SINGLE)) * (rules.halfPay ? 0.5 : 1)) + rules.wavePay + Math.min(rules.interestMax, Math.floor(state.brass * rules.interest));
     state.brass += bonus + train.stake;
     state.tally.early += train.stake;
     state.tally.cleared = train.n;

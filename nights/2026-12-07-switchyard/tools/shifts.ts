@@ -2,6 +2,7 @@
 // over, choosing upgrades and promotions as such a player would.
 //   node tools/shifts.ts 60              how often each player wins
 //   node tools/shifts.ts 60 grades       the same on every grade; 'grade 2' for one of them
+//   node tools/shifts.ts 60 growth 0     how many machines and upgrades there is time and brass for
 //   node tools/shifts.ts 60 levers       the same with each line of the lever frame thrown
 //   node tools/shifts.ts 60 lever        what each lever adds to the ones it needs
 //   node tools/shifts.ts 60 builds 48    whole frames of that many tallies, on each grade
@@ -11,7 +12,7 @@
 import { availableParallelism } from 'node:os';
 import { Worker, isMainThread } from 'node:worker_threads';
 
-import { MACHINE_ORDER } from '../src/config.ts';
+import { EVOLVE_AT, MACHINE_ORDER, MAX_LEVEL } from '../src/config.ts';
 import { GRADES, asGrade } from '../src/grades.ts';
 import { LEVERS, LEVER_ORDER, LINES, WHOLE, leversOf, mainLine, met, notchesOf, spent, throwLever } from '../src/levers.ts';
 import { makeRng, pick } from '../src/rng.ts';
@@ -25,6 +26,9 @@ import type { Habit } from './players.ts';
 import type { Career } from '../src/save.ts';
 import type { Shift } from '../src/shift.ts';
 import type { MachineKey } from '../src/types.ts';
+
+/** The waves after which the machines are counted. */
+const GREW_AT = [3, 6, 9, 12];
 
 export type PlayerKey = 'beginner' | 'average' | 'strong';
 interface Player {
@@ -123,6 +127,8 @@ export interface Result {
   /** Waves sent for a bonus, and machines standing at the end of each yard. */
   early: number;
   stood: number[];
+  /** What stood in each yard as these waves were done with. */
+  grew: { yard: number; wave: number; machines: number; steps: number; third: number; fourth: number }[];
   /** Every shift of a career, and the tallies earned by the end of it. */
   row?: { won: boolean; yards: number; tallies: number }[];
 }
@@ -137,12 +143,19 @@ export function playShift(job: Job): Result {
   const sheds: number[] = [];
   const stood: number[] = [];
   let early = 0;
+  const grew: Result['grew'] = [];
   while (shift.stage === 'yard') {
     const state = openLeg(shift);
     let paid = 0;
+    let seen = 0;
     clock += playOut(state, leaning(plays, shift, care), Infinity, () => {
       if (state.tally.early > paid) early += 1;
       paid = state.tally.early;
+      if (state.tally.cleared === seen) return;
+      seen = state.tally.cleared;
+      if (!GREW_AT.includes(seen)) return;
+      const levels = state.machines.map((m) => m.level);
+      grew.push({ yard: shift.leg, wave: seen, machines: levels.length, steps: levels.reduce((a, l) => a + l - 1, 0), third: levels.filter((l) => l >= EVOLVE_AT).length, fourth: levels.filter((l) => l >= MAX_LEVEL).length });
     });
     stood.push(state.machines.length);
     sheds.push(state.condition);
@@ -156,7 +169,7 @@ export function playShift(job: Job): Result {
       }
     } else if (job.saved && shift.stage === ('won' as string)) payWin(job.saved, shift.grade);
   }
-  return { id: job.id, won: shift.stage === ('won' as string), waves: shift.waves, yards: shift.leg, minutes: clock / 60, picks: shift.picks, learned: shift.learned, sheds, clean: shift.clean, early, stood };
+  return { id: job.id, won: shift.stage === ('won' as string), waves: shift.waves, yards: shift.leg, minutes: clock / 60, picks: shift.picks, learned: shift.learned, sheds, clean: shift.clean, early, grew, stood };
 }
 
 /** A new player's shifts, one after the other. */
@@ -216,6 +229,22 @@ async function winRates(runs: number, grade = 0): Promise<void> {
     const lost = LEGS.map((_, i) => mine.filter((r) => !r.won && r.yards === i).length).join(' ');
     const learned = MACHINE_ORDER.map((k) => `${k} ${Math.round(mean(mine.filter((r) => r.yards === LEGS.length - 1).map((r) => r.learned[k])))}`).join(' ');
     console.log(`| ${player} | ${percent(mean(mine.map((r) => Number(r.won))))} | ${mean(mine.map((r) => r.yards + Number(r.won))).toFixed(1)} | ${mean(mine.filter((r) => r.won).map((r) => r.minutes)).toFixed(0)} | ${lost} | ${learned} |`);
+  });
+}
+
+/** How far the machines of a yard get: the point of having many waves in it. */
+async function growth(runs: number, grade: number): Promise<void> {
+  const names = Object.keys(PLAYERS) as PlayerKey[];
+  const out = await playAll(names.flatMap((player) => Array.from({ length: runs }, (_, i) => ({ seed: `shift-${i}`, player, grade }))));
+  console.log('| Player | Yard | After wave | Machines | Upgrades | At level 3 or 4 | At level 4 |\n| --- | --- | --- | --- | --- | --- | --- |');
+  names.forEach((player, p) => {
+    const all = out.slice(p * runs, (p + 1) * runs).flatMap((r) => r.grew);
+    LEGS.forEach((_, yard) => GREW_AT.forEach((wave) => {
+      const mine = all.filter((g) => g.yard === yard && g.wave === wave);
+      if (mine.length === 0) return;
+      const of = (k: 'machines' | 'steps' | 'third' | 'fourth'): string => mean(mine.map((g) => g[k])).toFixed(1);
+      console.log(`| ${player} | ${yard + 1} | ${wave} | ${of('machines')} | ${of('steps')} | ${of('third')} | ${of('fourth')} |`);
+    }));
   });
 }
 
@@ -309,6 +338,7 @@ async function careers(runs: number, grade: number): Promise<void> {
 if (isMainThread && process.argv[1]?.endsWith('shifts.ts')) {
   const runs = Number(process.argv[2] ?? 60);
   if (process.argv[3] === 'upgrades') await upgradeWorth(runs);
+  else if (process.argv[3] === 'growth') await growth(runs, asGrade(Number(process.argv[4] ?? 0)));
   else if (process.argv[3] === 'levers') await lineWorth(runs);
   else if (process.argv[3] === 'lever') await leverWorth(runs);
   else if (process.argv[3] === 'builds') await buildWorth(runs, Number(process.argv[4] ?? 32));

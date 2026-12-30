@@ -29,10 +29,10 @@ export const TURN_AT = 8;
 /** What each yard of a shift asks: where on the long count its first wave stands, how
  *  strong its wagons are, how many engines its last wave brings, and the brass there is. */
 export const LEGS: (Leg & { brass: number })[] = [
-  { waves: 12, grade: 0, hp: 0.85, engines: 1, brass: 160, shape: SHAPE, turn: { name: 'Well wagons', at: TURN_AT } },
-  { waves: 12, grade: 1, hp: 1.2, engines: 1, brass: 230, shape: SHAPE, turn: { name: 'Oil', at: TURN_AT } },
-  { waves: 12, grade: 2, hp: 1.5, engines: 1, brass: 300, shape: SHAPE, turn: { name: 'Workshops', at: TURN_AT } },
-  { waves: 12, grade: 3, hp: 1.9, engines: 2, brass: 370, shape: SHAPE, turn: { name: 'All sorts', at: TURN_AT } },
+  { waves: 12, grade: 0, hp: 0.9, engines: 1, brass: 180, shape: SHAPE, turn: { name: 'Well wagons', at: TURN_AT } },
+  { waves: 12, grade: 1, hp: 1.15, engines: 1, brass: 240, shape: SHAPE, turn: { name: 'Oil', at: TURN_AT } },
+  { waves: 12, grade: 2, hp: 1.6, engines: 1, brass: 300, shape: SHAPE, turn: { name: 'Workshops', at: TURN_AT } },
+  { waves: 12, grade: 3, hp: 2.05, engines: 2, brass: 370, shape: SHAPE, turn: { name: 'All sorts', at: TURN_AT } },
 ];
 
 /** Every wave of a whole shift. */
@@ -47,7 +47,7 @@ export function engineStrength(leg: number, yard: YardKey): number {
 /** From this strength on, the share a derail takes is more than a yard crane does for the same
  *  brass. A drop ball is good at any strength, and a grab crane never touches an engine.
  *  The tests play every machine against every engine to see that this holds. */
-export const DERAIL_FROM = 4400;
+export const DERAIL_FROM = 3800;
 
 /** What the last wave of a yard brings and what stops it, told while there is time to build it.
  *  In full, the upgrades come with the machine they grow from, as a new player has not met them

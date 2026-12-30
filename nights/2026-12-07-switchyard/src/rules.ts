@@ -159,8 +159,8 @@ export interface Rules {
   interest: number;
   interestMax: number;
   wavePay: number;
-  /** The yard itself pays nothing for a cleared wave. */
-  unpaid: boolean;
+  /** The yard itself pays only half for a cleared wave. */
+  halfPay: boolean;
   goldenEvery: number;
   /** More times the tickets may be dealt again after each yard. */
   deals: number;
@@ -200,7 +200,7 @@ export function plainRules(): Rules {
     opening: 0, closing: 0, jam: 0, rust: 0, topDmg: 0, lowDmg: 0, mixed: 0, trade: 0, small: 0, smallMax: 6, elbow: 0, alone: 0, most: Infinity,
     head: 0, veteran: 0, across: 0, coupled: 0, sanded: 0, hold: 0, weight: 0, capped: 0, fullSet: 0, deals: 0,
     brass: 0, sheds: SHED_CONDITION, mend: 0, refund: SELL_REFUND, crowding: 1, markCost: 0, mark2Cost: 0, mark4Cost: 0, apprentice: false,
-    early: 0, stake: 0, earlySeconds: EARLY_SECONDS, rush: 0, sweep: 0, rushSeconds: RUSH_SECONDS, interest: 0, interestMax: 0, wavePay: 0, unpaid: false, goldenEvery: GOLDEN_EVERY, padding: 0, buffers: 0, signal: 0,
+    early: 0, stake: 0, earlySeconds: EARLY_SECONDS, rush: 0, sweep: 0, rushSeconds: RUSH_SECONDS, interest: 0, interestMax: 0, wavePay: 0, halfPay: false, goldenEvery: GOLDEN_EVERY, padding: 0, buffers: 0, signal: 0,
     lamp: 0, speed: 1, thrown: {}, without: () => rules,
     cache: new Map(),
   };
