@@ -102,7 +102,7 @@ const LIST: Upgrade[] = [
   },
   {
     key: 'stacked', name: 'Double beams', class: 2, kind: 'brake', pairs: ['grinding', 'longbeams', 'squeal'],
-    text: 'Every brake slows wagons a little more. Now two brakes on the same rail slow a wagon more than one.',
+    text: 'Every brake slows wagons a little more. A second brake on the same rail now slows them further.',
     apply: (r) => { r.stack = true; r.squeeze -= 0.05; },
   },
   {
@@ -164,7 +164,7 @@ const LIST: Upgrade[] = [
   },
   {
     key: 'opening', name: 'Flying start', class: 3, kind: null, pairs: ['deadweight', 'shaped', 'echo'],
-    text: 'The first hit on a wagon that is still whole does 90% more damage.',
+    text: 'The first hit on an undamaged wagon does 90% more damage.',
     apply: (r) => { r.opening += 0.9; },
   },
   {
@@ -215,7 +215,7 @@ const LIST: Upgrade[] = [
   // ---- brass and sheds
   {
     key: 'dealer', name: 'Scrap dealer', class: 3, kind: null, pairs: ['advance', 'apprentice'],
-    text: 'When you scrap a machine you get all its brass back. Each cleared wave pays 4 brass more.',
+    text: 'When you sell a machine you get all its brass back. Each cleared wave pays 4 brass more.',
     apply: (r) => { r.refund = 1; r.wavePay += 4; },
   },
   {

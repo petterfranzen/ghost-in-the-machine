@@ -184,7 +184,7 @@ export function costOf(state: GameState, key: MachineKey): number {
 
 /** What stops a build besides brass, in words, or null. */
 export const noRoom = (state: GameState): string | null =>
-  state.machines.length >= state.rules.most ? `No more than ${state.rules.most} machines in this shift. Scrap one first.` : null;
+  state.machines.length >= state.rules.most ? `No more than ${state.rules.most} machines in this shift. Sell one first.` : null;
 
 /** Is the machine at the point where it has to choose what to become? */
 export const canEvolve = (m: Machine): boolean => m.level === EVOLVE_AT - 1;
@@ -255,7 +255,7 @@ export function build(state: GameState, cell: Cell, key: MachineKey): boolean {
   const p = cellCentre(cell.col, cell.row);
   mark(state, 'build', p.x, p.y);
   if (lampBearer(state) === m) state.hint = `${spec.name} in place, with the lamp. Build near it.`;
-  else state.hint = level > 1 && !apprentice ? `${spec.name} in place, at level 2 thanks to its foremen.` : `${spec.name} in place. Tap it to improve, aim or scrap it.`;
+  else state.hint = level > 1 && !apprentice ? `${spec.name} in place, at level 2 thanks to its foremen.` : `${spec.name} in place. Tap it to improve, aim or sell it.`;
   return true;
 }
 
@@ -297,7 +297,7 @@ export function scrap(state: GameState, id: number): boolean {
   state.selected = null;
   state.reading = null;
   const next = lamp === machine ? lampBearer(state) : null;
-  state.hint = `Scrapped for ${value} brass.${next ? ` The lamp goes to your next oldest, ${wordsOf(next).name.toLowerCase()}.` : ''}`;
+  state.hint = `Sold for ${value} brass.${next ? ` The lamp goes to your next oldest, ${wordsOf(next).name.toLowerCase()}.` : ''}`;
   return true;
 }
 
@@ -359,8 +359,12 @@ const reading = (state: GameState): boolean => state.placing !== null || state.r
 /** Something happened in the yard. With a card or a machine open, what the player is
  *  reading stays, and this waits until they put it away. */
 export function news(state: GameState, text: string, weight: Weight = 'other', later = text): void {
-  if (!reading(state)) state.hint = text;
-  else if (later) state.waiting[weight] = later;
+  if (!reading(state)) {
+    state.hint = text;
+    // This is newer than what waited: said after it, that would be out of date.
+    delete state.waiting[weight];
+    delete state.waiting.other;
+  } else if (later) state.waiting[weight] = later;
 }
 
 /** Says what has waited, once nothing is open any more. */

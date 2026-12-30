@@ -1,4 +1,4 @@
-// How hard a shift is asked to be. The day turn is the shift as it always was; winning
+// How hard a shift is asked to be. The day shift is the shift as it always was; winning
 // one opens the next, and each adds one rule to all those before it. Nothing is ever
 // taken away again: the highest opened is offered, and every easier one can be chosen.
 
@@ -6,30 +6,30 @@ import type { Rules } from './rules.ts';
 
 export interface Grade {
   name: string;
-  /** The one rule it adds, in full and in a few words. Empty for the day turn. */
+  /** The one rule it adds, in full and in a few words. Empty for the day shift. */
   rule: string;
   short: string;
   apply?: (r: Rules) => void;
 }
 
-/** How much of what the sheds lost comes back between two yards, from the late turn on. */
+/** How much of what the sheds lost comes back between two yards, from the late shift on. */
 export const MENDED = 1 / 3;
 
 export const GRADES: Grade[] = [
-  { name: 'Day turn', rule: '', short: '' },
+  { name: 'Day shift', rule: '', short: '' },
   {
-    name: 'Late turn',
+    name: 'Late shift',
     rule: 'Between two yards the sheds get back only a third of the strength they lost.',
     short: 'sheds get only a third back between yards',
   },
   {
-    name: 'Night turn',
+    name: 'Night shift',
     rule: 'Your first machine in a yard carries the lamp. Machines more than two squares from it work 20% slower.',
     short: 'machines far from the lamp are slower',
     apply: (r) => { r.lamp = 0.2; },
   },
   {
-    name: 'Frost turn',
+    name: 'Frost shift',
     rule: 'A cleared wave pays no brass, except what your tickets add. Wrecked wagons and sending early still pay.',
     short: 'no brass for a cleared wave',
     apply: (r) => { r.unpaid = true; },

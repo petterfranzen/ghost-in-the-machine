@@ -10,7 +10,7 @@ import { LEVERS, LINES } from '../src/levers.ts';
 import { UPGRADES } from '../src/upgrades.ts';
 import { YARDS } from '../src/yards.ts';
 
-const ODD = /\b(dearer|tall(y|ies)|notch(es)?|sprags?|ballast|jibs?|inclines?|softer|bangs?|blows?|slings?|mends?|mended|menders|dealt|plated?|marks? \d|ledger|thrown|half as much again|a (fifth|tenth) (slower|faster)|shrugs?|unhurried|hump yard|strikes?|stands?)\b/i;
+const ODD = /\b(dearer|tall(y|ies)|notch(es)?|sprags?|ballast|jibs?|inclines?|softer|bangs?|blows?|slings?|mends?|mended|menders|dealt|plated?|marks? \d|ledger|thrown|half as much again|a (fifth|tenth) (slower|faster)|shrugs?|unhurried|hump yard|strikes?|stands?|scrap(s|ped)?|(day|late|night|frost) turn|hold(ing)? (a|the|every) yards?|yards? (is |you )?held|(still|are|were) whole)\b/i;
 
 const said = (): [string, string][] => [
   ...[...Object.values(UPGRADES), ...Object.values(LEVERS)].flatMap((u): [string, string][] => [[u.key, u.text], [u.key, u.but ?? '']]),

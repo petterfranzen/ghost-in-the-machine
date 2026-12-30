@@ -129,7 +129,7 @@ function whyIdle(state: GameState, key: string): string {
   switch (key) {
     case 'steam': case 'nonstop': case 'latefare': case 'swept': case 'head':
       if (tally.early === 0) return 'no wave was sent early';
-      return key === 'swept' ? 'the sheds were whole each time' : key === 'latefare' ? 'the waves were sent at once' : 'nothing was hit while it worked';
+      return key === 'swept' ? 'the sheds were undamaged each time' : key === 'latefare' ? 'the waves were sent at once' : 'nothing was hit while it worked';
     case 'whistle': return tally.early > 0 ? 'a wagon got through before the second half was paid' : 'no wave was sent early';
     case 'tools': return 'no level two was bought';
     case 'oldiron': return 'no level four was bought';
@@ -143,7 +143,7 @@ function whyIdle(state: GameState, key: string): string {
     case 'across': return linksOf(state).across.size > 0 ? noHit : 'no two machines faced each other across the rails';
     case 'sandbags': return 'no wagon got through';
     case 'sprags': return built.includes('brake') ? 'no wagon was held that far out' : 'no brake was built';
-    case 'nightshift': return tally.cleared > 0 ? 'the sheds were whole each time' : 'no wave was cleared';
+    case 'nightshift': return tally.cleared > 0 ? 'the sheds were undamaged each time' : 'no wave was cleared';
     case 'redlight': return 'no wagon came close to the sheds';
     case 'fullset': return linksOf(state).full.size > 0 ? 'nothing was hit that far out' : 'no block had all four machines';
     default: return noHit;

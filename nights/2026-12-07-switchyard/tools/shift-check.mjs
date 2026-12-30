@@ -249,28 +249,28 @@ for (const [width, height] of [[390, 844], [360, 640], [1280, 800]]) {
   await tab.click('#depot-go');
   for (const at of [['crane', 2, 4], ['shoe', 1, 4], ['shoe', 3, 4], ['crane', 2, 6], ['shoe', 1, 6], ['shoe', 3, 6], ['shoe', 1, 2], ['shoe', 3, 2]]) await card(...at);
   await through();
-  pass(/all the yards/.test(await text('#end-title')) && /^Day turn\./.test(await text('#end-note')) && /opened the Late turn/.test(await text('#end-grade')), `an old save is won as a day turn, and that says: ${await text('#end-grade')}`);
-  pass((await text('#end-again')) === 'Start a Late turn' && (await kept('switchyard.career')).opened === 1, 'the next one is offered and kept');
+  pass(/all the yards/.test(await text('#end-title')) && /^Day shift\./.test(await text('#end-note')) && /opened the Late shift/.test(await text('#end-grade')), `an old save is won as a day turn, and that says: ${await text('#end-grade')}`);
+  pass((await text('#end-again')) === 'Start a Late shift' && (await kept('switchyard.career')).opened === 1, 'the next one is offered and kept');
   await tab.click('#end-depot');
   pass(await tab.isChecked('.grade input[value="1"]') && await tab.isDisabled('.grade input[value="2"]'), 'the depot has it picked, and the one after it still shut');
   await tab.focus('.grade input[value="1"]');
   await tab.keyboard.press('ArrowUp');
-  pass((await text('#depot-go')) === 'Start a Day turn' && /whole again/.test(await text('#depot-rules')), 'an arrow key goes back to the easier one');
+  pass((await text('#depot-go')) === 'Start a Day shift' && /fully repaired/.test(await text('#depot-rules')), 'an arrow key goes back to the easier one');
   await tab.click('.grade >> nth=1');
-  pass((await text('#depot-go')) === 'Start a Late turn' && /only a third/.test(await text('#depot-rules')), `picked again, it says: ${await text('#depot-rules')}`);
+  pass((await text('#depot-go')) === 'Start a Late shift' && /only a third/.test(await text('#depot-rules')), `picked again, it says: ${await text('#depot-rules')}`);
   const small = await tab.locator('.grade').evaluateAll((all) => all.filter((b) => b.offsetHeight < 44 || b.scrollWidth > b.clientWidth + 1 || parseFloat(getComputedStyle(b).fontSize) < 16).length);
   pass(small === 0 && await tab.evaluate(() => document.querySelector('#depot').scrollWidth <= innerWidth), 'every grade can be tapped and read');
   await tab.click('#depot-go');
-  pass(/^Late turn: sheds/.test(await text('#hint')) && (await kept('switchyard.shift')).grade === 1, `the yard opens with: ${await text('#hint')}`);
+  pass(/^Late shift: sheds/.test(await text('#hint')) && (await kept('switchyard.shift')).grade === 1, `the yard opens with: ${await text('#hint')}`);
 
   // Half way through one, with the sheds still short.
   await back({ wins: 1, opened: 2 }, { ...last, grade: 2, worn: 30 });
-  pass(/Night turn/.test(await text('#depot-rules')) && await tab.isHidden('#depot-grades'), 'a shift under way keeps its grade over a reload');
+  pass(/Night shift/.test(await text('#depot-rules')) && await tab.isHidden('#depot-grades'), 'a shift under way keeps its grade over a reload');
   await tab.click('#depot-go');
   pass((await text('#hud-sheds')) === '70', 'and what its sheds were short of');
   pass(/lamp/.test(await text('#hint')), `the night's rule is said before the first machine: ${await text('#hint')}`);
   await through();
-  pass(/^Night turn\./.test(await text('#end-note')) && /which asks/.test(await text('#end-grade')) && (await text('#end-again')) === 'Start a Night turn', 'lost, it says which it was and offers the same again');
+  pass(/^Night shift\./.test(await text('#end-note')) && /which asks/.test(await text('#end-grade')) && (await text('#end-again')) === 'Start a Night shift', 'lost, it says which it was and offers the same again');
   pass(/^Lost on wave \d+ of \d+\. Through in this yard: /.test(await text('#end-why')) && [2, 3].includes(await tab.locator('#end-why p').count()), `and what it was lost to: ${await text('#end-why')}`);
 
   // Nothing is bought unread where the cards have no room to say what they are.

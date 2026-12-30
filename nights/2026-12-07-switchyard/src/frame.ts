@@ -132,7 +132,7 @@ export function paintPaid(box: HTMLElement, page: Purse, paid: Paid | null, gift
   const { levers, purse, tallies } = page;
   const free = inHand(page);
   const got = paid ? paid.held + paid.lost + paid.win : 0;
-  const parts = paid ? [paid.held && `${paid.held} for holding the yard`, paid.lost && `${paid.lost} for the waves you cleared`, paid.win && `${paid.win} for your first win at this difficulty`].filter(Boolean) : [];
+  const parts = paid ? [paid.held && `${paid.held} for defending the yard`, paid.lost && `${paid.lost} for the waves you cleared`, paid.win && `${paid.win} for your first win at this difficulty`].filter(Boolean) : [];
   const full = tallies >= FRAME.yards;
   const short = levers.length === 0 ? null : saveFor(page);
   const list = suggested(page, short ? 2 : 3);
@@ -164,7 +164,7 @@ export function paintPaid(box: HTMLElement, page: Purse, paid: Paid | null, gift
 export const purseSay = ({ levers, purse, going }: Purse): { text: string; free: boolean } => {
   const free = purse - spent(levers);
   const can = suggested({ levers, purse, tallies: 0, going }).length > 0;
-  return { free: can, text: can ? `${plural(free, 'token')} to spend` : levers.length > 0 ? `${WHOLE.filter((l) => levers.includes(l.key)).length} bought` : 'Grows after every yard you hold' };
+  return { free: can, text: can ? `${plural(free, 'token')} to spend` : levers.length > 0 ? `${WHOLE.filter((l) => levers.includes(l.key)).length} bought` : 'Grows after every yard you defend' };
 };
 
 // ---- the page
@@ -180,9 +180,9 @@ export function lookAt(key: string): void {
 
 function noteFor(page: Purse): string {
   const { levers, purse, tallies, going } = page;
-  if (purse === 0) return 'Hold a yard to earn your first tokens.';
+  if (purse === 0) return 'Defend a yard to earn your first tokens.';
   const free = inHand(page);
-  const pay = tallies >= FRAME.yards ? going ? 'Yards pay no more.' : 'Yards pay no more, but you can swap levers.' : `Every yard held pays ${PAYS.held}.`;
+  const pay = tallies >= FRAME.yards ? going ? 'Yards pay no more.' : 'Yards pay no more, but you can swap levers.' : `Every yard you defend pays ${PAYS.held}.`;
   return `${free > 0 ? `${free} to spend.` : levers.length > 0 ? 'All spent.' : ''} ${pay}`.trim();
 }
 

@@ -101,7 +101,7 @@ export interface Shift {
   seed: string;
   /** The levers thrown for it. More can be thrown between two yards. */
   levers: string[];
-  /** How hard it was asked to be: 0 is the day turn, and each one on adds a rule. */
+  /** How hard it was asked to be: 0 is the day shift, and each one on adds a rule. */
   grade: number;
   order: YardKey[];
   /** Which yard, counted from 0; while choosing, the one that comes next. */
@@ -124,7 +124,7 @@ export interface Shift {
   /** Waves cleared over the whole shift, and the yards that were held clean. */
   waves: number;
   clean: number;
-  /** What the sheds are still short of as the next yard opens. Always 0 on the day turn. */
+  /** What the sheds are still short of as the next yard opens. Always 0 on the day shift. */
   worn: number;
 }
 

@@ -60,6 +60,27 @@ for (const [width, height] of SIZES) {
   await tab.close();
 }
 
+// Every yard's idea fits on a short phone, in two lines at 16px.
+{
+  const tab = await browser.newPage({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true });
+  await tab.goto(page);
+  const plans = await tab.locator('.plan').count();
+  const cut = [];
+  for (let i = 0; i < plans; i += 1) {
+    await tab.goto(page);
+    await tab.evaluate(() => localStorage.setItem('switchyard.toured', '1'));
+    await tab.reload();
+    await tab.locator('.plan').nth(i).click();
+    await tab.waitForTimeout(100);
+    const seen = await tab.evaluate(() => { const h = document.querySelector('#hint'); return { text: h.textContent, cut: h.scrollWidth > h.clientWidth + 1 || h.scrollHeight > h.clientHeight + 1, font: parseFloat(getComputedStyle(h).fontSize) }; });
+    if (seen.cut || seen.font < 16) cut.push(seen.text);
+  }
+  const ok = plans > 5 && cut.length === 0;
+  console.log(`${ok ? 'ok   ' : 'FAIL '}360x640: the ideas of ${plans} yards show in full${cut.map((c) => ` | ${c}`).join('')}`);
+  failed += Number(!ok);
+  await tab.close();
+}
+
 // The message under the board on the smallest phone: with each machine in turn
 // its brief must show in full, in two lines at 16px, and the board, the cards
 // and Send must not move under it.
@@ -75,6 +96,7 @@ for (const [width, height] of SIZES) {
   const same = (a, b) => Math.round(a.x) === Math.round(b.x) && Math.round(a.y) === Math.round(b.y)
     && Math.round(a.width) === Math.round(b.width) && Math.round(a.height) === Math.round(b.height);
   const held = { yard: await box('.yard'), palette: await box('#palette'), send: await box('#send') };
+
   const keys = await tab.locator('#palette .card').evaluateAll((nodes) => nodes.map((n) => n.dataset.key));
   for (const key of keys) {
     await tab.click(`.card[data-key="${key}"]`);

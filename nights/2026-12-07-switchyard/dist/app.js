@@ -336,7 +336,7 @@
     points: {
       key: "points",
       name: "The points",
-      idea: "The track splits in two, and each group of wagons takes the other side from the last. Machines in the middle reach both.",
+      idea: "The track splits in two, and groups go left and right in turn. Machines in the middle reach both.",
       routes: [BRANCH, mirror(BRANCH)],
       sheds: at(3, 10),
       hills: [],
@@ -813,7 +813,7 @@
     { key: "sprags", line: "signals", at: 1, costs: SMALL, sums: [[0.2], [0.25], [0.3]], unit: "+{0}", needs: ["sandbags"], name: "Long arms", text: "Brakes reach {0} squares further.", apply: (r, n) => {
       r.kind.brake.reach += n;
     } },
-    { key: "nightshift", line: "signals", at: 1, costs: [2, 3], sums: [[1], [2]], unit: "+{0}", needs: ["sandbags"], name: "Night shift", text: "The sheds get {0} strength back after every cleared wave.", apply: (r, n) => {
+    { key: "nightshift", line: "signals", at: 1, costs: [2, 3], sums: [[1], [2]], unit: "+{0}", needs: ["sandbags"], name: "Night repairs", text: "The sheds get {0} strength back after every cleared wave.", apply: (r, n) => {
       r.mend += n;
     } },
     { key: "redlight", line: "signals", at: 2, costs: SMALL, sums: [[2], [3], [4]], unit: "{0} s", needs: ["sprags", "nightshift"], name: "Red light", text: "Once in each wave, when a wagon comes close to the sheds, all wagons stop. They stand still for {0} seconds.", apply: (r, n) => {
@@ -1078,7 +1078,7 @@
       case "swept":
       case "head":
         if (tally.early === 0) return "no wave was sent early";
-        return key === "swept" ? "the sheds were whole each time" : key === "latefare" ? "the waves were sent at once" : "nothing was hit while it worked";
+        return key === "swept" ? "the sheds were undamaged each time" : key === "latefare" ? "the waves were sent at once" : "nothing was hit while it worked";
       case "whistle":
         return tally.early > 0 ? "a wagon got through before the second half was paid" : "no wave was sent early";
       case "tools":
@@ -1106,7 +1106,7 @@
       case "sprags":
         return built.includes("brake") ? "no wagon was held that far out" : "no brake was built";
       case "nightshift":
-        return tally.cleared > 0 ? "the sheds were whole each time" : "no wave was cleared";
+        return tally.cleared > 0 ? "the sheds were undamaged each time" : "no wave was cleared";
       case "redlight":
         return "no wagon came close to the sheds";
       case "fullset":
@@ -1306,7 +1306,7 @@
     const first = state2.built.includes(key) ? 1 : 1 - kind[key].first;
     return Math.round(base * (1 + CROWD[key] * crowding * standing2) * (1 + kind[key].cost) * first);
   }
-  var noRoom = (state2) => state2.machines.length >= state2.rules.most ? `No more than ${state2.rules.most} machines in this shift. Scrap one first.` : null;
+  var noRoom = (state2) => state2.machines.length >= state2.rules.most ? `No more than ${state2.rules.most} machines in this shift. Sell one first.` : null;
   var canEvolve = (m) => m.level === EVOLVE_AT - 1;
   function upgradeCostFor(m, rules = PLAIN) {
     if (m.level >= MAX_LEVEL || canEvolve(m)) return null;
@@ -1359,7 +1359,7 @@
     const p = cellCentre(cell.col, cell.row);
     mark(state2, "build", p.x, p.y);
     if (lampBearer(state2) === m) state2.hint = `${spec.name} in place, with the lamp. Build near it.`;
-    else state2.hint = level > 1 && !apprentice ? `${spec.name} in place, at level 2 thanks to its foremen.` : `${spec.name} in place. Tap it to improve, aim or scrap it.`;
+    else state2.hint = level > 1 && !apprentice ? `${spec.name} in place, at level 2 thanks to its foremen.` : `${spec.name} in place. Tap it to improve, aim or sell it.`;
     return true;
   }
   function upgrade(state2, id) {
@@ -1397,7 +1397,7 @@
     state2.selected = null;
     state2.reading = null;
     const next2 = lamp === machine ? lampBearer(state2) : null;
-    state2.hint = `Scrapped for ${value} brass.${next2 ? ` The lamp goes to your next oldest, ${wordsOf(next2).name.toLowerCase()}.` : ""}`;
+    state2.hint = `Sold for ${value} brass.${next2 ? ` The lamp goes to your next oldest, ${wordsOf(next2).name.toLowerCase()}.` : ""}`;
     return true;
   }
   function noteTop(state2, m) {
@@ -1429,8 +1429,11 @@
   var READING_TIME = 5;
   var reading = (state2) => state2.placing !== null || state2.reading !== null || state2.inspecting !== null;
   function news(state2, text, weight = "other", later = text) {
-    if (!reading(state2)) state2.hint = text;
-    else if (later) state2.waiting[weight] = later;
+    if (!reading(state2)) {
+      state2.hint = text;
+      delete state2.waiting[weight];
+      delete state2.waiting.other;
+    } else if (later) state2.waiting[weight] = later;
   }
   function sayWaiting(state2) {
     if (reading(state2) || state2.elapsed < state2.nextWaiting) return;
@@ -3468,7 +3471,7 @@
   function hold(state2) {
     state2.tally.held = true;
     close(state2);
-    state2.hint = "The yard is held.";
+    state2.hint = "You defended the yard.";
   }
   function close(state2) {
     state2.phase = "over";
@@ -4518,14 +4521,14 @@
   // src/grades.ts
   var MENDED = 1 / 3;
   var GRADES = [
-    { name: "Day turn", rule: "", short: "" },
+    { name: "Day shift", rule: "", short: "" },
     {
-      name: "Late turn",
+      name: "Late shift",
       rule: "Between two yards the sheds get back only a third of the strength they lost.",
       short: "sheds get only a third back between yards"
     },
     {
-      name: "Night turn",
+      name: "Night shift",
       rule: "Your first machine in a yard carries the lamp. Machines more than two squares from it work 20% slower.",
       short: "machines far from the lamp are slower",
       apply: (r) => {
@@ -4533,7 +4536,7 @@
       }
     },
     {
-      name: "Frost turn",
+      name: "Frost shift",
       rule: "A cleared wave pays no brass, except what your tickets add. Wrecked wagons and sending early still pay.",
       short: "no brass for a cleared wave",
       apply: (r) => {
@@ -4786,7 +4789,7 @@
       class: 2,
       kind: "brake",
       pairs: ["grinding", "longbeams", "squeal"],
-      text: "Every brake slows wagons a little more. Now two brakes on the same rail slow a wagon more than one.",
+      text: "Every brake slows wagons a little more. A second brake on the same rail now slows them further.",
       apply: (r) => {
         r.stack = true;
         r.squeeze -= 0.05;
@@ -4931,7 +4934,7 @@
       class: 3,
       kind: null,
       pairs: ["deadweight", "shaped", "echo"],
-      text: "The first hit on a wagon that is still whole does 90% more damage.",
+      text: "The first hit on an undamaged wagon does 90% more damage.",
       apply: (r) => {
         r.opening += 0.9;
       }
@@ -5056,7 +5059,7 @@
       class: 3,
       kind: null,
       pairs: ["advance", "apprentice"],
-      text: "When you scrap a machine you get all its brass back. Each cleared wave pays 4 brass more.",
+      text: "When you sell a machine you get all its brass back. Each cleared wave pays 4 brass more.",
       apply: (r) => {
         r.refund = 1;
         r.wavePay += 4;
@@ -5574,7 +5577,7 @@
     const { levers, purse: purse2, tallies } = page;
     const free = inHand(page);
     const got = paid2 ? paid2.held + paid2.lost + paid2.win : 0;
-    const parts = paid2 ? [paid2.held && `${paid2.held} for holding the yard`, paid2.lost && `${paid2.lost} for the waves you cleared`, paid2.win && `${paid2.win} for your first win at this difficulty`].filter(Boolean) : [];
+    const parts = paid2 ? [paid2.held && `${paid2.held} for defending the yard`, paid2.lost && `${paid2.lost} for the waves you cleared`, paid2.win && `${paid2.win} for your first win at this difficulty`].filter(Boolean) : [];
     const full = tallies >= FRAME.yards;
     const short = levers.length === 0 ? null : saveFor(page);
     const list = suggested(page, short ? 2 : 3);
@@ -5608,7 +5611,7 @@
   var purseSay = ({ levers, purse: purse2, going }) => {
     const free = purse2 - spent(levers);
     const can = suggested({ levers, purse: purse2, tallies: 0, going }).length > 0;
-    return { free: can, text: can ? `${plural(free, "token")} to spend` : levers.length > 0 ? `${WHOLE.filter((l) => levers.includes(l.key)).length} bought` : "Grows after every yard you hold" };
+    return { free: can, text: can ? `${plural(free, "token")} to spend` : levers.length > 0 ? `${WHOLE.filter((l) => levers.includes(l.key)).length} bought` : "Grows after every yard you defend" };
   };
   var looking = "whistle";
   var line2 = "express";
@@ -5618,9 +5621,9 @@
   }
   function noteFor(page) {
     const { levers, purse: purse2, tallies, going } = page;
-    if (purse2 === 0) return "Hold a yard to earn your first tokens.";
+    if (purse2 === 0) return "Defend a yard to earn your first tokens.";
     const free = inHand(page);
-    const pay2 = tallies >= FRAME.yards ? going ? "Yards pay no more." : "Yards pay no more, but you can swap levers." : `Every yard held pays ${PAYS.held}.`;
+    const pay2 = tallies >= FRAME.yards ? going ? "Yards pay no more." : "Yards pay no more, but you can swap levers." : `Every yard you defend pays ${PAYS.held}.`;
     return `${free > 0 ? `${free} to spend.` : levers.length > 0 ? "All spent." : ""} ${pay2}`.trim();
   }
   var SIGN = {
@@ -5816,14 +5819,14 @@
     const n = LEGS.length;
     const held2 = !shift2 ? 0 : shift2.stage === "won" ? n : shift2.leg;
     const box = node("ol", "line");
-    const said2 = !shift2 ? `${n} yards` : shift2.stage === "won" ? `All ${n} yards held` : `${held2} of ${n} yards held`;
+    const said2 = !shift2 ? `${n} yards` : shift2.stage === "won" ? `All ${n} yards defended` : `${held2} of ${n} yards defended`;
     box.setAttribute("aria-label", said2);
     for (let i = 0; i < n; i += 1) {
       const here = shift2 !== null && i === held2;
       const stop = node("li", `line__stop${i < held2 ? " is-held" : ""}${here ? lost ? " is-lost" : " is-here" : ""}`);
       const name2 = shift2 ? YARDS[shift2.order[i]].name : "";
       stop.append(node("span", "line__lamp", i < held2 ? "\u2713" : lost && here ? "\xD7" : String(i + 1)), node("span", "line__name", name2));
-      stop.setAttribute("aria-label", `Yard ${i + 1}${name2 ? `, ${name2}` : ""}${i < held2 ? ", held" : here ? lost ? ", lost" : ", next" : ""}`);
+      stop.setAttribute("aria-label", `Yard ${i + 1}${name2 ? `, ${name2}` : ""}${i < held2 ? ", defended" : here ? lost ? ", lost" : ", next" : ""}`);
       if (here) stop.setAttribute("aria-current", "step");
       box.append(stop);
     }
@@ -5869,8 +5872,8 @@
     const next2 = YARDS[shift2.order[shift2.leg]];
     const last = YARDS[shift2.order[shift2.leg - 1]];
     picked = null;
-    el("#between-title").textContent = `Yard ${shift2.leg} is held`;
-    const mended = !behind2 || behind2.sheds >= behind2.full ? "" : hard ? ` They get back a third of what they lost, and start the next yard at ${shedsAt(shift2)}.` : shedsAt(shift2) >= SHED_CONDITION ? " They are whole again in the next one." : ` They are repaired to ${shedsAt(shift2)} for the next one.`;
+    el("#between-title").textContent = `Yard ${shift2.leg} defended`;
+    const mended = !behind2 || behind2.sheds >= behind2.full ? "" : hard ? ` They get back a third of what they lost, and start the next yard at ${shedsAt(shift2)}.` : shedsAt(shift2) >= SHED_CONDITION ? " They are fully repaired for the next one." : ` They are repaired to ${shedsAt(shift2)} for the next one.`;
     el("#between-note").textContent = !behind2 ? "" : `${last.name}, with ${behind2.sheds >= behind2.full ? "the sheds untouched" : `the sheds at ${behind2.sheds} of ${behind2.full}`}.${mended}`;
     el("#between-line").replaceChildren(lineMap(shift2));
     const more = promotions(shift2).length;
@@ -5964,7 +5967,7 @@
   }
   function gradeSay(grade) {
     const rules = rulesOf(grade);
-    if (rules.length === 0) return [node("p", "", "", node("b", "", GRADES[grade].name), ". The plain shift. The sheds are whole again in every yard.")];
+    if (rules.length === 0) return [node("p", "", "", node("b", "", GRADES[grade].name), ". No extra rules. The sheds are fully repaired before every yard.")];
     if (rules.length === 1) return [node("p", "", "", node("b", "", GRADES[grade].name), `. ${rules[0].rule}`)];
     return [node("p", "", "", node("b", "", GRADES[grade].name), ", which asks:"), node("ul", "", "", ...rules.map((g) => node("li", "", g.rule)))];
   }
@@ -5975,21 +5978,21 @@
     const won = shift2.stage === "won";
     const here = YARDS[shift2.order[shift2.leg]].name;
     el("#end").classList.toggle("is-won", won);
-    el("#end-title").textContent = won ? "You held all the yards" : `Lost at ${here}`;
+    el("#end-title").textContent = won ? "You defended all the yards" : `Lost at ${here}`;
     const waves = `${shift2.waves} ${shift2.waves === 1 ? "wave" : "waves"} cleared`;
-    const yards = won ? `All ${LEGS.length} yards held` : `${shift2.leg} of ${LEGS.length} yards held`;
+    const yards = won ? `All ${LEGS.length} yards defended` : `${shift2.leg} of ${LEGS.length} yards defended`;
     const { name: name2 } = GRADES[shift2.grade];
     el("#end-note").textContent = `${name2}. ${yards}, ${waves}.${record2 ? " Your furthest yet." : ""}`;
     const why = el("#end-why");
     why.hidden = won;
     why.replaceChildren(...lost.map((line3) => node("p", "", line3)));
-    el("#end-grade").replaceChildren(...opened2 !== null ? [node("p", "", "", node("b", "", `You opened the ${GRADES[opened2].name}.`), ` It adds one rule. ${GRADES[opened2].rule}`)] : won && shift2.grade === TOP_GRADE ? [node("p", "", "", node("b", "", `The ${name2} is the hardest there is,`), " and you held it.")] : shift2.grade > 0 ? gradeSay(shift2.grade) : []);
+    el("#end-grade").replaceChildren(...opened2 !== null ? [node("p", "", "", node("b", "", `You opened the ${GRADES[opened2].name}.`), ` It adds one rule. ${GRADES[opened2].rule}`)] : won && shift2.grade === TOP_GRADE ? [node("p", "", "", node("b", "", `The ${name2} is the hardest there is,`), " and you won it.")] : shift2.grade > 0 ? gradeSay(shift2.grade) : []);
     el("#end-again").textContent = next2 > 0 || shift2.grade > 0 ? `Start a ${GRADES[next2].name}` : "Start a new shift";
     el("#end-line").replaceChildren(lineMap(shift2, !won));
     el("#end-crews").replaceChildren(crewList(shift2));
     const kit = kitList(shift2);
     el("#end-kit").replaceChildren(
-      shift2.picks.length + shift2.habits.length > 0 ? kit : node("p", "panel__p", "No tickets yet. You get the first when you hold a yard."),
+      shift2.picks.length + shift2.habits.length > 0 ? kit : node("p", "panel__p", "No tickets yet. You get the first when you have defended a yard."),
       ...shift2.levers.length > 0 ? [node("h3", "panel__h", "Your levers"), leverList(shift2.levers)] : []
     );
     const work = el("#end-worker");
@@ -6008,7 +6011,7 @@
     el("#depot-view").replaceChildren(hero);
     el("#depot-line").replaceChildren(lineMap(shift2));
     el("#depot-go").textContent = shift2 ? `Carry on in yard ${shift2.leg + 1}` : opened2 > 0 ? `Start a ${GRADES[grade].name}` : shifts > 0 ? "Start a new shift" : "Start your first shift";
-    el("#depot-say").textContent = shift2 && at2 !== null ? `You are in ${YARDS[yard2].name}, at wave ${at2} of ${LEGS[shift2.leg].waves}. The yard is saved as you left it.` : shift2 ? `Next is ${YARDS[yard2].name}. ${shift2.stage === "choose" ? "You have tickets to choose first." : ""}`.trim() : `Hold ${LEGS.length} yards in a row, ${LEGS[0].waves} waves in each. After every yard you choose ${TICKETS} tickets that help you, and your crews get better as they work.`;
+    el("#depot-say").textContent = shift2 && at2 !== null ? `You are in ${YARDS[yard2].name}, at wave ${at2} of ${LEGS[shift2.leg].waves}. The yard is saved as you left it.` : shift2 ? `Next is ${YARDS[yard2].name}. ${shift2.stage === "choose" ? "You have tickets to choose first." : ""}`.trim() : `Defend ${LEGS.length} yards in a row, ${LEGS[0].waves} waves in each. After every yard you choose ${TICKETS} tickets that help you, and your crews get better as they work.`;
     const picker = el("#depot-grades");
     picker.hidden = Boolean(shift2) || opened2 === 0;
     picker.querySelectorAll("label").forEach((n) => n.remove());
@@ -6737,7 +6740,7 @@
       flag(c.button, "choice--short", state.brass < price);
       if (c.button.getAttribute("aria-pressed") !== String(picked2)) c.button.setAttribute("aria-pressed", String(picked2));
     });
-    say(scrapBtn, `Scrap +${scrapValue(m, state.rules)}`);
+    say(scrapBtn, `Sell +${scrapValue(m, state.rules)}`);
   }
   function sendSay(bonus) {
     const stake = stakeOf(state, bonus);
@@ -6994,7 +6997,7 @@
       mine,
       heading("How the yard works"),
       text(`Every machine can be raised to level 2. At level 3 you choose one of two forms for it, and it keeps that form. Level ${MAX_LEVEL} is the top. Each extra machine of the same kind costs more than the one before.`),
-      text("Wagons cannot pass each other, so fast ones get stuck behind slow ones. Two brakes on the same rail do not slow a wagon more than one."),
+      text("Wagons cannot pass each other, so fast ones get stuck behind slow ones. A second brake on the same rail does not slow a wagon further."),
       text("Waves come by themselves. When the last wagon of a wave is on the rails, the countdown to the next wave starts. It runs faster when the rails are empty. If you send the wave before that, you get extra brass: the sooner, the more."),
       heading("Machines you build"),
       ledgerRows(machines),

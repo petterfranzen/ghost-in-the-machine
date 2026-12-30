@@ -425,7 +425,7 @@ function paintGhost(c: CanvasRenderingContext2D, state: GameState, frame: Frame,
   if (!key || !cell || !fieldOf(state.yard).canPlant(cell.col, cell.row) || machineAt(state, cell)) return;
   const ghost = { key, spec: null as SpecKey | null, level: 1 };
   paintReach(c, state, cell, statsOf(ghost, state.rules).range, frame.wide, at);
-  // The first machine on a night turn brings the light, so show how far it falls.
+  // The first machine on a night shift brings the light, so show how far it falls.
   if (state.rules.lamp > 0 && state.machines.length === 0) {
     const box = lightBox(cell, frame.wide);
     at({ x: box.x + box.w / 2, y: box.y + box.h / 2 }, box.w / 2 + 2, box.h / 2 + 2);

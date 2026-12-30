@@ -149,7 +149,7 @@ const LIST: Lever[] = ([
 
   { key: 'sandbags', line: 'signals', at: 0, costs: [1], sums: [[1]], unit: '\u2212{0}', name: 'Sandbags', text: 'Each wagon that gets through does {0} less damage to the sheds.', apply: (r) => { r.padding += 1; } },
   { key: 'sprags', line: 'signals', at: 1, costs: SMALL, sums: [[0.2], [0.25], [0.3]], unit: '+{0}', needs: ['sandbags'], name: 'Long arms', text: 'Brakes reach {0} squares further.', apply: (r, n) => { r.kind.brake.reach += n; } },
-  { key: 'nightshift', line: 'signals', at: 1, costs: [2, 3], sums: [[1], [2]], unit: '+{0}', needs: ['sandbags'], name: 'Night shift', text: 'The sheds get {0} strength back after every cleared wave.', apply: (r, n) => { r.mend += n; } },
+  { key: 'nightshift', line: 'signals', at: 1, costs: [2, 3], sums: [[1], [2]], unit: '+{0}', needs: ['sandbags'], name: 'Night repairs', text: 'The sheds get {0} strength back after every cleared wave.', apply: (r, n) => { r.mend += n; } },
   { key: 'redlight', line: 'signals', at: 2, costs: SMALL, sums: [[2], [3], [4]], unit: '{0} s', needs: ['sprags', 'nightshift'], name: 'Red light', text: 'Once in each wave, when a wagon comes close to the sheds, all wagons stop. They stand still for {0} seconds.', apply: (r, n) => { r.signal += n; } },
   {
     key: 'slow', line: 'signals', at: 3, costs: END, sums: [[4, 3], [6, 4], [7, 5], [8, 6]], unit: '\u2212{0}%', needs: ['redlight'], name: 'Slow orders', text: 'All wagons roll {0}% slower.', but: 'Machines do {1}% less damage.',

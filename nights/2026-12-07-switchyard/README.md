@@ -43,10 +43,10 @@ npm test           # node --test: rules, drawing sums, balance, no browser neede
 npm run sim        # headless balance runs, 40 seeds for each way of playing
 node tools/simulate.ts 40 points   # the same in another yard
 npm run shifts     # whole shifts on every core: how often three players win
-node tools/shifts.ts 60 grade 1    # a harder turn, 1 to 3; `grades` plays all four
+node tools/shifts.ts 60 grade 1    # a harder shift, 1 to 3; `grades` plays all four
 node tools/shifts.ts 16 upgrades   # what each ticket is worth, held from the first yard
-node tools/shifts.ts 60 career 0   # twelve shifts in a row from an empty lever frame, on that turn
-node tools/shifts.ts 60 builds 32  # whole frames of that many tallies, each around one line, on all four turns
+node tools/shifts.ts 60 career 0   # twelve shifts in a row from an empty lever frame, at that difficulty
+node tools/shifts.ts 60 builds 32  # whole frames of that many tallies, each around one line, on all four difficulties
 node tools/shifts.ts 60 levers 2,5 # each line of the lever frame, two levers deep and thrown to its end
 node tools/shifts.ts 60 lever      # what each lever does by itself
 node tools/pace.ts 60              # seconds a yard takes, and how much of waves 1 to 4 is quiet
@@ -68,7 +68,7 @@ gesture turns it on, nothing in a hidden tab, and the choice is remembered.
 node tools/sound-check.mjs   # needs Playwright and a Chromium
 node tools/send-check.mjs    # the Send button on phones, same needs
 node tools/pause-check.mjs   # the yard holds behind the Ledger and the Depot, same needs
-node tools/shift-check.mjs   # a yard, a ticket, a reload, the lever frame and the harder turns, same needs
+node tools/shift-check.mjs   # a yard, a ticket, a reload, the lever frame and the harder shifts, same needs
 node tools/taps-check.mjs    # a double tap that closes a page, Send as it settles, keyboard focus, and random taps that must never buy unasked, same needs
 node tools/page-check.mjs    # double taps, a hidden tab, and pages that turn at the wrong moment, same needs
 ```
@@ -86,7 +86,7 @@ yard, a different roll of it. The simulator uses the same seeds.
 | **Tap a machine in the yard** | Shows its reach and the rails it covers, and opens its panel in place of the cards. |
 | **Aims at** | What it hits first: first, last, heavy, weak, fast, crowd or vans. The next one you build remembers it. |
 | **Level 2, 3, 4** | Improves it. At level 3 you pick one of two: the first tap explains, the second buys. |
-| **Scrap** | Refunds 60% of everything you put in. |
+| **Sell** | Refunds 60% of everything you put in. |
 | **Long press the yard** | Shows every machine's reach at once, until you let go. |
 | **Wave 4 in 5 s** | Waves come by themselves, and this button is the clock. It says **Wave 4 next** while the rails may still empty, and counts seconds only once they are certain. Once the last wagon of a wave is on the rails the next wave is 15 seconds away in a shift, or 3 to 5 seconds once the rails are empty (30, and 3 to 8, in a yard by itself). A tap sends it at once, for a bonus that runs out just as the wave would have come. A shift's first yard waits for its first machine; the later ones start in 25 seconds, or at a tap. An open page, Pause and a hidden tab hold the clock. With the lever Whistle up, half the bonus is paid at once and half only if no wagon at all gets through before the wave is cleared. |
 | **Pause** or **P** (Space too, when no button has focus) | Holds everything still and quiet. You can still look, build, upgrade and aim; the clock to the next wave stands still and none can be sent until you resume. Leaving the tab pauses it too, whenever wagons roll or the clock runs. The Guide and the Depot hold the yard while they are open; P in the Guide keeps it paused after you close it. |
@@ -133,7 +133,7 @@ best on that engine for its brass: a Yard crane or a Drop ball, and once the eng
 enough, always in the last yard, a Derail or a Drop ball. The page before the yard also says which
 machine each of those grows from. A test plays every machine against
 every engine to keep that true. Between two yards the sheds are made whole again (on the day
-turn; see below) and you choose:
+shift; see below) and you choose:
 
 - **Tickets.** Two, each one of three, from a pool of 43 in three classes. Third class is common,
   first class is rare and turns up more as the shift goes on. At most one of the three is for a machine you have not
@@ -153,23 +153,23 @@ can be left on wave 7 and picked up on wave 7. The yard then waits, paused, unti
 the count of shifts, wins and furthest. A save that is damaged or from another version is
 dropped, never repaired by guessing, and your bests in the single yards are kept apart from it.
 
-### Harder turns
+### Harder shifts
 
-The shift above is the **day turn**. Winning a shift opens the next turn, and the Depot offers
+The shift above is the **day shift**. Winning a shift opens the next, harder one, and the Depot offers
 the hardest one you have opened; any easier one can still be picked. Each keeps the rules of
 the ones before it and adds one:
 
-| Turn | The rule it adds | Beginner | Average | Strong |
+| Shift | The rule it adds | Beginner | Average | Strong |
 | --- | --- | --- | --- | --- |
-| **Day turn** | None. The sheds are whole again in every yard. | 17% | 49% | 90% |
-| **Late turn** | Between two yards the sheds get back only a third of what they lost. | 4% | 30% | 70% |
-| **Night turn** | It is dark. The first machine you build in a yard carries the lamp: more than two squares from it, machines work 20% slower. | 1% | 22% | 48% |
-| **Frost turn** | A cleared wave pays only what your tickets add. Wrecks and sending early still pay. | 0% | 13% | 38% |
+| **Day shift** | None. The sheds are whole again in every yard. | 17% | 49% | 90% |
+| **Late shift** | Between two yards the sheds get back only a third of what they lost. | 4% | 30% | 70% |
+| **Night shift** | It is dark. The first machine you build in a yard carries the lamp: more than two squares from it, machines work 20% slower. | 1% | 22% | 48% |
+| **Frost shift** | A cleared wave pays only what your tickets add. Wrecks and sending early still pay. | 0% | 13% | 38% |
 
 The figures are shifts won by the simulator's three players, 200 each and with no levers,
 `node tools/shifts.ts 200 grades`. **They are from six yards of five waves and are still to be measured for
-twelve.** A shift keeps its turn when you leave it and come back. A save
-from before there were turns is a day turn, and if it has a win in it the late turn is open.
+twelve.** A shift keeps its difficulty when you leave it and come back. A save
+from before there were harder ones is a day shift, and if it has a win in it the late shift is open.
 
 ## Levers
 
@@ -207,7 +207,7 @@ flowchart LR
   H -.-> F
 ```
 
-The first shift won on each turn pays 2 more. Yards pay 24 in all, and the four turns 8, so a
+The first shift won at each difficulty pays 2 more. Yards pay 24 in all, and the four difficulties 8, so a
 career has 32 tokens at most, and all the levers together cost 180: you choose a line and go
 deep, or two and stay shallow, and you can always move. That limit is one place in the code,
 `FRAME` in `src/levers.ts`. You can buy the last lever of one line only. A yard played by itself knows
@@ -239,10 +239,10 @@ one blow, each gets its share of the extra.
 
 ### How strong it is
 
-**The tables here are from shifts of six yards with five waves. For twelve waves only the day turn has been
+**The tables here are from shifts of six yards with five waves. For twelve waves only the day shift has been
 measured so far:**
 
-| Day turn, twelve waves | 1 | 2 | 3 | 4 | 5 | 6 | 8 | 10 | 12 |
+| Day shift, twelve waves | 1 | 2 | 3 | 4 | 5 | 6 | 8 | 10 | 12 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Beginner | 50% | 58% | 75% | 82% | 87% | 87% | 90% | 87% | 85% |
 | Average | 88% | 92% | 90% | 83% | 93% | 90% | 82% | 80% | 87% |
@@ -250,10 +250,10 @@ measured so far:**
 
 The first two shifts are easier than they were with five waves; from the third on it is about the same.
 
-The simulator's three players, twelve shifts in a row on one turn, starting with an empty frame.
+The simulator's three players, twelve shifts in a row at one difficulty, starting with an empty frame.
 Shifts won, 60 careers a row, `node tools/shifts.ts 60 career 0` to `3`:
 
-| Turn, player | 1 | 2 | 3 | 4 | 5 | 6 | 8 | 10 | 12 |
+| Shift, player | 1 | 2 | 3 | 4 | 5 | 6 | 8 | 10 | 12 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Day, beginner | 30% | 32% | 45% | 75% | 78% | 80% | 73% | 67% | 85% |
 | Late, beginner | 7% | 20% | 28% | 43% | 60% | 63% | 52% | 55% | 68% |
@@ -270,7 +270,7 @@ Shifts won, 60 careers a row, `node tools/shifts.ts 60 career 0` to `3`:
 
 With 60 a row, up to 13 points either way is chance.
 
-A full frame around each line, on the Day · Late · Night · Frost turn, 100 shifts each,
+A full frame around each line, on the Day · Late · Night · Frost shift, 100 shifts each,
 `node tools/shifts.ts 100 builds 32` (up to 10 points either way is chance):
 
 | 32 tokens of levers | Beginner | Average | Strong |
@@ -288,10 +288,10 @@ A full frame around each line, on the Day · Late · Night · Frost turn, 100 sh
 
 The lines are not equal. By day the average player wins with any of them, 85 to 100 in a hundred.
 A beginner does best with few machines: **Five and no more** makes them improve what they have.
-On the harder turns they are further apart: the night's one lamp is hard on a big gang, and frost,
+On the harder shifts they are further apart: the night's one lamp is hard on a big gang, and frost,
 which stops the pay for cleared waves, leaves Express its pay for sending early. The simulator
-does not move its levers between turns; you can. The first shifts of a career are the hard ones,
-and from about the third the average player should look to the harder turns.
+does not move its levers between difficulties; you can. The first shifts of a career are the hard ones,
+and from about the third the average player should look to the harder shifts.
 
 A save from before there were tokens keeps every lever it had, all its steps, and gets one token for each yard
 it held (24 at most), or what its levers cost if that is more. `tests/old-saves.json` holds 144
@@ -385,7 +385,7 @@ below, over a late wave, with the sound off and on.
 What a shift changes is one plain object, `Rules` in `src/rules.ts`: a ticket or a crew
 habit is a name, a line of words and a small edit to it, and the yard reads that object
 without knowing who edited it. More damage is added up, never multiplied, and a wagon can be
-shoved or stopped only so often, so no pile of tickets runs away. The harder turns are edits of the same kind, in `src/grades.ts`. `src/shift.ts` is the shift itself, plain data that everything random
+shoved or stopped only so often, so no pile of tickets runs away. The harder shifts are edits of the same kind, in `src/grades.ts`. `src/shift.ts` is the shift itself, plain data that everything random
 in comes from its seed, `src/save.ts` reads and checks what the browser kept, and `src/screens.ts` only shows
 them. The small scenes on the tickets are played by the same drawings as the board.
 
@@ -617,12 +617,17 @@ three players on the day turn, 100 shifts each:
 | Waves 5 to 8 | | 7, 3, 0% |
 | Waves 9 to 12 | | 2, 0, 0% |
 
+The same round took in a review's notes. News that waited while a card was open could come out after
+something newer, and be untrue; now the newer drops it. On a short phone the message has two lines, so
+the yard's idea is no longer cut. And some words got simpler: you defend a yard, sell a machine, and
+the harder turns are the Late, Night and Frost shift (the lever of that name is now Night repairs).
+
 At 2x the minutes halve. A yard pays two tokens, or one if you lose it after six waves, so
 the levers come at about the same pace. A shift saved before this carries on: the yards past the fourth are left out.
 
 ## What I would do next
 
-- Measure **twelve waves** on the three harder turns, and with a full frame of levers. Look at the **cap layer** at the same time: it may be too strong.
+- Measure **twelve waves** on the three harder shifts, and with a full frame of levers. Look at the **cap layer** at the same time: it may be too strong.
 - Something to *do* against the last **engine** once it has rolled past every machine. Now it is
   only quicker to watch.
 - A **scrap yard**: some runs, a wagon you stop stays on the ballast as an

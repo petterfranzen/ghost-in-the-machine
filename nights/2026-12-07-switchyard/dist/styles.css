@@ -1091,7 +1091,7 @@ button:focus-visible,
   }
 }
 
-/* A short phone: the message goes to one line and the next wave closes up. */
+/* A short screen: the message goes to one line and the next wave closes up. */
 @media (max-height: 720px) {
   body {
     --rest: 242px;
@@ -3533,11 +3533,11 @@ button:focus-visible,
   }
 }
 
-/* The smallest phones: the board's message needs two lines to hold a machine's
-   brief in full, so the second line is paid for out of the board. The row is a
+/* A short phone held upright: the board's message needs two lines to be read in
+   full, so the second line is paid for out of the board. The row is a
    fixed two lines, whatever the message says, so the board never shifts under
    it, and the cards and Send below it stay clear. */
-@media (orientation: portrait) and (max-width: 340px) and (max-height: 720px) {
+@media (orientation: portrait) and (max-width: 699px) and (max-height: 720px) {
   body {
     --rest: 258px;
 

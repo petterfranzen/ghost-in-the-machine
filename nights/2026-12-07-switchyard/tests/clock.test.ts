@@ -9,7 +9,7 @@ import { fieldOf } from '../src/field.ts';
 import { choose, letGo, reread, tapCell } from '../src/input.ts';
 import { readShift } from '../src/save.ts';
 import { LEGS, newShift, openLeg } from '../src/shift.ts';
-import { allSent, build, canSend, costOf, earlyBonus, earlyShare, newGame, nextWave, sendWave, sureOfNext, untilNext } from '../src/state.ts';
+import { allSent, build, canSend, costOf, earlyBonus, earlyShare, newGame, news, nextWave, sayWaiting, sendWave, sureOfNext, untilNext } from '../src/state.ts';
 import { step } from '../src/update.ts';
 import type { GameState } from '../src/state.ts';
 
@@ -285,4 +285,22 @@ test('what the player is reading stays, whatever happens in the yard', () => {
   const { wave } = state;
   until(state, () => state.wave > wave + 1);
   assert.equal(state.hint, about);
+});
+
+test('what waited is dropped once something newer has been said', () => {
+  const state = newGame('late-news');
+  state.brass = 9999;
+  assert.ok(build(state, SPOT, 'shoe'));
+  tapCell(state, SPOT, false);
+  news(state, 'Wave 1: 4 wagons on the way.');
+  assert.equal(state.waiting.other, 'Wave 1: 4 wagons on the way.');
+  letGo(state);
+  news(state, 'Wave 1 cleared: 15 brass.');
+  assert.equal(state.waiting.other, undefined);
+  sayWaiting(state);
+  assert.equal(state.hint, 'Wave 1 cleared: 15 brass.');
+  // What was lost, or a new kind of wagon, is still true and still told.
+  state.waiting.loss = 'A box car got through.';
+  news(state, 'Brass skate wrecked: 9 brass.');
+  assert.equal(state.waiting.loss, 'A box car got through.');
 });

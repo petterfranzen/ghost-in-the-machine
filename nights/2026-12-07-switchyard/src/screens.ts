@@ -43,7 +43,7 @@ export function lineMap(shift: Shift | null, lost = false): HTMLElement {
   const n = LEGS.length;
   const held = !shift ? 0 : shift.stage === 'won' ? n : shift.leg;
   const box = node('ol', 'line');
-  const said = !shift ? `${n} yards` : shift.stage === 'won' ? `All ${n} yards held` : `${held} of ${n} yards held`;
+  const said = !shift ? `${n} yards` : shift.stage === 'won' ? `All ${n} yards defended` : `${held} of ${n} yards defended`;
   box.setAttribute('aria-label', said);
   for (let i = 0; i < n; i += 1) {
     const here = shift !== null && i === held;
@@ -51,7 +51,7 @@ export function lineMap(shift: Shift | null, lost = false): HTMLElement {
     // The order is not told before a shift starts: it is dealt.
     const name = shift ? YARDS[shift.order[i]].name : '';
     stop.append(node('span', 'line__lamp', i < held ? '\u2713' : lost && here ? '\u00d7' : String(i + 1)), node('span', 'line__name', name));
-    stop.setAttribute('aria-label', `Yard ${i + 1}${name ? `, ${name}` : ''}${i < held ? ', held' : here ? (lost ? ', lost' : ', next') : ''}`);
+    stop.setAttribute('aria-label', `Yard ${i + 1}${name ? `, ${name}` : ''}${i < held ? ', defended' : here ? (lost ? ', lost' : ', next') : ''}`);
     if (here) stop.setAttribute('aria-current', 'step');
     box.append(stop);
   }
@@ -123,8 +123,8 @@ export function paintChoices(shift: Shift, behind: Behind | null, on: Choices): 
   const next = YARDS[shift.order[shift.leg]];
   const last = YARDS[shift.order[shift.leg - 1]];
   picked = null;
-  el('#between-title').textContent = `Yard ${shift.leg} is held`;
-  const mended = !behind || behind.sheds >= behind.full ? '' : hard ? ` They get back a third of what they lost, and start the next yard at ${shedsAt(shift)}.` : shedsAt(shift) >= SHED_CONDITION ? ' They are whole again in the next one.' : ` They are repaired to ${shedsAt(shift)} for the next one.`;
+  el('#between-title').textContent = `Yard ${shift.leg} defended`;
+  const mended = !behind || behind.sheds >= behind.full ? '' : hard ? ` They get back a third of what they lost, and start the next yard at ${shedsAt(shift)}.` : shedsAt(shift) >= SHED_CONDITION ? ' They are fully repaired for the next one.' : ` They are repaired to ${shedsAt(shift)} for the next one.`;
   el('#between-note').textContent = !behind ? '' : `${last.name}, with ${behind.sheds >= behind.full ? 'the sheds untouched' : `the sheds at ${behind.sheds} of ${behind.full}`}.${mended}`;
   el('#between-line').replaceChildren(lineMap(shift));
 
@@ -228,7 +228,7 @@ export function crewList(shift: Shift, learned: Record<MachineKey, number> = shi
 /** A grade, and every rule that is in force on it. */
 function gradeSay(grade: number): Node[] {
   const rules = rulesOf(grade);
-  if (rules.length === 0) return [node('p', '', '', node('b', '', GRADES[grade].name), '. The plain shift. The sheds are whole again in every yard.')];
+  if (rules.length === 0) return [node('p', '', '', node('b', '', GRADES[grade].name), '. No extra rules. The sheds are fully repaired before every yard.')];
   if (rules.length === 1) return [node('p', '', '', node('b', '', GRADES[grade].name), `. ${rules[0].rule}`)];
   return [node('p', '', '', node('b', '', GRADES[grade].name), ', which asks:'), node('ul', '', '', ...rules.map((g) => node('li', '', g.rule)))];
 }
@@ -255,22 +255,22 @@ export function paintEnd({ shift, record, worker, lost, opened, next }: EndPage)
   const won = shift.stage === 'won';
   const here = YARDS[shift.order[shift.leg]].name;
   el('#end').classList.toggle('is-won', won);
-  el('#end-title').textContent = won ? 'You held all the yards' : `Lost at ${here}`;
+  el('#end-title').textContent = won ? 'You defended all the yards' : `Lost at ${here}`;
   const waves = `${shift.waves} ${shift.waves === 1 ? 'wave' : 'waves'} cleared`;
-  const yards = won ? `All ${LEGS.length} yards held` : `${shift.leg} of ${LEGS.length} yards held`;
+  const yards = won ? `All ${LEGS.length} yards defended` : `${shift.leg} of ${LEGS.length} yards defended`;
   const { name } = GRADES[shift.grade];
   el('#end-note').textContent = `${name}. ${yards}, ${waves}.${record ? ' Your furthest yet.' : ''}`;
   const why = el('#end-why');
   why.hidden = won;
   why.replaceChildren(...lost.map((line) => node('p', '', line)));
   el('#end-grade').replaceChildren(...(opened !== null ? [node('p', '', '', node('b', '', `You opened the ${GRADES[opened].name}.`), ` It adds one rule. ${GRADES[opened].rule}`)]
-    : won && shift.grade === TOP_GRADE ? [node('p', '', '', node('b', '', `The ${name} is the hardest there is,`), ' and you held it.')]
+    : won && shift.grade === TOP_GRADE ? [node('p', '', '', node('b', '', `The ${name} is the hardest there is,`), ' and you won it.')]
       : shift.grade > 0 ? gradeSay(shift.grade) : []));
   el('#end-again').textContent = next > 0 || shift.grade > 0 ? `Start a ${GRADES[next].name}` : 'Start a new shift';
   el('#end-line').replaceChildren(lineMap(shift, !won));
   el('#end-crews').replaceChildren(crewList(shift));
   const kit = kitList(shift);
-  el('#end-kit').replaceChildren(shift.picks.length + shift.habits.length > 0 ? kit : node('p', 'panel__p', 'No tickets yet. You get the first when you hold a yard.'),
+  el('#end-kit').replaceChildren(shift.picks.length + shift.habits.length > 0 ? kit : node('p', 'panel__p', 'No tickets yet. You get the first when you have defended a yard.'),
     ...(shift.levers.length > 0 ? [node('h3', 'panel__h', 'Your levers'), leverList(shift.levers)] : []));
   const work = el('#end-worker');
   work.hidden = el('#end-worker-h').hidden = !worker;
@@ -313,7 +313,7 @@ export function paintDepot({ shift, shifts, wins, furthest, purse, busy, opened,
   el('#depot-say').textContent = shift && at !== null
     ? `You are in ${YARDS[yard].name}, at wave ${at} of ${LEGS[shift.leg].waves}. The yard is saved as you left it.`
     : shift ? `Next is ${YARDS[yard].name}. ${shift.stage === 'choose' ? 'You have tickets to choose first.' : ''}`.trim()
-    : `Hold ${LEGS.length} yards in a row, ${LEGS[0].waves} waves in each. After every yard you choose ${TICKETS} tickets that help you, and your crews get better as they work.`;
+    : `Defend ${LEGS.length} yards in a row, ${LEGS[0].waves} waves in each. After every yard you choose ${TICKETS} tickets that help you, and your crews get better as they work.`;
   const picker = el('#depot-grades');
   picker.hidden = Boolean(shift) || opened === 0;
   picker.querySelectorAll('label').forEach((n) => n.remove());

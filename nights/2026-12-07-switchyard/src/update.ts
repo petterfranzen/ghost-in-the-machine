@@ -767,7 +767,7 @@ function clearWaves(state: GameState): void {
 function hold(state: GameState): void {
   state.tally.held = true;
   close(state);
-  state.hint = 'The yard is held.';
+  state.hint = 'You defended the yard.';
 }
 
 /** Nothing more happens here; what stands stays, to be read. */

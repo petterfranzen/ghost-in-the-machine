@@ -272,7 +272,7 @@ function paintPanel(): void {
     flag(c.button, 'choice--short', state.brass < price);
     if (c.button.getAttribute('aria-pressed') !== String(picked)) c.button.setAttribute('aria-pressed', String(picked));
   });
-  say(scrapBtn, `Scrap +${scrapValue(m, state.rules)}`);
+  say(scrapBtn, `Sell +${scrapValue(m, state.rules)}`);
 }
 
 /** What sending the next wave now does. */
@@ -567,7 +567,7 @@ function buildLedger(): void {
   el('#ledger-body').append(mine,
     heading('How the yard works'),
     text(`Every machine can be raised to level 2. At level 3 you choose one of two forms for it, and it keeps that form. Level ${MAX_LEVEL} is the top. Each extra machine of the same kind costs more than the one before.`),
-    text('Wagons cannot pass each other, so fast ones get stuck behind slow ones. Two brakes on the same rail do not slow a wagon more than one.'),
+    text('Wagons cannot pass each other, so fast ones get stuck behind slow ones. A second brake on the same rail does not slow a wagon further.'),
     text('Waves come by themselves. When the last wagon of a wave is on the rails, the countdown to the next wave starts. It runs faster when the rails are empty. If you send the wave before that, you get extra brass: the sooner, the more.'),
     heading('Machines you build'), ledgerRows(machines), heading('What rolls down the rails'), ledgerRows(wagons), ...old,
   );

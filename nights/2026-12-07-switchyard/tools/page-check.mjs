@@ -169,7 +169,7 @@ async function tickets(width, height) {
       // As a yard that paid ends: many tallies, and the longest a lever has to say.
       const head = document.querySelector('#between-paid .paid__head');
       head.querySelector('.paid__got').innerHTML = `<b class="paid__sum">+1 tally</b><span class="paid__have"><span class="discs">${'<i class="is-on"></i>'.repeat(12)}</span>12 to spend</span>`;
-      head.insertAdjacentHTML('beforeend', '<p class="paid__why">1 for holding the yard.</p><button class="paid__did paid__tell"><span class="paid__gift is-idle"><b>Coupled up</b> did nothing: no two different machines that hit stood side by side <span class="paid__more">2 more</span></span></button>');
+      head.insertAdjacentHTML('beforeend', '<p class="paid__why">1 for defending the yard.</p><button class="paid__did paid__tell"><span class="paid__gift is-idle"><b>Coupled up</b> did nothing: no two different machines that hit stood side by side <span class="paid__more">2 more</span></span></button>');
       const foot = document.querySelector('#between .page__foot').getBoundingClientRect().top;
       const buy = [...document.querySelectorAll('#between .lever')];
       const low = buy.length === 3 && buy.every((e) => e.getBoundingClientRect().height >= 44 && e.getBoundingClientRect().bottom <= foot && e.querySelector('.lever__name').scrollWidth <= e.querySelector('.lever__name').clientWidth) ? [] : ['the levers to buy'];

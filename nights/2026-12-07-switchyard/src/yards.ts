@@ -30,7 +30,7 @@ export const YARDS: Record<YardKey, Yard> = {
     sheds: at(3, 10), hills: [[at(2, 0), at(4, 7)]], hp: 0.58,
   },
   points: {
-    key: 'points', name: 'The points', idea: 'The track splits in two, and each group of wagons takes the other side from the last. Machines in the middle reach both.',
+    key: 'points', name: 'The points', idea: 'The track splits in two, and groups go left and right in turn. Machines in the middle reach both.',
     routes: [BRANCH, mirror(BRANCH)],
     sheds: at(3, 10), hills: [], hp: 0.58,
   },
