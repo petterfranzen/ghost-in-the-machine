@@ -4,7 +4,7 @@
 
 import { HALL, PLACES } from './places.ts';
 import type { XY } from './places.ts';
-import { BAITED, WEIR, catchLight, cupsHere, isLit, key, sceneOver, steps, tile, useCup } from './rules.ts';
+import { BAITED, WEIR, catchLight, cupsHere, isLit, key, sceneOver, steps, through, tile, useCup } from './rules.ts';
 import type { State, Tile } from './rules.ts';
 
 export interface Move {
@@ -17,8 +17,21 @@ export interface Move {
   to: State;
 }
 
+/** Worked out once for each state: planning asks the same thing over and over. */
+const floods = new Map<string, Set<number>>();
+
 /** Every tile you can get to, without asking how far it is. */
 export function flood(s: State): Set<number> {
+  const id = `${s.place}|${s.at}|${s.lantern}|${[...s.lit].sort().join('')}|${Object.keys(s.flags).sort().join()}|${s.place === 'valley' ? s.bales.join(' ') : ''}`;
+  const known = floods.get(id);
+  if (known) return known;
+  const room = spread(s);
+  if (floods.size > 50000) floods.clear();
+  floods.set(id, room);
+  return room;
+}
+
+function spread(s: State): Set<number> {
   const seen = new Set([key(s.at)]);
   const open: XY[] = [s.at];
   const known = new Map<number, Tile>();
@@ -32,7 +45,7 @@ export function flood(s: State): Set<number> {
 
 /** One name for every state in which the same things can be done. */
 export const nameOf = (s: State, room: Set<number>): string =>
-  [s.place, Math.min(...room), s.lantern, [...s.lit].sort().join(''), Object.keys(s.flags).sort().join(','), [...s.carvings].sort().join('')].join('|');
+  [s.place, Math.min(...room), s.lantern, [...s.lit].sort().join(''), Object.keys(s.flags).sort().join(','), [...s.carvings].sort().join(''), s.bales.join(' ')].join('|');
 
 const AROUND = [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]] as const;
 
@@ -53,9 +66,9 @@ export function moves(s: State, room = flood(s)): Move[] {
     add('cup', c.id, `${verb} ${c.name}`, c.at, (t) => { const to = useCup(t, c.id); return to && sceneOver(to); }, true);
   }
   for (const v of PLACES[s.place].ways) {
-    if (room.has(key(v.at))) out.push({ name: `go: ${v.name}`, what: v.at, from: v.at, kind: 'way', id: v.to, to: { ...s, place: v.to, at: v.land } });
+    if (room.has(key(v.at))) out.push({ name: `go: ${v.name}`, what: v.at, from: v.at, kind: 'way', id: v.to, to: through(s, v) });
   }
-  const flag = (k: 'ladder' | 'barefoot') => (t: State): State => ({ ...t, flags: { ...t.flags, [k]: true } });
+  const flag = (k: 'ladder' | 'barefoot' | 'end') => (t: State): State => ({ ...t, flags: { ...t.flags, [k]: true } });
   if (s.place === 'clearing') {
     if (!s.flags.shy) add('light', 'shy', 'catch the shy light', [11, 27], (t) => catchLight(t, 'shy'));
     if (!s.flags.bait && isLit(s, 'A')) add('light', 'bait', 'take the baited light', BAITED, (t) => catchLight(t, 'bait'));
@@ -68,6 +81,7 @@ export function moves(s: State, room = flood(s)): Move[] {
     }
     if (s.flags.copy && !s.flags.barefoot) add('person', 'tansy', 'talk to Tansy', [7, 14], flag('barefoot'));
   }
+  if (s.place === 'valley' && !s.flags.end) add('person', 'other', 'sit down by the other Lantern', [12, 2], flag('end'));
   for (const c of PLACES[s.place].carvings) {
     if (!s.carvings.includes(c.id)) add('carving', String(c.id), `carving ${c.id}`, c.at, (t) => ({ ...t, carvings: [...t.carvings, c.id] }));
   }

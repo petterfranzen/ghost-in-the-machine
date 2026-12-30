@@ -1,4 +1,4 @@
-import { HALL, PLACES } from './places.ts';
+import { BALES, HALL, PLACES } from './places.ts';
 import type { PlaceId } from './places.ts';
 import { across, closest, fresh, inHall, isLit, sceneOver, tile, walkFrom } from './rules.ts';
 import type { State } from './rules.ts';
@@ -19,7 +19,7 @@ export interface Save {
 const blank = (id: PlaceId): string => '0'.repeat(PLACES[id].rows.length * PLACES[id].rows[0]!.length);
 
 export const newSave = (): Save => ({
-  v: 1, state: fresh(), seen: { clearing: blank('clearing'), mill: blank('mill'), underroot: blank('underroot') },
+  v: 1, state: fresh(), seen: { clearing: blank('clearing'), mill: blank('mill'), underroot: blank('underroot'), valley: blank('valley') },
   been: ['clearing'], met: [], seconds: 0,
 });
 
@@ -35,6 +35,9 @@ export function read(text: string | null): Save | null {
     if (!Number.isInteger(s.lantern) || s.lantern < 0 || s.lantern > 4 || !Array.isArray(s.lit) || !Array.isArray(s.carvings)) return null;
     const base = newSave();
     let state: State = { ...base.state, ...s, flags: { ...s.flags } };
+    // A save from before the valley has no Bales in it.
+    const dry = (b: unknown): boolean => xy(b) && '.~'.includes(PLACES.valley.rows[(b as number[])[1]!]?.[(b as number[])[0]!] ?? '#');
+    if (!Array.isArray(state.bales) || state.bales.length !== BALES.length || !state.bales.every(dry)) state.bales = BALES;
     // The ledge stone used to keep its light for good, and that put a carving out
     // of reach. Whoever has walked on since the last scene gets the light back.
     if (isLit(state, 'Z') && (state.place !== 'clearing' || state.at[1] > 3 || state.flags.ladder)) state = sceneOver(state);

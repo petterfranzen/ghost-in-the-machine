@@ -1,12 +1,12 @@
 // Everything that decides what you can do. No drawing and no clock, so the
 // solver in tools/solve.ts walks the same world as the player.
 
-import { HALL, LAMP_REACH, MOTH_HOME, MOTH_PERCH, MOTH_SIGHT, PLACES, SNAIL, START } from './places.ts';
-import type { Cup, Ground, PlaceId, XY } from './places.ts';
+import { BALES, HALL, LAMP_REACH, MOTH_HOME, MOTH_PERCH, MOTH_SIGHT, NEAR_STONE, PLACES, SNAIL, START } from './places.ts';
+import type { Cup, Ground, PlaceId, Way, XY } from './places.ts';
 
 export type Flag =
   | 'shy' | 'bait' | 'weir' | 'copy' // the four lights, once caught
-  | 'orrel' | 'barefoot' | 'wheel' | 'root' | 'ladder' | 'seen';
+  | 'orrel' | 'barefoot' | 'wheel' | 'root' | 'ladder' | 'seen' | 'end';
 
 export interface State {
   place: PlaceId;
@@ -16,11 +16,13 @@ export interface State {
   flags: Partial<Record<Flag, boolean>>;
   /** Where the copycat stands in its hall. */
   copy: XY;
+  /** Where the Bales in the valley lie. */
+  bales: XY[];
   carvings: number[];
 }
 
 export const fresh = (): State => ({
-  place: START.place, at: START.at, lantern: 0, lit: [], flags: {}, copy: HALL.light, carvings: [],
+  place: START.place, at: START.at, lantern: 0, lit: [], flags: {}, copy: HALL.light, bales: BALES, carvings: [],
 });
 
 export const same = (a: XY, b: XY): boolean => a[0] === b[0] && a[1] === b[1];
@@ -37,6 +39,8 @@ export const findCup = (id: string): Cup => {
 export function ground(s: State, x: number, y: number): Ground | string {
   const p = PLACES[s.place];
   const ch = p.rows[y]?.[x] ?? '#';
+  // The way over the edge is just cliff until you have looked out from the ledge.
+  if (ch === '6' && !s.flags.seen) return '^';
   const shift = p.shifts[ch];
   if (!shift) return ch;
   let on = shift.cup ? isLit(s, shift.cup) : !!s.flags[shift.flag as Flag];
@@ -67,10 +71,11 @@ export function lamplit(s: State, x: number, y: number): boolean {
   return p.cups.some((c) => isLit(s, c.id) && far(c.at, [x, y]) <= LAMP_REACH);
 }
 
-export type Tile = 'walk' | 'gap' | 'solid' | 'dark' | 'snail' | 'moths';
+export type Tile = 'walk' | 'gap' | 'solid' | 'dark' | 'snail' | 'moths' | 'bale';
 
 export function tile(s: State, x: number, y: number): Tile {
   const g = ground(s, x, y);
+  if (s.place === 'valley' && s.bales.some((b) => b[0] === x && b[1] === y)) return GAPS.has(g) ? 'walk' : 'bale';
   if (GAPS.has(g)) return 'gap';
   const p = PLACES[s.place];
   const at: XY = [x, y];
@@ -176,8 +181,8 @@ export function strideFor(s: State, goal: XY): number | null {
 }
 
 /** The one thing that keeps you from a tile, if it isn't the width of a gap. */
-export function blockedBy(s: State, goal: XY): 'dark' | 'snail' | 'moths' | null {
-  for (const k of ['dark', 'snail', 'moths'] as const) if (closest(walkFrom(s, undefined, k), goal).off <= 1.01) return k;
+export function blockedBy(s: State, goal: XY): 'dark' | 'snail' | 'moths' | 'bale' | null {
+  for (const k of ['dark', 'snail', 'moths', 'bale'] as const) if (closest(walkFrom(s, undefined, k), goal).off <= 1.01) return k;
   return null;
 }
 
@@ -202,7 +207,43 @@ export function useCup(s: State, id: string): State | null {
     return { ...s, lantern: s.lantern - 1 + s.lit.length, lit: [id], flags: { ...s.flags, [c.gift]: true } };
   }
   const flags = id === 'Z' ? { ...s.flags, seen: true } : s.flags;
-  return { ...s, lantern: s.lantern - 1, lit: [...s.lit, id], flags };
+  const to = { ...s, lantern: s.lantern - 1, lit: [...s.lit, id], flags };
+  return s.place === 'valley' ? { ...to, bales: follow(to, id) } : to;
+}
+
+// ------------------------------------------------------------ the valley
+
+/** The tiles a stone's light would put in shadow, from the standing stone outwards. */
+export function shadow(id: string): XY[] {
+  const { at: [x, y] } = findCup(id);
+  const open = (a: number, b: number): boolean => '.~'.includes(PLACES.valley.rows[b]?.[a] ?? '#');
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    let k = 1;
+    while (k < NEAR_STONE && open(x + dx * k, y + dy * k)) k++;
+    if (PLACES.valley.rows[y + dy * k]?.[x + dx * k] !== 'i') continue;
+    const out: XY[] = [];
+    while (open(x + dx * (k + 1), y + dy * (k + 1))) { k++; out.push([x + dx * k, y + dy * k]); }
+    return out;
+  }
+  return [];
+}
+
+/** Whoever lies where the new shadow falls walks along with its tip, and lies down where it ends. */
+function follow(s: State, id: string): XY[] {
+  const lane = shadow(id);
+  const end = lane[lane.length - 1];
+  return end ? s.bales.map((b) => (lane.some((t) => same(t, b)) ? end : b)) : s.bales;
+}
+
+/**
+ * Through a door. The valley is far from the rest, so your lights come along
+ * when you go in or out, and nobody has to walk back for one they forgot.
+ */
+export function through(s: State, way: Way): State {
+  const to = { ...s, place: way.to, at: way.land };
+  if (s.place !== 'valley' && way.to !== 'valley') return to;
+  const stay = s.lit.filter((id) => findCup(id).gift);
+  return { ...to, lantern: s.lantern + s.lit.length - stay.length, lit: stay };
 }
 
 /**

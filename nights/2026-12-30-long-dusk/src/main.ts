@@ -4,20 +4,21 @@ import {
 } from './art.ts';
 import type { Facing, Thought } from './art.ts';
 import { glimmer, next as onward } from './lead.ts';
-import { drawMap, MAP_AT, MAP_SIZE } from './map.ts';
+import { drawMap, TALL, WIDE } from './map.ts';
 import { glow, hash, sheet } from './pixels.ts';
-import { HALL, PLACES, PLACE_ORDER, SNAIL } from './places.ts';
-import type { PlaceId, XY } from './places.ts';
+import { BALES, HALL, PLACES, PLACE_ORDER, SNAIL } from './places.ts';
+import type { Way, XY } from './places.ts';
 import {
   BAITED, WEIR, beside, blockedBy, canGive, catchLight, closest, copyStep, findCup, ground, inHall, isLit, key, lamplit,
-  mothsAt, pathTo, ringsMet, same, sceneOver, steps as hops, strideFor, tile, useCup, walkFrom, widthAt,
+  mothsAt, pathTo, ringsMet, same, sceneOver, shadow, steps as hops, strideFor, through, tile, useCup, walkFrom, widthAt,
 } from './rules.ts';
 import type { LooseLight, State, Step } from './rules.ts';
 import { forget, keepSound, load, newSave, soundChosen, soundWanted, store } from './save.ts';
 import type { Save } from './save.ts';
 import { blip, hum, layers, mood, rest, sound } from './sound.ts';
-import { CARVINGS, FIRST, GIFT, ORREL_WAKES, TOLD, VALLEY, carry, goal, talk, wide } from './story.ts';
+import { CARVINGS, FIRST, GIFT, ORREL_WAKES, TOGETHER, TOLD, TOP, VALLEY, carry, goal, talk, wide } from './story.ts';
 import type { Who } from './story.ts';
+import { bale, horizon, littleOne, shade, sitting, standing } from './valley-art.ts';
 
 const $ = <E extends HTMLElement = HTMLElement>(id: string): E => document.getElementById(id) as E;
 const stage = $<HTMLCanvasElement>('stage');
@@ -77,8 +78,9 @@ function aim(k: number): void {
   const fit = (at: number, view: number, size: number, a: number, b: number): number =>
     size + a + b <= view ? (size - view) / 2 : Math.max(-a, Math.min(size + b - view, at - view / 2));
   // In the hall both of you have to be in the picture, so there it holds still.
-  const [ex, ey] = scene ? SCENE.eye : look2 ? look2.at : hallOn() && inHall(s.at) ? HALL_EYE : [me.x, me.y];
-  const tx = fit(ex * T + 8, VW, w, 0, 0);
+  const [ex, ey] = scene ? SCENE.eye : ahead ? aheadEye() : rest2 ? [12.5, 2] : look2 ? look2.at : hallOn() && inHall(s.at) ? HALL_EYE : [me.x, me.y];
+  const tall = s.place === 'valley' ? -2.5 * T : 0; // no need to see all of the tall grass
+  const tx = fit(ex * T + 8, VW, w, tall, tall);
   let ty = fit(ey * T + 4, VH, h, Math.ceil(104 / scale), Math.ceil(68 / scale));
   // Never let the words hide the walker.
   if (cover) ty = Math.max(ty, me.y * T + 26 - cover / scale);
@@ -101,7 +103,7 @@ const me = {
 let still = 0;
 type Want =
   | { kind: 'cup' | 'person'; id: string; at: XY } | { kind: 'carving'; id: number; at: XY }
-  | { kind: 'light'; id: LooseLight; at: XY } | { kind: 'way' | 'ladder' | 'snail' | 'moths' | 'brambles'; at: XY }
+  | { kind: 'light'; id: LooseLight; at: XY } | { kind: 'way' | 'ladder' | 'snail' | 'moths' | 'brambles' | 'bale'; at: XY }
   | { kind: 'ground'; at: XY };
 let want: Want | null = null;
 let pads: { x: number; y: number; t: number }[] = [];
@@ -157,6 +159,8 @@ function goFor(t: Want): void {
 function beginStep(): void {
   const next = me.path.shift();
   if (!next) return;
+  // Somebody big is still on their way through here. Wait for them.
+  if (herding().some((h) => [next.at, ...next.over, s.at].some((q) => Math.hypot(q[0] - h.x, q[1] - h.y) < 1.7 || same(q, h.to)))) { me.path.unshift(next); return; }
   const kind = tile(s, next.at[0], next.at[1]);
   if (kind !== 'walk') { me.path = []; return; }
   me.first = still > 0.05;
@@ -191,7 +195,7 @@ function landed(): void {
   if (s.place === 'clearing' && s.at[1] === 33) { stop(); return; }
   if (s.place === 'mill' && !s.flags.weir && beside(s.at, WEIR)) { got('weir', WEIR); return; }
   const way = PLACES[s.place].ways.find((v) => same(v.at, s.at));
-  if (way) { travel(way.to, way.land); return; }
+  if (way) { travel(way); return; }
   if (time - keptAt > 1 || (!me.path.length && !follow)) keep();
   if (!me.path.length && !follow) arrive();
 }
@@ -206,6 +210,7 @@ function meet(): boolean {
 
 /** The walk is over. Do what it was for, or say why it stopped short. */
 function arrive(): void {
+  if (want?.kind === 'cup' && herding().length) return; // let them lie down first
   const t = want;
   want = null;
   if (!t) return;
@@ -216,6 +221,7 @@ function arrive(): void {
     me.face = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
   }
   if (t.kind === 'moths') { think('moths', TOLD.moths); return; }
+  if (t.kind === 'bale') { think('bale', TOLD.bale); return; }
   if (t.kind === 'snail') { think('snail', TOLD.snail); return; }
   if (t.kind === 'brambles') { told(TOLD.brambles); blip.no(); puff([t.at[0], t.at[1]], 8, 'spark', 0.6); glance([11, 13]); return; }
   if (t.kind === 'light') { if (t.id === 'bait' && !isLit(s, 'A')) think('stone', TOLD.over); else if (t.id === 'weir' && !near) think('water', TOLD.water); return; }
@@ -230,7 +236,7 @@ function arrive(): void {
   }
   if (!near) { why(t.at); return; }
   if (t.kind === 'cup') useStone(t.id);
-  if (t.kind === 'person') chat(t.id as 'orrel' | 'mirren' | 'tansy');
+  if (t.kind === 'person') chat(t.id as Who);
   if (t.kind === 'carving') readCarving(t.id);
 }
 
@@ -246,6 +252,7 @@ function why(at: XY): void {
   }
   const by = blockedBy(s, at);
   if (by === 'moths') { think('moths', TOLD.moths); return; }
+  if (by === 'bale') { think('bale', TOLD.bale); return; }
   if (by === 'snail') { think('snail', TOLD.snail); return; }
   if (by === 'dark' || (s.lantern === 0 && !lamplit(s, at[0], at[1]))) { think('empty', TOLD.dark); return; }
   if (s.flags.barefoot) {
@@ -294,14 +301,15 @@ function reach(at: XY): void {
   }
 }
 
-function travel(to: PlaceId, land: XY): void {
+function travel(way: Way): void {
+  const { to, land } = way;
   const veil = $('veil');
   veil.classList.add('is-on');
   stop();
   const held = mode;
   mode = 'panel';
   setTimeout(() => {
-    s.place = to;
+    s = through(s, way);
     s.copy = HALL.light;
     put(land);
     quiet = 0;
@@ -332,6 +340,8 @@ function put(at: XY): void {
   flies = [];
   bits = [];
   gone = null;
+  herd = [];
+  fading = [];
   looked = 0;
   silence();
   const m = mothsAt(s);
@@ -401,6 +411,7 @@ function useStone(id: string): void {
   const next = useCup(s, id);
   const swarmed = mothsAt(s);
   if (!next) { if (!lit) { think('empty', TOLD.empty); blip.no(); } return; }
+  const was = s.bales;
   s = next;
   const bowl: XY = [c.at[0], c.at[1] - 0.5];
   const hand: XY = [me.x, me.y - 0.3];
@@ -411,11 +422,12 @@ function useStone(id: string): void {
   }
   changed(c.at, lit ? 0 : 0.42);
   told(carry(s.lantern));
+  if (s.place === 'valley') cast(id, was, lit);
   if (s.place === 'mill') {
     const to = mothsAt(s);
     if (to && swarmed && !same(to, swarmed)) { glance([(to[0] + swarmed[0]) / 2, to[1]], 2.2); told(TOLD.mothsGone); }
   }
-  if (id === 'Z') { setTimeout(openValley, calm.matches ? 0 : 1700); mode = 'panel'; }
+  if (id === 'Z') { setTimeout(() => openView('ledge'), calm.matches ? 0 : 1700); mode = 'panel'; }
 }
 
 /** The one light you give away. The others come home by themselves. */
@@ -487,7 +499,144 @@ function lakeAnswers(gift: 'wheel' | 'root'): void {
 const LAKE: XY = [7, 7];
 const LAKE_FROM: Record<'wheel' | 'root', XY> = { wheel: [7, 7], root: [4, 9.5] };
 
+// ------------------------------------------------------------ in the valley
+
+/** How fast a shadow grows, in tiles a second. Whoever follows it walks at its tip. */
+const GROW = 4.6;
+interface Walk { i: number; id: string; from: XY; to: XY; x: number; y: number; dir: 'left' | 'right' | 'up' | 'down'; done: boolean }
+let herd: Walk[] = [];
+let fading: { id: string; t: number; far: number }[] = [];
+const herding = (): Walk[] => herd.filter((h) => !h.done);
+
+/** How many tiles of the shadow of a lit stone have grown by now. */
+function grown(id: string): number {
+  const all = shadow(id).length;
+  return calm.matches ? all : Math.max(0, Math.min(all, (time - (late[id] ?? -99)) * GROW));
+}
+/** A light has gone into a stone, or come out of it: the shadow comes or goes, and the Bales with it. */
+function cast(id: string, was: XY[], lit: boolean): void {
+  const lane = shadow(id);
+  if (!lane.length) return;
+  if (lit) { if (!calm.matches) fading.push({ id, t: 0, far: lane.length }); return; }
+  told(TOLD.shadow);
+  const end = lane[lane.length - 1]!;
+  let walks = false;
+  s.bales.forEach((to, i) => {
+    const from = was[i]!;
+    if (same(from, to)) return;
+    walks = true;
+    if (calm.matches) return;
+    const dir = to[0] > from[0] ? 'right' : to[0] < from[0] ? 'left' : to[1] > from[1] ? 'down' : 'up';
+    herd = [...herd.filter((h) => h.i !== i), { i, id, from, to, x: from[0], y: from[1], dir, done: false }];
+    setTimeout(() => { if (s.place === 'valley') blip.bale(); }, 420 + lane.findIndex((q) => same(q, from)) / GROW * 1000);
+  });
+  if (walks) told(TOLD.baleWalks);
+  // Look at the whole of it: where you are, and where the shadow ends.
+  glance([(me.x + end[0]) / 2, (me.y + end[1]) / 2], 0.42 + lane.length / GROW + 0.9);
+}
+function walkBales(dt: number): void {
+  for (const f of fading) f.t += dt / 0.45;
+  fading = fading.filter((f) => f.t < 1);
+  for (const h of herding()) {
+    const first = shadow(h.id)[0]!;
+    const tip = grown(h.id) - 1;
+    const own = Math.abs(h.from[0] - first[0]) + Math.abs(h.from[1] - first[1]);
+    const all = Math.abs(h.to[0] - first[0]) + Math.abs(h.to[1] - first[1]);
+    const k = Math.max(0, Math.min(1, (tip - own) / (all - own)));
+    h.x = h.from[0] + (h.to[0] - h.from[0]) * k;
+    h.y = h.from[1] + (h.to[1] - h.from[1]) * k;
+    if (k >= 1) { h.done = true; puff([h.to[0], h.to[1] + 0.3], 6, 'moss', 3); }
+  }
+}
+/** How much higher you stand on a back that sticks out of the water. */
+function perch(): number {
+  if (s.place !== 'valley') return 0;
+  const d = Math.min(9, ...s.bales.filter((b) => PLACES.valley.rows[b[1]]![b[0]] === '~').map((b) => Math.hypot(b[0] - me.x, b[1] - me.y)));
+  return Math.round(7 * Math.max(0, 1 - d));
+}
+
+// The first time in the valley: the one you saw from the ledge is a little way
+// ahead, with a lantern so bright that a Bale shuffles off into the gap.
+const AHEAD: [number, XY][] = [[0, [12, 34]], [0.9, [12, 34]], [1.5, [12, 32]], [2.1, [12, 28]], [2.9, [14, 28]], [3.5, [17, 26]], [4.4, [18, 23]]];
+const SHUFFLE: [number, XY][] = [[0, [15, 34]], [0.5, [15, 34]], [1.4, [16, 34]], [2.6, [16, 34]], [4.4, [12, 33]]];
+const AHEAD_END = 5.4;
+let ahead: { t: number } | null = null;
+function along(path: [number, XY][], t: number): { x: number; y: number; dx: number; dy: number } {
+  const i = Math.max(0, path.filter((q) => q[0] <= t).length - 1);
+  const [t0, a] = path[i]!;
+  const [t1, b] = path[i + 1] ?? [t0 + 1, a];
+  const k = Math.min(1, (t - t0) / (t1 - t0));
+  return { x: a[0] + (b[0] - a[0]) * k, y: a[1] + (b[1] - a[1]) * k, dx: Math.sign(b[0] - a[0]), dy: Math.sign(b[1] - a[1]) };
+}
+const aheadEye = (): XY => { const q = along(AHEAD, Math.min(2.2, ahead!.t)); return [12.5, Math.max(30.5, q.y)]; };
+function closeAhead(): void {
+  if (!ahead) return;
+  ahead = null;
+  mode = 'play';
+  save.met.push('ahead');
+  keep();
+  told(TOLD.ahead);
+}
+
+/** At the top: you sit down, they shut their lantern, and the small ones dare to come. */
+const SEAT: XY = [13, 2];
+const REST = { sit: 0.7, shut: 2.9, out: 3.5, hello: 5.6, end: 9 };
+const SMALL: { hide: XY; by: XY }[] = [
+  { hide: [6.4, 2.2], by: [10.2, 2.7] }, { hide: [17, 2.3], by: [14.9, 2.6] }, { hide: [7.4, 3], by: [11.1, 3.3] }, { hide: [16.4, 3], by: [14, 3.4] },
+  { hide: [7.6, 1.2], by: [10, 1.4] }, { hide: [15.8, 1.2], by: [15.2, 1.5] }, { hide: [9.2, 3.1], by: [12.5, 3.6] },
+];
+let rest2: { t: number; from: XY } | null = null;
+let restSaid = 0;
+const seated = (): boolean => s.place === 'valley' && !!s.flags.end && same(s.at, SEAT) && !me.step && !me.path.length;
+function sitDown(): void {
+  s.flags.end = true;
+  rest2 = { t: 0, from: [me.x, me.y] };
+  restSaid = 0;
+  mode = 'scene';
+  stop();
+  s.at = SEAT;
+  me.step = null;
+  silence();
+  mood('hush');
+  changed();
+  told(TOLD.together);
+}
+function playRest(dt: number): void {
+  const q = rest2!;
+  const was = q.t;
+  q.t += dt;
+  const k = Math.min(1, q.t / REST.sit);
+  me.x = q.from[0] + (SEAT[0] - q.from[0]) * k;
+  me.y = q.from[1] + (SEAT[1] - q.from[1]) * k;
+  me.phase = (me.phase + dt * 2.6) % 1;
+  me.face = k < 1 ? (SEAT[0] > q.from[0] ? 'right' : 'left') : 'left';
+  if (!restSaid && q.t > 0.9) { restSaid = 1; say('other', TOGETHER.slice(0, 1)); }
+  if (was < REST.shut && q.t >= REST.shut) blip.take();
+  SMALL.forEach((_, i) => { const at = REST.out + i * 0.3; if (was < at && q.t >= at) blip.little(i); });
+  if (restSaid < 2 && q.t > REST.hello) { restSaid = 2; say('other', TOGETHER.slice(1)); }
+  if (q.t >= REST.end) lookOut();
+}
+/** From the grass to the edge of the world. */
+function lookOut(): void {
+  if (!rest2) return;
+  rest2 = null;
+  mode = 'panel';
+  [me.x, me.y] = SEAT;
+  $('veil').classList.add('is-on');
+  setTimeout(() => { $('veil').classList.remove('is-on'); openView('top'); }, calm.matches ? 0 : 420);
+}
+/** How far the small ones have come out, and where they are. */
+function smallOnes(): { x: number; y: number; out: number }[] {
+  return SMALL.map(({ hide, by }, i) => {
+    if (!s.flags.end) return { x: hide[0], y: hide[1], out: Math.hypot(hide[0] - me.x, hide[1] - me.y) < 3 ? 0.25 : 0.6 };
+    const k = !rest2 ? 1 : calm.matches ? (rest2.t > REST.out ? 1 : 0) : Math.max(0, Math.min(1, (rest2.t - REST.out - i * 0.3) / 1.6));
+    return { x: hide[0] + (by[0] - hide[0]) * k, y: hide[1] + (by[1] - hide[1]) * k - Math.abs(Math.sin(k * Math.PI * 4)) * 0.2, out: 0.6 + Math.min(0.4, k * 2) };
+  });
+}
+const shutNow = (): boolean => !!s.flags.end && !(rest2 && rest2.t < REST.shut);
+
 function chat(id: Who): void {
+  if (id === 'other' && !s.flags.end) { sitDown(); return; }
   if (id === 'orrel' && !s.flags.orrel) {
     if (!s.lantern) { think('empty', TOLD.asleep); blip.no(); return; }
     s = useCup(s, 'O')!;
@@ -525,8 +674,8 @@ function readCarving(id: number): void {
   const c = $<HTMLCanvasElement>('talk-pic');
   carving(c.getContext('2d')!, id);
   c.setAttribute('aria-label', CARVINGS[id]!);
-  $('talk-count').replaceChildren(...pips(6, s.carvings.length));
-  $('talk-count').setAttribute('aria-label', `Carvings found: ${s.carvings.length} of 6`);
+  $('talk-count').replaceChildren(...pips(8, s.carvings.length));
+  $('talk-count').setAttribute('aria-label', `Carvings found: ${s.carvings.length} of 8`);
   $('talk-close').focus({ preventScroll: true });
 }
 
@@ -566,6 +715,9 @@ function update(dt: number): void {
   if (before) { before.r += dt * 260; if (before.r > 520) before = null; }
 
   if (scene) playScene(dt);
+  if (ahead && (ahead.t += dt) >= AHEAD_END) closeAhead();
+  if (rest2) playRest(dt);
+  if (s.place === 'valley') walkBales(dt);
   if (mode === 'valley') playValley(dt);
   if (mode === 'play') {
     save.seconds += dt;
@@ -634,7 +786,7 @@ function lights(dt: number): void {
 // next. Once the ledge has been seen they are moths, on their way to a carving.
 let drifted = 0;
 let heading: XY | null = null;
-const hunting = (): boolean => !!s.flags.ladder && s.carvings.length < 6;
+const hunting = (): boolean => !!s.flags.ladder && !!s.flags.end && s.carvings.length < 8;
 function drift(dt: number): void {
   const here = PLACES[s.place].carvings.some((c) => !s.carvings.includes(c.id));
   if (s.flags.seen && here) looked += dt;
@@ -658,6 +810,7 @@ const SCENE = { eye: [18, 5] as XY, by: [17, 7] as XY, stone: [16, 7] as XY, tak
 let scene: { t: number; taken: boolean } | null = null;
 
 function openScene(): boolean {
+  if (s.place === 'valley' && !save.met.includes('ahead') && same(s.bales[0]!, BALES[0]!) && s.at[1] > 34) { ahead = { t: 0 }; mode = 'scene'; return true; }
   if (s.place !== 'underroot' || s.flags.copy || isLit(s, 'H') || save.met.includes('stone') || s.at[1] > 2) return false;
   scene = { t: 0, taken: false };
   mode = 'scene';
@@ -676,6 +829,8 @@ function playScene(dt: number): void {
   if (q.t >= SCENE.end) closeScene();
 }
 function closeScene(): void {
+  closeAhead();
+  if (rest2 && rest2.t > 1.2) lookOut();
   if (!scene) return;
   const cut = !scene.taken;
   scene = null;
@@ -705,11 +860,14 @@ const glowing = (id: string): boolean => (isLit(s, id) && !(late[id]! > time)) |
 type Thing = { y: number; draw: () => void };
 
 function render(): void {
-  if (mode === 'valley' || !$('panel-end').hidden) { valley(g, VW, VH, time - valleyAt, vista); return; }
+  if (mode === 'valley' || !$('panel-end').hidden) {
+    if (view === 'top') horizon(g, VW, VH, calm.matches ? 0 : time, calm.matches); else valley(g, VW, VH, time - valleyAt, vista);
+    return;
+  }
   const cx = Math.round(cam.x);
   const cy = Math.round(cam.y);
   const p = PLACES[s.place];
-  g.fillStyle = s.place === 'underroot' ? '#150f13' : '#10171a';
+  g.fillStyle = s.place === 'underroot' ? '#150f13' : s.place === 'valley' ? '#1d1328' : '#10171a';
   g.fillRect(0, 0, VW, VH);
   g.drawImage(base, -cx, -cy);
   if (before) {
@@ -739,9 +897,20 @@ function render(): void {
       if ((k === '~' || k === 'water') && !calm.matches) glint(x, y);
       if (k === 'stone') flatStone(g, mid(x), y * T + 16);
       if (ch === 'o') things.push({ y: foot(y), draw: () => boulder(g, mid(x), foot(y) + 1, x * 7 + y) });
+      if (ch === 'i') things.push({ y: foot(y), draw: () => {
+        // Never let one hide the walker.
+        const near = Math.max(Math.abs(me.x - x) - 0.3, Math.abs(me.y - y + 1.1) - 0.7);
+        g.globalAlpha = Math.max(0.35, Math.min(1, 0.35 + near * 1.6));
+        standing(g, mid(x), foot(y) + 1, x + y);
+        g.globalAlpha = 1;
+      } });
       if (ch === 'm') things.push({ y: foot(y), draw: () => mushrooms(g, mid(x), foot(y), x + y) });
       if (ch === 'n') things.push({ y: foot(y) + 1, draw: () => doorway(g, mid(x), foot(y) + 4) });
     }
+  }
+  if (s.place === 'valley') {
+    for (const c of p.cups) if (isLit(s, c.id)) shadeOf(c.id, grown(c.id), 1);
+    for (const f of fading) shadeOf(f.id, f.far, 1 - f.t);
   }
   for (const q of pads) {
     if (q.t < 0) continue;
@@ -766,11 +935,13 @@ function render(): void {
   // The light falls on the ground first. Only a little of it goes over the things that stand there,
   // so that the walker keeps their colours in the middle of it.
   const hx = mid(me.x) + handAt(me.face) + Math.round(sway * 0.6);
-  const hy = foot(me.y) - 9 - me.lift;
+  const hy = foot(me.y) - 9 - me.lift - perch();
   const lampR = 26 + s.lantern * 14;
+  // At the top, you shut your lantern too.
+  const hushed = s.place === 'valley' && shutNow() && (!!rest2 || seated()) ? (rest2 && !calm.matches ? Math.min(1, (rest2.t - REST.shut) / 0.8) : 1) : 0;
   const shine = (lamp: number, stone: number): void => {
     g.globalCompositeOperation = 'lighter';
-    if (s.lantern) g.drawImage(glow(lampR, WARM, lamp), hx - lampR, hy - lampR);
+    if (s.lantern && !hushed) g.drawImage(glow(lampR, WARM, lamp), hx - lampR, hy - lampR);
     for (const c of p.cups) if (glowing(c.id)) g.drawImage(glow(58, WARM, stone), mid(c.at[0]) - 58, c.at[1] * T - 56);
     g.globalCompositeOperation = 'source-over';
   };
@@ -782,7 +953,8 @@ function render(): void {
     else if (c.gift === 'root') things.push({ y: foot(c.at[1]), draw: () => lampRoot(g, mid(c.at[0]), foot(c.at[1]) + 2, lit) });
     else things.push({ y: foot(c.at[1]), draw: () => cup(g, mid(c.at[0]), foot(c.at[1]) + 2, c.id.charCodeAt(0), lit) });
   }
-  for (const n of p.people) things.push({ y: foot(n.at[1]), draw: () => person(g, n.id, mid(n.at[0]), foot(n.at[1]) + (n.id === 'orrel' ? 2 : 0), time, !!s.flags.orrel && !(late['O']! > time)) });
+  if (s.place === 'valley') valleyThings(things, mid, foot);
+  for (const n of p.people) if (n.id !== 'other') things.push({ y: foot(n.at[1]), draw: () => person(g, n.id, mid(n.at[0]), foot(n.at[1]) + (n.id === 'orrel' ? 2 : 0), time, !!s.flags.orrel && !(late['O']! > time)) });
   for (const c of p.carvings) things.push({ y: foot(c.at[1]) - 2, draw: () => slab(g, mid(c.at[0]), foot(c.at[1]) - 1, s.carvings.includes(c.id), time + c.id) });
   if (s.place === 'clearing') {
     if (!s.flags.orrel) for (const y of [15.4]) things.push({ y: foot(y), draw: () => { brambles(g, mid(20.6), foot(y)); brambles(g, mid(21.8), foot(y) - 2); } });
@@ -808,7 +980,7 @@ function render(): void {
     [4, 6, 8, 10].forEach((x, i) => things.push({ y: 0, draw: () => smallDoor(g, mid(x), 13 * T, !(s.flags.root && time > givenAt + 0.7 + i * 0.45), calm.matches ? 0 : time + i * 1.7, !!s.flags.wheel) }));
   }
   const feet = foot(me.y);
-  things.push({ y: feet, draw: () => walker(g, mid(me.x), feet, me.face, me.phase, !!me.step, me.lift, !!s.flags.barefoot) });
+  things.push({ y: feet + (perch() ? 4 : 0), draw: () => { if (seated()) sitting(g, mid(me.x), feet, me.face, false, 'none'); else walker(g, mid(me.x), feet, me.face, me.phase, !!me.step || !!rest2, me.lift + perch(), !!s.flags.barefoot); } });
   if (demo) {
     const q = demo;
     // Over the water once, and a moment on the far side. Without motion it just stands there.
@@ -836,6 +1008,11 @@ function render(): void {
   if (imp) things.push({ y: foot(imp.y), draw: () => { g.globalAlpha = 0.6 * imp.see; walker(g, mid(imp.x), foot(imp.y), imp.face, scene!.t * 2.6 % 1, imp.walking, 0, false, true); g.globalAlpha = 1; } });
   things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
   g.drawImage(over, 0, 0);
+  if (hushed) {
+    g.fillStyle = `rgba(28,14,54,${(0.42 * hushed).toFixed(2)})`;
+    g.fillRect(cx, cy, VW, VH);
+    for (const q of smallOnes()) if (q.out >= 1) { g.fillStyle = '#ffe9c0'; g.fillRect(mid(q.x) - 3, foot(q.y) - 4, 1, 1); g.fillRect(mid(q.x) + 1, foot(q.y) - 4, 1, 1); }
+  }
 
   // Light
   shine(0.07, 0.1);
@@ -880,16 +1057,17 @@ function render(): void {
   if (s.place === 'underroot' && !s.flags.copy) {
     spark(g, mid(copy.x), foot(copy.y) - 8, 20);
   }
-  const held = Math.max(0, s.lantern - flies.filter((f) => f.home).length);
+  const held = hushed ? 0 : Math.max(0, s.lantern - flies.filter((f) => f.home).length);
   for (let i = 0; i < held; i++) {
     const a = (calm.matches ? 0 : time * 1.5) + (i * 6.283) / Math.max(1, held);
     const r = i === 0 ? 0 : 6;
     spark(g, Math.round(hx + Math.cos(a) * r), Math.round(hy + 3 + Math.sin(a) * r * 0.6), 9);
   }
-  // Whoever has found all six carvings has six small lights for company.
-  if (s.carvings.length === 6) {
-    for (let i = 0; i < 6; i++) {
-      const a = (calm.matches ? 0 : time * 0.8) + (i * 6.283) / 6;
+  // Whoever has found six carvings has as many small lights for company, and in the end eight.
+  const n8 = s.carvings.length;
+  if (n8 >= 6) {
+    for (let i = 0; i < n8; i++) {
+      const a = (calm.matches ? 0 : time * 0.8) + (i * 6.283) / n8;
       g.fillStyle = '#d9c8f2';
       g.fillRect(Math.round(mid(me.x) + Math.cos(a) * 15), Math.round(foot(me.y) - 9 - me.lift + Math.sin(a) * 8), 2, 2);
     }
@@ -945,6 +1123,60 @@ function render(): void {
   g.restore();
 }
 
+/** The shadow of the standing stone beside a lit stone, as far as it reaches by now. */
+function shadeOf(id: string, far: number, strength: number): void {
+  const lane = shadow(id);
+  if (!lane.length || far <= 0) return;
+  const [a, b] = [lane[0]!, lane[1] ?? lane[0]!];
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  const x = (a[0] - dx) * T + 8;
+  const y = (a[1] - dy) * T + 11;
+  shade(g, x, y, x + dx * Math.round((far + 0.5) * T), y + dy * Math.round((far + 0.5) * T), strength);
+}
+/** The Bales, the other one with a lantern, and the small ones. */
+function valleyThings(things: Thing[], mid: (x: number) => number, foot: (y: number) => number): void {
+  const now = calm.matches ? 0 : time;
+  s.bales.forEach((b, i) => {
+    const h = herd.find((q) => q.i === i);
+    let [x, y]: [number, number] = h && !h.done ? [h.x, h.y] : [b[0], b[1]];
+    let dir = h ? h.dir : i < 2 ? 'left' as const : 'right' as const;
+    let walking = !!h && !h.done && !(h.x === h.from[0] && h.y === h.from[1]);
+    if (ahead && i === 0) { const q = along(SHUFFLE, ahead.t); [x, y] = [q.x, q.y]; walking = q.dx !== 0 && !calm.matches; dir = ahead.t < 3.5 && !q.dx ? 'left' : q.dx > 0 ? 'right' : 'left'; }
+    const wet = PLACES.valley.rows[Math.round(y)]![Math.round(x)] === '~';
+    things.push({ y: foot(y) - (wet ? 2 : 0), draw: () => bale(g, { x: mid(x), y: foot(y), dir, walking, wet, t: now, seed: i + 1 }) });
+  });
+  const blaze = (x: number, y: number, r: number): void => {
+    g.globalCompositeOperation = 'lighter';
+    g.drawImage(glow(r, WARM, 0.55), x - r, y - r);
+    g.globalCompositeOperation = 'source-over';
+  };
+  const crown = (x: number, y: number): void => {
+    // Six lights, going round a lantern that is nearly full.
+    for (let i = 0; i < 6; i++) { const a = now * 1.2 + i * 1.047; spark(g, Math.round(x + Math.cos(a) * 13), Math.round(y - 4 + Math.sin(a) * 7), 10); }
+  };
+  if (ahead) {
+    const q = along(AHEAD, calm.matches ? 0 : ahead.t);
+    const hop = ahead.t > 1.5 && ahead.t < 2.1 ? Math.round(Math.sin((ahead.t - 1.5) / 0.6 * Math.PI) * 10) : 0;
+    const see = Math.max(0, Math.min(1, (calm.matches ? AHEAD_END - 1 : 4.4) - ahead.t));
+    const face: Facing = ahead.t < 0.6 ? 'right' : q.dx > 0 && Math.abs(q.dx) >= Math.abs(q.dy) && ahead.t > 2.1 ? 'right' : 'up';
+    if (see) things.push({ y: foot(q.y), draw: () => {
+      g.globalAlpha = see;
+      blaze(mid(q.x) + handAt(face), foot(q.y) - 9 - hop, 74);
+      walker(g, mid(q.x), foot(q.y), face, ahead!.t * 2.6 % 1, !calm.matches && !!(q.dx || q.dy), hop, true, true);
+      crown(mid(q.x) + handAt(face), foot(q.y) - 9 - hop);
+      g.globalAlpha = 1;
+    } });
+  }
+  const [ox, oy] = PLACES.valley.people[0]!.at;
+  things.push({ y: foot(oy), draw: () => {
+    const shut = shutNow();
+    if (!shut) blaze(mid(ox) - 9, foot(oy) - 5, 92);
+    sitting(g, mid(ox), foot(oy), rest2 || seated() ? 'right' : 'up', true, shut ? 'shut' : 'open');
+    if (!shut) crown(mid(ox) - 9, foot(oy) - 5);
+  } });
+  smallOnes().forEach((q, i) => things.push({ y: foot(q.y), draw: () => littleOne(g, mid(q.x), foot(q.y), i, q.out, now) }));
+}
+
 /** How many windows of the mill are lit. */
 const panes = (): number => (!s.flags.wheel ? 0 : time > givenAt + 1.5 ? 2 : time > givenAt + 0.8 ? 1 : 0);
 
@@ -976,14 +1208,14 @@ function glint(x: number, y: number): void {
   for (let i = 0; i < 2; i++) {
     const k = (time * 0.16 + hash(x, y, i)) % 1;
     if (k > 0.3) continue;
-    g.fillStyle = s.place === 'mill' ? '#4d8f92' : '#4a5b7c';
+    g.fillStyle = s.place === 'mill' ? '#4d8f92' : s.place === 'valley' ? '#8d6f9e' : '#4a5b7c';
     const w = 2 + Math.floor(Math.sin((k / 0.3) * Math.PI) * 5);
     g.fillRect(x * T + 3 + Math.floor(hash(x, y, i + 4) * 6), y * T + 5 + Math.floor(hash(x, y, i + 8) * 9) + (s.place === 'mill' ? Math.floor(k * 20) : 0), w, 1);
   }
 }
 
 function exit(at: XY, W: number, H: number): void {
-  if (s.place === 'clearing' && at[0] === 23 && !s.flags.orrel) return;
+  if (s.place === 'clearing' && ((at[0] === 23 && !s.flags.orrel) || (at[0] === 6 && !s.flags.seen))) return;
   const near = Math.hypot(me.x - at[0], me.y - at[1]) < 2.5; // no arrow on top of the walker
   const [dx, dy] = at[0] <= 1 ? [-1, 0] : at[0] >= W - 1 ? [1, 0] : at[1] <= 1 ? [0, -1] : [0, H > 0 ? 1 : 0];
   const k = calm.matches ? 1 : Math.floor(time * 2.5) % 3;
@@ -1032,6 +1264,7 @@ function thingsHere(): { want: Want; x: number; y: number; r: number }[] {
     const m = mothsAt(s);
     if (m) add({ kind: 'moths', at: m }, 1.3);
   }
+  if (s.place === 'valley') for (const b of s.bales) if (tile(s, b[0], b[1]) === 'bale') add({ kind: 'bale', at: b }, 1.2, -0.3);
   if (s.place === 'underroot') {
     if (!s.flags.copy) add({ kind: 'light', id: 'copy', at: s.copy });
     if (s.lantern) add({ kind: 'snail', at: SNAIL }, 1.3);
@@ -1187,7 +1420,7 @@ function think(what: Thought, text: string, need = 0, have = 0): void {
 // People speak in the forest, not in a box: a line or two over their heads, and
 // you can walk off whenever you like.
 let saying: { who: Who; at: XY; lines: string[]; i: number; t: number } | null = null;
-const HEAD: Record<Who, number> = { orrel: 48, mirren: 27, tansy: 17 };
+const HEAD: Record<Who, number> = { orrel: 48, mirren: 27, tansy: 17, other: 22 };
 function say(who: Who, lines: string[], wait = 0): void {
   if (!lines.length) return;
   saying = { who, at: PLACES[s.place].people.find((q) => q.id === who)!.at, lines, i: -1, t: calm.matches ? 0 : -wait };
@@ -1210,7 +1443,7 @@ function speech(dt: number): void {
   const half = el.offsetWidth / 2 + 8;
   const x = ((q.at[0] + 0.5) * T - cam.x) * scale;
   // Under their feet when you don't stand there, so that doors and houses stay in sight.
-  const under = q.who !== 'orrel' && me.y < q.at[1] + 0.6;
+  const under = q.who !== 'orrel' && q.who !== 'other' && me.y < q.at[1] + 0.6;
   const y = ((q.at[1] + 1) * T - (under ? 0 : HEAD[q.who]) - cam.y) * scale;
   el.classList.toggle('is-under', under);
   const left = Math.max(half, Math.min(innerWidth - half, x));
@@ -1233,7 +1466,7 @@ function openTalk(which: 'pic' | 'choice'): void {
   covered($('talk'));
 }
 function closeTalk(): void {
-  if (justFound && s.carvings.length === 6) { bloom([me.x, me.y - 0.5]); blip.great(); told(TOLD.all); }
+  if (justFound && (s.carvings.length === 6 || s.carvings.length === 8)) { bloom([me.x, me.y - 0.5]); blip.great(); if (s.carvings.length === 8) told(TOLD.all); }
   justFound = false;
   $('talk').hidden = true;
   covered(null);
@@ -1306,22 +1539,19 @@ function closePanel(): void {
   mode = 'play';
   opener?.focus({ preventScroll: true });
   if (!ended) return;
-  // The last scene has been seen to its end, whichever way the card was closed.
   $('panel-end').hidden = true;
   document.body.classList.remove('is-valley');
-  s = sceneOver(s);
+  if (!save.met.includes('top')) save.met.push('top');
   mood('walk');
-  fly([9, 1.5], [me.x, me.y - 0.4], true, () => bloom([me.x, me.y - 0.5]), 0.6);
-  changed();
-  quiet = 60; // the motes don't wait to show where the ladder is
-  told(TOLD.ladder);
+  keep();
+  told(TOLD.other2);
 }
-function openMap(): void {
-  closeScene();
-  if (mode !== 'play' || performance.now() < deaf) return;
+const lying = matchMedia('(min-width: 540px) and (max-height: 500px)');
+function paintMap(): void {
+  const how = lying.matches ? WIDE : TALL;
   const c = $<HTMLCanvasElement>('map');
-  [c.width, c.height] = MAP_SIZE;
-  drawMap(c.getContext('2d')!, save);
+  [c.width, c.height] = how.size;
+  drawMap(c.getContext('2d')!, save, how);
   $('map-names').replaceChildren(...PLACE_ORDER.map((id) => {
     const e = document.createElement('span');
     e.textContent = save.been.includes(id) ? PLACES[id].name : '?';
@@ -1335,11 +1565,17 @@ function openMap(): void {
       e.append(m);
     }
     e.className = save.been.includes(id) ? '' : 'is-far';
-    const [x, y, w] = MAP_AT[id];
-    e.style.left = `${((x + w / 2) / MAP_SIZE[0]) * 100}%`;
-    e.style.top = `${(y / MAP_SIZE[1]) * 100}%`;
+    const [x, y, w] = how.at[id];
+    e.style.left = `${((x + w / 2) / how.size[0]) * 100}%`;
+    e.style.top = `${(y / how.size[1]) * 100}%`;
     return e;
   }));
+}
+lying.addEventListener('change', paintMap);
+function openMap(): void {
+  closeScene();
+  if (mode !== 'play' || performance.now() < deaf) return;
+  paintMap();
   openPanel('map');
 }
 $('open-map').addEventListener('click', openMap);
@@ -1383,18 +1619,26 @@ function begin(): void {
   keep();
   if (isNew) { intro(); return; }
   stage.focus({ preventScroll: true });
-  if (isLit(s, 'Z')) openValley(); // left in the middle of the last scene
-  else if (!meet()) openScene(); // left in the last step onto the rings
+  if (isLit(s, 'Z')) openView('ledge'); // left in the middle of a scene
+  else if (s.flags.end && !save.met.includes('top')) openView('top');
+  else if (s.flags.seen && !save.been.includes('valley') && s.place === 'clearing' && s.at[1] <= 3) wayOver();
+  else {
+    if (s.flags.seen && !save.been.includes('valley')) quiet = 60; // there is somewhere new to go
+    if (!meet()) openScene(); // left in the last step onto the rings
+  }
 }
 $('begin').addEventListener('click', () => { if (loud) sound(true, s.place); else keepSound(false); layers(s.lantern); begin(); });
 $('begin-loud').addEventListener('click', () => { setSound(true); begin(); });
 
-/** Which of the four pictures from the ledge you are looking at. */
+/** What you are looking at: the forest from the ledge, or the sun from the top of the valley. */
+let view: 'ledge' | 'top' = 'ledge';
+/** Which of its pictures. */
 let vista = 0;
 let valleyAt = 0; // the clock itself never goes back: everything else is timed by it
 let vistaTold = -1;
 const VISTA = 3.6; // seconds for each
-function openValley(): void {
+function openView(which: 'ledge' | 'top'): void {
+  view = which;
   document.body.classList.add('is-valley');
   hush();
   silence();
@@ -1406,22 +1650,43 @@ function openValley(): void {
 }
 /** A tap turns the page, once there has been time to see it. The last one is never cut short. */
 function hurryOn(): void {
-  if (vista < VALLEY.length - 1 && (vista % 1) * VISTA > 1.2) vista = Math.floor(vista) + 1;
+  if (vista < (view === 'top' ? TOP : VALLEY).length - 1 && (vista % 1) * VISTA > 1.2) vista = Math.floor(vista) + 1;
+}
+/** The light comes back from the ledge stone, and there is a way over the edge that you had not seen. */
+function ledgeOver(): void {
+  mode = 'play';
+  document.body.classList.remove('is-valley');
+  deaf = performance.now() + 350;
+  s = sceneOver(s);
+  mood('walk');
+  fly([9, 1.5], [me.x, me.y - 0.4], true, () => bloom([me.x, me.y - 0.5]), 0.6);
+  changed();
+  wayOver();
+}
+const OVER_EDGE: XY = [6, 1];
+function wayOver(): void {
+  quiet = 60; // the motes don't wait to show where it is
+  glance([6, 3], 2.4);
+  bloom(OVER_EDGE);
+  told(TOLD.edge);
 }
 function playValley(dt: number): void {
   vista += dt / VISTA;
   const n = Math.floor(vista);
-  if (n >= VALLEY.length) {
-    vista = VALLEY.length - 0.01;
-    $('end-count').replaceChildren(...pips(6, s.carvings.length));
-    $('end-count').setAttribute('aria-label', `Carvings found: ${s.carvings.length} of 6`);
+  const words = view === 'top' ? TOP : VALLEY;
+  if (n >= words.length) {
+    vista = words.length - 0.01;
+    if (view === 'ledge') { ledgeOver(); return; }
+    $('end-count').replaceChildren(...pips(8, s.carvings.length));
+    $('end-count').setAttribute('aria-label', `Carvings found: ${s.carvings.length} of 8`);
     openPanel('end');
     deaf = performance.now() + 700; // for those tapping their way through
     return;
   }
   if (n === vistaTold) return;
   vistaTold = n;
-  told(VALLEY[n]!);
+  told(words[n]!);
+  if (view === 'top') { if (!n) blip.great(); return; }
   if (n === 1) blip.caught(1);
   if (n === 2) blip.take();
   if (n === 3) blip.great();
@@ -1451,6 +1716,7 @@ requestAnimationFrame(frame);
 Object.assign(window, {
   longDusk: {
     state: () => ({ ...s, mode, busy: !!me.step || me.path.length > 0, shy: [shy.x, shy.y], me: [me.x, me.y], heading, looked }),
+    herding: () => herding().length,
     ways: () => PLACES[s.place].ways.map((v) => v.at),
     screen: (x: number, y: number) => [((x + 0.5) * T - Math.round(cam.x)) * scale, ((y + 0.5) * T - Math.round(cam.y)) * scale],
   },

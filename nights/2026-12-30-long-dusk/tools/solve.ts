@@ -2,7 +2,7 @@
 // whether it can be finished, how many moves that takes, and whether there is
 // anywhere you could get stuck for good or lose a carving.   node tools/solve.ts
 
-import { HALL, PLACES } from '../src/places.ts';
+import { HALL, PLACES, PLACE_ORDER } from '../src/places.ts';
 import type { XY } from '../src/places.ts';
 import { next, step } from '../src/lead.ts';
 import { flood, moves as can, nameOf } from '../src/plan.ts';
@@ -47,7 +47,7 @@ export function hallTap(t: State, goal: XY): State {
 /** What can be done, with the copycat only caught if there really are taps that do it. */
 const moves = (s: State): Move[] => can(s).filter((m) => m.kind !== 'carving' && (m.id !== 'copy' || hallTaps(s, HALL.enter)));
 
-export interface Report { states: number; stuck: string[]; best: Record<string, string[]>; first: Record<string, number>; lost: string[]; misled: string[]; asked: number }
+export interface Report { states: number; valley: number; stuck: string[]; best: Record<string, string[]>; first: Record<string, number>; lost: string[]; misled: string[]; asked: number }
 
 /**
  * Does what the trail says from every one of these states, by the game's own
@@ -65,7 +65,7 @@ export function follow(states: State[]): { misled: string[]; asked: number } {
       if (trip.has(id)) { misled.add(`in a circle: ${id}`); break; }
       trip.add(id);
       const to = next(s);
-      if (!to) { if (s.carvings.length < 6 || !s.flags.ladder) misled.add(`nowhere to go: ${id}`); break; }
+      if (!to) { if (s.carvings.length < 8 || !s.flags.ladder || !s.flags.end) misled.add(`nowhere to go: ${id}`); break; }
       const near = closest(walkFrom(s), to);
       const m = step(s)!;
       if (near.off > 1.01) { misled.add(`${m.name} is out of reach: ${id}`); break; }
@@ -86,7 +86,7 @@ export function solve(): Report {
   const seen = new Map<string, { s: State; prev: string; by: string; n: number }>([[id0, { s: start, prev: '', by: '', n: 0 }]]);
   const back = new Map<string, string[]>();
   const queue = [id0];
-  const beside: string[][] = [[], [], [], [], [], []];
+  const beside: string[][] = PLACE_ORDER.flatMap((p) => PLACES[p].carvings).map(() => []);
   const ends: string[] = [];
   const best: Record<string, string[]> = {};
   const first: Record<string, number> = {};
@@ -100,7 +100,9 @@ export function solve(): Report {
     const { s, n } = seen.get(id)!;
     for (const f of Object.keys(s.flags)) first[f] ??= n;
     for (const c of PLACES[s.place].carvings) if (closest(walkFrom(s), c.at).off <= 1.01) { first[`carving ${c.id}`] ??= n; beside[c.id]!.push(id); }
-    if (s.flags.seen) { ends.push(id); best[s.flags.wheel ? 'wheel' : s.flags.root ? 'root' : 'neither'] ??= story(id); }
+    const gift = s.flags.wheel ? 'wheel' : s.flags.root ? 'root' : 'neither';
+    if (s.flags.seen) best[gift] ??= story(id);
+    if (s.flags.end) { ends.push(id); best[`${gift}, to the top of the valley`] ??= story(id); }
     for (const m of moves(s)) {
       const k = sorted(m.to);
       (back.get(k) ?? back.set(k, []).get(k)!).push(id);
@@ -117,12 +119,13 @@ export function solve(): Report {
   // The walk goes on after the last scene, so this looks past it too.
   const lost = beside.flatMap((these, n) => never(these).map((k) => `carving ${n}: ${k}`));
   const trail = follow([...seen.values()].map((v) => v.s));
-  return { ...trail, states: seen.size, stuck: never(ends), best, first, lost };
+  const valley = [...seen.values()].filter((v) => v.s.place === 'valley').length;
+  return { ...trail, states: seen.size, valley, stuck: never(ends), best, first, lost };
 }
 
 if (process.argv[1]?.endsWith('solve.ts')) {
   const r = solve();
-  console.log(`${r.states} states, ${r.stuck.length} with no way on`);
+  console.log(`${r.states} states, ${r.valley} of them in the valley, ${r.stuck.length} with no way on`);
   for (const s of r.stuck.slice(0, 8)) console.log('  stuck:', s);
   console.log(`${r.lost.length} from which a carving can no longer be reached`);
   for (const s of r.lost.slice(0, 8)) console.log('  lost:', s);

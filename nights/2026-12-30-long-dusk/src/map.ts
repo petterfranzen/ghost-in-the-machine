@@ -5,18 +5,24 @@ import { ground, isLit } from './rules.ts';
 import type { Save } from './save.ts';
 
 const Q = 3;
-/** Left, top and width of each place on the map, in its own pixels. */
-export const MAP_AT: Record<PlaceId, [number, number, number]> = {
-  clearing: [2, 14, 24 * Q], mill: [82, 14, 26 * Q], underroot: [82, 128, 26 * Q],
+export interface Layout { size: [number, number]; at: Record<PlaceId, [number, number, number]>; rope: [number, number] }
+/** Left, top and width of each place on the map, in its own pixels: on a screen that is tall enough, and on a phone on its side. */
+export const TALL: Layout = {
+  size: [162, 260], rope: [97, 8],
+  at: { valley: [2, 22, 26 * Q], clearing: [5, 158, 24 * Q], mill: [82, 53, 26 * Q], underroot: [82, 158, 26 * Q] },
 };
-export const MAP_SIZE: [number, number] = [162, 214];
+export const WIDE: Layout = {
+  size: [326, 146], rope: [99, 116],
+  at: { valley: [2, 26, 26 * Q], underroot: [84, 26, 26 * Q], clearing: [167, 26, 24 * Q], mill: [246, 26, 26 * Q] },
+};
 
 const INK: Record<PlaceId, { land: string; wet: string }> = {
   clearing: { land: '#4f7354', wet: '#34456a' }, mill: { land: '#55806c', wet: '#256672' }, underroot: { land: '#7a5f43', wet: '#2b2228' },
+  valley: { land: '#a87b5c', wet: '#4a3d7c' },
 };
 
-export function drawMap(g: Ctx, save: Save): void {
-  g.clearRect(0, 0, ...MAP_SIZE);
+export function drawMap(g: Ctx, save: Save, { size, at, rope }: Layout): void {
+  g.clearRect(0, 0, ...size);
   const dashed = (x: number, y: number, w: number, h: number): void => {
     g.fillStyle = '#6f688c';
     for (let i = 0; i < w; i += 6) { g.fillRect(x + i, y, 3, 1); g.fillRect(x + i, y + h - 1, 3, 1); }
@@ -24,7 +30,7 @@ export function drawMap(g: Ctx, save: Save): void {
   };
   for (const id of PLACE_ORDER) {
     const p = PLACES[id];
-    const [ox, oy, w] = MAP_AT[id];
+    const [ox, oy, w] = at[id];
     if (!save.been.includes(id)) { dashed(ox + 12, oy + 14, w - 24, 50); continue; }
     const s = { ...save.state, place: id };
     p.rows.forEach((row, y) => [...row].forEach((ch, x) => {
@@ -52,5 +58,10 @@ export function drawMap(g: Ctx, save: Save): void {
       g.fillStyle = '#b5cc94'; g.fillRect(ox + x * Q - 1, oy + y * Q, 5, 5);
     }
   }
-  if (save.state.flags.seen) dashed(14, 140, 50, 50);
+  if (save.state.flags.end) { // where the rope is
+    dashed(...rope, 48, 24);
+    const [x, y] = [rope[0] + 24, rope[1] + 19];
+    for (let i = 0; i <= 9; i++) { const half = Math.round(Math.sqrt(81 - i * i)); g.fillStyle = '#ffd996'; g.fillRect(x - half, y - i, half * 2, 1); }
+    g.fillStyle = '#7a4636'; g.fillRect(x - 14, y - 2, 28, 1); g.fillRect(x - 9, y - 4, 18, 1);
+  }
 }

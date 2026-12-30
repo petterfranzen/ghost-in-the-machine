@@ -1,15 +1,16 @@
-// The three places, drawn as letters. One letter is one 16 px tile.
+// The four places, drawn as letters. One letter is one 16 px tile.
 //
 //   #  trees, or earth in Underroot     ^  cliff          o  boulder
 //   .  ground                           :  path           =  planks, steps
 //   ~  water (a gap)                    _  a hollow (a gap)
 //   H  the mill house                   X  under something big
 //   m  glowing mushrooms                n  a small doorway
+//   i  a standing stone
 //   0-9 a way out
 //   other small letters: tiles that change, listed in `shifts`
 //   other capitals: stones and people, listed below the map
 
-export type PlaceId = 'clearing' | 'mill' | 'underroot';
+export type PlaceId = 'clearing' | 'mill' | 'underroot' | 'valley';
 export type XY = readonly [number, number];
 
 /** What a changing tile looks like and whether it can be walked. */
@@ -33,7 +34,7 @@ export interface Cup {
 }
 
 export interface Way { at: XY; to: PlaceId; land: XY; name: string }
-export interface Person { id: 'orrel' | 'mirren' | 'tansy'; at: XY }
+export interface Person { id: 'orrel' | 'mirren' | 'tansy' | 'other'; at: XY }
 export interface Carving { id: number; at: XY }
 
 export interface Place {
@@ -59,7 +60,7 @@ const clearing: Place = {
   dark: false,
   rows: [
     '########################',
-    '###^^^^^^^^^^^^^^^^^^###',
+    '###^^^6^^^^^^^^^^^^^^###',
     '###^.....Z..........^###',
     '###^................^###',
     '###^^^==^^^^^^^^^^l^^###',
@@ -108,6 +109,7 @@ const clearing: Place = {
   ways: [
     { at: [1, 15], to: 'underroot', land: [1, 14], name: 'The hollow tree' },
     { at: [23, 15], to: 'mill', land: [1, 11], name: 'The mill path' },
+    { at: [6, 1], to: 'valley', land: [12, 37], name: 'Over the edge' },
   ],
   people: [{ id: 'orrel', at: [11, 14] }],
   carvings: [{ id: 0, at: [5, 28] }, { id: 5, at: [14, 2] }],
@@ -224,8 +226,72 @@ const underroot: Place = {
   ],
 };
 
-export const PLACES: Record<PlaceId, Place> = { clearing, mill, underroot };
-export const PLACE_ORDER: PlaceId[] = ['clearing', 'mill', 'underroot'];
+const valley: Place = {
+  id: 'valley',
+  name: 'The Long Valley',
+  dark: false,
+  rows: [
+    '^^^^^^^^^^^^^^^^^^^^^^^^^^',
+    '######^^........^^########',
+    '######............########',
+    '######............########',
+    '#####^^^^^.^^^^^^^^^^#####',
+    '#####^^~~~~~~~~~^^^^^#####',
+    '#####^^^~~~~~~~~o~...#####',
+    '#####^^^~o~~.~~~~iB..#####',
+    '#####^^^~~~~~~~~~....#####',
+    '#####^^^~~~~~~~~~....#####',
+    '#####^^^~~~~~o~~~....#####',
+    '#####^^^~N.i~~~~~iG..#####',
+    '#####...~...~~~~~....#####',
+    '#####.Vi~~~~~~o~~....#####',
+    '#####...~~~~~~~~~....#####',
+    '#####........i..i....#####',
+    '#####........D..J....#####',
+    '#####^^^^^^^.........#####',
+    '#####^^^.^^^^^^^.^^^^#####',
+    '#####^^^~~~~~~~~~^^^^#####',
+    '#####^^^~~~~~~~~~^^^^#####',
+    '#####...~~~~o~~~~....#####',
+    '#####.Pi~~~~~~~~~iQ..#####',
+    '#####...~~~~~~~~~....#####',
+    '#####...~~~~~~~~~....#####',
+    '#####...~~~~~~~~~....#####',
+    '#####.......i........#####',
+    '#####.......S........#####',
+    '######..............######',
+    '######~~~~~~~~~~~~~~######',
+    '######~~~~~~~~~~~~~~######',
+    '######~~~~~~~~~~~~~~######',
+    '#####^^^^^^^.^^^^^^^^#####',
+    '#####.Ki............######',
+    '#####..............#######',
+    '#####..............#######',
+    '######............########',
+    '#########......###########',
+    '############7#############',
+  ],
+  shifts: {},
+  cups: [
+    { id: 'K', at: [6, 33], name: 'gate stone' },
+    { id: 'S', at: [12, 27], name: 'pond stone' },
+    { id: 'P', at: [6, 22], name: 'left pond stone' },
+    { id: 'Q', at: [18, 22], name: 'right pond stone' },
+    { id: 'V', at: [6, 13], name: 'left bank stone' },
+    { id: 'D', at: [13, 16], name: 'near bank stone' },
+    { id: 'J', at: [16, 16], name: 'corner stone' },
+    { id: 'N', at: [9, 11], name: 'islet stone' },
+    { id: 'G', at: [18, 11], name: 'right bank stone' },
+    { id: 'B', at: [18, 7], name: 'far bank stone' },
+  ],
+  ways: [{ at: [12, 38], to: 'clearing', land: [6, 2], name: 'Back to the ledge' }],
+  people: [{ id: 'other', at: [12, 2] }],
+  carvings: [{ id: 6, at: [8, 18] }, { id: 7, at: [12, 7] }],
+  glows: [],
+};
+
+export const PLACES: Record<PlaceId, Place> = { clearing, mill, underroot, valley };
+export const PLACE_ORDER: PlaceId[] = ['clearing', 'mill', 'underroot', 'valley'];
 
 /** Where the walker comes in. */
 export const START: { place: PlaceId; at: XY } = { place: 'clearing', at: [11, 32] };
@@ -246,3 +312,14 @@ export const HALL = {
   enter: [6, 21] as XY, light: [13, 21] as XY,
   rings: { you: [6, 25] as XY, it: [11, 25] as XY },
 };
+
+/**
+ * Where the Bales in the valley lie before anyone moves them. They are big, shy
+ * of light, and walk only in shadow. On land one is in the way. In water its
+ * back is a step.
+ */
+export const BALES: XY[] = [[12, 33], [12, 25], [10, 13]];
+/** How far a lit stone looks for a standing stone to throw a shadow with. */
+export const NEAR_STONE = 2;
+/** The far side of each thing in the valley that has to be crossed, from the way in to the top. */
+export const VALLEY_STEPS: XY[] = [[12, 28], [16, 17], [10, 3]];

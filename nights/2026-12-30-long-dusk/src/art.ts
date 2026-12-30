@@ -7,6 +7,7 @@ import { dither, glow, hash, line, lump, noise, rgb, sheet, sprite } from './pix
 import type { Ctx, RGB } from './pixels.ts';
 import { ground } from './rules.ts';
 import type { State } from './rules.ts';
+import { bale, plume } from './valley-art.ts';
 
 export const T = 16;
 export const WARM: RGB = [255, 214, 150];
@@ -39,6 +40,14 @@ const LOOK: Record<PlaceId, Look> = {
     leaf: ['#1a1216', '#241a1b', '#302321', '#3e2d27', '#50392e'],
     deep: '#150f13', rock: ['#2f2a30', '#403941', '#524a51', '#6b6166'],
     flowers: ['#8fb8d6', '#b9d8e6'], bank: ['#3b2925', '#a08260'],
+  },
+  valley: {
+    floor: ['#4b3349', '#68474f', '#875f55', '#a87b5c', '#cba06b'],
+    path: ['#584050', '#6f5258', '#896860', '#a5836b'],
+    water: ['#241d49', '#2e2659', '#3b316b', '#9a76a2'],
+    leaf: ['#22162e', '#2e1e3a', '#3f2a47', '#573a55', '#7a5563'],
+    deep: '#1d1328', rock: ['#33274a', '#493a5c', '#64516e', '#87707f'],
+    flowers: ['#ffd992', '#f2a58f'], bank: ['#3a2740', '#573b4c'],
   },
 };
 const STONE = ['#2f353b', '#373d43', '#4b5158', '#5b6269', '#6a7178', '#828a90'];
@@ -132,6 +141,8 @@ export function paint(s: State): { base: HTMLCanvasElement; over: HTMLCanvasElem
         if (wet(m(x, y + 1)) || wet(m(x, y + 2))) v += 0.25;
         c = ramp(cols, v);
       }
+      // The higher up the valley, the closer the sun behind the top.
+      if (s.place === 'valley') { const f = Math.max(0, 1 - y / h) ** 1.4 * (wet(k) ? 0.16 : 0.3); c = [c[0] + (255 - c[0]) * f, c[1] + (170 - c[1]) * f, c[2] + (96 - c[2]) * f]; }
       img.data.set([c[0], c[1], c[2], 255], (y * w + x) * 4);
     }
   }
@@ -175,6 +186,16 @@ export function paint(s: State): { base: HTMLCanvasElement; over: HTMLCanvasElem
       for (let x = -1; x <= W; x++) {
         if (at(x, y) !== TREE) continue;
         const edge = [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([a, b]) => at(x + a!, y + b!) !== TREE);
+        if (s.place === 'valley') {
+          // No trees here: grass, higher than your head.
+          for (let i = 0; i < (edge ? 2 : 1); i++) {
+            const gx = x * T + 8 + i * 6 - 3 + Math.round(hash(x, y, 80 + i) * 4);
+            const gy = y * T + 9 + i * 5;
+            plume(g, gx, gy, x * 57 + y * 7 + i, 1 - y / H);
+            if (!wall(at(x, y - 1)) || !wall(at(x, y - 2))) plume(top, gx, gy, x * 57 + y * 7 + i, 1 - y / H);
+          }
+          continue;
+        }
         const cx = x * T + 8 + Math.round((hash(x, y, 80) - 0.5) * 5);
         const cy = y * T + (at(x, y + 1) === TREE ? 8 : 3) + Math.round((hash(x, y, 81) - 0.5) * 4);
         const r = edge ? 10 + hash(x, y, 82) * 2.5 : 9;
@@ -203,11 +224,11 @@ export function paint(s: State): { base: HTMLCanvasElement; over: HTMLCanvasElem
 
 // ------------------------------------------------------------------- people
 
-const SKIN = '#eddcb2';
+export const SKIN = '#eddcb2';
 /** The one who takes the lights: the same hood, in the colours of deep water. */
-const OTHER = { h: '#3b4a6b', H: '#50638c', f: '#cfd6ea', e: '#2b2a2e', c: '#6f86b4', C: '#8ea4cf', d: '#546795' };
-const CLOAK = { h: '#4c5c44', H: '#5f7054', f: SKIN, e: '#2b2a2e', c: '#86996b', C: '#9bae7d', d: '#66774f' };
-const WALK = {
+export const OTHER = { h: '#3b4a6b', H: '#50638c', f: '#cfd6ea', e: '#2b2a2e', c: '#6f86b4', C: '#8ea4cf', d: '#546795' };
+export const CLOAK = { h: '#4c5c44', H: '#5f7054', f: SKIN, e: '#2b2a2e', c: '#86996b', C: '#9bae7d', d: '#66774f' };
+export const WALK = {
   down: ['....hhhh....', '...hHHhhh...', '..hHHhhhhh..', '..hhffffhh..', '..hfeffefh..', '..hffffffh..', '...hffffh...', '..cchhhhcc..', '.cccCccccdc.', '.ccCccccccd.', '.ccCccccdcd.', '.cccccccdcd.', '.cdccccccdd.', '..dccccdcd..', '..dddddddd..'],
   up: ['....hhhh....', '...hHHhhh...', '..hHHhhhhh..', '..hHhhhhhh..', '..hhhhhhhh..', '..hhhhhhhh..', '...hhhhhh...', '..cchhhhcc..', '.cccCccccdc.', '.ccCccccccd.', '.ccCccccdcd.', '.cccccccdcd.', '.cdccccccdd.', '..dccccdcd..', '..dddddddd..'],
   side: ['....hhhh....', '...hHHhhh...', '..hHHhhhhh..', '..hHhhffff..', '..hhhhffef..', '..hhhhffff..', '...hhhhff...', '...cchhhc...', '..cccCcccc..', '..ccCccccd..', '..cccccccd..', '.cccccccdd..', '.cdccccccd..', '..dcccccdd..', '..dddddddd..'],
@@ -540,7 +561,7 @@ export function snore(g: Ctx, x: number, y: number, t: number): void {
   }
 }
 
-export type Thought = 'moths' | 'snail' | 'later' | 'stone' | 'water' | 'empty' | 'wide' | 'wheel' | 'root';
+export type Thought = 'moths' | 'snail' | 'later' | 'stone' | 'water' | 'empty' | 'wide' | 'wheel' | 'root' | 'bale';
 
 const flame = (g: Ctx, x: number, y: number, lit: boolean): void => {
   if (lit) { g.fillStyle = '#c9762f'; g.fillRect(x - 3, y - 2, 6, 5); g.fillRect(x - 2, y - 4, 4, 8); g.fillStyle = '#ffe9a8'; g.fillRect(x - 1, y - 2, 2, 4); return; }
@@ -579,7 +600,7 @@ export function either(g: Ctx, here: 'wheel' | 'root'): void {
 }
 
 export function thoughts(g: Ctx, x: number, y: number, what: Thought, need: number, have: number, t: number): void {
-  const w = what === 'wide' ? 12 + need * 11 : what === 'snail' || what === 'moths' ? 46 : 28;
+  const w = what === 'wide' ? 12 + need * 11 : what === 'snail' || what === 'moths' || what === 'bale' ? 46 : 28;
   const h = 22;
   const top = y - h - 4 + (t > 0 && t < 0.12 ? 2 : 0);
   const l = x - (w >> 1);
@@ -601,6 +622,12 @@ export function thoughts(g: Ctx, x: number, y: number, what: Thought, need: numb
     g.fillStyle = '#4b5158'; g.fillRect(x - 7, m - 6, 14, 14); g.fillRect(x - 5, m - 8, 10, 2);
     g.fillStyle = '#6a7178'; g.fillRect(x - 5, m - 7, 8, 1); g.fillRect(x - 7, m - 5, 1, 10);
     flame(g, x, m, true);
+    return;
+  }
+  if (what === 'bale') {
+    // It lies there, eyes shut, and the light it won't walk in.
+    g.save(); g.translate(x - 9, m + 8); g.scale(0.6, 0.6); bale(g, { x: 0, y: 0, dir: 'right', walking: false, wet: false, t: 0, seed: 1 }); g.restore();
+    flame(g, x + 15, m, true); cross(x + 15);
     return;
   }
   // Two pictures: the snail and a lantern it won't have, or a lit stone and the moths it draws.
@@ -677,7 +704,7 @@ export function valley(g: Ctx, w: number, h: number, t: number, look: number): v
   g.restore();
 }
 
-/** The six carvings, cut into a slab. */
+/** The carvings, cut into a slab. */
 export function carving(g: Ctx, id: number): void {
   const { width: w, height: h } = g.canvas;
   g.fillStyle = '#4b5158'; g.fillRect(0, 0, w, h);
@@ -704,4 +731,19 @@ export function carving(g: Ctx, id: number): void {
   if (id === 3) { hood(14, by - 17, false); cut(34, by - 6, 24, 2); cut(34, by - 10, 2, 10); cut(56, by - 6, 2, 6); cut(38, by - 10, 5, 4); cut(44, by - 8, 11, 2); }
   if (id === 4) { cut(4, by - 8, 56, 1); for (let i = -10; i <= 10; i++) { const r = Math.round(Math.sqrt(100 - i * i)); g.fillStyle = '#c9b27f'; g.fillRect(32 + i, by - 8 - r, 1, r); } cut(20, by - 13, 24, 1); for (let i = 0; i < 6; i++) { cut(44 + i * 3, by - 14 - i, 3, 1); cut(18 - i * 3, by - 14 - i, 3, 1); } for (const x of [4, 8, 53, 57]) cut(x, by - 22, 2, 5); }
   if (id === 5) { hood(12, by - 17, true); hood(44, by - 17, false, -1); g.fillStyle = '#868e94'; g.fillRect(38, by - 9, 5, 7); }
+  // A tall stone, its long shadow, and somebody big walking along in it.
+  if (id === 6) {
+    g.fillStyle = '#2f343a'; g.fillRect(16, by - 5, 44, 5);
+    for (let i = 0; i < 22; i++) cut(11 + (i > 11 ? 0 : 1), by - 22 + i, i > 5 ? 4 : 3, 1);
+    stone(4, by, 4, true);
+    for (let i = -10; i <= 10; i++) { const r = Math.round(Math.sqrt(100 - i * i)); cut(44 + i, by - 6 - r, 1, r + 2); }
+    for (const x of [37, 42, 47, 52]) cut(x, by - 4, 1, 4);
+    g.fillStyle = '#868e94'; g.fillRect(51, by - 11, 4, 4); g.fillStyle = '#23282d'; g.fillRect(52, by - 10, 1, 1); g.fillRect(54, by - 10, 1, 1);
+  }
+  // Somebody with a shut lantern, and a ring of small ones with open eyes.
+  if (id === 7) {
+    cut(29, by - 17, 6, 1); cut(28, by - 16, 8, 6); cut(26, by - 10, 12, 9);
+    g.fillStyle = '#5b6269'; g.fillRect(30, by - 14, 4, 2); g.fillRect(30, by - 5, 4, 4); g.fillStyle = '#23282d'; g.fillRect(31, by - 4, 2, 2);
+    for (const [x, y] of [[8, 0], [17, 2], [46, 2], [56, 0], [12, -9], [51, -9]] as const) { cut(x - 3, by - 5 + y, 7, 5); cut(x - 2, by - 6 + y, 5, 1); g.fillStyle = '#e6cf98'; g.fillRect(x - 1, by - 4 + y, 1, 1); g.fillRect(x + 1, by - 4 + y, 1, 1); }
+  }
 }

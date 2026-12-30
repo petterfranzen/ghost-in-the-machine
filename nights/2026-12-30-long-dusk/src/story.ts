@@ -1,16 +1,17 @@
 // Every word in the game. There are few, and most of them have to be asked for.
 
 import { step } from './lead.ts';
-import { closest, findCup, inHall, isLit, walkFrom } from './rules.ts';
-import { HALL, PLACES, PLACE_ORDER, SNAIL } from './places.ts';
+import { flood } from './plan.ts';
+import { closest, findCup, inHall, isLit, key, same, walkFrom } from './rules.ts';
+import { BALES, HALL, PLACES, PLACE_ORDER, SNAIL, VALLEY_STEPS } from './places.ts';
 import type { PlaceId, XY } from './places.ts';
 import type { State } from './rules.ts';
 
-export type Who = 'orrel' | 'mirren' | 'tansy';
+export type Who = 'orrel' | 'mirren' | 'tansy' | 'other';
 
 // ---------------------------------------------------------------- the hints
 
-const IN: Record<PlaceId, string> = { clearing: 'in the clearing', mill: 'at the mill', underroot: 'in Underroot' };
+const IN: Record<PlaceId, string> = { clearing: 'in the clearing', mill: 'at the mill', underroot: 'in Underroot', valley: 'in the valley' };
 
 /** Where the lights you have put down are waiting. */
 export function lightsOut(s: State): string {
@@ -73,9 +74,29 @@ export function goal(s: State, been: readonly string[]): string[] {
     if (s.lantern < 3 && s.lit.length > 1) return ['The ledge above the clearing. Bring three lights.', `You carry ${['none', 'one', 'two'][s.lantern]}.`, lightsOut(s)].filter(Boolean);
     return ['There is a stone on the ledge, above the clearing.', f.wheel ? 'A flat stone shows in the pond now, below the cliff.' : 'The root has grown into the pond, below the cliff.', 'You can hop from there.'];
   }
+  if (!f.end) return valleyHints(s, been);
   if (!f.ladder) return ['The ledge has a rope ladder.', 'It is rolled up at the right end of the ledge.'];
-  if (s.carvings.length < 6) return [`Carvings: ${s.carvings.length} of 6. Stand still, and see where the moths go.`, carvingsLeft(s), firstStep(s)].filter(Boolean);
+  if (s.carvings.length < 8) return [`Carvings: ${s.carvings.length} of 8. Stand still, and see where the moths go.`, carvingsLeft(s), firstStep(s)].filter(Boolean);
   return ['You found them all.', 'The way on is still being written.'];
+}
+
+/** The valley is a crossing at a time: past the gate, over the pond, up to the top. */
+function valleyHints(s: State, been: readonly string[]): string[] {
+  if (s.place !== 'valley') {
+    return been.includes('valley') ? ['Go back to the valley.', 'The way down starts on the ledge above the clearing.']
+      : ['Somebody is out there. Go after them.', 'There is a way down behind the ledge, at the left end.'];
+  }
+  const over = (at: XY): boolean => flood(s).has(key(at));
+  if (!over(VALLEY_STEPS[0]!)) {
+    if (same(s.bales[0]!, BALES[0]!)) return ['Somebody big sleeps in the gap.', 'Bales don\u2019t like light. They walk where it is dark.', 'A lit stone gives the tall stone beside it a long shadow.'];
+    return ['The gap is free, and the brook is three wide.', 'Your light can come out of the stone again.'];
+  }
+  if (!over(VALLEY_STEPS[1]!)) {
+    if (same(s.bales[1]!, BALES[1]!)) return ['There is a Bale in the pond. Its back is dry.', 'It lies too near this side to help you over.', 'Which shadow would fall on it?'];
+    return ['You can land on a Bale\u2019s back.', 'It has come up the pond. The two stones there throw shadows sideways.', 'Look where each shadow ends, and what you could hop to from there.'];
+  }
+  if (!over(VALLEY_STEPS[2]!)) return ['The way up is at the top left. The Bale could be your last step there.', 'It goes to the end of a shadow, and the next shadow has to find it there.', 'You can light the stone on the islet too, and come back.'];
+  return ['They are waiting at the top.', 'Go and sit with them.'];
 }
 
 // -------------------------------------------------------------- the people
@@ -91,6 +112,7 @@ export function talk(who: Who, s: State, met: boolean): string[] {
     if (f.barefoot) return ['No shoes. Good.'];
     return ['Mm. Slowly.'];
   }
+  if (who === 'other') return f.end ? ['Rest first.', 'Then the rope.'] : [];
   if (who === 'mirren') {
     if (f.wheel) return met ? ['Here. Still warm.'] : ['Listen to it!'];
     if (f.root) return ['Bread can wait.'];
@@ -106,6 +128,9 @@ export function talk(who: Who, s: State, met: boolean): string[] {
 }
 
 export const ORREL_WAKES = ['Is it morning?', 'No? Then keep it, little one.'];
+
+/** At the top of the valley: first to you, then to the small ones who come out of the grass. */
+export const TOGETHER = ['You came.', 'Oh. Hello.'];
 
 export const GIFT = {
   ask: 'Only one of them can have a light. This one?',
@@ -127,6 +152,13 @@ export const CARVINGS: string[] = [
   'Somebody in a hood sits by a small bed. The lantern is shut.',
   'The sun, halfway down, with a rope round it and many hands on the rope.',
   'Two hooded figures, facing each other. One lantern is full and one is empty.',
+  'A lit stone throws a long shadow, and somebody big and shaggy walks in it.',
+  'Somebody in a hood shuts their lantern. Small ones with bright eyes sit all around.',
+];
+/** The view from the top of the valley. */
+export const TOP: string[] = [
+  'You sit side by side in the grass, and the small ones sit with you.',
+  'Far off, the sun lies on the edge of the world. A rope goes round it, and tiny people hold both ends.',
 ];
 export const VALLEY: string[] = [
   'From the ledge you can see over the trees. All the stones out there are dark.',
@@ -147,7 +179,15 @@ export const TOLD = {
   either: 'A picture: one light, between the mill wheel and Tansy\u2019s root. Whichever you give it to will keep it.',
   gaveWheel: 'You gave your light to the mill wheel.',
   gaveRoot: 'You gave your light to Tansy\u2019s root.',
-  all: 'You have found all six. Six small lights circle your lantern.',
+  bale: 'Something big and shaggy lies in the way, eyes shut. It does not walk where it is light.',
+  baleWalks: 'The tall stone throws a long shadow. Something big and shaggy gets up, walks to the end of it, and lies down.',
+  shadow: 'The tall stone beside it throws a long shadow.',
+  ahead: 'Somebody in a hood hurries on ahead, with a lantern full of light. The big shaggy one in the grass shuffles away from it, into the gap.',
+  other: 'The other one with a lantern sits alone at the top. All around, small eyes keep away from the light.',
+  other2: 'They sit beside you. Their lantern is shut, and the small ones stay close.',
+  edge: 'Behind the ledge, at the left end, a way leads down the other side.',
+  together: 'You sit down. They shut their lantern. It gets dark and soft, and the small ones come out of the grass.',
+  all: 'You have found all eight. Eight small lights circle your lantern.',
   over: 'It hovers over the water.',
   bump: 'It walked into the pillar and stayed behind.',
   ring: 'You stand on your ring.',

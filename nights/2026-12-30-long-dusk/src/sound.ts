@@ -17,6 +17,7 @@ const HUM: Record<PlaceId, number[]> = {
   clearing: [110, 165.4, 220, 277.2, 329.6, 440],
   mill: [123.5, 185.6, 246.9, 293.7, 370, 493.9],
   underroot: [82.4, 123.9, 164.8, 207.7, 246.9, 329.6],
+  valley: [92.5, 138.9, 220, 277.2, 370, 554.4],
 };
 
 export function sound(want: boolean, place: PlaceId): void {
@@ -94,8 +95,12 @@ export const blip = {
   take: () => run([5, 2, 0], 0.07, 0.7, 0.045),
   caught: (n = 1) => run(LIGHTS.slice(0, Math.max(1, n)), 0.1, 1.5),
   bump: () => { note(98, 0, 0.16, 0.05); note(147, 0.03, 0.1, 0.02); },
-  talk: (who: string) => note(who === 'orrel' ? 110 : who === 'tansy' ? 554.4 : 293.7, 0, 0.14, 0.03),
+  talk: (who: string) => note(who === 'orrel' ? 110 : who === 'tansy' ? 554.4 : who === 'other' ? 370 : 293.7, 0, 0.14, 0.03),
   carving: (n = 1) => run([4, 3, ...LIGHTS.slice(0, Math.max(0, n - 2))], 0.14, 1),
+  /** One of the small ones, out of the grass. */
+  little: (n: number) => note(740 * [1, 1.125, 1.25, 1.5, 1.25, 1.667, 2][n % 7]!, 0, 0.12, 0.018),
+  /** A Bale getting up, step by step, and settling down again. */
+  bale: () => { note(92.5, 0, 0.5, 0.05); note(110, 0.35, 0.3, 0.03); note(82.4, 0.8, 0.9, 0.045); },
   no: () => note(165, 0, 0.22, 0.03),
   great: () => run([0, 2, 3, 5, 7, 8], 0.14, 2.2),
 };
