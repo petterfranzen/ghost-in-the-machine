@@ -3,6 +3,7 @@
 
 import {
   AIMS, CROWD, EARLY_BASE, EARLY_PER, EVOLUTIONS, EARLY_SECONDS, EVOLVE_AT, FIRST_SECONDS, LAMP_REACH, LEG_SECONDS, MACHINES, MAX_LEVEL, START_BRASS, WAGONS, cellCentre, gapAfter, legGapAfter,
+  HEAVY_AFTER, HEAVY_SAY,
 } from './config.ts';
 import { fieldOf } from './field.ts';
 import { credit } from './gave.ts';
@@ -452,7 +453,7 @@ export function sendWave(state: GameState, byItself = false): boolean {
   let said = `Wave ${state.wave}: ${spawns.length} wagons on the way.${bonus > 0 ? ` ${bonus - stake} brass for sending it early${stake > 0 ? `, ${stake} more if no wagon gets through before it is cleared` : ''}.` : ''}`;
   if (rules.head > 0 && (state.head > 0 || had > 0)) said += state.head > 0 ? ` Head of steam: ${Math.round(rules.head * state.head * 100)}% faster.` : ' Head of steam starts again from zero.';
   news(state, said);
-  const sign = state.leg?.signs?.[state.wave];
+  const sign = state.leg ? state.leg.signs?.[state.wave] : state.wave === HEAVY_AFTER ? HEAVY_SAY : undefined;
   if (sign) {
     state.waiting.sign = sign;
     state.nextWaiting = Math.max(state.nextWaiting, state.elapsed + READING_TIME);

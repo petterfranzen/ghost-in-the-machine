@@ -2,7 +2,7 @@
 // fall, caps go off, the sheds take what gets through, and a cleared wave pays.
 
 import {
-  BUFFER, ENDLESS_HP, MACHINE_ORDER, MEND_RATE, MEND_REACH, OIL_REACH, POINTS, POWDER_REACH, POWDER_SHARE, SHELTERED, SHELTER_REACH, STRAW_HITS, GHOSTLY, WAGONS, WAVE_BONUS_BASE, WAVE_BONUS_PER, WAVE_BONUS_SINGLE, cellCentre, hpMulForWave,
+  BUFFER, ENDLESS_HP, heavyFor, MACHINE_ORDER, MEND_RATE, MEND_REACH, OIL_REACH, POINTS, POWDER_REACH, POWDER_SHARE, SHELTERED, SHELTER_REACH, STRAW_HITS, GHOSTLY, WAGONS, WAVE_BONUS_BASE, WAVE_BONUS_PER, WAVE_BONUS_SINGLE, cellCentre, hpMulForWave,
 } from './config.ts';
 import { TILE, fieldOf } from './field.ts';
 import { credit, creditBlow, creditOwn, tickNames } from './gave.ts';
@@ -382,8 +382,11 @@ function land(state: GameState, s: Shot): void {
   else shoeLands(state, w, s);
 }
 
+/** How much of a derail, a brake or powder still works on this wagon. All of it in a shift. */
+const grips = (state: GameState, w: Wagon): number => (state.leg ? 1 : heavyFor(w.wave));
+
 const shareOfWhole = (state: GameState, w: Wagon, share: number, by: number): number =>
-  hurt(state, w, w.maxHp * share * (w.key === 'loco' ? LOCO_BITE : 1), by);
+  hurt(state, w, w.maxHp * share * grips(state, w) * (w.key === 'loco' ? LOCO_BITE : 1), by);
 
 function shoeLands(state: GameState, w: Wagon, s: Shot): void {
   const { rules } = state;
@@ -472,7 +475,7 @@ function strike(state: GameState, m: Machine, target: Wagon): void {
   const q = spot(state, target);
   const caps = state.rules.capped > 0 && m.key === 'shoe' && m.turns % 3 === 0 ? partner(state, m, 'capped') : undefined;
   if (stats.hold) {
-    target.heldUntil = state.elapsed + stats.hold;
+    target.heldUntil = state.elapsed + stats.hold * grips(state, target);
     target.heldBy.push(m.id);
     blow(state, target, stats.dmg, m.id);
     mark(state, 'spark', q.x, q.y);
@@ -517,7 +520,7 @@ function brakeWagons(state: GameState, m: Machine, stats: Stats, dt: number): vo
   }
   for (const w of near) {
     if (w.key === 'mail') continue;
-    const grip = w.oiled && m.spec !== 'sand' ? rules.grip : 1;
+    const grip = (w.oiled && m.spec !== 'sand' ? rules.grip : 1) * grips(state, w);
     if (grip === 0) continue;
     const full = 1 - (1 - (stats.slow ?? 1)) * grip;
     const slow = w.key === 'loco' && !rules.vice ? (1 + full) / 2 : full;
@@ -634,7 +637,7 @@ function wreck(state: GameState, w: Wagon): void {
   // What it was carrying rolls off either end and runs.
   for (let i = 0; i < spec.carries; i += 1) roll(state, 'skate', w.wave, { route: w.route, dist: w.dist + 0.36 - i * 0.72 }, false);
   if (rules.chain > 0 && w.last === 'bang') bang(state, at, { range: 0, rate: 0, dmg: w.maxHp * rules.chain, splash: CHAIN_REACH }, w.by, 0, true);
-  if (w.key === 'powder') bang(state, at, { range: 0, rate: 0, dmg: w.maxHp * POWDER_SHARE, splash: POWDER_REACH }, w.by, 0, true);
+  if (w.key === 'powder') bang(state, at, { range: 0, rate: 0, dmg: w.maxHp * POWDER_SHARE * grips(state, w), splash: POWDER_REACH }, w.by, 0, true);
   if (w.golden) news(state, `Brass skate wrecked: ${brass} brass.`);
 }
 

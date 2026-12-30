@@ -78,7 +78,8 @@ export function payYard(career: Career, state: GameState): { held: number; lost:
   return { held: bank(career, held), lost: bank(career, lost) };
 }
 
-/** Yards of a shift from before they were paid for one at a time. */
+/** Yards of a shift from before they were paid for one at a time. One from when there were six
+ *  can be owed for more yards than now lie behind it: `paid` is below zero then. */
 export function payOwed(career: Career, shift: Shift): boolean {
   const owed = shift.leg - shift.paid;
   if (owed <= 0) return false;
@@ -93,6 +94,17 @@ export function payWin(career: Career, grade: number): number {
   if (career.firsts.includes(grade)) return 0;
   career.firsts = [...career.firsts, grade];
   return PAYS.firstWin;
+}
+
+/** The career as another tab has just left it, with nothing less in it than here: all of these
+ *  only ever grow. What stands in the frame is whatever was put there last. */
+export function noLess(saved: Career, mine: Career): Career {
+  const most = (key: 'shifts' | 'wins' | 'furthest' | 'yards' | 'tallies'): number => Math.max(saved[key], mine[key]);
+  const opened = Math.max(saved.opened ?? 0, mine.opened ?? 0);
+  return {
+    ...saved, shifts: most('shifts'), wins: most('wins'), furthest: most('furthest'), yards: most('yards'), tallies: most('tallies'),
+    firsts: [...new Set([...saved.firsts, ...mine.firsts])], ...(opened > 0 ? { opened } : {}),
+  };
 }
 
 /** The levers in a save. One without `notches` is from when a throw was the whole lever. */
@@ -174,7 +186,7 @@ export function readShift(text: string | null): Shift | null {
     learned: { shoe: amount(learnedIn.shoe), crane: amount(learnedIn.crane), brake: amount(learnedIn.brake), caps: amount(learnedIn.caps) },
     habits: words(got.habits).filter((k) => known(CREW_HABITS, k)),
     used: MACHINE_ORDER.filter((k) => words(got.used).includes(k)),
-    offer: [], rerolls: count(got.rerolls, REROLLS + 1), more: got.more === undefined && got.stage === 'choose' ? TICKETS - 1 : count(got.more, TICKETS - 1), paid: Math.max(0, leg - at + count(got.paid, at)), passed: words(got.passed).filter((k) => known(UPGRADES, k)), waves: count(got.waves, 1000), clean: count(got.clean, LEGS.length), worn: 0,
+    offer: [], rerolls: count(got.rerolls, REROLLS + 1), more: got.more === undefined && got.stage === 'choose' ? TICKETS - 1 : count(got.more, TICKETS - 1), paid: leg - at + count(got.paid, at), passed: words(got.passed).filter((k) => known(UPGRADES, k)), waves: count(got.waves, 1000), clean: count(got.clean, LEGS.length), worn: 0,
   };
   shift.rerolls = Math.min(shift.rerolls, REROLLS + rulesFor(shift).deals);
   if (shift.grade > 0) shift.worn = count(got.worn, WORST);

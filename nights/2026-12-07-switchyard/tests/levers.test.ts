@@ -9,11 +9,15 @@ import { choose, tapCell } from '../src/input.ts';
 import { FRAME, LEVERS, LEVER_ORDER, LINES, PAYS, WHOLE, inNotches, leversOf, lockedBy, met, nextNotch, notchesOf, oldTallies, putBack, spent, talliesFor, throwLever, trueLevers, withinReach } from '../src/levers.ts';
 import { PLATES } from '../src/pictures.ts';
 import { linksAt, linksOf, reachOf, standing } from '../src/pairs.ts';
-import { bank, keepOnly, payOwed, payWin, payYard, purse, readCareer, readShift, throwNow, toldOf, writeCareer, writeShift } from '../src/save.ts';
+import { bank, noLess, keepOnly, payOwed, payWin, payYard, purse, readCareer, readShift, throwNow, toldOf, writeCareer, writeShift } from '../src/save.ts';
 import { addLever, closeLeg, heldBack, mayOffer, newShift, openLeg, paidFor, rulesFor } from '../src/shift.ts';
+import { GRADES } from '../src/grades.ts';
+import type { Career } from '../src/save.ts';
+import type { Shift } from '../src/shift.ts';
+import { YARD_ORDER } from '../src/yards.ts';
 import { HEAD_MOST, VETERAN } from '../src/rules.ts';
 import { build, canSend, news, nextWave, sayWaiting, sendWave } from '../src/state.ts';
-import { UPGRADES } from '../src/upgrades.ts';
+import { UPGRADES, UPGRADE_ORDER } from '../src/upgrades.ts';
 import { step } from '../src/update.ts';
 
 const ALL = 999;
@@ -179,6 +183,44 @@ test('a shift saved before yards were paid one by one is paid what it is owed, o
   assert.ok(payOwed(career, old));
   assert.ok(!payOwed(career, old));
   assert.deepEqual([career.yards, career.tallies], [3, oldTallies(3)]);
+});
+
+test('a shift from when there were six yards is paid for every yard it held, once, in each grade', () => {
+  const order = ['hairpin', ...YARD_ORDER.filter((y) => y !== 'hairpin')];
+  assert.equal(order.length, 6);
+  for (let grade = 0; grade < GRADES.length; grade += 1) for (let leg = 0; leg < 6; leg += 1) for (const before of [0, 1, 5, 18, 35]) for (const stage of ['yard', 'choose'] as const) {
+    if (stage === 'choose' && leg === 0) continue; // there is no ticket to choose before the first yard is held
+    const at = `yard ${leg + 1}, ${before} before, grade ${grade}, ${stage}`;
+    const { more: _more, paid: _paid, ...old } = newShift('six');
+    // One ticket for each yard held, as it was then, and the last still to be chosen.
+    const plain = UPGRADE_ORDER.filter((k) => !UPGRADES[k].needs && !UPGRADES[k].not);
+    const picks = plain.slice(0, stage === 'choose' ? leg - 1 : leg);
+    const offer = stage === 'choose' ? plain.slice(leg, leg + 3) : [];
+    let shift = readShift(writeShift({ ...old, order, leg, grade, stage, picks, offer } as Shift));
+    assert.ok(shift, at);
+    assert.equal(shift.grade, grade, at);
+    let career = readCareer(JSON.stringify({ v: 1, shifts: 9, wins: 0, furthest: 3, yards: before, levers: [] }));
+    assert.equal(payOwed(career, shift), leg > 0, at);
+    assert.equal(career.yards, before + leg, at);
+    assert.ok(career.tallies >= oldTallies(before + leg), `${at}: ${career.tallies}`);
+    career = readCareer(writeCareer(career));
+    shift = readShift(writeShift(shift));
+    assert.ok(shift && !payOwed(career, shift), at);
+    assert.equal(career.yards, before + leg, at);
+  }
+});
+
+test('what two tabs have earned is never less than either had, whichever writes last', () => {
+  const some = (o: Partial<Career>): Career => ({ ...readCareer(null), ...o });
+  const one = some({ shifts: 2, wins: 1, furthest: 48, yards: 7, tallies: 9, firsts: [0], levers: ['whistle'], opened: 1 });
+  const two = some({ shifts: 3, furthest: 20, yards: 5, tallies: 12, firsts: [1] });
+  for (const [saved, mine] of [[one, two], [two, one]]) {
+    const both = noLess(saved, mine);
+    assert.deepEqual([both.shifts, both.wins, both.furthest, both.yards, both.tallies, both.opened], [3, 1, 48, 7, 12, 1]);
+    assert.deepEqual([...both.firsts].sort(), [0, 1]);
+    assert.deepEqual(both.levers, saved.levers, 'the frame is as it was left last');
+    assert.deepEqual(noLess(both, mine), both);
+  }
 });
 
 test('closing a yard marks it paid, and a lost one pays for its waves', () => {

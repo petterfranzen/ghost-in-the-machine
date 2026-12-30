@@ -8,6 +8,13 @@ export const GRID = { cols: 7, rows: 11, tile: 60 } as const;
 export const START_BRASS = 180;
 /** Endless: how strong wagons are next to the long count. */
 export const ENDLESS_HP = 0.9;
+/** Endless has to end. A derail and powder take a share of a wagon's strength and a brake a share
+ *  of its speed, so stronger wagons alone never beat a full yard. After this wave each of them does
+ *  this much of what it did the wave before. */
+export const HEAVY_AFTER = 25;
+export const HEAVY_STEP = 0.75;
+export const HEAVY_SAY = `From wave ${HEAVY_AFTER + 1} the wagons get heavier every wave. Brakes, clasps, derails and powder work less and less on them.`;
+export const heavyFor = (wave: number): number => HEAVY_STEP ** Math.max(0, wave - HEAVY_AFTER);
 export const SHED_CONDITION = 100;
 export const MAX_LEVEL = 4;
 /** A machine picks what to become when it reaches this mark. */

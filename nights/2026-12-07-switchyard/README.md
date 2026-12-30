@@ -70,6 +70,7 @@ gesture turns it on, nothing in a hidden tab, and the choice is remembered.
 node tools/sound-check.mjs   # needs Playwright and a Chromium
 node tools/send-check.mjs    # the Send button on phones, same needs
 node tools/endless-check.mjs # yards open in Endless, old saves, past wave 12, same needs
+node tools/tabs-check.mjs    # the game in two tabs: neither takes tokens, levers, open yards or a best from the other, same needs
 node tools/pause-check.mjs   # the yard holds behind the Ledger and the Depot, same needs
 node tools/shift-check.mjs   # a yard, a ticket, a reload, the lever frame and the harder shifts, same needs
 node tools/taps-check.mjs    # a double tap that closes a page, Send as it settles, keyboard focus, and random taps that must never buy unasked, same needs
@@ -156,6 +157,10 @@ can be left on wave 7 and picked up on wave 7. The yard then waits, paused, unti
 (`src/yardsave.ts`). If that part of the save is damaged, only the yard starts over. A shift that ends stays in
 the count of shifts, wins and furthest. A save that is damaged or from another version is
 dropped, never repaired by guessing, and your bests in Endless are kept apart from it.
+
+The game can be open in two tabs. The one you played last has the shift. The other notices, goes back to the
+Depot, says so, and carries on from there. Tokens, first wins, open yards and bests are read again before each
+write and only ever grow; the lever frame is as you left it last (`catchUp` in `src/main.ts`, `noLess` in `src/save.ts`).
 
 ### Harder shifts
 
@@ -364,6 +369,12 @@ In Endless the first three waves are always the same kind. After that the seed g
 a theme, and the page shows it before it comes. From wave 8 a wave brings a second
 kind of trouble as well, and from wave 12 its bunches come in pairs (from wave 5 where
 there are two ways down), so one good answer stops being enough.
+
+From wave 26 in Endless the wagons get heavier: brakes, clasps, derails and powder do three quarters
+of what they did the wave before (`HEAVY_STEP` in `src/config.ts`). They work by share, not by
+strength, so without this a full yard could hold for hours however strong the wagons grew. The game says so
+once, in wave 25. A yard with the best machine on every square, and no price on any, now falls
+after 9 to 33 minutes, between waves 27 and 49 (six yards, simulated).
 
 ## How it was built
 
@@ -644,7 +655,8 @@ the yard's idea is no longer cut. And some words got simpler: you defend a yard,
 the harder turns are the Late, Night and Frost shift (the lever of that name is now Night repairs).
 
 At 2x the minutes halve. A yard pays two tokens, or one if you lose it after six waves, so
-the levers come at about the same pace. A shift saved before this carries on: the yards past the fourth are left out.
+the levers come at about the same pace. A shift saved before this carries on: the yards past the fourth are left out,
+but every yard it had already defended is paid for.
 
 **30 Dec 2026 — time to upgrade, Endless and rare wagons.** The owner chose twelve waves, because "5 is not enough
 time to upgrade towers", and asked for an endless mode "with some more rare trains at later levels". So brass
