@@ -46,7 +46,9 @@ other Lantern, who got there long before you and sat down.
 or to the root that was Underroot's night-light. Either opens a different way up
 to the ledge, and you see it happen. Give it to the root and the small doors sleep.
 Give it to the wheel and Mirren can bake. The place looks and sounds different
-afterwards. There is no right answer and no wrong one.
+afterwards. In the valley you meet it
+again, as a step in the big pond: a flat stone or the root, in the same place, worth the
+same. There is no right answer and no wrong one.
 
 **What light does in the valley.** A light left next to a tall stone throws a shadow, and
 the Bales follow it. So you don't only choose where a light stays, but also who goes where

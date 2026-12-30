@@ -53,8 +53,11 @@ small stone and the tall one throws a long shadow. The Bales, big shy grass-eate
 like the shade. One that stands in it walks to its far end, and stays there when you take
 the light back. On land a Bale is in the way. In still water its back is a step. The first
 one stands in a gap and shows you this, one pond needs its Bale moved around a corner,
-and the big pond needs one Bale moved five times, each from where the last shadow left it. If you finished the game before the valley was there, your walk
-carries on: go up to the ledge and over the edge.
+and the big pond needs one Bale moved five times, each from where the last shadow left it.
+What you gave a light to has reached the big pond too: the wheel has drawn the water down
+to a flat stone, or the root has grown out of the cliff. Both are the same step on the way
+up. If you finished the game before the valley was there, your walk carries on: go up to
+the ledge and over the edge.
 
 For the carvings, the map shows how many each place holds and how many you've seen.
 Stand still for a while and moths gather and drift the way to go. They only lead to what
@@ -96,6 +99,6 @@ node tests/luck.mjs                   # how far tapping at random gets you with 
 The `.mjs` tests need Playwright and a Chromium. Add `calm` last to play
 with reduced motion. The solver looks past the endings too. It finds 14,322 states, 2,104
 of them in the valley, no dead end, and all eight carvings within reach from every one of
-them. It also follows the moths from each state, 28,725 with the places they pass, to see
+them. It also follows the moths from each state, 28,703 with the places they pass, to see
 that every step can be done. The shortest way to the ledge is 18 moves with the root and 20
-with the wheel. The valley takes 18 more.
+with the wheel. The valley takes 17 more with either.

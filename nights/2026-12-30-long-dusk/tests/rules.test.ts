@@ -291,6 +291,26 @@ test('the top of the valley can be reached with either choice', () => {
   assert.ok(r.first.end! > r.first.seen!);
 });
 
+test('what you gave a light to is a step in the big pond, the same one for both, and it spares you the last walk back', () => {
+  const bales: XY[] = [[19, 33], [16, 22], [10, 7]];
+  const at = (gift: 'wheel' | 'root' | null, lantern: number): State => {
+    const { root: _r, wheel: _w, ...rest } = late('root').flags;
+    return inValley([18, 8], { bales, lantern, lit: lantern === 2 ? ['B'] : [], flags: { ...rest, seen: true, ...(gift ? { [gift]: true } : {}) } });
+  };
+  const top: XY = [10, 4];
+  for (const gift of ['wheel', 'root'] as const) {
+    assert.equal(ground(at(gift, 3), 10, 9), gift === 'wheel' ? 'stone' : 'root');
+    for (const lantern of [2, 3]) {
+      const way = pathTo(walkFrom(at(gift, lantern)), top);
+      assert.ok(way.some((q) => same(q.at, [10, 9])), `${gift}, ${lantern} lights: over the step`);
+    }
+  }
+  assert.deepEqual(pathTo(walkFrom(at('wheel', 3)), top), pathTo(walkFrom(at('root', 3)), top));
+  // Without either, the last light has to come along.
+  assert.equal(pathTo(walkFrom(at(null, 2)), top).length, 0);
+  assert.ok(pathTo(walkFrom(at(null, 3)), top).length > 0);
+});
+
 test('each crossing in the valley has three hints, and none of them names more than one stone', () => {
   for (const [at, bales] of [[[12, 36], undefined], [[12, 28], [[19, 33], [12, 25], [10, 13]]], [[12, 17], [[19, 33], [16, 22], [10, 13]]]] as [XY, XY[] | undefined][]) {
     const s = inValley(at, bales ? { bales } : {});

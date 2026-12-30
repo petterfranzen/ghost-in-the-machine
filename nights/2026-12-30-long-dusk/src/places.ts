@@ -21,6 +21,8 @@ export interface Shift {
   cup?: string;
   /** ...or for good, once this has happened. */
   flag?: string;
+  /** ...or to one thing or another, after what you gave a light to. */
+  by?: Record<string, Ground>;
   off: Ground;
   on: Ground;
 }
@@ -240,7 +242,7 @@ const valley: Place = {
     '#####^^^~~~~~~~~o~...#####',
     '#####^^^~o~~.~~~~iB..#####',
     '#####^^^~~~~~~~~~....#####',
-    '#####^^^~~~~~~~~~....#####',
+    '#####^^^qqw~~~~~~....#####',
     '#####^^^~~~~~o~~~....#####',
     '#####^^^~N.i~~~~~iG..#####',
     '#####...~...~~~~~....#####',
@@ -271,7 +273,12 @@ const valley: Place = {
     '#########......###########',
     '############7#############',
   ],
-  shifts: {},
+  shifts: {
+    // What you gave a light to has reached this far. The wheel has drawn the water
+    // down to a flat stone, and the root comes out of the cliff to the same place.
+    w: { by: { wheel: 'stone', root: 'root' }, off: 'water', on: 'water' },
+    q: { flag: 'root', off: 'water', on: 'root' },
+  },
   cups: [
     { id: 'K', at: [6, 33], name: 'gate stone' },
     { id: 'S', at: [12, 27], name: 'pond stone' },

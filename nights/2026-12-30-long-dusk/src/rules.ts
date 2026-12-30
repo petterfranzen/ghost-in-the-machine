@@ -43,6 +43,7 @@ export function ground(s: State, x: number, y: number): Ground | string {
   if (ch === '6' && !s.flags.seen) return '^';
   const shift = p.shifts[ch];
   if (!shift) return ch;
+  for (const f in shift.by) if (s.flags[f as Flag]) return shift.by[f]!;
   let on = shift.cup ? isLit(s, shift.cup) : !!s.flags[shift.flag as Flag];
   // With the wheel turning, the race runs low and the ford is always dry.
   if (s.place === 'mill' && s.flags.wheel) on = ch === 'c';

@@ -190,7 +190,7 @@
       "#####^^^~~~~~~~~o~...#####",
       "#####^^^~o~~.~~~~iB..#####",
       "#####^^^~~~~~~~~~....#####",
-      "#####^^^~~~~~~~~~....#####",
+      "#####^^^qqw~~~~~~....#####",
       "#####^^^~~~~~o~~~....#####",
       "#####^^^~N.i~~~~~iG..#####",
       "#####...~...~~~~~....#####",
@@ -221,7 +221,12 @@
       "#########......###########",
       "############7#############"
     ],
-    shifts: {},
+    shifts: {
+      // What you gave a light to has reached this far. The wheel has drawn the water
+      // down to a flat stone, and the root comes out of the cliff to the same place.
+      w: { by: { wheel: "stone", root: "root" }, off: "water", on: "water" },
+      q: { flag: "root", off: "water", on: "root" }
+    },
     cups: [
       { id: "K", at: [6, 33], name: "gate stone" },
       { id: "S", at: [12, 27], name: "pond stone" },
@@ -367,6 +372,7 @@
     if (ch === "6" && !s2.flags.seen) return "^";
     const shift = p.shifts[ch];
     if (!shift) return ch;
+    for (const f in shift.by) if (s2.flags[f]) return shift.by[f];
     let on2 = shift.cup ? isLit(s2, shift.cup) : !!s2.flags[shift.flag];
     if (s2.place === "mill" && s2.flags.wheel) on2 = ch === "c";
     return on2 ? shift.on : shift.off;

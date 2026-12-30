@@ -123,9 +123,9 @@ Ori." So it is told almost without words, and nothing is copied from Ori.
 **Next, in order:**
 
 1. Petter plays the first four places: fewer words, a new puzzle in Underroot, a
-   trail to the carvings, and the valley.
-2. The choice between the wheel and the root has to matter in the valley too.
-3. The last place, where the sun is tied, and the choice of whether to let it go
+   trail to the carvings, and the valley, where the choice between the wheel and
+   the root shows again in the big pond.
+2. The last place, where the sun is tied, and the choice of whether to let it go
    down.
 
 **To hold:** every new ability opens something in a place you have already seen,
