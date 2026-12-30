@@ -211,12 +211,14 @@ With **Old hands** a machine that has wrecked 10 wagons in a yard wears a stripe
 
 A lever shows when it works. The first time in a yard, its name goes up in brass where it helped,
 one name at a time. A machine that is hurried along wears two brass chevrons, and a hit made
-harder by a brake next door leaves a brass star. The page after the yard says what up to three
-levers did there, such as "Whistle up 28 brass" or "Coupled up 254 damage". The lever you threw
+harder by a brake next door leaves a brass star. The page after the yard says what one lever did
+there, such as "Coupled up 254 damage", and up to two more behind a tap. The lever you threw
 last is always the first of them, also when it did nothing, and then the page says why: "Sanded
-shoes did nothing: no drag shoe stood beside a brake". `src/gave.ts` does the counting. A lever is
-credited only with what would be missing without it, so what a ticket or a crew adds is never
-counted as the lever's, and when two levers strengthen one blow, each gets its share of the extra.
+shoes did nothing: no drag shoe stood beside a brake". On a small screen the levers for sale are
+a row of names and prices there, so that they are seen together with all three tickets.
+`src/gave.ts` does the counting. A lever is credited only with what would be missing without it,
+so what a ticket or a crew adds is never counted as the lever's, and when two levers strengthen
+one blow, each gets its share of the extra.
 
 ### How strong it is
 
@@ -246,7 +248,7 @@ A full frame around each line, on the Day · Late · Night · Frost turn, 100 sh
 | Frame of 32 tallies | Beginner | Average | Strong |
 | --- | --- | --- | --- |
 | Nothing | 11% · 1% · 0% · 1% | 54% · 30% · 31% · 19% | 86% · 68% · 46% · 32% |
-| Express | 46% · 39% · 26% · 11% | 87% · 85% · 81% · 77% | 96% · 94% · 92% · 92% |
+| Express | 46% · 38% · 26% · 11% | 88% · 85% · 82% · 75% | 97% · 96% · 92% · 91% |
 | Express, no end | 60% · 51% · 35% · 15% | 95% · 92% · 84% · 77% | 98% · 98% · 95% · 96% |
 | Skeleton crew | 87% · 66% · 42% · 25% | 94% · 93% · 88% · 69% | 99% · 97% · 93% · 90% |
 | Skeleton crew, no end | 58% · 33% · 21% · 11% | 88% · 83% · 71% · 58% | 97% · 90% · 89% · 82% |
@@ -547,8 +549,8 @@ says 5 now also says how it gets there. The middle yards still have too little a
 A review then found what matters most in a game that grows: a first throw could lose what an old
 save had thrown, if a shift was under way. It also bought levers it never heard of again, and
 could not see the third ticket on a phone. So the frame is never written from the shift any more, the page
-after a yard always tells of the newest lever, and on a phone the tickets come before the levers
-for sale, with all their words in sight. Four of the old levers got back the strength they had.
+after a yard always tells of the newest lever, and on a phone all three tickets and the levers for
+sale are in sight together. Five of the old levers got back the strength they had.
 
 ## What I would do next
 

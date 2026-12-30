@@ -123,7 +123,7 @@ const LIST: Lever[] = ([
   { key: 'latefare', line: 'express', at: 2, costs: SMALL, sums: [[10], [13], [15]], unit: '+{0} s', needs: ['steam', 'swept'], name: 'Late fare', text: 'You have {0} seconds more to send a wave early.', apply: (r, n) => { r.earlySeconds += n; } },
   { key: 'head', line: 'express', at: 3, costs: DEEP, sums: [[3, 9], [3.5, 10.5], [4, 12]], unit: '+{1}%', needs: ['latefare'], name: 'Head of steam', text: `Each wave in a row sent early makes every machine {0}% faster until the yard ends, {1}% at most. A wave not sent early clears it. ${NO_GAIN}`, apply: (r, n) => { r.head += n / 100; } },
   {
-    key: 'nonstop', line: 'express', at: 3, costs: END, sums: [[10, 18, 3], [14, 20, 4], [17, 22, 5], [20, 24, 5]], from: [0, RUSH_SECONDS, 0], unit: '+{0}%', needs: ['latefare'], name: 'Non-stop', text: `An early wave hurries the machines by {0}% more, and for {1} seconds. ${NO_GAIN}`, but: 'Machines work {2}% slower all the time, in the hurry too.',
+    key: 'nonstop', line: 'express', at: 3, costs: END, sums: [[10, 18, 3], [15, 20, 4], [20, 22, 5], [25, 24, 5]], from: [0, RUSH_SECONDS, 0], unit: '+{0}%', needs: ['latefare'], name: 'Non-stop', text: `An early wave hurries the machines by {0}% more, and for {1} seconds. ${NO_GAIN}`, but: 'Machines work {2}% slower all the time, in the hurry too.',
     apply: (r, n, seconds, slower) => { r.rush += n / 100; r.rushSeconds += seconds; everyKind(r, (k) => { k.rate -= slower / 100; }); },
   },
 

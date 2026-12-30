@@ -2403,6 +2403,30 @@ button:focus-visible,
   line-height: 1.15;
 }
 
+.paid__did[hidden] {
+  display: none;
+}
+
+.paid__tell {
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  font: inherit;
+  line-height: 1.15;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.paid__more {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
 .paid__gift.is-idle b {
   color: inherit;
 }
@@ -3162,25 +3186,6 @@ button:focus-visible,
     flex: 0 1 250px;
   }
 
-  /* What the yard paid stands above the tickets, what it can buy below them. */
-  .between .paid {
-    display: contents;
-  }
-
-  .between .paid__head {
-    padding: 8px 12px 10px;
-    background: var(--panel);
-    border-left: 6px solid var(--brass);
-  }
-
-  .between .paid__list {
-    order: 1;
-  }
-
-  .between .page__foot {
-    order: 2;
-  }
-
   /* The class is a band down the side: a strip across the top costs a ticket its place. */
   .ticket__card {
     grid-template-columns: 112px minmax(0, 1fr);
@@ -3279,10 +3284,6 @@ button:focus-visible,
     padding: 0;
     overflow: hidden;
     clip-path: inset(50%);
-  }
-
-  .between .paid__head {
-    padding: 4px 8px 6px;
   }
 
   .between .paid__sum {
@@ -3498,24 +3499,6 @@ button:focus-visible,
     display: none;
   }
 
-  .between .paid {
-    display: contents;
-  }
-
-  .between .paid__head {
-    padding: 0 0 4px 12px;
-    background: var(--panel);
-    border-left: 6px solid var(--brass);
-  }
-
-  .between .paid__list {
-    order: 1;
-  }
-
-  .between .page__foot {
-    order: 2;
-  }
-
   .ticket__words {
     gap: 2px;
     padding: 6px 14px 8px;
@@ -3584,4 +3567,103 @@ button:focus-visible,
 .frame__text i {
   font-style: normal;
   font-weight: 700;
+}
+
+/* On a small screen what can be bought is a row of names and prices, so that it is seen
+   together with all three tickets. The pictures are in the frame. */
+@media (max-width: 699px), (max-height: 560px) {
+  .between .paid {
+    gap: 5px;
+    padding: 6px 8px 8px 12px;
+  }
+
+  .between .paid__head {
+    gap: 2px 10px;
+  }
+
+  /* The number says it, and what the levers did says more than what the tallies were paid for. */
+  .between .paid__have .discs,
+  .between .paid__why:has(~ .paid__did) {
+    display: none;
+  }
+
+  .between .paid__list {
+    gap: 6px;
+  }
+
+  .between .lever {
+    flex-direction: row;
+    gap: 4px;
+    align-items: center;
+    min-height: 46px;
+    padding: 2px 4px 2px 6px;
+    text-align: left;
+    border-width: 2px;
+  }
+
+  .between .lever.has-notch:not(.is-free) {
+    border-width: 2px;
+  }
+
+  .between .lever :is(.lever__art, .pips),
+  .between .lever > :is(.pips, .lever__short) {
+    display: none;
+  }
+
+  .between .lever__name {
+    flex: 1 1 0;
+    place-items: center start;
+    min-width: 0;
+    padding: 0;
+  }
+
+  .between .lever__mark {
+    position: static;
+    flex: none;
+    order: 1;
+    width: 24px;
+    height: 24px;
+    font-size: 17px;
+    border-width: 0;
+  }
+
+  .between .lever__mark--short {
+    border-width: 2px;
+  }
+}
+
+@media (max-width: 699px) and (orientation: portrait) {
+  .between .page__in {
+    gap: 8px;
+  }
+
+  .between .page__note {
+    display: none;
+  }
+
+  .tickets {
+    gap: 8px;
+  }
+}
+
+@media (max-height: 720px) and (orientation: portrait) {
+  .between .page__in {
+    gap: 6px;
+  }
+
+  .between .paid {
+    padding: 4px 8px 6px 12px;
+  }
+
+  .tickets {
+    gap: 5px;
+  }
+}
+
+@media (max-height: 560px) and (min-width: 700px) {
+  .between .paid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
+    gap: 14px;
+    padding: 2px 8px 2px 12px;
+  }
 }

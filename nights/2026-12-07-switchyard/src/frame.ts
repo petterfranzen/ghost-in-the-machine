@@ -109,6 +109,24 @@ const discs = (n: number, more = 0): HTMLElement => {
   return row;
 };
 
+/** What the levers did in the yard: the first line, and the rest behind a tap, for the tickets need the room. */
+function toldOf(did: Gift[]): HTMLElement[] {
+  const say = (g: Gift, more = ''): HTMLElement => node('span', `paid__gift${g.idle ? ' is-idle' : ''}`, '', node('b', '', g.name), ` ${g.told}`, ...(more ? [' ', node('span', 'paid__more', more)] : []));
+  if (did.length === 1) return [node('p', 'paid__did', '', say(did[0]))];
+  const rest = node('p', 'paid__did paid__rest', '', ...did.slice(1).map((g) => say(g)));
+  rest.id = 'paid-rest';
+  rest.hidden = true;
+  const b = node('button', 'paid__did paid__tell', '', say(did[0], `${did.length - 1} more`));
+  b.type = 'button';
+  b.setAttribute('aria-expanded', 'false');
+  b.addEventListener('click', () => {
+    rest.hidden = !rest.hidden;
+    b.setAttribute('aria-expanded', String(!rest.hidden));
+    (b.querySelector('.paid__more') as HTMLElement).textContent = rest.hidden ? `${did.length - 1} more` : 'Less';
+  });
+  return [b, rest];
+}
+
 /** The block about tallies on the page after a yard, and on the last page of a shift. */
 export function paintPaid(box: HTMLElement, page: Purse, paid: Paid | null, gifts: Gift[], open: (key?: string) => void): void {
   const { levers, purse, tallies } = page;
@@ -135,7 +153,7 @@ export function paintPaid(box: HTMLElement, page: Purse, paid: Paid | null, gift
     b.addEventListener('click', () => open(l.key));
     return b;
   };
-  if (did.length > 0) head.append(node('p', 'paid__did', '', node('span', '', 'In this yard:'), ...did.map((g) => node('span', `paid__gift${g.idle ? ' is-idle' : ''}`, '', node('b', '', g.name), ` ${g.told}`))));
+  if (did.length > 0) head.append(...toldOf(did));
   else if (paid && levers.length > 0) head.append(node('p', 'paid__did', 'Your levers did nothing in this yard.'));
   const row = node('div', 'paid__list', '', ...list.map((l) => one(l, 'free')), ...(short ? [one(short, 'short')] : []));
   row.hidden = row.childElementCount === 0;

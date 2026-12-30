@@ -162,25 +162,27 @@ async function tickets(width, height) {
     await tab.evaluate((shift) => {
       localStorage.setItem('switchyard.career', JSON.stringify({ v: 1, notches: true, shifts: 2, wins: 0, furthest: 14, yards: 7, tallies: 9, firsts: [], levers: ['whistle', 'coupled', 'steam', 'sanded'] }));
       localStorage.setItem('switchyard.shift', JSON.stringify(shift));
-    }, { ...CHOOSING, offer });
+    }, { ...CHOOSING, leg: 5, offer });
     await tab.reload();
     await tab.click('#depot-go');
     hid.push(...await tab.evaluate(() => {
-      const told = document.createElement('p');
-      told.className = 'paid__did';
-      told.innerHTML = '<span>In this yard:</span><span class="paid__gift is-idle"><b>Sanded shoes</b> did nothing: no drag shoe stood beside a brake</span><span class="paid__gift"><b>Coupled up</b> 214 damage</span><span class="paid__gift"><b>Full steam</b> 96 damage</span>';
-      document.querySelector('#between-paid .paid__head').append(told);
+      // As a yard that paid ends: many tallies, and the longest a lever has to say.
+      const head = document.querySelector('#between-paid .paid__head');
+      head.querySelector('.paid__got').innerHTML = `<b class="paid__sum">+1 tally</b><span class="paid__have"><span class="discs">${'<i class="is-on"></i>'.repeat(12)}</span>12 to spend</span>`;
+      head.insertAdjacentHTML('beforeend', '<p class="paid__why">1 for holding the yard.</p><button class="paid__did paid__tell"><span class="paid__gift is-idle"><b>Coupled up</b> did nothing: no two different machines that hit stood side by side <span class="paid__more">2 more</span></span></button>');
       const foot = document.querySelector('#between .page__foot').getBoundingClientRect().top;
-      return [...document.querySelectorAll('#between .ticket')].filter((t) => {
+      const buy = [...document.querySelectorAll('#between .lever')];
+      const low = buy.length === 3 && buy.every((e) => e.getBoundingClientRect().height >= 44 && e.getBoundingClientRect().bottom <= foot && e.querySelector('.lever__name').scrollWidth <= e.querySelector('.lever__name').clientWidth) ? [] : ['the levers to buy'];
+      return [...low, ...[...document.querySelectorAll('#between .ticket')].filter((t) => {
         const card = t.getBoundingClientRect();
         return [...t.querySelectorAll('.ticket__name, .ticket__text, .ticket__but')].some((e) => {
           const r = e.getBoundingClientRect();
           return r.height === 0 || r.top < card.top || r.bottom > Math.min(foot, card.bottom) + 0.5 || parseFloat(getComputedStyle(e).fontSize) < 16;
         });
-      }).map((t) => t.dataset.key);
+      }).map((t) => t.dataset.key)];
     }));
   }
-  pass(hid.length === 0, `${width}x${height}: the words of all ${keys.length} tickets are in sight${hid.length ? `, but not ${hid.join()}` : ''}`);
+  pass(hid.length === 0, `${width}x${height}: the words of all ${keys.length} tickets are in sight, and three levers to buy${hid.length ? `, but not ${hid.join()}` : ''}`);
   await context.close();
 }
 

@@ -163,7 +163,7 @@ Marks: **old** = an existing lever, same key, same effect. **P** = changes how y
 | Late fare (old) | You have 45 seconds to send a wave early, not 30. | 2 | Full steam or Swept platforms | P |
 | Head of steam | Each wave in a row sent early makes every machine 4% faster for the rest of the yard, 12% at most; a wave not sent early clears it. | 3 | Late fare | P Q |
 | Double header | Once a yard, send the next two waves together; the second pays its early brass three times over. | 3 | Late fare | P Q |
-| Non-stop (old, end) | An early wave hurries the machines by 20% more, for 24 seconds. *But at all other times machines work 5% slower.* | 4 | Late fare | P |
+| Non-stop (old, end) | An early wave hurries the machines by 25% more, for 24 seconds. *But at all other times machines work 5% slower.* | 4 | Late fare | P |
 
 ### Skeleton crew: few machines, far apart
 

@@ -48,18 +48,22 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
     await tab.mouse.click(b.x + (46 + 60 * x) * u, b.y + (46 + 60 * y) * u);
     await tab.keyboard.press('Escape');
   };
-  const squares = [['shoe', 3, 1], ['caps', 4, 1], ['shoe', 2, 3], ['crane', 3, 3], ['shoe', 4, 3], ['caps', 2, 1], ['shoe', 3, 5], ['crane', 4, 5], ['caps', 2, 5], ['shoe', 5, 1], ['shoe', 1, 3], ['crane', 2, 7]];
-  await tab.click('#speed');
-  for (let i = 0; i < 60 && await tab.isHidden('#between') && await tab.isHidden('#end'); i += 1) {
-    if (squares.length > 0) {
-      const [next] = squares;
-      const before = await text('#hud-brass');
-      await place(...next);
-      if ((await text('#hud-brass')) !== before) squares.shift();
+  /** Play the open yard until its page comes up. */
+  const play = async () => {
+    const squares = [['shoe', 3, 1], ['caps', 4, 1], ['shoe', 2, 3], ['crane', 3, 3], ['shoe', 4, 3], ['caps', 2, 1], ['shoe', 3, 5], ['crane', 4, 5], ['caps', 2, 5], ['shoe', 5, 1], ['shoe', 1, 3], ['crane', 2, 7]];
+    await tab.click('#speed');
+    for (let i = 0; i < 150 && await tab.isHidden('#between') && await tab.isHidden('#end'); i += 1) {
+      if (squares.length > 0) {
+        const [next] = squares;
+        const before = await text('#hud-brass');
+        await place(...next);
+        if ((await text('#hud-brass')) !== before) squares.shift();
+      }
+      if (await tab.isEnabled('#send') && /When ready/.test(await text('#send-sub'))) await tab.click('#send');
+      await tab.clock.runFor(2500);
     }
-    if (await tab.isEnabled('#send') && /When ready/.test(await text('#send-sub'))) await tab.click('#send');
-    await tab.clock.runFor(2500);
-  }
+  };
+  await play();
   pass(await tab.isVisible('#between'), 'holding it turns to the tickets');
   const earned = (await tab.evaluate(() => JSON.parse(localStorage.getItem('switchyard.career')))).tallies;
   pass(earned >= 1 && /^\+\d tall/.test(await text('#between-paid .paid__sum')) && /Tallies buy levers/.test(await text('#between-paid .paid__why')), `the page says what the yard paid, and what it is for: ${await text('#between-paid .paid__sum')}`);
@@ -95,6 +99,31 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
   pass((await tab.locator('.ticket[aria-checked=true]').count()) === 1, 'an arrow key picks one');
   await tab.keyboard.press('Enter');
   pass((await text('#hud-best')) === '2/6' && await tab.isHidden('#between'), 'Enter takes it, and the next yard opens');
+
+  // A yard played with levers: the page tells of one, the rest and all that is for sale are at hand.
+  if (width === 390) {
+    await tab.evaluate(() => {
+      localStorage.removeItem('switchyard.shift');
+      localStorage.setItem('switchyard.career', JSON.stringify({ v: 1, notches: true, shifts: 2, wins: 0, furthest: 14, yards: 8, tallies: 9, firsts: [], levers: ['whistle', 'coupled', 'sanded'], newest: ['whistle', 'sanded'] }));
+    });
+    await tab.reload();
+    await tab.click('#depot-go');
+    await play();
+    await tab.clock.runFor(600);
+    const tell = tab.locator('#between-paid .paid__tell');
+    const one = (await tab.locator('#between-paid .paid__gift:visible').count()) === 1;
+    const seen = await tab.evaluate(() => {
+      const foot = document.querySelector('#between .page__foot').getBoundingClientRect().top;
+      const all = [...document.querySelectorAll('#between .lever, #between .ticket__words > :last-child')];
+      return all.length === 6 && all.every((e) => e.getBoundingClientRect().bottom <= foot);
+    });
+    pass(one && seen, `after a yard with levers, one line tells of them, and three tickets and three levers are in sight: ${await tell.textContent()}`);
+    const tall = (await tell.boundingBox()).height;
+    await tell.click();
+    const rest = await tab.locator('#between-paid .paid__rest .paid__gift:visible').allTextContents();
+    await tell.click();
+    pass(tall >= 44 && rest.length > 0 && await tab.isHidden('#between-paid .paid__rest'), `a tap shows the rest, and another hides it: ${rest.join('; ')}`);
+  }
 
   // The lever frame, with what a few shifts would have earned.
   await tab.evaluate(() => localStorage.setItem('switchyard.career', JSON.stringify({ v: 1, shifts: 2, wins: 0, furthest: 14, yards: 8, levers: ['tools'] })));
