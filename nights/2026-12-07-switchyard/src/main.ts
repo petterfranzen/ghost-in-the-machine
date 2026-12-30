@@ -652,9 +652,9 @@ function listen(): void {
 function opening({ grade, leg }: Shift): string {
   const { name, idea } = YARDS[state.yard];
   if (grade > 0 && leg === 0) return `${GRADES[grade].name}: ${shortOf(grade)}.`;
-  // One line, so the engine comes first: the board says the sheds, and the first machine placed says the lamp.
-  const warning = engineWord(leg);
-  if (warning) return `${name}.${warning}`;
+  // One line, so only the engine: the page before named the yard, the board says the sheds, and the first machine placed says the lamp.
+  const warning = engineWord(leg, state.yard);
+  if (warning) return warning.trim();
   return `${name}. ${state.rules.lamp > 0 ? 'Your first machine here carries the lamp.' : idea}`;
 }
 

@@ -133,7 +133,7 @@ export function paintChoices(shift: Shift, behind: Behind | null, on: Choices): 
   const aside = document.createElement('span');
   aside.className = 'between__idea';
   aside.textContent = promotion ? '' : ` ${next.idea}`;
-  el('#between-step').replaceChildren(promotion ? `Choose what they are known for${more > 1 ? `. ${more - 1} more to come` : ''}` : `Next: ${next.name}.${engineWord(shift.leg)}${hard ? ` Sheds start at ${shedsAt(shift)}.` : ''}`, aside);
+  el('#between-step').replaceChildren(promotion ? `Choose what they are known for${more > 1 ? `. ${more - 1} more to come` : ''}` : `Next: ${next.name}.${engineWord(shift.leg, shift.order[shift.leg])}${hard ? ` Sheds start at ${shedsAt(shift)}.` : ''}`, aside);
   const list = promotion ? promotion.options.map((h) => habitTicket(promotion, h.key)) : shift.offer.map((k) => upgradeTicket(shift, k));
   const take = el<HTMLButtonElement>('#between-take');
   const reroll = el<HTMLButtonElement>('#between-reroll');

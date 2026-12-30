@@ -8,8 +8,8 @@ import { CREW_HABITS, RANK_AT, habitsFor, rankOf } from '../src/crews.ts';
 import { fieldOf } from '../src/field.ts';
 import { PLAIN, plainRules, statsOf } from '../src/rules.ts';
 import { readCareer, readShift, writeCareer, writeShift } from '../src/save.ts';
-import { LEGS, closeLeg, engineWord, mayOffer, newShift, openLeg, promote, promotions, reroll, rulesFor, suits, take } from '../src/shift.ts';
-import { build, canSend, costOf, dealFor, machineAt, newGame, sendWave } from '../src/state.ts';
+import { LEGS, closeLeg, engineStrength, engineWord, mayOffer, newShift, openLeg, promote, promotions, reroll, rulesFor, suits, take } from '../src/shift.ts';
+import { build, canSend, costOf, dealFor, evolve, machineAt, newGame, sendWave, upgrade } from '../src/state.ts';
 import { UPGRADES, UPGRADE_ORDER } from '../src/upgrades.ts';
 import { step } from '../src/update.ts';
 import { planWave } from '../src/waves.ts';
@@ -17,7 +17,7 @@ import { YARD_ORDER } from '../src/yards.ts';
 import type { Rules } from '../src/rules.ts';
 import type { Shift } from '../src/shift.ts';
 import type { GameState } from '../src/state.ts';
-import type { MachineKey, Wagon, WagonKey } from '../src/types.ts';
+import type { MachineKey, SpecKey, Wagon, WagonKey, YardKey } from '../src/types.ts';
 
 const DT = 1 / 30;
 const has = (...picks: string[]): Rules => {
@@ -328,16 +328,64 @@ test('a yard says at its start how many engines its last wave really brings', ()
     const state = openLeg(shift, { seen: [], habits: {}, run: 1 });
     const brought = Array.from({ length: LEGS[leg].waves }, (_, i) => planWave(dealFor(state, i + 1)).filter((w) => w.key === 'loco').length);
     assert.ok(brought.slice(0, -1).every((n) => n === 0), `yard ${leg + 1}: no engine before the last wave`);
-    const said = /two engines/.test(engineWord(leg)) ? 2 : /an engine/.test(engineWord(leg)) ? 1 : 0;
+    const said = /two engines/.test(engineWord(leg, shift.order[leg])) ? 2 : /an engine/.test(engineWord(leg, shift.order[leg])) ? 1 : 0;
     assert.equal(said, brought[brought.length - 1], `yard ${leg + 1}`);
   }
 });
 
-test('cranes do hit an engine hardest for their brass, as a yard says at its start', () => {
-  const worth = (key: 'shoe' | 'crane' | 'caps', level: 1 | 2): number => {
-    const { cost, up, marks } = MACHINES[key];
-    const { dmg, rate } = marks[level - 1];
-    return ((dmg - WAGONS.loco.armor) * rate) / (level === 1 ? cost : cost + up);
-  };
-  for (const level of [1, 2] as const) assert.ok(worth('crane', level) > 1.3 * Math.max(worth('shoe', level), worth('caps', level)), `mark ${level}`);
+type Form = [MachineKey, SpecKey | null, number];
+const FORMS: Form[] = MACHINE_ORDER.flatMap((key): Form[] => [[key, null, 1], [key, null, 2], ...MACHINES[key].specs.flatMap((s): Form[] => [[key, s, 3], [key, s, 4]])]);
+const PLACES = [[1, 3], [3, 3], [3, 5], [4, 7], [2, 7], [5, 5], [3, 1], [1, 5]];
+
+/** What one machine takes off a yard's own engine as it rolls by alone, for each brass
+ *  it cost, over a handful of places to stand. */
+function perBrass(leg: number, yard: YardKey, [key, spec, level]: Form): number {
+  let [done, spent] = [0, 0];
+  for (const [col, row] of PLACES) {
+    const shift = { ...newShift('engines'), leg };
+    shift.order = shift.order.map((y, i) => (i === leg ? yard : y));
+    const s = openLeg(shift);
+    s.brass = 1e5;
+    if (!build(s, { col, row }, key)) continue;
+    const [m] = s.machines;
+    if (level > 1) assert.ok(upgrade(s, m.id));
+    if (spec) assert.ok(evolve(s, m.id, spec));
+    if (level > 3) assert.ok(upgrade(s, m.id));
+    const { waves } = LEGS[leg];
+    for (let n = 1; n <= waves; n += 1) {
+      assert.ok(sendWave(s));
+      const [train] = s.trains.slice(-1);
+      train.spawns = n < waves ? [] : [{ ...train.spawns.find((x) => x.key === 'loco')!, at: 0 }];
+      step(s, DT);
+    }
+    const [engine] = s.wagons;
+    assert.equal(engine.key, 'loco');
+    assert.equal(engine.maxHp, engineStrength(leg, yard), `${yard} as yard ${leg + 1}: its strength is as reckoned`);
+    for (let t = 0; t < 200 && engine.hp > 0 && s.wagons.includes(engine); t += DT) step(s, DT);
+    done += engine.maxHp - Math.max(0, engine.hp);
+    spent += m.spent;
+  }
+  return done / spent;
+}
+
+test('what a yard names against its engine does hit it hardest, whichever yard it is', () => {
+  for (let leg = 0; leg < LEGS.length; leg += 1) {
+    if (LEGS[leg].engines === 0) continue;
+    for (const yard of YARD_ORDER.slice(1)) {
+      const said = engineWord(leg, yard);
+      const where = `${yard} as yard ${leg + 1}`;
+      const worth = Object.fromEntries(FORMS.map((f) => [`${f[1] ?? f[0]}${f[2]}`, perBrass(leg, yard, f)]));
+      const best = (names: string[]): number => Math.max(...names.map((n) => worth[n]));
+      const others = Object.keys(worth).filter((n) => !/^(crane|ball|derail)/.test(n));
+      assert.match(said, /Drop ball/, where);
+      assert.ok(worth.ball3 > 1.3 * best(others), `${where}: a drop ball beats all but cranes and derails`);
+      assert.equal(best(['grab3', 'grab4']), 0, `${where}: a grab crane does nothing to an engine`);
+      if (/Derail/.test(said)) assert.ok(worth.derail3 >= worth.crane2 && worth.derail3 > 1.3 * best(others), `${where}: a derail is worth more than a yard crane`);
+      else {
+        assert.match(said, /Yard crane/, where);
+        assert.ok(Math.min(worth.crane1, worth.crane2) > 1.3 * best(others), `${where}: a yard crane beats what is not named`);
+        assert.ok(best(['crane1', 'crane2']) > worth.derail3, `${where}: and a derail`);
+      }
+    }
+  }
 });

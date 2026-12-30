@@ -222,8 +222,8 @@ export function build(state: GameState, cell: Cell, key: MachineKey): boolean {
   state.nextId += 1;
   const p = cellCentre(cell.col, cell.row);
   mark(state, 'build', p.x, p.y);
-  if (lampBearer(state) === m) state.hint = `${spec.name} in place. It carries the lamp and lights what is near.`;
-  else state.hint = level > 1 && !apprentice ? `${spec.name} in place. Its crew are foremen, so it starts at mark 2.` : `${spec.name} in place. Tap it to improve, aim or scrap it.`;
+  if (lampBearer(state) === m) state.hint = `${spec.name} in place, with the lamp. Build near it.`;
+  else state.hint = level > 1 && !apprentice ? `${spec.name} in place, at mark 2 thanks to its foremen.` : `${spec.name} in place. Tap it to improve, aim or scrap it.`;
   return true;
 }
 
