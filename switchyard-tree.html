@@ -665,7 +665,7 @@ button:focus-visible,
   cursor: default;
 }
 
-/* The brass for sending early runs down along the button's foot. */
+/* The clock to the next wave runs down along the button's foot. */
 .send__fill {
   position: absolute;
   inset: auto 0 0;
@@ -1062,7 +1062,7 @@ button:focus-visible,
 }
 
 /* A phone held upright: five buttons leave Send little room, and a late wave's
-   number and early bonus must each still fit on one line. */
+   clock and early bonus must each still fit on one line. */
 @media (max-width: 480px) and (orientation: portrait) {
   .foot .send {
     padding: 0;
@@ -3694,7 +3694,7 @@ button:focus-visible,
       <p class="news" id="news" aria-hidden="true"></p>
     </main>
 
-    <p class="hint" id="hint" aria-live="polite">Build on the ballast beside the rails, then send the first wave.</p>
+    <p class="hint" id="hint" aria-live="polite">Build on the ballast beside the rails. The first wave comes once a machine stands.</p>
 
     <aside class="side">
       <section class="palette" id="palette" aria-label="Machines you can build"></section>
@@ -3884,9 +3884,13 @@ button:focus-visible,
   var CROWD = { shoe: 0.2, crane: 0.35, brake: 0.2, caps: 0.2 };
   var WAVE_BONUS_BASE = 14;
   var WAVE_BONUS_PER = 1;
+  var WAVE_BONUS_SINGLE = 5;
   var EARLY_BASE = 8;
   var EARLY_PER = 2.5;
   var EARLY_SECONDS = 30;
+  var gapAfter = (n) => Math.min(8, 2 + n);
+  var FIRST_SECONDS = 15;
+  var OPEN_SECONDS = 25;
   var RUSH_SECONDS = 12;
   var AIMS = {
     first: { label: "First", says: "the wagon furthest along" },
@@ -4577,7 +4581,7 @@ button:focus-visible,
     { key: "swept", line: "express", at: 1, costs: SMALL, sums: [[4], [6], [8]], unit: "+{0}", needs: ["whistle"], name: "Swept platforms", text: "Every wave sent early gives the sheds {0} back.", apply: (r, n) => {
       r.sweep += n;
     } },
-    { key: "latefare", line: "express", at: 2, costs: SMALL, sums: [[10], [13], [15]], unit: "+{0} s", needs: ["steam", "swept"], name: "Late fare", text: "You have {0} seconds more to send a wave early.", apply: (r, n) => {
+    { key: "latefare", line: "express", at: 2, costs: SMALL, sums: [[10], [13], [15]], unit: "+{0} s", needs: ["steam", "swept"], name: "Late fare", text: "The clock to each wave runs {0} seconds longer, and so does the brass for sending early.", apply: (r, n) => {
       r.earlySeconds += n;
     } },
     { key: "head", line: "express", at: 3, costs: DEEP, sums: [[3, 9], [3.5, 10.5], [4, 12]], unit: "+{1}%", needs: ["latefare"], name: "Head of steam", text: `Each wave in a row sent early makes every machine {0}% faster until the yard ends, {1}% at most. A wave not sent early clears it. ${NO_GAIN}`, apply: (r, n) => {
@@ -5080,7 +5084,7 @@ button:focus-visible,
   }
 
   // src/state.ts
-  var OPENING = "Build on the ballast beside the rails, then send the first wave.";
+  var OPENING = "Build on the ballast beside the rails. The first wave comes once a machine stands.";
   function newGame(seed2, run = 0, carried2 = {}) {
     const rules = carried2.rules ?? PLAIN;
     return {
@@ -5100,6 +5104,8 @@ button:focus-visible,
       paused: false,
       trains: [],
       sinceOut: null,
+      emptyAt: null,
+      opens: null,
       wagons: [],
       machines: [],
       shots: [],
@@ -5199,6 +5205,7 @@ button:focus-visible,
     if (!state2.built.includes(key)) state2.built.push(key);
     m.aim = habitOf(state2, m);
     state2.machines.push(m);
+    if (state2.opens === null) state2.opens = { left: FIRST_SECONDS, of: FIRST_SECONDS };
     state2.nextId += 1;
     const p = cellCentre(cell.col, cell.row);
     mark(state2, "build", p.x, p.y);
@@ -5253,10 +5260,27 @@ button:focus-visible,
   var allSent = (state2) => state2.leg !== null && nextWave(state2) > state2.leg.waves;
   var canSend = (state2) => !allSent(state2) && (state2.phase === "rest" || state2.phase === "wave" && state2.sinceOut !== null);
   var nextWave = (state2) => state2.phase === "wave" ? state2.wave + 1 : state2.wave;
-  function earlyBonus(state2, seconds = state2.rules.earlySeconds) {
+  function dueAt(state2, seconds) {
+    if (state2.emptyAt === null) return seconds;
+    return Math.min(seconds, state2.emptyAt + gapAfter(nextWave(state2) - 1) * (seconds / EARLY_SECONDS));
+  }
+  function untilNext(state2) {
+    if (state2.phase === "over" || allSent(state2)) return null;
+    if (state2.sinceOut !== null) return Math.max(0, dueAt(state2, state2.rules.earlySeconds) - state2.sinceOut);
+    if (state2.phase === "rest") return state2.opens && Math.max(0, state2.opens.left);
+    const newest = state2.trains[state2.trains.length - 1];
+    return Math.max(0, (newest.spawns[newest.spawns.length - 1]?.at ?? 0) - newest.time) + state2.rules.earlySeconds;
+  }
+  function earlyShare(state2, seconds = state2.rules.earlySeconds) {
     if (!canSend(state2) || state2.sinceOut === null) return 0;
+    const { sinceOut, emptyAt } = state2;
+    if (emptyAt === null) return Math.max(0, 1 - sinceOut / seconds);
+    const due = dueAt(state2, seconds);
+    return due <= emptyAt ? 0 : Math.max(0, (1 - emptyAt / seconds) * ((due - sinceOut) / (due - emptyAt)));
+  }
+  function earlyBonus(state2, seconds = state2.rules.earlySeconds) {
     const most = (EARLY_BASE + EARLY_PER * (nextWave(state2) + (state2.leg?.grade ?? 0))) * (1 + state2.rules.early);
-    return Math.max(0, Math.ceil(most * (1 - state2.sinceOut / seconds)));
+    return Math.max(0, Math.ceil(most * earlyShare(state2, seconds) - 1e-9));
   }
   var stakeOf = (state2, bonus) => bonus - Math.ceil(bonus * (1 - state2.rules.stake / (1 + state2.rules.early)) - 1e-9);
   var lampBearer = (state2) => state2.rules.lamp > 0 ? state2.machines[0] ?? null : null;
@@ -5271,9 +5295,9 @@ button:focus-visible,
     state2.condition += n;
     credit(state2, lever, n - Math.min(room2, rules.without(lever)[how]), fieldOf(state2.yard).sheds);
   }
-  function sendWave(state2) {
+  function sendWave(state2, byItself = false) {
     if (state2.paused || !canSend(state2)) return false;
-    const bonus = earlyBonus(state2);
+    const bonus = byItself ? 0 : earlyBonus(state2);
     const { rules } = state2;
     const { sheds } = fieldOf(state2.yard);
     if (bonus > 0) {
@@ -5291,8 +5315,9 @@ button:focus-visible,
     state2.brass += bonus - stake;
     state2.tally.early += bonus - stake;
     const spawns = planWave(dealFor(state2, state2.wave), fieldOf(state2.yard).routes.length);
-    state2.trains.push({ n: state2.wave, spawns, next: 0, time: 0, stake });
+    state2.trains.push({ n: state2.wave, spawns, next: 0, time: 0, stake, sent: !byItself });
     state2.sinceOut = null;
+    state2.emptyAt = null;
     state2.phase = "wave";
     state2.hint = `Wave ${state2.wave}: ${spawns.length} wagons on the incline.${bonus > 0 ? ` ${bonus - stake} brass for sending it early${stake > 0 ? `, ${stake} more if no wagon gets through before it is cleared` : ""}.` : ""}`;
     if (rules.head > 0 && (state2.head > 0 || had > 0)) state2.hint += state2.head > 0 ? ` Head of steam: ${Math.round(rules.head * state2.head * 100)}% faster.` : " The head of steam is gone.";
@@ -7240,7 +7265,7 @@ button:focus-visible,
       if (train.next < train.spawns.length || state2.wagons.some((w) => w.wave === train.n)) return;
       state2.trains.shift();
       const { rules, leg } = state2;
-      const bonus = (rules.unpaid ? 0 : WAVE_BONUS_BASE + WAVE_BONUS_PER * (train.n + (leg?.grade ?? 0))) + rules.wavePay + Math.min(rules.interestMax, Math.floor(state2.brass * rules.interest));
+      const bonus = (rules.unpaid ? 0 : WAVE_BONUS_BASE + WAVE_BONUS_PER * (train.n + (leg?.grade ?? 0)) + (leg ? 0 : WAVE_BONUS_SINGLE)) + rules.wavePay + Math.min(rules.interestMax, Math.floor(state2.brass * rules.interest));
       state2.brass += bonus + train.stake;
       state2.tally.early += train.stake;
       state2.tally.cleared = train.n;
@@ -7251,10 +7276,11 @@ button:focus-visible,
         state2.best = train.n;
         state2.tally.record = true;
       }
-      state2.hint = `Wave ${train.n} cleared${bonus > 0 ? `: ${bonus} brass` : ""}.${train.stake > 0 ? ` Nothing got through: ${train.stake} more for sending it early.` : ""}${state2.trains.length === 0 ? " Send the next when you are ready." : ""}`;
+      state2.hint = `Wave ${train.n} cleared${bonus > 0 ? `: ${bonus} brass` : ""}.${train.stake > 0 ? ` Nothing got through: ${train.stake} more for sending it early.` : ""}${state2.trains.length === 0 ? " The next one is on its way." : ""}`;
     }
     state2.wave += 1;
     state2.phase = "rest";
+    state2.emptyAt = state2.sinceOut;
     state2.shots = [];
   }
   function hold(state2) {
@@ -7284,6 +7310,7 @@ button:focus-visible,
     if (state2.phase === "over") return tickTrace(state2, dt);
     state2.elapsed += dt;
     if (state2.sinceOut !== null) state2.sinceOut += dt;
+    else if (state2.phase === "rest" && state2.opens) state2.opens.left -= dt;
     if (state2.phase === "wave") {
       for (const t of state2.trains) release(state2, t, dt);
       const newest = state2.trains[state2.trains.length - 1];
@@ -7299,6 +7326,7 @@ button:focus-visible,
       tickWagons(state2, dt);
       if (!overrun(state2)) clearWaves(state2);
     }
+    if (canSend(state2) && untilNext(state2) === 0) sendWave(state2, true);
     tickNames(state2);
     tickTrace(state2, dt);
   }
@@ -8856,7 +8884,7 @@ button:focus-visible,
       class: 3,
       kind: null,
       pairs: ["strongbox", "fitters"],
-      text: "Sending a wave early pays twice as much, and you have 15 seconds more to do it.",
+      text: "Sending a wave early pays twice as much, and the clock to each wave runs 15 seconds longer.",
       apply: (r) => {
         r.early += 1;
         r.earlySeconds += 15;
@@ -9014,6 +9042,7 @@ button:focus-visible,
       brass: brass + rules.brass
     });
     state2.condition = shedsAt(shift2, rules);
+    if (shift2.leg > 0) state2.opens = { left: OPEN_SECONDS, of: OPEN_SECONDS };
     return state2;
   }
   var isClean = (state2) => state2.condition >= CLEAN;
@@ -10075,7 +10104,7 @@ button:focus-visible,
     /** Waves going out, waves cleared, records, and the sheds filling up. */
     waves(state2, cues) {
       if (state2.trains.length > this.trains) {
-        cues.push({ key: this.trains === 0 ? "wave" : "early", pitch: 1 });
+        cues.push({ key: this.trains > 0 && state2.trains[state2.trains.length - 1].sent ? "early" : "wave", pitch: 1 });
       }
       this.trains = state2.trains.length;
       const record2 = state2.tally.record;
@@ -10444,6 +10473,11 @@ button:focus-visible,
     });
     say(scrapBtn, `Scrap +${scrapValue(m, state.rules)}`);
   }
+  function sendSay(bonus) {
+    const stake = stakeOf(state, bonus);
+    if (stake > 0) return roomy ? `Send now: +${bonus - stake}, +${stake} if none get through` : `+${bonus - stake}, +${stake} if clean`;
+    return bonus > 0 ? `Send now: +${bonus}${roomy ? " brass" : ""}` : "Send now";
+  }
   function paintSend() {
     const can = canSend(state) && !state.paused;
     const ready = can && !settling();
@@ -10451,12 +10485,12 @@ button:focus-visible,
     const bonus = earlyBonus(state);
     if (sendBtn.disabled !== !can) sendBtn.disabled = !can;
     able(sendBtn, ready);
-    say(sendText, state.paused ? "Paused" : can ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
-    const stake = stakeOf(state, bonus);
-    const early = stake > 0 ? roomy ? `+${bonus - stake} now, +${stake} if none through` : `+${bonus - stake}, +${stake} if clean` : bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ""}` : `${left} left`;
-    say(sendSub, state.paused ? "Resume to send" : state.phase === "rest" ? bonus > 0 ? early : "When ready" : can ? early : `${left} left`);
+    const until = untilNext(state);
+    const comes = until === null ? `${allSent(state) ? "Wave" : "Send wave"} ${can || state.paused ? nextWave(state) : state.wave}` : `Wave ${nextWave(state)} in ${Math.ceil(until)} s`;
+    say(sendText, state.paused ? "Paused" : comes);
+    say(sendSub, state.paused ? until === null ? "Resume to go on" : comes : !can ? `${left} left` : until === null ? roomy ? "It waits for your first machine" : "Build first" : sendSay(bonus));
     flag(sendBtn, "send--early", state.phase === "wave" && ready);
-    const share = state.phase === "rest" || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / state.rules.earlySeconds);
+    const share = until === null || !canSend(state) ? 0 : Math.min(1, until / (state.opens && state.sinceOut === null ? state.opens.of : state.rules.earlySeconds));
     const fill = `scaleX(${share.toFixed(3)})`;
     if (sendFill.style.transform !== fill) sendFill.style.transform = fill;
   }
@@ -10695,7 +10729,7 @@ button:focus-visible,
       heading("How the yard works"),
       text(`Every machine improves to mark 2. At mark 3 it becomes one of two things, for good. Mark ${MAX_LEVEL} is the last. Each machine of a kind makes the next one of that kind dearer.`),
       text("Wagons cannot pass each other, so quick ones bunch up behind slow ones. Two brakes on the same rail work no harder than one."),
-      text("Once the last wagon of a wave is on the rails you may send the next. The sooner you do, the more brass it pays."),
+      text("Waves come by themselves. Once the last wagon of a wave is on the rails, the clock to the next one runs, and it runs quicker when the rails are empty. Send the wave before that and it pays brass: the sooner, the more."),
       heading("Machines you build"),
       ledgerRows(machines),
       heading("What rolls down the rails"),
@@ -10708,7 +10742,7 @@ button:focus-visible,
     { text: "Tap a square beside the rails, then a machine. Hold a finger on the yard to see what every machine reaches.", target: "#palette" },
     { text: "Brass pays for machines. You get it for wrecking wagons and clearing waves. Tap a machine to improve it. At mark 3 you choose what it becomes.", target: "#hud-brass" },
     { text: "Most machines can also be told what to go for: a shoe the weakest wagon, a crane the heaviest. Tap one to choose. It matters more each wave.", target: ".yard" },
-    { text: "Send a wave when you are ready. Send the next one before this one is done and it pays extra, if you can hold both.", target: "#send" },
+    { text: "Waves come by themselves, and this says when. The first one waits for your first machine. Tap to send a wave sooner: from the second on, that pays extra.", target: "#send" },
     { text: "The depot is where a shift starts and where you can pick a single yard. A shift waits for you there between yards.", target: "#yards-btn" }
   ];
   var pageUp = () => !depot.hidden || !between.hidden || !end.hidden || !frames.hidden;
@@ -10747,7 +10781,7 @@ button:focus-visible,
     turnTimer = 0;
     if (page && !pageUp()) {
       pausedBefore = state.paused;
-      if (state.phase === "wave") setPaused(true);
+      setPaused(true);
     }
     for (const p of [depot, between, end, frames]) p.hidden = p !== page;
     seal();
@@ -11259,6 +11293,7 @@ button:focus-visible,
     last.t = now;
     if (document.hidden) return void requestAnimationFrame((t) => frame(t, last));
     let speed = fast ? 2 : 1;
+    if (!tour.hidden && state.phase === "rest" && state.sinceOut === null) speed = 0;
     if (hurry(now)) speed = QUICK;
     for (let i = 0; i < speed; i += 1) {
       step(state, dt);
@@ -11286,7 +11321,7 @@ button:focus-visible,
       mixer.clear();
       watch = null;
       engine?.hush();
-      if (state.phase === "wave") {
+      if (state.phase === "wave" || untilNext(state) !== null) {
         heldBySheet = false;
         if (pageUp()) pausedBefore = true;
         setPaused(true);
