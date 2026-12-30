@@ -7,7 +7,7 @@
 import { MACHINE_ORDER, WAGONS, hpMulForWave } from './config.ts';
 import { CREW_HABITS, FOREMAN, habitsFor, rankOf } from './crews.ts';
 import { GRADES, MENDED } from './grades.ts';
-import { LEVERS, PAYS, lockedBy } from './levers.ts';
+import { LEVERS, LEVER_ORDER, PAYS, lockedBy } from './levers.ts';
 import { makeRng } from './rng.ts';
 import { plainRules } from './rules.ts';
 import { newGame } from './state.ts';
@@ -108,7 +108,12 @@ export function newShift(seed: string, first = false, levers: string[] = [], gra
 }
 
 /** Every change the shift has made so far, as the rules a yard plays by. */
-export function rulesFor(shift: Shift): Rules {
+/** All of a shift that its rules come from. */
+type Rebuilt = Pick<Shift, 'grade' | 'levers' | 'picks' | 'habits' | 'learned'>;
+
+/** The rules of the yard the shift is at. What the levers did is told by leaving one out,
+ *  so the shift is kept as it was when the yard opened. */
+export function rulesFor(shift: Rebuilt): Rules {
   const r = plainRules();
   for (const g of GRADES.slice(0, shift.grade + 1)) g.apply?.(r);
   for (const key of shift.levers) {
@@ -120,6 +125,14 @@ export function rulesFor(shift: Shift): Rules {
   for (const key of shift.picks) UPGRADES[key]?.apply(r);
   for (const key of shift.habits) CREW_HABITS[key]?.apply(r);
   for (const kind of MACHINE_ORDER) if (rankOf(shift.learned[kind]) >= FOREMAN) r.kind[kind].headStart = true;
+  const { grade, levers, picks, habits, learned } = shift;
+  const was: Rebuilt = { grade, levers: [...levers], picks: [...picks], habits: [...habits], learned: { ...learned } };
+  const kept = new Map<string, Rules>();
+  r.without = (base) => {
+    const known = kept.get(base) ?? rulesFor({ ...was, levers: was.levers.filter((k) => LEVERS[k]?.base !== base) });
+    kept.set(base, known);
+    return known;
+  };
   return r;
 }
 
@@ -204,10 +217,21 @@ export function heldBack(shift: Shift | null, thrown: string[], key: string, tal
 }
 
 /** Throw a lever while the shift is on. It works from the next yard. */
-export function addLever(shift: Shift, key: string, tallies: number): boolean {
-  if (shift.levers.includes(key) || heldBack(shift, shift.levers, key, tallies)) return false;
+export const addLever = (shift: Shift, key: string, tallies: number): boolean =>
+  !shift.levers.includes(key) && !heldBack(shift, shift.levers, key, tallies) && bring(shift, [...shift.levers, key]);
+
+/** What a shift has when it takes on what stands in the frame. The two can differ: the frame
+ *  could once be changed while a shift was on. The shift gives nothing up for it, so a line's
+ *  end that it already has stands in the way of another, and so does a ticket. */
+export const joined = (shift: Shift, frame: string[]): string[] => LEVER_ORDER.reduce<string[]>((have, k) => (
+  !frame.includes(k) || have.includes(k) || heldBack(shift, have, k, Infinity) ? have : [...have, k]), shift.levers);
+
+/** Take them on. It works from the next yard. False when nothing came of it. */
+export function bring(shift: Shift, frame: string[]): boolean {
+  const levers = joined(shift, frame);
+  if (levers.length === shift.levers.length) return false;
   const before = rulesFor(shift).deals;
-  shift.levers = [...shift.levers, key];
+  shift.levers = levers;
   if (shift.stage !== 'choose') return true;
   shift.rerolls += rulesFor(shift).deals - before;
   // A ticket on the table that is now of no use is changed for another.

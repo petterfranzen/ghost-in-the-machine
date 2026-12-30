@@ -11,11 +11,12 @@ import type { Frame } from './render.ts';
 import { broke, lampSay, nextStats, outlook, preview, record } from './page.ts';
 import { EDGE, aimPicture, logical, machinePicture, wagonPicture, yardMap } from './pictures.ts';
 import { GRADES, TOP_GRADE, shortOf } from './grades.ts';
-import { CAREER_KEY, SHIFT_KEY, openedBy, payOwed, payWin, payYard, purse, readCareer, readShift, writeCareer, writeShift } from './save.ts';
+import { CAREER_KEY, SHIFT_KEY, keepOnly, openedBy, payOwed, payWin, payYard, purse, readCareer, readShift, throwNow, toldOf, writeCareer, writeShift } from './save.ts';
 import { crewList, el, gradeList, kitList, node, paintChoices, paintDepot, paintEnd } from './screens.ts';
 import { leverList, lookAt, paintLines, paintPaid, suggested, swing, swipeLines } from './frame.ts';
-import { throwLever } from './levers.ts';
-import { LEGS, addLever, closeLeg, engineWord, newShift, openLeg, promote, reroll, shedsAt, take } from './shift.ts';
+import { ranWith, report } from './gave.ts';
+import type { Gift } from './gave.ts';
+import { LEGS, closeLeg, engineWord, newShift, openLeg, promote, reroll, shedsAt, take } from './shift.ts';
 import { RANKS, rankOf } from './crews.ts';
 import { isWide } from './view.ts';
 import { allSent, canEvolve, canSend, costOf, earlyBonus, evolve, evolveCost, machineById, newGame, nextRun, nextWave, noRoom, openYard, scrap, scrapValue, sendWave, setAim, stakeOf, statsOf, upgrade, upgradeCostFor, wagonsLeft, wordsOf } from './state.ts';
@@ -129,6 +130,8 @@ let newGrade: number | null = null;
 const gradeNow = (): number => wished ?? openedBy(career);
 /** What the yard that just ended paid, and the win if it was one. */
 let paid: Paid | null = null;
+/** What the levers did in the yard that is over. */
+let did: Gift[] = [];
 /** The page the lever frame was opened from, and goes back to. */
 let frameFrom: HTMLElement | null = null;
 /** What the slip at the head of the board says, for a phone where a machine's panel
@@ -691,6 +694,9 @@ function settle(): void {
   behind = { sheds: state.condition, full: state.rules.sheds };
   // Paid for as the yard closes and written down at once, so a reload can neither lose it nor pay twice.
   paid = { ...payYard(career, state), win: 0 };
+  // Told once, here: a lever thrown on the page that follows had no part in this yard.
+  did = report(state, career.newest ?? []);
+  toldOf(career, (key) => ranWith(state, key));
   closeLeg(shift, state);
   if (shift.stage === 'won') paid.win = payWin(career, shift.grade);
   if (shift.stage === 'choose') writeStore(CAREER_KEY, writeCareer(career));
@@ -729,7 +735,7 @@ function showShift(): void {
     shift, lost: shift.stage === 'lost' ? lossOf(shift) : [], record: furthestYet, opened: newGrade, next: gradeNow(),
     worker: top && top.work > 0 ? { name: `${wordsOf(top).name}, mark ${top.level}`, text: record(top), pic: machinePicture(top.key, 72, top.spec, top.level) } : null,
   });
-  paintPaid(el('#end-paid'), purseNow(), paid, state.tally.gave, (key) => openFrame(end, key));
+  paintPaid(el('#end-paid'), purseNow(), paid, did, (key) => openFrame(end, key));
   turnTo(end);
   el('#end-again').focus();
 }
@@ -745,7 +751,7 @@ function showChoices(): void {
   if (!shift) return;
   const going = shift;
   turnTo(between);
-  paintPaid(el('#between-paid'), purseNow(), paid, state.tally.gave, (key) => openFrame(between, key));
+  paintPaid(el('#between-paid'), purseNow(), paid, did, (key) => openFrame(between, key));
   paintChoices(going, behind, {
     promote: (key) => {
       if (!promote(going, key)) return;
@@ -828,8 +834,8 @@ function goShift(): void {
 
 const goingNow = (): Shift | null => (shift && (shift.stage === 'yard' || shift.stage === 'choose') ? shift : null);
 
-/** The frame as it stands. While a shift is on, that is the shift's own. */
-const purseNow = (): Purse => ({ levers: goingNow()?.levers ?? career.levers, purse: purse(career), tallies: career.tallies, going: goingNow() });
+/** The frame as it stands: always the player's own, also while a shift with other levers is on. */
+const purseNow = (): Purse => ({ levers: career.levers, purse: purse(career), tallies: career.tallies, going: goingNow() });
 
 /** The lever frame, from any of the pages, at one lever if that is what was tapped. */
 function openFrame(from: HTMLElement, key?: string): void {
@@ -842,26 +848,25 @@ function openFrame(from: HTMLElement, key?: string): void {
 }
 
 function paintLevers(): void {
-  const save = (levers: string[]): void => {
-    career = { ...career, levers };
+  const save = (next: typeof career): void => {
+    career = next;
     writeStore(CAREER_KEY, writeCareer(career));
     paintLevers();
   };
   paintLines(purseNow(), {
     add: (key) => {
       const going = goingNow();
-      if (going) {
-        if (!addLever(going, key, purse(career))) return;
-        keepShift();
-      }
+      const next = throwNow(career, going, key);
+      if (!next) return;
+      if (going) keepShift();
       swing(key);
-      save(going ? [...going.levers] : throwLever(career.levers, key, purse(career)));
+      save(next);
       chime('lever');
       el('#frame-lines [data-looking]').focus({ preventScroll: true });
     },
     back: (levers) => {
       chime('clank');
-      save(levers);
+      save(keepOnly(career, levers));
       el('#frame-lines [data-looking]').focus({ preventScroll: true });
     },
   });

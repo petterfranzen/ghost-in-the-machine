@@ -30,16 +30,24 @@ notch already opens the lever after it. What a whole lever costs did not move.
 
 **First notches are bigger.** A tester could not feel a third of a lever, so the first notch now
 gives half or more, and most whole levers do somewhat more than the design says. In the yard a lever's name
-goes up when it first helps, and the page after the yard says what each one did. Five and no more
-lost its extra reach: with it, the lever was worth more than any other.
+goes up when it first helps, and the page after the yard says what they did, the newest lever
+first, also when it did nothing. Five and no more lost its extra reach: with it, the lever was
+worth more than any other.
 
 **The frame shows pictures, not sentences.** Section 6 put every sentence on the page. A blind
 player called that homework. Now a lever is a plate with a picture, a name and a price, and only
 the one you touch is explained, large, in the sheet below.
 
-**Some levers changed strength**, mostly up, since each now costs more. Sandbags has a new effect
-as well: every wagon that gets through costs the sheds 1 less. The strengths in the tables below
+**Some levers changed strength**, mostly up, since each now costs more. No old lever is weaker
+than it was with all its notches, apart from Five and no more and Sandbags, which has a
+new effect: every wagon that gets through costs the sheds 1 less. With the old one, the first wagon
+of each wave stopped, a beginner with a full frame of Signals won 75 late turns in a hundred, not
+52. The strengths in the tables below
 are the design's; `src/levers.ts` has the ones in force.
+
+**A coupling helps one machine.** A brake helps one drag shoe and one crane, and so do rail caps,
+as the design has it; the words now say so. *Long sprags* is called **Long arms**, since a ticket
+and a machine already have beams.
 
 **Old saves.** Every thrown lever stays. A save without tallies gets one for each yard it held, up
 to 24, and never less than its levers cost at the new prices (39 for the dearest frame possible

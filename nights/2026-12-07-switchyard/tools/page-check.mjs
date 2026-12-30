@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 
+import { UPGRADES } from '../src/upgrades.ts';
 import { YARD_ORDER } from '../src/yards.ts';
 
 async function loadPlaywright() {
@@ -149,6 +150,41 @@ async function check(width, height) {
   await context.close();
 }
 
+/** Every ticket there is, three at a time, below a long report: all the words in sight without a scroll. */
+async function tickets(width, height) {
+  const context = await browser.newContext({ viewport: { width, height } });
+  const tab = await context.newPage();
+  await tab.goto(page);
+  const keys = Object.keys(UPGRADES);
+  const hid = [];
+  for (let i = 0; i < keys.length; i += 3) {
+    const offer = [0, 1, 2].map((n) => keys[(i + n) % keys.length]);
+    await tab.evaluate((shift) => {
+      localStorage.setItem('switchyard.career', JSON.stringify({ v: 1, notches: true, shifts: 2, wins: 0, furthest: 14, yards: 7, tallies: 9, firsts: [], levers: ['whistle', 'coupled', 'steam', 'sanded'] }));
+      localStorage.setItem('switchyard.shift', JSON.stringify(shift));
+    }, { ...CHOOSING, offer });
+    await tab.reload();
+    await tab.click('#depot-go');
+    hid.push(...await tab.evaluate(() => {
+      const told = document.createElement('p');
+      told.className = 'paid__did';
+      told.innerHTML = '<span>In this yard:</span><span class="paid__gift is-idle"><b>Sanded shoes</b> did nothing: no drag shoe stood beside a brake</span><span class="paid__gift"><b>Coupled up</b> 214 damage</span><span class="paid__gift"><b>Full steam</b> 96 damage</span>';
+      document.querySelector('#between-paid .paid__head').append(told);
+      const foot = document.querySelector('#between .page__foot').getBoundingClientRect().top;
+      return [...document.querySelectorAll('#between .ticket')].filter((t) => {
+        const card = t.getBoundingClientRect();
+        return [...t.querySelectorAll('.ticket__name, .ticket__text, .ticket__but')].some((e) => {
+          const r = e.getBoundingClientRect();
+          return r.height === 0 || r.top < card.top || r.bottom > Math.min(foot, card.bottom) + 0.5 || parseFloat(getComputedStyle(e).fontSize) < 16;
+        });
+      }).map((t) => t.dataset.key);
+    }));
+  }
+  pass(hid.length === 0, `${width}x${height}: the words of all ${keys.length} tickets are in sight${hid.length ? `, but not ${hid.join()}` : ''}`);
+  await context.close();
+}
+
 await Promise.all([[390, 844], [1280, 800]].map(([w, h]) => check(w, h)));
+await Promise.all([[390, 844], [360, 640], [844, 390], [1280, 800]].map(([w, h]) => tickets(w, h)));
 await browser.close();
 process.exit(failed ? 1 : 0);

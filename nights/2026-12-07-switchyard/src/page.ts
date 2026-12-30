@@ -21,7 +21,7 @@ export function preview(state: GameState): { n: number; name: string; groups: { 
 
 /** The numbers worth telling apart, in words, in the order they are told. */
 const TOLD: [string, (s: Stats) => string | null][] = [
-  ['damage', (s) => (s.dmg ? String(s.dmg) : null)],
+  ['damage', (s) => (s.dmg ? String(Math.round(s.dmg)) : null)],
   ['wagons a throw', (s) => (s.targets ? String(s.targets) : null)],
   ['share of strength', (s) => (s.bite ? `${Math.round(s.bite * 100)}%` : null)],
   ['speed left', (s) => (s.slow ? `${Math.round(s.slow * 100)}%` : null)],

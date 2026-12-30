@@ -25,10 +25,13 @@ const held = (state: GameState, condition: number): GameState => {
   return Object.assign(state, { condition });
 };
 
+/** Rules without the way to ask for them again. */
+const flat = (r: ReturnType<typeof plainRules>) => ({ ...r, without: null });
+
 test('a day turn is the shift as it always was', () => {
   const shift = newShift('same');
   assert.equal(shift.grade, 0);
-  assert.deepEqual(rulesFor(shift), plainRules());
+  assert.deepEqual(flat(rulesFor(shift)), flat(plainRules()));
   closeLeg(shift, held(openLeg(shift), 20));
   assert.equal(shift.worn, 0);
   assert.equal(shedsAt(shift), 100, 'and its sheds are whole again');
@@ -46,7 +49,7 @@ test('every grade keeps the rules of the one below and adds one it can say', () 
     }
   }
   const at = (g: number) => rulesFor(newShift('x', false, [], g));
-  assert.deepEqual(at(1), plainRules(), 'worn sheds are the whole of the first');
+  assert.deepEqual(flat(at(1)), flat(plainRules()), 'worn sheds are the whole of the first');
   assert.ok(at(2).lamp > 0 && !at(2).unpaid);
   assert.ok(at(3).lamp === at(2).lamp && at(3).unpaid);
 });

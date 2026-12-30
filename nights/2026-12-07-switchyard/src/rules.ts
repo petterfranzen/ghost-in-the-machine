@@ -181,6 +181,8 @@ export interface Rules {
   /** The numbers each lever thrown comes to, by the lever's first notch. Nothing in the yard is
    *  worked out from these: they only say whose doing a thing was. */
   thrown: Record<string, number[]>;
+  /** The same rules with one lever left out. What that lever did is the difference. */
+  without: (lever: string) => Rules;
 
   /** Worked-out stats, kept because the yard asks for them all the time. */
   cache: Map<string, Stats>;
@@ -189,7 +191,7 @@ export interface Rules {
 const kindRules = (): KindRules => ({ dmg: 0, rate: 0, cost: 0, splash: 0, reach: 0, targets: 0, first: 0, headStart: false });
 
 export function plainRules(): Rules {
-  return {
+  const rules: Rules = {
     kind: { shoe: kindRules(), crane: kindRules(), brake: kindRules(), caps: kindRules() },
     skip: 0, heat: 0, rack: 0, chock: 0, tip: 0, pierce: 0,
     swing: 0, haulBack: 0, finish: 0, follow: false, salvage: 0,
@@ -199,9 +201,10 @@ export function plainRules(): Rules {
     head: 0, veteran: 0, across: 0, coupled: 0, sanded: 0, hold: 0, weight: 0, capped: 0, fullSet: 0, deals: 0,
     brass: 0, sheds: SHED_CONDITION, mend: 0, refund: SELL_REFUND, crowding: 1, markCost: 0, mark2Cost: 0, mark4Cost: 0, apprentice: false,
     early: 0, stake: 0, earlySeconds: EARLY_SECONDS, rush: 0, sweep: 0, rushSeconds: RUSH_SECONDS, interest: 0, interestMax: 0, wavePay: 0, unpaid: false, goldenEvery: GOLDEN_EVERY, padding: 0, buffers: 0, signal: 0,
-    lamp: 0, speed: 1, thrown: {},
+    lamp: 0, speed: 1, thrown: {}, without: () => rules,
     cache: new Map(),
   };
+  return rules;
 }
 
 /** The rules of a single yard. Never edited. */
@@ -231,7 +234,8 @@ export function statsOf(m: Pick<Machine, 'key' | 'spec' | 'level'>, rules: Rules
     ...base,
     range: near2(base.range + k.reach),
     rate: near2(base.rate * Math.max(0.3, 1 + k.rate)),
-    dmg: Math.round(base.dmg * Math.max(0.2, 1 + k.dmg + (m.level === MAX_LEVEL ? rules.topDmg : rules.lowDmg))),
+    // Not to whole numbers: 4% on a blow of 10 would be nothing at all.
+    dmg: near2(base.dmg * Math.max(0.2, 1 + k.dmg + (m.level === MAX_LEVEL ? rules.topDmg : rules.lowDmg))),
   };
   if (base.splash) out.splash = near2(base.splash * (1 + k.splash));
   if (base.slow) out.slow = near2(Math.max(0.2, base.slow + rules.squeeze));

@@ -5,8 +5,8 @@
 import { MACHINE_ORDER } from './config.ts';
 import { CREW_HABITS } from './crews.ts';
 import { asGrade } from './grades.ts';
-import { FRAME, PAYS, inNotches, spent, talliesFor, trueLevers } from './levers.ts';
-import { LEGS, OFFERED, REROLLS, mayOffer, paidFor, rulesFor } from './shift.ts';
+import { FRAME, PAYS, inNotches, oldTallies, spent, throwLever, trueLevers } from './levers.ts';
+import { LEGS, OFFERED, REROLLS, bring, heldBack, mayOffer, paidFor, rulesFor } from './shift.ts';
 import { UPGRADES } from './upgrades.ts';
 import { YARD_ORDER } from './yards.ts';
 import type { Shift } from './shift.ts';
@@ -31,8 +31,11 @@ export interface Career {
   tallies: number;
   /** The grades that have been won, which pay a few more tallies the first time. */
   firsts: number[];
-  /** Levers thrown for the next shift. */
+  /** Levers thrown. A shift under way has a list of its own, and never takes from this one. */
   levers: string[];
+  /** The levers thrown last, oldest first, and whether a yard has told what they did. */
+  newest?: string[];
+  told?: boolean;
   /** The hardest shift that may be chosen. Left out until a win has opened one. */
   opened?: number;
 }
@@ -77,7 +80,7 @@ export function payOwed(career: Career, shift: Shift): boolean {
   const owed = shift.leg - shift.paid;
   if (owed <= 0) return false;
   career.yards += owed;
-  bank(career, talliesFor(owed));
+  career.tallies = Math.max(career.tallies, oldTallies(career.yards) - PAYS.firstWin * career.firsts.length);
   shift.paid = shift.leg;
   return true;
 }
@@ -105,13 +108,45 @@ export function readCareer(text: string | null): Career {
     // From before the grades paid: every grade that opened another was won.
     : Array.from({ length: Math.max(opened, wins > 0 ? 1 : 0) }, (_, g) => g);
   const wanted = trueLevers(leversIn(got), Infinity);
-  // From before there were tallies, or damaged: what the yards would have paid, and
-  // never less than what is in the frame.
+  // From before there were tallies, or damaged: enough for all that the yards had earned
+  // then, and never less than what is in the frame.
   const tallies = typeof got.tallies === 'number' && Number.isInteger(got.tallies) && got.tallies >= 0
     ? Math.min(got.tallies, FRAME.old)
-    : Math.min(FRAME.old, Math.max(talliesFor(yards), spent(wanted) - PAYS.firstWin * firsts.length));
+    : Math.min(FRAME.old, Math.max(oldTallies(yards), spent(wanted)) - PAYS.firstWin * firsts.length);
   const levers = trueLevers(wanted, purse({ tallies, firsts }));
-  return { shifts, wins, furthest: count(got.furthest, LEGS.length * 5), yards, tallies, firsts, levers, ...(opened > 0 ? { opened } : {}) };
+  const newest = words(got.newest).filter((k) => levers.includes(k));
+  return {
+    shifts, wins, furthest: count(got.furthest, LEGS.length * 5), yards, tallies, firsts, levers, ...(opened > 0 ? { opened } : {}),
+    ...(newest.length > 0 ? { newest, told: got.told === true } : {}),
+  };
+}
+
+/** The career with another lever thrown. The next yard tells what it did. */
+function throwFor(career: Career, key: string): Career {
+  const levers = throwLever(career.levers, key, purse(career));
+  return levers === career.levers ? career : { ...career, levers, newest: [...(career.told ? [] : career.newest ?? []), key], told: false };
+}
+
+/** Throw a lever, also into a shift that is on, or null where something keeps it from being
+ *  thrown. The shift takes on all that stands in the frame and that it has room for. */
+export function throwNow(career: Career, going: Shift | null, key: string): Career | null {
+  if (career.levers.includes(key) || heldBack(going, career.levers, key, purse(career))) return null;
+  const next = throwFor(career, key);
+  if (going) bring(going, next.levers);
+  return next;
+}
+
+/** The career with only these left in the frame. */
+export const keepOnly = (career: Career, levers: string[]): Career =>
+  ({ ...career, levers, ...(career.newest ? { newest: career.newest.filter((k) => levers.includes(k)) } : {}) });
+
+/** A yard has told of the levers it ran with. Any thrown while it was open are still to be told of. */
+export function toldOf(career: Career, ran: (key: string) => boolean): void {
+  if (!career.newest || career.told) return;
+  const left = career.newest.filter((k) => !ran(k));
+  if (left.length === career.newest.length) return;
+  career.told = left.length === 0;
+  if (left.length > 0) career.newest = left;
 }
 
 export const writeCareer = (career: Career): string => JSON.stringify({ v: VERSION, notches: true, ...career });

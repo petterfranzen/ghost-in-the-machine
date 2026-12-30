@@ -211,9 +211,12 @@ With **Old hands** a machine that has wrecked 10 wagons in a yard wears a stripe
 
 A lever shows when it works. The first time in a yard, its name goes up in brass where it helped,
 one name at a time. A machine that is hurried along wears two brass chevrons, and a hit made
-harder by a brake next door leaves a brass star. The page after the yard says what the levers did
-there, such as "Whistle up 28 brass" or "Coupled up 254 damage". `src/gave.ts` does the counting:
-when two levers strengthen one blow, each gets its share of the extra.
+harder by a brake next door leaves a brass star. The page after the yard says what up to three
+levers did there, such as "Whistle up 28 brass" or "Coupled up 254 damage". The lever you threw
+last is always the first of them, also when it did nothing, and then the page says why: "Sanded
+shoes did nothing: no drag shoe stood beside a brake". `src/gave.ts` does the counting. A lever is
+credited only with what would be missing without it, so what a ticket or a crew adds is never
+counted as the lever's, and when two levers strengthen one blow, each gets its share of the extra.
 
 ### How strong it is
 
@@ -222,18 +225,18 @@ Shifts won, 60 careers a row, `node tools/shifts.ts 60 career 0` to `3`:
 
 | Turn, player | 1 | 2 | 3 | 4 | 5 | 6 | 8 | 10 | 12 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Day, beginner | 25% | 33% | 48% | 72% | 78% | 85% | 70% | 70% | 85% |
-| Late, beginner | 10% | 18% | 27% | 50% | 63% | 65% | 55% | 57% | 75% |
-| Night, beginner | 2% | 8% | 13% | 28% | 32% | 42% | 40% | 38% | 40% |
-| Frost, beginner | 2% | 2% | 0% | 5% | 12% | 18% | 18% | 17% | 25% |
-| Day, average | 78% | 80% | 92% | 98% | 90% | 92% | 90% | 85% | 80% |
-| Late, average | 58% | 52% | 82% | 90% | 82% | 85% | 78% | 82% | 73% |
-| Night, average | 53% | 53% | 72% | 88% | 73% | 75% | 72% | 72% | 78% |
-| Frost, average | 30% | 30% | 57% | 72% | 60% | 62% | 62% | 68% | 58% |
-| Day, strong | 93% | 93% | 100% | 100% | 97% | 98% | 98% | 97% | 95% |
-| Late, strong | 80% | 93% | 93% | 98% | 97% | 95% | 98% | 97% | 95% |
-| Night, strong | 68% | 85% | 93% | 95% | 95% | 88% | 92% | 95% | 93% |
-| Frost, strong | 55% | 80% | 88% | 90% | 85% | 87% | 85% | 88% | 92% |
+| Day, beginner | 25% | 37% | 52% | 72% | 78% | 83% | 68% | 75% | 80% |
+| Late, beginner | 10% | 25% | 30% | 45% | 68% | 68% | 55% | 62% | 70% |
+| Night, beginner | 2% | 8% | 13% | 27% | 32% | 42% | 45% | 42% | 50% |
+| Frost, beginner | 2% | 2% | 3% | 7% | 10% | 27% | 27% | 22% | 25% |
+| Day, average | 77% | 85% | 95% | 98% | 90% | 93% | 95% | 90% | 83% |
+| Late, average | 57% | 58% | 78% | 90% | 83% | 87% | 85% | 83% | 73% |
+| Night, average | 52% | 53% | 83% | 85% | 77% | 75% | 75% | 70% | 73% |
+| Frost, average | 30% | 38% | 65% | 70% | 63% | 65% | 63% | 67% | 63% |
+| Day, strong | 92% | 93% | 100% | 100% | 97% | 98% | 98% | 98% | 97% |
+| Late, strong | 82% | 93% | 98% | 100% | 97% | 98% | 98% | 98% | 97% |
+| Night, strong | 70% | 90% | 95% | 95% | 95% | 93% | 93% | 98% | 93% |
+| Frost, strong | 53% | 78% | 88% | 97% | 95% | 90% | 90% | 87% | 93% |
 
 With 60 a row, up to 13 points either way is chance.
 
@@ -242,16 +245,16 @@ A full frame around each line, on the Day · Late · Night · Frost turn, 100 sh
 
 | Frame of 32 tallies | Beginner | Average | Strong |
 | --- | --- | --- | --- |
-| Nothing | 11% · 1% · 0% · 1% | 54% · 34% · 31% · 20% | 86% · 66% · 47% · 35% |
-| Express | 47% · 37% · 23% · 9% | 87% · 84% · 79% · 72% | 95% · 93% · 93% · 91% |
-| Express, no end | 57% · 47% · 30% · 11% | 90% · 88% · 80% · 75% | 99% · 98% · 95% · 93% |
-| Skeleton crew | 89% · 63% · 43% · 25% | 94% · 93% · 89% · 76% | 99% · 98% · 95% · 91% |
-| Skeleton crew, no end | 59% · 35% · 21% · 11% | 88% · 81% · 74% · 59% | 97% · 90% · 89% · 83% |
-| Big gang | 65% · 35% · 14% · 5% | 95% · 85% · 70% · 59% | 99% · 96% · 91% · 88% |
-| Big gang, no end | 74% · 45% · 22% · 11% | 99% · 94% · 56% · 46% | 100% · 100% · 97% · 92% |
-| Signals | 56% · 41% · 24% · 11% | 92% · 87% · 82% · 67% | 98% · 98% · 95% · 93% |
-| Signals, no end | 68% · 50% · 32% · 21% | 96% · 94% · 96% · 92% | 99% · 97% · 97% · 94% |
-| Couplings | 51% · 27% · 11% · 7% | 98% · 89% · 89% · 80% | 96% · 92% · 88% · 84% |
+| Nothing | 11% · 1% · 0% · 1% | 54% · 30% · 31% · 19% | 86% · 68% · 46% · 32% |
+| Express | 46% · 39% · 26% · 11% | 87% · 85% · 81% · 77% | 96% · 94% · 92% · 92% |
+| Express, no end | 60% · 51% · 35% · 15% | 95% · 92% · 84% · 77% | 98% · 98% · 95% · 96% |
+| Skeleton crew | 87% · 66% · 42% · 25% | 94% · 93% · 88% · 69% | 99% · 97% · 93% · 90% |
+| Skeleton crew, no end | 58% · 33% · 21% · 11% | 88% · 83% · 71% · 58% | 97% · 90% · 89% · 82% |
+| Big gang | 66% · 30% · 14% · 7% | 94% · 87% · 70% · 61% | 98% · 96% · 92% · 87% |
+| Big gang, no end | 73% · 48% · 24% · 11% | 99% · 91% · 55% · 47% | 100% · 100% · 95% · 95% |
+| Signals | 57% · 47% · 31% · 15% | 91% · 87% · 86% · 74% | 99% · 98% · 96% · 92% |
+| Signals, no end | 72% · 52% · 36% · 29% | 98% · 97% · 97% · 96% | 99% · 99% · 97% · 95% |
+| Couplings | 54% · 26% · 11% · 7% | 97% · 89% · 90% · 79% | 97% · 92% · 88% · 83% |
 
 The lines are not equal. By day the average player wins with any of them, 87 to 99 in a hundred.
 A beginner does best with few machines: **Five and no more** makes them improve what they have.
@@ -261,7 +264,9 @@ does not move its levers between turns; you can. The first shifts of a career ar
 and from about the third the average player should look to the harder turns.
 
 A save from before there were tallies keeps every lever it had, all its notches, and gets one tally for each yard
-it held (24 at most), or what its levers cost if that is more.
+it held (24 at most), or what its levers cost if that is more. `tests/old-saves.json` holds 144
+saves written by the game as it was, after 1 to 36 yards, with and without a shift under way, and
+a test takes each of them through a throw, a put back and a reload.
 
 The design this was built from, and where it was left, is in [docs/tree.md](docs/tree.md).
 
@@ -538,6 +543,12 @@ time before yard 5, and saved three tallies for **Five and no more** in the next
 run again, showed that lever to be nearly free: its limit of 8 or 7 machines seldom hurt, and it took
 a beginner's day turn with a full frame from 59 wins in a hundred to 94. It no longer adds reach, and the plate that
 says 5 now also says how it gets there. The middle yards still have too little at stake.
+
+A review then found what matters most in a game that grows: a first throw could lose what an old
+save had thrown, if a shift was under way. It also bought levers it never heard of again, and
+could not see the third ticket on a phone. So the frame is never written from the shift any more, the page
+after a yard always tells of the newest lever, and on a phone the tickets come before the levers
+for sale, with all their words in sight. Four of the old levers got back the strength they had.
 
 ## What I would do next
 

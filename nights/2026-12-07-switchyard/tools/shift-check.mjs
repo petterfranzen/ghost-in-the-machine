@@ -97,9 +97,9 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
   pass((await text('#hud-best')) === '2/6' && await tab.isHidden('#between'), 'Enter takes it, and the next yard opens');
 
   // The lever frame, with what a few shifts would have earned.
-  await tab.evaluate(() => localStorage.setItem('switchyard.career', JSON.stringify({ v: 1, shifts: 2, wins: 0, furthest: 14, yards: 8, levers: [] })));
+  await tab.evaluate(() => localStorage.setItem('switchyard.career', JSON.stringify({ v: 1, shifts: 2, wins: 0, furthest: 14, yards: 8, levers: ['tools'] })));
   await tab.reload();
-  pass((await text('#depot-levers')) === '7 tallies to spend', `an old save of eight yards has 8 tallies, one of them in the lever this shift threw: ${await text("#depot-levers")}`);
+  pass((await text('#depot-levers')) === '10 tallies to spend', `an old save of eight yards has 11 tallies, enough for any three levers it could have thrown, and one is in the lever it did throw: ${await text('#depot-levers')}`);
   await tab.click('#depot-frame');
   if (await tab.isVisible('#frame-chips')) await tab.click('#frame-chips [data-line=gang]');
   await tab.click('#frame .lever[data-key=shoulder]');

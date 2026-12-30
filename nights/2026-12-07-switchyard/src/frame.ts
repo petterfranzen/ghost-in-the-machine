@@ -7,12 +7,12 @@
 // that is looked at. Bought, can be bought and later differ in form, not only in colour:
 // a tick, a filled tally with the price, and a hollow one or a padlock.
 
-import { gifts } from './gave.ts';
 import { FRAME, LEVERS, LINES, PAYS, WHOLE, leversOf, met, nextNotch, notchesOf, putBack, spent } from './levers.ts';
 import { platePicture } from './pictures.ts';
 import { el, node, svg } from './screens.ts';
-import { heldBack } from './shift.ts';
+import { heldBack, joined } from './shift.ts';
 import { UPGRADES } from './upgrades.ts';
+import type { Gift } from './gave.ts';
 import type { Lever, LineKey } from './levers.ts';
 import type { Shift } from './shift.ts';
 
@@ -110,7 +110,7 @@ const discs = (n: number, more = 0): HTMLElement => {
 };
 
 /** The block about tallies on the page after a yard, and on the last page of a shift. */
-export function paintPaid(box: HTMLElement, page: Purse, paid: Paid | null, gave: Record<string, number>, open: (key?: string) => void): void {
+export function paintPaid(box: HTMLElement, page: Purse, paid: Paid | null, gifts: Gift[], open: (key?: string) => void): void {
   const { levers, purse, tallies } = page;
   const free = inHand(page);
   const got = paid ? paid.held + paid.lost + paid.win : 0;
@@ -124,7 +124,7 @@ export function paintPaid(box: HTMLElement, page: Purse, paid: Paid | null, gave
   all.type = 'button';
   all.addEventListener('click', () => open());
   // Only as the yard ends: after a reload there is no yard left to tell of.
-  const did = paid ? gifts(gave) : [];
+  const did = paid ? gifts : [];
   const words = [(got > 0 || did.length === 0) && why && why[0].toUpperCase() + why.slice(1), say].filter(Boolean).join(' ');
   const head = node('div', 'paid__head', '',
     node('p', 'paid__got', '', node('b', 'paid__sum', got > 0 ? `+${plural(got, 'tally')}` : `${plural(free, 'tally')} to spend`), ...(free > 0 ? [node('span', 'paid__have', '', discs(free), ...(got > 0 ? [`${free} to spend`] : []))] : [])),
@@ -135,7 +135,8 @@ export function paintPaid(box: HTMLElement, page: Purse, paid: Paid | null, gave
     b.addEventListener('click', () => open(l.key));
     return b;
   };
-  if (did.length > 0) head.append(node('p', 'paid__did', '', node('span', '', 'In this yard:'), ...did.slice(0, 3).map((g) => node('span', 'paid__gift', '', node('b', '', g.name), ` ${g.told}`))));
+  if (did.length > 0) head.append(node('p', 'paid__did', '', node('span', '', 'In this yard:'), ...did.map((g) => node('span', `paid__gift${g.idle ? ' is-idle' : ''}`, '', node('b', '', g.name), ` ${g.told}`))));
+  else if (paid && levers.length > 0) head.append(node('p', 'paid__did', 'Your levers did nothing in this yard.'));
   const row = node('div', 'paid__list', '', ...list.map((l) => one(l, 'free')), ...(short ? [one(short, 'short')] : []));
   row.hidden = row.childElementCount === 0;
   box.replaceChildren(head, row);
@@ -252,11 +253,12 @@ export function paintLines(page: Purse, change: { add: (key: string) => void; ba
     const words = el('#frame-words');
     const sum = node('span', 'frame__sum', '', ...(top && top !== l ? [node('s', '', top.sum), shape('frame__to', 'M3 12h16', 'M13 6l6 6-6 6')] : []), l.sum);
     words.replaceChildren(node('span', 'frame__name', '', node('b', '', l.name), ...(all.length > 1 ? [pips(all.filter((o) => levers.includes(o.key)).length, all.length)] : []), sum),
-      node('span', 'frame__text', l.text));
+      node('span', 'frame__text', '', ...(top && top !== l ? [node('i', '', 'Next notch: ')] : []), l.text));
     if (l.but) words.append(node('span', 'frame__but', '', node('i', '', 'But'), ` ${l.but}`));
     if (l.bars) words.append(node('span', 'frame__lock', `Not dealt beside it: ${l.bars.map((k) => UPGRADES[k].name).join(', ')}.`));
+    if (l.base === 'daylabour' && going?.picks.includes('bigcrew')) words.append(node('span', 'frame__lock', `Your ticket ${UPGRADES.bigcrew.name} already stops the rise on this shift.`));
     if (lock) words.append(node('span', 'frame__lock', lock));
-    else if (!on && going) words.append(node('span', 'frame__lock', 'It works from the next yard.'));
+    else if (!on && going) words.append(node('span', 'frame__lock', joined(going, [...levers, l.key]).includes(l.key) ? 'It works from the next yard.' : 'This shift has other levers, so it works from the next shift.'));
     const back = el<HTMLButtonElement>('#frame-back');
     back.hidden = !top || going !== null;
     if (top) {

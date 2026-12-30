@@ -1,15 +1,17 @@
 // The lever frame: what can be thrown, what it does to a shift, and what is kept.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { fieldOf } from '../src/field.ts';
 import { choose, tapCell } from '../src/input.ts';
-import { FRAME, LEVERS, LEVER_ORDER, LINES, PAYS, WHOLE, inNotches, leversOf, lockedBy, met, nextNotch, notchesOf, putBack, spent, talliesFor, throwLever, trueLevers, withinReach } from '../src/levers.ts';
+import { FRAME, LEVERS, LEVER_ORDER, LINES, PAYS, WHOLE, inNotches, leversOf, lockedBy, met, nextNotch, notchesOf, oldTallies, putBack, spent, talliesFor, throwLever, trueLevers, withinReach } from '../src/levers.ts';
 import { PLATES } from '../src/pictures.ts';
 import { linksAt, linksOf, reachOf, standing } from '../src/pairs.ts';
-import { bank, payOwed, payWin, payYard, purse, readCareer, readShift, writeCareer, writeShift } from '../src/save.ts';
+import { bank, keepOnly, payOwed, payWin, payYard, purse, readCareer, readShift, throwNow, toldOf, writeCareer, writeShift } from '../src/save.ts';
 import { addLever, closeLeg, heldBack, mayOffer, newShift, openLeg, paidFor, rulesFor } from '../src/shift.ts';
+import { HEAD_MOST, VETERAN } from '../src/rules.ts';
 import { build, canSend, nextWave, sendWave } from '../src/state.ts';
 import { UPGRADES } from '../src/upgrades.ts';
 import { step } from '../src/update.ts';
@@ -144,7 +146,7 @@ test('an early wave hurries the machines and sweeps the sheds, a late one does n
   assert.equal(nextWave(state), 2);
   const was = state.condition;
   sendWave(state);
-  assert.deepEqual([state.condition, state.rushUntil > state.elapsed], [was + 6, true]);
+  assert.deepEqual([state.condition, state.rushUntil > state.elapsed], [was + 8, true]);
 });
 
 test('an old save is turned into tallies and loses nothing', () => {
@@ -176,7 +178,7 @@ test('a shift saved before yards were paid one by one is paid what it is owed, o
   const career = readCareer(null);
   assert.ok(payOwed(career, old));
   assert.ok(!payOwed(career, old));
-  assert.deepEqual([career.yards, career.tallies], [3, talliesFor(3)]);
+  assert.deepEqual([career.yards, career.tallies], [3, oldTallies(3)]);
 });
 
 test('closing a yard marks it paid, and a lost one pays for its waves', () => {
@@ -254,21 +256,111 @@ test('Whistle up pays half of its bonus at once, and half for letting nothing th
 test('a lever with every notch thrown does what is written here, and costs what it did in one go', () => {
   // The cost is what it was before there were notches, so that an old career's tallies still go round.
   const was: [string, number, (r: ReturnType<typeof rulesFor>) => number, number][] = [
-    ['steam', 5, (r) => r.rush, 0.2], ['swept', 5, (r) => r.sweep, 6], ['latefare', 5, (r) => r.earlySeconds, 45], ['head', 8, (r) => r.head, 0.04],
+    ['steam', 5, (r) => r.rush, 0.2], ['swept', 5, (r) => r.sweep, 8], ['latefare', 5, (r) => r.earlySeconds, 15], ['head', 8, (r) => r.head, 0.04],
     ['nonstop', 12, (r) => r.rushSeconds, 24], ['nonstop', 12, (r) => r.kind.shoe.rate, -0.05], ['corner', 5, (r) => r.alone, 0.25], ['oldiron', 5, (r) => r.mark4Cost, -0.3],
     ['masterwork', 5, (r) => r.topDmg, 0.25], ['oldhands', 8, (r) => r.veteran, 0.1], ['five', 12, (r) => r.kind.crane.dmg, 0.2],
     ['shoulder', 5, (r) => r.elbow, 0.03], ['daylabour', 5, (r) => r.crowding, 0.5], ['rough', 5, (r) => r.lowDmg, 0.06], ['across', 8, (r) => r.across, 0.1],
-    ['allhands', 12, (r) => r.markCost, 0.3], ['allhands', 12, (r) => r.kind.caps.cost, -0.15], ['sprags', 5, (r) => r.kind.brake.reach, 0.3], ['nightshift', 5, (r) => r.mend, 2],
-    ['redlight', 5, (r) => r.signal, 3], ['slow', 12, (r) => r.speed, -0.08], ['sanded', 5, (r) => r.sanded, 0.4], ['hold', 5, (r) => r.hold, 0.4],
+    ['allhands', 12, (r) => r.markCost, 0.3], ['allhands', 12, (r) => r.kind.caps.cost, -0.15], ['sprags', 5, (r) => r.kind.brake.reach, 0.3], ['nightshift', 5, (r) => r.mend, 3],
+    ['redlight', 5, (r) => r.signal, 4], ['slow', 12, (r) => r.speed, -0.08], ['sanded', 5, (r) => r.sanded, 0.4], ['hold', 5, (r) => r.hold, 0.4],
     ['weight', 5, (r) => r.weight, 0.4], ['fullset', 8, (r) => r.fullSet, 0.8]];
   for (const [key, cost, of, amount] of was) {
     const all = notchesOf(key).map((l) => l.key);
     assert.equal(spent(all), cost, key);
     const plain = of(rulesFor(newShift('a')));
-    const more = key === 'latefare' || key === 'daylabour' || key === 'nonstop' && amount === 24 ? amount : plain + amount;
+    const more = key === 'daylabour' || key === 'nonstop' && amount === 24 ? amount : plain + amount;
     assert.ok(Math.abs(of(rulesFor(newShift('a', false, all))) - more) < 1e-9, `${key}: ${of(rulesFor(newShift('a', false, all)))}`);
   }
   assert.equal(new Set(WHOLE.map((l) => l.name)).size, WHOLE.length);
+});
+
+test('every number in the words of a lever is what the rules say', () => {
+  type R = ReturnType<typeof rulesFor>;
+  const less = (n: number) => -100 * n;
+  // In the order they are said. Marks, machines and seconds that no lever changes are written out.
+  const SAYS: Record<string, (r: R, p: R) => number[]> = {
+    float: (r) => [r.brass], timbers: (r, p) => [r.sheds - p.sheds], second: () => [], whistle: () => [],
+    steam: (r) => [r.rush * 100, r.rushSeconds], swept: (r) => [r.sweep], latefare: (r, p) => [r.earlySeconds - p.earlySeconds],
+    head: (r) => [r.head * 100, r.head * 100 * HEAD_MOST], nonstop: (r) => [r.rush * 100, r.rushSeconds, less(r.kind.crane.rate)],
+    tools: (r) => [2, less(r.mark2Cost)], corner: (r) => [r.alone * 100], oldiron: (r) => [4, less(r.mark4Cost)], masterwork: (r) => [4, r.topDmg * 100],
+    oldhands: (r) => [VETERAN, r.veteran * 100], five: (r) => [r.kind.shoe.dmg * 100, r.most, ...(r.most > 5 ? [5] : [])],
+    spares: (r) => [r.kind.caps.first * 100], shoulder: (r) => [r.elbow * 100, r.elbow * 500], daylabour: (r, p) => [100 * (p.crowding - r.crowding)],
+    rough: (r) => [1, 3, r.lowDmg * 100], across: (r) => [r.across * 100], allhands: (r) => [less(r.kind.brake.cost), r.markCost * 100],
+    sandbags: (r) => [r.padding], sprags: (r) => [r.kind.brake.reach], nightshift: (r) => [r.mend], redlight: (r) => [r.signal],
+    slow: (r, p) => [100 * (p.speed - r.speed), less(r.kind.shoe.dmg)],
+    coupled: (r) => [r.coupled * 100], sanded: (r) => [r.sanded * 100], hold: (r) => [r.hold * 100], weight: (r) => [r.weight * 100, 2], capped: (r) => [r.capped * 100], fullset: (r) => [r.fullSet],
+  };
+  assert.deepEqual(Object.keys(SAYS).sort(), WHOLE.map((l) => l.key).sort());
+  const plain = rulesFor(newShift('a'));
+  for (const whole of WHOLE) for (const l of notchesOf(whole.key)) {
+    const said = (`${l.text} ${l.but ?? ''}`.match(/\d+(\.\d+)?/g) ?? []).map(Number);
+    const is = SAYS[l.base](rulesFor(newShift('a', false, notchesOf(l.key).filter((o) => o.notch <= l.notch).map((o) => o.key))), plain);
+    assert.deepEqual(said, is.map((n) => Math.round(n * 100) / 100), `${l.key}: ${l.text}`);
+  }
+});
+
+const OLD = JSON.parse(readFileSync(new URL('./old-saves.json', import.meta.url), 'utf8')) as { yards: number; kind: string; career: string; shift: string | null }[];
+
+test('saves the old game wrote, at 1 to 36 yards, lose no lever: not by a throw, a put back or a reload', () => {
+  const has = (list: string[], part: string[]) => part.every((k) => list.includes(k));
+  assert.equal(new Set(OLD.map((o) => o.yards)).size, 36);
+  let ends = 0;
+  for (const { yards, kind, career: text, shift: other } of OLD) {
+    const at = `${yards} yards, ${kind}`;
+    const thrown = inNotches((JSON.parse(text) as { levers: string[] }).levers);
+    let career = readCareer(text);
+    let shift = readShift(other);
+    assert.equal(shift === null, other === null, at);
+    const held = shift ? inNotches((JSON.parse(other as string) as { levers: string[] }).levers) : [];
+    assert.deepEqual([...career.levers].sort(), [...thrown].sort(), at);
+    assert.deepEqual([...(shift?.levers ?? [])].sort(), [...held].sort(), at);
+    if (shift) payOwed(career, shift);
+    const load = () => {
+      career = readCareer(writeCareer(career));
+      shift = shift && readShift(writeShift(shift));
+    };
+    // Whatever it could have thrown then, it can throw now.
+    const could = [...career.levers];
+    assert.ok(purse(career) >= spent(could), at);
+    bank(career, 3);
+    const next = LEVER_ORDER.filter((k) => !career.levers.includes(k) && !heldBack(shift, career.levers, k, purse(career)));
+    for (const key of next.slice(0, 6)) {
+      const before = { ...career, levers: [...career.levers] };
+      const going = shift && readShift(writeShift(shift));
+      const after = throwNow(before, going, key);
+      assert.ok(after && has(after.levers, [...thrown, key]) && after.levers.length === thrown.length + 1, `${at}: ${key}`);
+      const again = readCareer(writeCareer(after));
+      assert.deepEqual({ ...again, levers: [...again.levers].sort() }, { ...after, levers: [...after.levers].sort() }, at);
+      if (going) {
+        assert.ok(has(going.levers, held), `${at}: ${key}`);
+        assert.deepEqual([...going.levers].sort(), [...trueLevers(going.levers, ALL)].sort(), at);
+        assert.deepEqual([...(readShift(writeShift(going))?.levers ?? [])].sort(), [...going.levers].sort(), at);
+        if (!has(going.levers, after.levers)) ends++;
+      }
+      // Put back again, and nothing else goes with it.
+      const back = keepOnly(after, putBack(after.levers, key));
+      assert.deepEqual([...back.levers].sort(), [...thrown].sort(), at);
+      assert.equal(purse(back), purse(career));
+    }
+    load();
+    assert.ok(has(career.levers, thrown) && has(shift?.levers ?? [], held), `${at}: after a reload`);
+  }
+  assert.ok(ends > 0, 'some of the shifts have an end that keeps another out');
+});
+
+test('a lever thrown last is told of by the first yard that ran with it', () => {
+  const mine = { ...readCareer(null), yards: 9, tallies: 9 };
+  const first = throwNow(mine, null, 'coupled');
+  const both = first && throwNow(first, null, 'sanded');
+  assert.ok(both);
+  assert.deepEqual(both.newest, ['coupled', 'sanded']);
+  toldOf(both, () => false);
+  assert.equal(both.told, false);
+  toldOf(both, (k) => k === 'coupled');
+  assert.deepEqual([both.newest, both.told], [['sanded'], false], 'one thrown while the yard was on still waits');
+  toldOf(both, () => true);
+  assert.deepEqual([both.newest, both.told], [['sanded'], true], 'and it is told of again until there is a newer one');
+  assert.deepEqual(throwNow(both, null, 'float')?.newest, ['float']);
+  assert.deepEqual(keepOnly(both, ['coupled']).newest, []);
 });
 
 test('every lever has a picture of its own', () => {

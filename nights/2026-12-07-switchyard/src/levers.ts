@@ -4,7 +4,7 @@
 // of how to play rather than a list to finish. Between shifts levers can be put back and
 // thrown elsewhere at no cost; within a shift they can only be added.
 
-import { EARLY_SECONDS, RUSH_SECONDS } from './config.ts';
+import { RUSH_SECONDS } from './config.ts';
 import { everyKind } from './rules.ts';
 import type { Rules } from './rules.ts';
 
@@ -119,11 +119,11 @@ const LIST: Lever[] = ([
 
   { key: 'whistle', line: 'express', at: 0, costs: [1], sums: [[1]], unit: 'x2', name: 'Whistle up', text: 'Sending a wave early pays twice as much: half at once, half when it is cleared, if no wagon at all got through before then.', apply: (r) => { r.early += 1; r.stake += 1; } },
   { key: 'steam', line: 'express', at: 1, costs: SMALL, sums: [[12], [16], [20]], unit: '+{0}%', needs: ['whistle'], name: 'Full steam', text: `After a wave sent early, every machine works {0}% faster for 12 seconds. ${NO_GAIN}`, apply: (r, n) => { r.rush += n / 100; } },
-  { key: 'swept', line: 'express', at: 1, costs: SMALL, sums: [[3], [5], [6]], unit: '+{0}', needs: ['whistle'], name: 'Swept platforms', text: 'Every wave sent early gives the sheds {0} back.', apply: (r, n) => { r.sweep += n; } },
-  { key: 'latefare', line: 'express', at: 2, costs: SMALL, sums: [[40], [43], [45]], from: [EARLY_SECONDS], unit: '{0} s', needs: ['steam', 'swept'], name: 'Late fare', text: 'You have {0} seconds to send a wave early, not 30.', apply: (r, n) => { r.earlySeconds += n; } },
+  { key: 'swept', line: 'express', at: 1, costs: SMALL, sums: [[4], [6], [8]], unit: '+{0}', needs: ['whistle'], name: 'Swept platforms', text: 'Every wave sent early gives the sheds {0} back.', apply: (r, n) => { r.sweep += n; } },
+  { key: 'latefare', line: 'express', at: 2, costs: SMALL, sums: [[10], [13], [15]], unit: '+{0} s', needs: ['steam', 'swept'], name: 'Late fare', text: 'You have {0} seconds more to send a wave early.', apply: (r, n) => { r.earlySeconds += n; } },
   { key: 'head', line: 'express', at: 3, costs: DEEP, sums: [[3, 9], [3.5, 10.5], [4, 12]], unit: '+{1}%', needs: ['latefare'], name: 'Head of steam', text: `Each wave in a row sent early makes every machine {0}% faster until the yard ends, {1}% at most. A wave not sent early clears it. ${NO_GAIN}`, apply: (r, n) => { r.head += n / 100; } },
   {
-    key: 'nonstop', line: 'express', at: 3, costs: END, sums: [[10, 18, 3], [14, 20, 4], [17, 22, 5], [20, 24, 5]], from: [0, RUSH_SECONDS, 0], unit: '+{0}%', needs: ['latefare'], name: 'Non-stop', text: `An early wave hurries the machines by {0}% more, and for {1} seconds. ${NO_GAIN}`, but: 'At all other times machines work {2}% slower.',
+    key: 'nonstop', line: 'express', at: 3, costs: END, sums: [[10, 18, 3], [14, 20, 4], [17, 22, 5], [20, 24, 5]], from: [0, RUSH_SECONDS, 0], unit: '+{0}%', needs: ['latefare'], name: 'Non-stop', text: `An early wave hurries the machines by {0}% more, and for {1} seconds. ${NO_GAIN}`, but: 'Machines work {2}% slower all the time, in the hurry too.',
     apply: (r, n, seconds, slower) => { r.rush += n / 100; r.rushSeconds += seconds; everyKind(r, (k) => { k.rate -= slower / 100; }); },
   },
 
@@ -137,7 +137,7 @@ const LIST: Lever[] = ([
     apply: (r, dmg, most) => { r.most = Number.isFinite(r.most) ? r.most + most : most; everyKind(r, (k) => { k.dmg += dmg / 100; }); },
   },
 
-  { key: 'spares', line: 'gang', at: 0, costs: [1], sums: [[20]], unit: '\u2212{0}%', name: 'Spare parts', text: 'The first of each machine costs {0}% less.', apply: (r) => { everyKind(r, (k) => { k.first = 0.2; }); } },
+  { key: 'spares', line: 'gang', at: 0, costs: [1], sums: [[25]], unit: '\u2212{0}%', name: 'Spare parts', text: 'The first of each machine costs {0}% less.', apply: (r) => { everyKind(r, (k) => { k.first = 0.25; }); } },
   { key: 'shoulder', line: 'gang', at: 1, costs: SMALL, sums: [[2, 10], [2.5, 12.5], [3, 15]], unit: '+{1}%', needs: ['spares'], name: 'Shoulder to shoulder', text: `Every machine works {0}% faster for each machine next to it: {1}% with five, and no more than that. ${NO_GAIN}`, apply: (r, n) => { r.elbow += n / 100; } },
   { key: 'daylabour', line: 'gang', at: 1, costs: SMALL, sums: [[30], [40], [50]], unit: '\u2212{0}%', needs: ['spares'], name: 'Day labour', text: 'More machines of one kind get dearer {0}% slower.', apply: (r, n) => { r.crowding -= n / 100; } },
   { key: 'rough', line: 'gang', at: 2, costs: SMALL, sums: [[4], [5], [6]], unit: '+{0}%', needs: ['shoulder', 'daylabour'], name: 'Rough and ready', text: 'Machines at marks 1 to 3 hit {0}% harder.', apply: (r, n) => { r.lowDmg += n / 100; } },
@@ -148,19 +148,19 @@ const LIST: Lever[] = ([
   },
 
   { key: 'sandbags', line: 'signals', at: 0, costs: [1], sums: [[1]], unit: '\u2212{0}', name: 'Sandbags', text: 'Each wagon let through costs the sheds {0} less.', apply: (r) => { r.padding += 1; } },
-  { key: 'sprags', line: 'signals', at: 1, costs: SMALL, sums: [[0.2], [0.25], [0.3]], unit: '+{0}', needs: ['sandbags'], name: 'Long beams', text: 'Brakes reach {0} squares further.', apply: (r, n) => { r.kind.brake.reach += n; } },
-  { key: 'nightshift', line: 'signals', at: 1, costs: [2, 3], sums: [[1], [2]], unit: '+{0}', needs: ['sandbags'], name: 'Night shift', text: 'The sheds get {0} back after every cleared wave.', apply: (r, n) => { r.mend += n; } },
-  { key: 'redlight', line: 'signals', at: 2, costs: SMALL, sums: [[2], [2.5], [3]], unit: '{0} s', needs: ['sprags', 'nightshift'], name: 'Red light', text: 'Once a wave, when a wagon comes close to the sheds, every wagon stands still. Seconds: {0}.', apply: (r, n) => { r.signal += n; } },
+  { key: 'sprags', line: 'signals', at: 1, costs: SMALL, sums: [[0.2], [0.25], [0.3]], unit: '+{0}', needs: ['sandbags'], name: 'Long arms', text: 'Brakes reach {0} squares further.', apply: (r, n) => { r.kind.brake.reach += n; } },
+  { key: 'nightshift', line: 'signals', at: 1, costs: [2, 3], sums: [[2], [3]], unit: '+{0}', needs: ['sandbags'], name: 'Night shift', text: 'The sheds get {0} back after every cleared wave.', apply: (r, n) => { r.mend += n; } },
+  { key: 'redlight', line: 'signals', at: 2, costs: SMALL, sums: [[2], [3], [4]], unit: '{0} s', needs: ['sprags', 'nightshift'], name: 'Red light', text: 'Once a wave, when a wagon comes close to the sheds, every wagon stands still. Seconds: {0}.', apply: (r, n) => { r.signal += n; } },
   {
     key: 'slow', line: 'signals', at: 3, costs: END, sums: [[4, 3], [6, 4], [7, 5], [8, 6]], unit: '\u2212{0}%', needs: ['redlight'], name: 'Slow orders', text: 'All wagons roll {0}% slower.', but: 'Machines hit {1}% softer.',
     apply: (r, slower, softer) => { r.speed -= slower / 100; everyKind(r, (k) => { k.dmg -= softer / 100; }); },
   },
 
   { key: 'coupled', line: 'couplings', at: 0, costs: [1], sums: [[12]], unit: '+{0}%', name: 'Coupled up', text: `A machine with a different kind of machine next to it works {0}% faster. ${NO_GAIN}`, apply: (r, n) => { r.coupled += n / 100; } },
-  { key: 'sanded', line: 'couplings', at: 1, costs: SMALL, sums: [[20], [30], [40]], unit: '+{0}%', needs: ['coupled'], name: 'Sanded shoes', text: 'Drag shoe next to a brake: its shoes hit a wagon held in that brake {0}% harder.', apply: (r, n) => { r.sanded += n / 100; } },
-  { key: 'hold', line: 'couplings', at: 1, costs: SMALL, sums: [[20], [30], [40]], unit: '+{0}%', needs: ['coupled'], name: 'Hold it there', text: 'Crane next to a brake: it works {0}% faster while a wagon is held in that brake.', apply: (r, n) => { r.hold += n / 100; } },
-  { key: 'weight', line: 'couplings', at: 2, costs: SMALL, sums: [[20], [30], [40]], unit: '+{0}%', needs: ['coupled'], name: 'Weight on the cap', text: 'Crane next to rail caps: it hits {0}% harder on a wagon that a bang has touched in the last 2 seconds.', apply: (r, n) => { r.weight += n / 100; } },
-  { key: 'capped', line: 'couplings', at: 2, costs: SMALL, sums: [[25], [38], [50]], unit: '{0}%', needs: ['coupled'], name: 'Capped shoes', text: 'Drag shoe next to rail caps: every third shoe goes off with a bang, {0}% as strong as a cap.', apply: (r, n) => { r.capped += n / 100; } },
+  { key: 'sanded', line: 'couplings', at: 1, costs: SMALL, sums: [[20], [30], [40]], unit: '+{0}%', needs: ['coupled'], name: 'Sanded shoes', text: 'Drag shoe next to a brake: its shoes hit a wagon held in that brake {0}% harder. A brake helps one drag shoe.', apply: (r, n) => { r.sanded += n / 100; } },
+  { key: 'hold', line: 'couplings', at: 1, costs: SMALL, sums: [[20], [30], [40]], unit: '+{0}%', needs: ['coupled'], name: 'Hold it there', text: 'Crane next to a brake: it works {0}% faster while a wagon is held in that brake. A brake helps one crane.', apply: (r, n) => { r.hold += n / 100; } },
+  { key: 'weight', line: 'couplings', at: 2, costs: SMALL, sums: [[20], [30], [40]], unit: '+{0}%', needs: ['coupled'], name: 'Weight on the cap', text: 'Crane next to rail caps: it hits {0}% harder on a wagon that a bang has touched in the last 2 seconds. Rail caps help one crane.', apply: (r, n) => { r.weight += n / 100; } },
+  { key: 'capped', line: 'couplings', at: 2, costs: SMALL, sums: [[25], [38], [50]], unit: '{0}%', needs: ['coupled'], name: 'Capped shoes', text: 'Drag shoe next to rail caps: every third shoe goes off with a bang, {0}% as strong as a cap. Rail caps help one drag shoe.', apply: (r, n) => { r.capped += n / 100; } },
   { key: 'fullset', line: 'couplings', at: 3, costs: DEEP, sums: [[0.5], [0.6], [0.8]], unit: '+{0}', needs: ['sanded', 'hold', 'weight', 'capped'], ofThem: 2, name: 'Full set', text: 'One of each of the four machines on a block of two by two squares: all four reach {0} squares further.', apply: (r, n) => { r.fullSet += n; } },
 ] as Whole[]).flatMap(notches);
 
@@ -229,8 +229,17 @@ export const putBack = (thrown: string[], key: string): string[] =>
 export const trueLevers = (list: string[], tallies: number): string[] =>
   LEVER_ORDER.filter((k) => list.includes(k)).reduce<string[]>((thrown, k) => throwLever(thrown, k, tallies), []);
 
-/** What a career from before there were tallies is given for the yards it has held. */
+/** What the yards someone has held pay. */
 export const talliesFor = (yards: number): number => Math.min(FRAME.yards, yards * PAYS.held);
+
+/** Before there were tallies, a lever was earned at each of these many yards. */
+const EARNED_AT = [1, 3, 6, 10, 15, 21, 28, 36];
+/** What the dearest frame of that many levers costs now, from none to all eight. */
+const DEAREST = [0, 1, 6, 11, 23, 28, 29, 34, FRAME.old];
+
+/** What a career from then is given for its yards: enough for any levers it could have thrown,
+ *  whether it had thrown them or not. */
+export const oldTallies = (yards: number): number => Math.max(talliesFor(yards), DEAREST[EARNED_AT.filter((at) => yards >= at).length]);
 
 /** The line with most levers thrown, for what a shift is called, or null. The office is not a way to play. */
 export function mainLine(thrown: string[]): Line | null {

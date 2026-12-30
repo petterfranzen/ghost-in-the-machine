@@ -2,7 +2,7 @@
 // scrap, send a wave, and roll a fresh run once the last one has been read.
 
 import {
-  AIMS, CROWD, EARLY_BASE, EARLY_PER, EARLY_SECONDS, EVOLUTIONS, EVOLVE_AT, LAMP_REACH, MACHINES, MAX_LEVEL, START_BRASS, WAGONS, cellCentre,
+  AIMS, CROWD, EARLY_BASE, EARLY_PER, EVOLUTIONS, EVOLVE_AT, LAMP_REACH, MACHINES, MAX_LEVEL, START_BRASS, WAGONS, cellCentre,
 } from './config.ts';
 import { fieldOf } from './field.ts';
 import { credit } from './gave.ts';
@@ -214,19 +214,9 @@ function pay(state: GameState, machine: Machine, cost: number): void {
   mark(state, 'build', p.x, p.y);
 }
 
-/** What the levers took off a price: worked back from what was paid. */
-function creditBuild(state: GameState, key: MachineKey, cost: number, at: Vec): void {
-  const { thrown, crowding, kind } = state.rules;
-  const crowd = CROWD[key] * state.machines.filter((m) => m.key === key).length;
-  if (!state.built.includes(key) && kind[key].first < 1) credit(state, 'spares', (cost * kind[key].first) / (1 - kind[key].first), at);
-  if (thrown.daylabour) credit(state, 'daylabour', (cost * crowd * thrown.daylabour[0]) / 100 / (1 + crowd * crowding), at);
-  if (thrown.allhands) credit(state, 'allhands', (cost * thrown.allhands[0]) / 100 / (1 + kind[key].cost), at);
-}
-
-function creditMark(state: GameState, m: Machine, cost: number): void {
-  const { thrown, markCost, mark2Cost, mark4Cost } = state.rules;
-  const [key, share] = m.spec ? ['oldiron', 1 + markCost + mark4Cost] : ['tools', 1 + markCost + mark2Cost];
-  if (thrown[key]) credit(state, key, (cost * thrown[key][0]) / 100 / share, cellCentre(m.cell.col, m.cell.row));
+/** What the levers took off a price: what it would have been without each. */
+function creditPrice(state: GameState, levers: string[], cost: number, at: Vec, price: (s: GameState) => number | null): void {
+  for (const lever of levers) if (lever in state.rules.thrown) credit(state, lever, (price({ ...state, rules: state.rules.without(lever) }) ?? cost) - cost, at);
 }
 
 export function build(state: GameState, cell: Cell, key: MachineKey): boolean {
@@ -234,7 +224,7 @@ export function build(state: GameState, cell: Cell, key: MachineKey): boolean {
   const cost = costOf(state, key);
   if (state.phase === 'over' || state.brass < cost || machineAt(state, cell) || noRoom(state)) return false;
   state.brass -= cost;
-  creditBuild(state, key, cost, cellCentre(cell.col, cell.row));
+  creditPrice(state, ['spares', 'daylabour', 'allhands'], cost, cellCentre(cell.col, cell.row), (s) => costOf(s, key));
   const { apprentice, kind } = state.rules;
   const level = apprentice || (kind[key].headStart && !state.built.includes(key)) ? 2 : 1;
   const m: Machine = { id: state.nextId, key, spec: null, aim: null, cell, level, cooldown: 0, spent: cost, work: 0, wrecks: 0, turns: 0, bell: 0 };
@@ -253,7 +243,7 @@ export function upgrade(state: GameState, id: number): boolean {
   const machine = machineById(state, id);
   const cost = machine ? upgradeCostFor(machine, state.rules) : null;
   if (!machine || cost === null || state.phase === 'over' || state.brass < cost) return false;
-  creditMark(state, machine, cost);
+  creditPrice(state, ['tools', 'oldiron'], cost, cellCentre(machine.cell.col, machine.cell.row), (s) => upgradeCostFor(machine, s.rules));
   pay(state, machine, cost);
   const { name } = wordsOf(machine);
   state.hint = canEvolve(machine) ? `${name} is at mark 2. Next it can become one of two things.` : `${name} is at mark ${machine.level}.`;
@@ -334,10 +324,13 @@ export function lit(state: GameState, cell: Cell): boolean {
 }
 
 /** The sheds get this much back, as far as there is anything to mend, and `lever` is thanked for it. */
-export function mendSheds(state: GameState, n: number, lever: string): void {
-  const was = state.condition;
-  state.condition = Math.max(was, Math.min(state.rules.sheds, was + n));
-  credit(state, lever, state.condition - was, fieldOf(state.yard).sheds);
+export function mendSheds(state: GameState, how: 'sweep' | 'mend', lever: string): void {
+  const { rules } = state;
+  const room = Math.max(0, rules.sheds - state.condition);
+  const n = Math.min(room, rules[how]);
+  state.condition += n;
+  // A ticket may mend as well: the lever is only thanked for what that would have left.
+  credit(state, lever, n - Math.min(room, rules.without(lever)[how]), fieldOf(state.yard).sheds);
 }
 
 export function sendWave(state: GameState): boolean {
@@ -346,10 +339,9 @@ export function sendWave(state: GameState): boolean {
   const bonus = earlyBonus(state);
   const { rules } = state;
   const { sheds } = fieldOf(state.yard);
-  credit(state, 'latefare', bonus - earlyBonus(state, EARLY_SECONDS), sheds);
   if (bonus > 0) {
     if (rules.rush > 0) state.rushUntil = state.elapsed + rules.rushSeconds;
-    mendSheds(state, rules.sweep, 'swept');
+    if (rules.sweep > 0) mendSheds(state, 'sweep', 'swept');
   }
   const had = state.head;
   state.head = bonus > 0 ? Math.min(HEAD_MOST, had + 1) : 0;
@@ -357,6 +349,9 @@ export function sendWave(state: GameState): boolean {
   state.buffers = rules.buffers;
   state.signal = rules.signal > 0;
   const stake = stakeOf(state, bonus);
+  // Of what is paid now. The other half may never come.
+  const less = 'latefare' in rules.thrown ? earlyBonus(state, rules.without('latefare').earlySeconds) : bonus;
+  credit(state, 'latefare', bonus - stake - (less - stakeOf(state, less)), sheds);
   state.brass += bonus - stake;
   state.tally.early += bonus - stake;
   const spawns = planWave(dealFor(state, state.wave), fieldOf(state.yard).routes.length);

@@ -497,7 +497,7 @@ function brakeWagons(state: GameState, m: Machine, stats: Stats, dt: number): vo
   const near = inReach(state, m);
   if (rules.thrown.sprags) {
     const p = machinePoint(m);
-    const was = (reachOf(state, m) - rules.thrown.sprags[0]) * TILE;
+    const was = (reachOf(state, m) - rules.kind.brake.reach + rules.without('sprags').kind.brake.reach) * TILE;
     if (near.some((w) => apart(p, spot(state, w)) > was)) credit(state, 'sprags', dt, p);
   }
   for (const w of near) {
@@ -638,7 +638,7 @@ function leak(state: GameState, w: Wagon): void {
     for (const t of state.trains) t.stake = 0;
     state.hint = `${/^[aeiou]/i.test(spec.name) ? 'An' : 'A'} ${spec.name.toLowerCase()} got through, and with it the ${lost} brass still to come for sending early.`;
   }
-  credit(state, 'sandbags', biteOf(w.key) - bite, at);
+  credit(state, 'sandbags', biteOf(w.key, state.rules.without('sandbags').padding) - bite, at);
   mark(state, 'leak', at.x, at.y);
   pop(state, at, `\u2212${bite}`, '#d96a5a');
 }
@@ -684,7 +684,7 @@ function redSignal(state: GameState): void {
   state.signal = false;
   state.haltUntil = state.elapsed + state.rules.signal;
   const { sheds } = fieldOf(state.yard);
-  credit(state, 'redlight', state.rules.signal, sheds);
+  credit(state, 'redlight', state.rules.signal - state.rules.without('redlight').signal, sheds);
   mark(state, 'halt', sheds.x, sheds.y);
   state.hint = 'Signals at red. Everything on the rails stands still.';
 }
@@ -701,7 +701,7 @@ function tickWagons(state: GameState, dt: number): void {
   // On a single line only the last one counts; where lines meet, any of them may.
   const single = fieldOf(state.yard).routes.length === 1;
   const first = order.find((w) => w.hp > 0 && !w.lift);
-  if (first && !halted && state.rules.thrown.slow) credit(state, 'slow', (dt * state.rules.thrown.slow[0]) / 100, spot(state, first));
+  if (first && !halted && state.rules.thrown.slow) credit(state, 'slow', dt * (1 - state.rules.speed / state.rules.without('slow').speed), spot(state, first));
   let front: Wagon[] = [];
   for (const w of order) {
     if (w.lift) {
@@ -745,7 +745,7 @@ function clearWaves(state: GameState): void {
     state.tally.early += train.stake;
     state.tally.cleared = train.n;
     credit(state, 'whistle', train.stake, fieldOf(state.yard).sheds);
-    if (rules.mend > 0) mendSheds(state, rules.mend, 'nightshift');
+    if (rules.mend > 0) mendSheds(state, 'mend', 'nightshift');
     if (leg && train.n >= leg.waves) return hold(state);
     // A yard's own best is for a yard played by itself.
     if (!leg && train.n > state.best) {
