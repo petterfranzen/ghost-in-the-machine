@@ -2669,10 +2669,12 @@ button:focus-visible,
   }
 
   .between__step {
-    overflow: hidden;
-    font-size: 15px;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    font-size: 16px;
+    line-height: 19px;
+  }
+
+  .between__idea {
+    display: none;
   }
 }
 
@@ -2850,6 +2852,10 @@ button:focus-visible,
     font-size: 16px;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+
+  .between__idea {
+    display: none;
   }
 
   .tickets {

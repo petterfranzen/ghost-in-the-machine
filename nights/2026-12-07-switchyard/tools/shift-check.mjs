@@ -194,7 +194,7 @@ for (const [width, height] of [[390, 844], [360, 640], [1280, 800]]) {
   pass(/lamp/.test(await text('#hint')), `the night's rule is said before the first machine: ${await text('#hint')}`);
   await through();
   pass(/^Night turn\./.test(await text('#end-note')) && /which asks/.test(await text('#end-grade')) && (await text('#end-again')) === 'Start a Night turn', 'lost, it says which it was and offers the same again');
-  pass(/^Lost on wave \d of \d\. Through: /.test(await text('#end-why')) && [2, 3].includes(await tab.locator('#end-why p').count()), `and what it was lost to: ${await text('#end-why')}`);
+  pass(/^Lost on wave \d of \d\. Through in this yard: /.test(await text('#end-why')) && [2, 3].includes(await tab.locator('#end-why p').count()), `and what it was lost to: ${await text('#end-why')}`);
 
   // Nothing is bought unread where the cards have no room to say what they are.
   await back({ wins: 1 }, null);

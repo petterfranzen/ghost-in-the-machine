@@ -61,7 +61,7 @@ export function outlook(m: Machine, spec: SpecKey | null, rules: Rules = PLAIN):
 
 /** What broke through, and what to do about the kind that cost the most. */
 export function broke(state: GameState): string[] {
-  const { through, cleared } = state.tally;
+  const { through } = state.tally;
   const kinds = (Object.keys(through) as WagonKey[])
     .map((key) => ({ ...WAGONS[key], n: through[key] ?? 0, cost: (through[key] ?? 0) * biteOf(key) }))
     .sort((a, b) => b.cost - a.cost);
@@ -72,7 +72,7 @@ export function broke(state: GameState): string[] {
   const last = said.pop() as string;
   const [worst] = kinds;
   return [
-    `Lost on wave ${cleared + 1}${state.leg ? ` of ${state.leg.waves}` : ''}. Through: ${said.length > 0 ? `${said.join(', ')} and ` : ''}${last}.`,
+    `Lost on wave ${state.wave}${state.leg ? ` of ${state.leg.waves}` : ''}. Through in ${state.leg ? 'this yard' : 'all'}: ${said.length > 0 ? `${said.join(', ')} and ` : ''}${last}.`,
     worst.answer,
   ];
 }

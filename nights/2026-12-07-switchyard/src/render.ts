@@ -260,7 +260,6 @@ function readyStill(state: GameState, frame: Frame, w: number, h: number): boole
   for (const m of state.machines) {
     drawMachineBase(c, m, centre(m.cell, wide));
     if (m.aim) drawBadge(c, m.aim, centre(m.cell, wide));
-    if (lampBearer(state) === m) drawLamp(c, centre(m.cell, wide));
   }
   paintShedLamp(c, place(field.sheds, wide), wide, lamp, doors(field, wide));
   patches = new Patches(w, h);
@@ -558,6 +557,14 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
       ctx.restore();
     }
     drawCrane(ctx, m.spec, p, pose.aim, pose.reach, pose.h, scale);
+  }
+
+  // Over the jibs, so that a crane never hides the lamp it carries.
+  const bearer = state.rules.lamp > 0 ? lampBearer(state) : undefined;
+  if (bearer) {
+    const p = centre(bearer.cell, wide);
+    at({ x: p.x + 17, y: p.y - 17 }, 9);
+    drawLamp(ctx, p);
   }
 
   if (state.showRanges) for (const m of state.machines) paintReach(ctx, state, m.cell, statsOf(m, state.rules).range, wide, at);

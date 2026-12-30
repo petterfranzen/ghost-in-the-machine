@@ -814,7 +814,7 @@
     state2.nextId += 1;
     const p = cellCentre(cell.col, cell.row);
     mark(state2, "build", p.x, p.y);
-    if (lampBearer(state2) === m) state2.hint = `${spec.name} in place. It carries the lamp, so the light stays round it.`;
+    if (lampBearer(state2) === m) state2.hint = `${spec.name} in place. It carries the lamp and lights what is near.`;
     else state2.hint = level > 1 && !apprentice ? `${spec.name} in place, at mark 2 thanks to its foremen.` : `${spec.name} in place. Tap it to improve, aim or scrap it.`;
     return true;
   }
@@ -891,7 +891,7 @@
     state2.trains.push({ n: state2.wave, spawns, next: 0, time: 0, stake });
     state2.sinceOut = null;
     state2.phase = "wave";
-    state2.hint = `Wave ${state2.wave}: ${spawns.length} wagons on the incline.${bonus > 0 ? ` ${bonus - stake} brass for sending it early${stake > 0 ? `, ${stake} more if nothing gets through` : ""}.` : ""}`;
+    state2.hint = `Wave ${state2.wave}: ${spawns.length} wagons on the incline.${bonus > 0 ? ` ${bonus - stake} brass for sending it early${stake > 0 ? `, ${stake} more if no wagon gets through before it is cleared` : ""}.` : ""}`;
     return true;
   }
   function wagonsLeft(state2) {
@@ -2926,7 +2926,6 @@
     for (const m of state2.machines) {
       drawMachineBase(c, m, centre(m.cell, wide));
       if (m.aim) drawBadge(c, m.aim, centre(m.cell, wide));
-      if (lampBearer(state2) === m) drawLamp(c, centre(m.cell, wide));
     }
     paintShedLamp(c, place(field.sheds, wide), wide, lamp, doors(field, wide));
     patches = new Patches(w, h);
@@ -3171,6 +3170,12 @@
       }
       drawCrane(ctx2, m.spec, p, pose.aim, pose.reach, pose.h, scale);
     }
+    const bearer = state2.rules.lamp > 0 ? lampBearer(state2) : void 0;
+    if (bearer) {
+      const p = centre(bearer.cell, wide);
+      at2({ x: p.x + 17, y: p.y - 17 }, 9);
+      drawLamp(ctx2, p);
+    }
     if (state2.showRanges) for (const m of state2.machines) paintReach(ctx2, state2, m.cell, statsOf(m, state2.rules).range, wide, at2);
     const picked2 = state2.inspecting === null ? void 0 : machineById(state2, state2.inspecting);
     if (picked2) {
@@ -3282,7 +3287,7 @@
     return next2 ? gains(statsOf(m, rules), next2) : "As good as it gets.";
   }
   function broke(state2) {
-    const { through, cleared } = state2.tally;
+    const { through } = state2.tally;
     const kinds = Object.keys(through).map((key) => ({ ...WAGONS[key], n: through[key] ?? 0, cost: (through[key] ?? 0) * biteOf(key) })).sort((a, b) => b.cost - a.cost);
     if (kinds.length === 0) return [];
     const said = kinds.slice(0, 3).map((k, i) => `${k.n} ${k.name.toLowerCase()}${k.n === 1 ? "" : "s"} (${i === 0 ? `${k.cost} of the sheds` : k.cost})`);
@@ -3291,7 +3296,7 @@
     const last = said.pop();
     const [worst] = kinds;
     return [
-      `Lost on wave ${cleared + 1}${state2.leg ? ` of ${state2.leg.waves}` : ""}. Through: ${said.length > 0 ? `${said.join(", ")} and ` : ""}${last}.`,
+      `Lost on wave ${state2.wave}${state2.leg ? ` of ${state2.leg.waves}` : ""}. Through in ${state2.leg ? "this yard" : "all"}: ${said.length > 0 ? `${said.join(", ")} and ` : ""}${last}.`,
       worst.answer
     ];
   }
@@ -3585,7 +3590,7 @@
   ];
   var LAST = 3;
   var LIST2 = [
-    { key: "whistle", line: "express", at: 0, track: 0, name: "Whistle up", text: "Sending a wave early pays twice as much: half at once, half when it is cleared, if nothing got through on the way.", apply: (r) => {
+    { key: "whistle", line: "express", at: 0, track: 0, name: "Whistle up", text: "Sending a wave early pays twice as much: half at once, half when it is cleared, if no wagon at all got through before then.", apply: (r) => {
       r.early += 1;
       r.stake += 1;
     } },
@@ -4265,7 +4270,7 @@
   ];
   function engineWord(leg) {
     const n = LEGS[leg].engines;
-    return n === 0 ? "" : ` Wave ${LEGS[leg].waves} brings ${n === 1 ? "an engine" : "two engines"}: save up.`;
+    return n === 0 ? "" : ` Wave ${LEGS[leg].waves} has ${n === 1 ? "an engine. Cranes hit it" : "two engines. Cranes hit them"} hardest.`;
   }
   var CLEAN = 90;
   var OFFERED = 3;
@@ -4541,11 +4546,15 @@
     const last = YARDS[shift2.order[shift2.leg - 1]];
     picked = null;
     el("#between-title").textContent = `Yard ${shift2.leg} is held`;
-    el("#between-note").textContent = !behind2 ? "" : `${last.name}, with ${behind2.sheds} of the sheds left. ${behind2.clean ? "That counts as clean." : hard ? "A third of what they lost is mended." : shedsAt(shift2) >= SHED_CONDITION ? "They are whole again in the next one." : `They are mended to ${shedsAt(shift2)} for the next one.`}`;
+    const mended = !behind2 || behind2.sheds >= behind2.full ? "" : hard ? ` A third of what they lost is mended: ${shedsAt(shift2)} for the next one.` : shedsAt(shift2) >= SHED_CONDITION ? " They are whole again in the next one." : ` They are mended to ${shedsAt(shift2)} for the next one.`;
+    el("#between-note").textContent = !behind2 ? "" : `${last.name}, with ${behind2.sheds >= behind2.full ? "the sheds untouched" : `${behind2.sheds} of the sheds left`}.${mended}`;
     el("#between-line").replaceChildren(lineMap(shift2));
     const more = promotions(shift2).length;
     el("#between-ask").textContent = promotion ? `Your ${CREW[promotion.kind].toLowerCase()} crew are ${RANKS[promotion.rank].toLowerCase()} now` : "Take one ticket for the rest of the shift";
-    el("#between-step").textContent = promotion ? `Choose what they are known for${more > 1 ? `. ${more - 1} more to come` : ""}` : `Next: ${next2.name}${hard ? `, with ${shedsAt(shift2)} of the sheds` : ""}.${engineWord(shift2.leg)} ${next2.idea}`;
+    const aside = document.createElement("span");
+    aside.className = "between__idea";
+    aside.textContent = promotion ? "" : ` ${next2.idea}`;
+    el("#between-step").replaceChildren(promotion ? `Choose what they are known for${more > 1 ? `. ${more - 1} more to come` : ""}` : `Next: ${next2.name}.${engineWord(shift2.leg)}${hard ? ` Sheds start at ${shedsAt(shift2)}.` : ""}`, aside);
     const list = promotion ? promotion.options.map((h) => habitTicket(promotion, h.key)) : shift2.offer.map((k) => upgradeTicket(shift2, k));
     const take2 = el("#between-take");
     const reroll2 = el("#between-reroll");
@@ -5385,8 +5394,8 @@
     say(panelName, wordsOf(m).name);
     say(panelMark, `Mark ${m.level}`);
     const lamp = lampSay(state, m);
-    say(panelRecord, `${lamp ? `${lamp}. ` : ""}${record(m)}`);
-    say(panelText, outlook(m, pick2?.spec ?? null, state.rules));
+    say(panelRecord, record(m));
+    say(panelText, `${lamp ? `${lamp}. ` : ""}${outlook(m, pick2?.spec ?? null, state.rules)}`);
     aimRow.hidden = wordsOf(m).aims.length === 0;
     for (const [aim, button] of aimButtons) {
       button.hidden = !wordsOf(m).aims.includes(aim);
@@ -5740,7 +5749,9 @@
   function opening({ grade, leg }) {
     const { name: name2, idea } = YARDS[state.yard];
     if (grade > 0 && leg === 0) return `${GRADES[grade].name}: ${shortOf(grade)}.`;
-    return `${name2}${grade > 0 && state.rules.lamp === 0 && state.condition < state.rules.sheds ? `, with ${state.condition} of the sheds` : ""}. ${state.rules.lamp > 0 ? "Your first machine here carries the lamp." : engineWord(leg) ? "" : idea}${engineWord(leg)}`.replace(/\s+/g, " ");
+    const warning = engineWord(leg);
+    if (warning) return `${name2}.${warning}`;
+    return `${name2}. ${state.rules.lamp > 0 ? "Your first machine here carries the lamp." : idea}`;
   }
   function enterYard() {
     if (!shift) return;
@@ -5759,7 +5770,7 @@
   function settle2() {
     if (!state.leg || !shift || settled || state.phase !== "over") return;
     settled = true;
-    behind = { sheds: state.condition, clean: isClean(state) };
+    behind = { sheds: state.condition, full: state.rules.sheds };
     closeLeg(shift, state);
     if (shift.stage !== "choose") endShift();
     keepShift();

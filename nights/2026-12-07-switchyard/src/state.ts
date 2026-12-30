@@ -220,7 +220,7 @@ export function build(state: GameState, cell: Cell, key: MachineKey): boolean {
   state.nextId += 1;
   const p = cellCentre(cell.col, cell.row);
   mark(state, 'build', p.x, p.y);
-  if (lampBearer(state) === m) state.hint = `${spec.name} in place. It carries the lamp, so the light stays round it.`;
+  if (lampBearer(state) === m) state.hint = `${spec.name} in place. It carries the lamp and lights what is near.`;
   else state.hint = level > 1 && !apprentice ? `${spec.name} in place, at mark 2 thanks to its foremen.` : `${spec.name} in place. Tap it to improve, aim or scrap it.`;
   return true;
 }
@@ -325,7 +325,7 @@ export function sendWave(state: GameState): boolean {
   state.trains.push({ n: state.wave, spawns, next: 0, time: 0, stake });
   state.sinceOut = null;
   state.phase = 'wave';
-  state.hint = `Wave ${state.wave}: ${spawns.length} wagons on the incline.${bonus > 0 ? ` ${bonus - stake} brass for sending it early${stake > 0 ? `, ${stake} more if nothing gets through` : ''}.` : ''}`;
+  state.hint = `Wave ${state.wave}: ${spawns.length} wagons on the incline.${bonus > 0 ? ` ${bonus - stake} brass for sending it early${stake > 0 ? `, ${stake} more if no wagon gets through before it is cleared` : ''}.` : ''}`;
   return true;
 }
 

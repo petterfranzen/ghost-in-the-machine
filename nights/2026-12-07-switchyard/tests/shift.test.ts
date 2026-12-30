@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { MACHINE_ORDER, WAGONS, cellCentre } from '../src/config.ts';
+import { MACHINES, MACHINE_ORDER, WAGONS, cellCentre } from '../src/config.ts';
 import { CREW_HABITS, RANK_AT, habitsFor, rankOf } from '../src/crews.ts';
 import { fieldOf } from '../src/field.ts';
 import { PLAIN, plainRules, statsOf } from '../src/rules.ts';
@@ -331,4 +331,13 @@ test('a yard says at its start how many engines its last wave really brings', ()
     const said = /two engines/.test(engineWord(leg)) ? 2 : /an engine/.test(engineWord(leg)) ? 1 : 0;
     assert.equal(said, brought[brought.length - 1], `yard ${leg + 1}`);
   }
+});
+
+test('cranes do hit an engine hardest for their brass, as a yard says at its start', () => {
+  const worth = (key: 'shoe' | 'crane' | 'caps', level: 1 | 2): number => {
+    const { cost, up, marks } = MACHINES[key];
+    const { dmg, rate } = marks[level - 1];
+    return ((dmg - WAGONS.loco.armor) * rate) / (level === 1 ? cost : cost + up);
+  };
+  for (const level of [1, 2] as const) assert.ok(worth('crane', level) > 1.3 * Math.max(worth('shoe', level), worth('caps', level)), `mark ${level}`);
 });

@@ -85,7 +85,7 @@ yard, a different roll of it. The simulator uses the same seeds.
 | **Mark 2, 3, 4** | Improves it. At mark 3 you pick one of two: the first tap explains, the second buys. |
 | **Scrap** | Refunds 60% of everything you put in. |
 | **Long press the yard** | Shows every machine's reach at once, until you let go. |
-| **Send wave** | Sends the wave shown above it. Once the last wagon is on the rails you can send the next, for a bonus that runs out in 30 seconds. With the lever Whistle up, half the bonus is paid at once and half only if nothing of that wave gets through. |
+| **Send wave** | Sends the wave shown above it. Once the last wagon is on the rails you can send the next, for a bonus that runs out in 30 seconds. With the lever Whistle up, half the bonus is paid at once and half only if no wagon at all gets through before the wave is cleared. |
 | **Pause** or **P** (Space too, when no button has focus) | Holds everything still and quiet. You can still look, build, upgrade and aim; no wave can be sent until you resume. Leaving the tab during a wave pauses it. The Ledger and the Depot hold the yard while they are open; P in the Ledger keeps it paused after you close it. |
 | **2x** | Runs the same rules twice as fast. When only an engine is left and no machine can reach it, time runs quicker by itself until one can; any tap or key slows it again. |
 | **Sound** | The yard's sounds, made in the browser: each machine, each thing that happens. Off until you turn it on, and then remembered. |
@@ -114,7 +114,7 @@ skippable, and it will not come back once skipped.
 Six yards, each once, Hairpin first and the rest in an order dealt from the seed. In a
 yard you start from bare ballast with more brass than the time before, and the fifth
 wave brings an engine (from the second yard; two in the last). The yard says so at
-its start. Between two yards the sheds are made whole again (on the day turn; see below) and you choose:
+its start, and that cranes hit it hardest. Between two yards the sheds are made whole again (on the day turn; see below) and you choose:
 
 - **Tickets.** One of three, from a pool of 43 in three classes. Third class is common,
   first class is rare and turns up more as the shift goes on. At most one of the three is for a machine you have not
@@ -423,7 +423,8 @@ question in every yard, and you see the light before you place it. Whistle up, t
 sending early, paid whatever happened next; now half of what it pays is a bet on a clean wave.
 And a lost yard says which wagons broke through, how much of the sheds each kind took, and
 what stops the worst of them. A third blind tester spent everything early and had nothing left
-for the last wave, so a yard now says at its start which engines that wave brings. The first
+for the last wave, so a yard now says at its start which engines that wave brings. A fourth took a first wording,
+"save up", at its word and lost with a full purse; it now names the machine to build instead: cranes. The first
 four waves are still too quiet; that is next.
 
 ## What I would do next

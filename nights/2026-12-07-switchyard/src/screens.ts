@@ -113,7 +113,8 @@ export interface Choices {
 /** What the choosing page says about the yard behind you. */
 export interface Behind {
   sheds: number;
-  clean: boolean;
+  /** What they held when whole. */
+  full: number;
 }
 
 export function paintChoices(shift: Shift, behind: Behind | null, on: Choices): void {
@@ -123,12 +124,16 @@ export function paintChoices(shift: Shift, behind: Behind | null, on: Choices): 
   const last = YARDS[shift.order[shift.leg - 1]];
   picked = null;
   el('#between-title').textContent = `Yard ${shift.leg} is held`;
-  el('#between-note').textContent = !behind ? '' : `${last.name}, with ${behind.sheds} of the sheds left. ${behind.clean ? 'That counts as clean.' : hard ? 'A third of what they lost is mended.' : shedsAt(shift) >= SHED_CONDITION ? 'They are whole again in the next one.' : `They are mended to ${shedsAt(shift)} for the next one.`}`;
+  const mended = !behind || behind.sheds >= behind.full ? '' : hard ? ` A third of what they lost is mended: ${shedsAt(shift)} for the next one.` : shedsAt(shift) >= SHED_CONDITION ? ' They are whole again in the next one.' : ` They are mended to ${shedsAt(shift)} for the next one.`;
+  el('#between-note').textContent = !behind ? '' : `${last.name}, with ${behind.sheds >= behind.full ? 'the sheds untouched' : `${behind.sheds} of the sheds left`}.${mended}`;
   el('#between-line').replaceChildren(lineMap(shift));
 
   const more = promotions(shift).length;
   el('#between-ask').textContent = promotion ? `Your ${CREW[promotion.kind].toLowerCase()} crew are ${RANKS[promotion.rank].toLowerCase()} now` : 'Take one ticket for the rest of the shift';
-  el('#between-step').textContent = promotion ? `Choose what they are known for${more > 1 ? `. ${more - 1} more to come` : ''}` : `Next: ${next.name}${hard ? `, with ${shedsAt(shift)} of the sheds` : ''}.${engineWord(shift.leg)} ${next.idea}`;
+  const aside = document.createElement('span');
+  aside.className = 'between__idea';
+  aside.textContent = promotion ? '' : ` ${next.idea}`;
+  el('#between-step').replaceChildren(promotion ? `Choose what they are known for${more > 1 ? `. ${more - 1} more to come` : ''}` : `Next: ${next.name}.${engineWord(shift.leg)}${hard ? ` Sheds start at ${shedsAt(shift)}.` : ''}`, aside);
   const list = promotion ? promotion.options.map((h) => habitTicket(promotion, h.key)) : shift.offer.map((k) => upgradeTicket(shift, k));
   const take = el<HTMLButtonElement>('#between-take');
   const reroll = el<HTMLButtonElement>('#between-reroll');

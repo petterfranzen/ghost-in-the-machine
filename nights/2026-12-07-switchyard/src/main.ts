@@ -13,7 +13,7 @@ import { GRADES, TOP_GRADE, shortOf } from './grades.ts';
 import { CAREER_KEY, SHIFT_KEY, openedBy, readCareer, readShift, writeCareer, writeShift } from './save.ts';
 import { crewList, el, gradeList, kitList, leverList, leversSay, node, paintChoices, paintDepot, paintEnd, paintFrame } from './screens.ts';
 import { earned } from './levers.ts';
-import { LEGS, closeLeg, engineWord, isClean, newShift, openLeg, promote, reroll, shedsAt, take } from './shift.ts';
+import { LEGS, closeLeg, engineWord, newShift, openLeg, promote, reroll, shedsAt, take } from './shift.ts';
 import { RANKS, rankOf } from './crews.ts';
 import { isWide } from './view.ts';
 import {
@@ -116,7 +116,7 @@ let career = readCareer(readStore(CAREER_KEY, ''));
 /** The yard of it on the board, and whether that yard has been taken into the shift. */
 let shiftLeg = 0;
 let settled = false;
-let behind: { sheds: number; clean: boolean } | null = null;
+let behind: { sheds: number; full: number } | null = null;
 let furthestYet = false;
 /** The grade chosen for the next shift; null for the hardest there is open. */
 let wished: number | null = null;
@@ -233,8 +233,8 @@ function paintPanel(): void {
   say(panelName, wordsOf(m).name);
   say(panelMark, `Mark ${m.level}`);
   const lamp = lampSay(state, m);
-  say(panelRecord, `${lamp ? `${lamp}. ` : ''}${record(m)}`);
-  say(panelText, outlook(m, pick?.spec ?? null, state.rules));
+  say(panelRecord, record(m));
+  say(panelText, `${lamp ? `${lamp}. ` : ''}${outlook(m, pick?.spec ?? null, state.rules)}`);
   aimRow.hidden = wordsOf(m).aims.length === 0;
   for (const [aim, button] of aimButtons) {
     button.hidden = !wordsOf(m).aims.includes(aim);
@@ -646,7 +646,10 @@ function listen(): void {
 function opening({ grade, leg }: Shift): string {
   const { name, idea } = YARDS[state.yard];
   if (grade > 0 && leg === 0) return `${GRADES[grade].name}: ${shortOf(grade)}.`;
-  return `${name}${grade > 0 && state.rules.lamp === 0 && state.condition < state.rules.sheds ? `, with ${state.condition} of the sheds` : ''}. ${state.rules.lamp > 0 ? 'Your first machine here carries the lamp.' : engineWord(leg) ? '' : idea}${engineWord(leg)}`.replace(/\s+/g, ' ');
+  // One line, so the engine comes first: the board says the sheds, and the first machine placed says the lamp.
+  const warning = engineWord(leg);
+  if (warning) return `${name}.${warning}`;
+  return `${name}. ${state.rules.lamp > 0 ? 'Your first machine here carries the lamp.' : idea}`;
 }
 
 /** Open the yard the shift is at. */
@@ -670,7 +673,7 @@ function enterYard(): void {
 function settle(): void {
   if (!state.leg || !shift || settled || state.phase !== 'over') return;
   settled = true;
-  behind = { sheds: state.condition, clean: isClean(state) };
+  behind = { sheds: state.condition, full: state.rules.sheds };
   closeLeg(shift, state);
   if (shift.stage !== 'choose') endShift();
   keepShift();

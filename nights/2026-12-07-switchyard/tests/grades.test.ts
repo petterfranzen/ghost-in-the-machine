@@ -311,9 +311,9 @@ test('on a night turn the first machine carries the lamp, and work is slow out o
 test('a lost yard says what broke through, the dearest first', () => {
   const s = newGame('lost', 0, { rules: plainRules(), brass: 500, leg: { ...LEGS[0] } });
   assert.deepEqual(broke(s), []);
-  s.tally.cleared = 3;
+  s.wave = 4;
   s.tally.through = { skate: 2, plate: 3 };
   const [what, how] = broke(s);
-  assert.equal(what, `Lost on wave 4 of 5. Through: 3 plate wagons (${3 * WAGONS.plate.leak} of the sheds) and 2 skates (${2 * WAGONS.skate.leak}).`);
+  assert.equal(what, `Lost on wave 4 of 5. Through in this yard: 3 plate wagons (${3 * WAGONS.plate.leak} of the sheds) and 2 skates (${2 * WAGONS.skate.leak}).`);
   assert.equal(how, WAGONS.plate.answer);
 });

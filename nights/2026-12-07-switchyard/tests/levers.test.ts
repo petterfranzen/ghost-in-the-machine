@@ -138,7 +138,7 @@ test('Whistle up pays half of its bonus at once, and half for letting nothing th
   const { state, paid, stake } = early(['whistle']);
   assert.ok(stake > 0 && Math.abs(paid - stake) <= 1);
   assert.ok(Math.abs(paid - plain.paid) <= 1, 'what is paid at once is what is paid without the lever');
-  assert.match(state.hint, new RegExp(`${stake} more if nothing gets through`));
+  assert.match(state.hint, new RegExp(`${stake} more if no wagon gets through before it is cleared`));
   // Everything sent is gone: the wave is cleared and the rest is paid.
   const clear = structuredClone({ ...state, rules: undefined });
   const clean = { ...clear, rules: state.rules } as typeof state;
