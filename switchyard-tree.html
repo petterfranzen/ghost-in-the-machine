@@ -2411,6 +2411,30 @@ button:focus-visible,
   line-height: 1.15;
 }
 
+.paid__did[hidden] {
+  display: none;
+}
+
+.paid__tell {
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  font: inherit;
+  line-height: 1.15;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.paid__more {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
 .paid__gift.is-idle b {
   color: inherit;
 }
@@ -3170,25 +3194,6 @@ button:focus-visible,
     flex: 0 1 250px;
   }
 
-  /* What the yard paid stands above the tickets, what it can buy below them. */
-  .between .paid {
-    display: contents;
-  }
-
-  .between .paid__head {
-    padding: 8px 12px 10px;
-    background: var(--panel);
-    border-left: 6px solid var(--brass);
-  }
-
-  .between .paid__list {
-    order: 1;
-  }
-
-  .between .page__foot {
-    order: 2;
-  }
-
   /* The class is a band down the side: a strip across the top costs a ticket its place. */
   .ticket__card {
     grid-template-columns: 112px minmax(0, 1fr);
@@ -3287,10 +3292,6 @@ button:focus-visible,
     padding: 0;
     overflow: hidden;
     clip-path: inset(50%);
-  }
-
-  .between .paid__head {
-    padding: 4px 8px 6px;
   }
 
   .between .paid__sum {
@@ -3506,24 +3507,6 @@ button:focus-visible,
     display: none;
   }
 
-  .between .paid {
-    display: contents;
-  }
-
-  .between .paid__head {
-    padding: 0 0 4px 12px;
-    background: var(--panel);
-    border-left: 6px solid var(--brass);
-  }
-
-  .between .paid__list {
-    order: 1;
-  }
-
-  .between .page__foot {
-    order: 2;
-  }
-
   .ticket__words {
     gap: 2px;
     padding: 6px 14px 8px;
@@ -3592,6 +3575,105 @@ button:focus-visible,
 .frame__text i {
   font-style: normal;
   font-weight: 700;
+}
+
+/* On a small screen what can be bought is a row of names and prices, so that it is seen
+   together with all three tickets. The pictures are in the frame. */
+@media (max-width: 699px), (max-height: 560px) {
+  .between .paid {
+    gap: 5px;
+    padding: 6px 8px 8px 12px;
+  }
+
+  .between .paid__head {
+    gap: 2px 10px;
+  }
+
+  /* The number says it, and what the levers did says more than what the tallies were paid for. */
+  .between .paid__have .discs,
+  .between .paid__why:has(~ .paid__did) {
+    display: none;
+  }
+
+  .between .paid__list {
+    gap: 6px;
+  }
+
+  .between .lever {
+    flex-direction: row;
+    gap: 4px;
+    align-items: center;
+    min-height: 46px;
+    padding: 2px 4px 2px 6px;
+    text-align: left;
+    border-width: 2px;
+  }
+
+  .between .lever.has-notch:not(.is-free) {
+    border-width: 2px;
+  }
+
+  .between .lever :is(.lever__art, .pips),
+  .between .lever > :is(.pips, .lever__short) {
+    display: none;
+  }
+
+  .between .lever__name {
+    flex: 1 1 0;
+    place-items: center start;
+    min-width: 0;
+    padding: 0;
+  }
+
+  .between .lever__mark {
+    position: static;
+    flex: none;
+    order: 1;
+    width: 24px;
+    height: 24px;
+    font-size: 17px;
+    border-width: 0;
+  }
+
+  .between .lever__mark--short {
+    border-width: 2px;
+  }
+}
+
+@media (max-width: 699px) and (orientation: portrait) {
+  .between .page__in {
+    gap: 8px;
+  }
+
+  .between .page__note {
+    display: none;
+  }
+
+  .tickets {
+    gap: 8px;
+  }
+}
+
+@media (max-height: 720px) and (orientation: portrait) {
+  .between .page__in {
+    gap: 6px;
+  }
+
+  .between .paid {
+    padding: 4px 8px 6px 12px;
+  }
+
+  .tickets {
+    gap: 5px;
+  }
+}
+
+@media (max-height: 560px) and (min-width: 700px) {
+  .between .paid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
+    gap: 14px;
+    padding: 2px 8px 2px 12px;
+  }
 }
 </style>
   </head>
@@ -4506,7 +4588,7 @@ button:focus-visible,
       line: "express",
       at: 3,
       costs: END,
-      sums: [[10, 18, 3], [14, 20, 4], [17, 22, 5], [20, 24, 5]],
+      sums: [[10, 18, 3], [15, 20, 4], [20, 22, 5], [25, 24, 5]],
       from: [0, RUSH_SECONDS, 0],
       unit: "+{0}%",
       needs: ["latefare"],
@@ -9225,6 +9307,22 @@ button:focus-visible,
     row.setAttribute("aria-hidden", "true");
     return row;
   };
+  function toldOf2(did2) {
+    const say2 = (g, more = "") => node("span", `paid__gift${g.idle ? " is-idle" : ""}`, "", node("b", "", g.name), ` ${g.told}`, ...more ? [" ", node("span", "paid__more", more)] : []);
+    if (did2.length === 1) return [node("p", "paid__did", "", say2(did2[0]))];
+    const rest = node("p", "paid__did paid__rest", "", ...did2.slice(1).map((g) => say2(g)));
+    rest.id = "paid-rest";
+    rest.hidden = true;
+    const b = node("button", "paid__did paid__tell", "", say2(did2[0], `${did2.length - 1} more`));
+    b.type = "button";
+    b.setAttribute("aria-expanded", "false");
+    b.addEventListener("click", () => {
+      rest.hidden = !rest.hidden;
+      b.setAttribute("aria-expanded", String(!rest.hidden));
+      b.querySelector(".paid__more").textContent = rest.hidden ? `${did2.length - 1} more` : "Less";
+    });
+    return [b, rest];
+  }
   function paintPaid(box, page, paid2, gifts2, open2) {
     const { levers, purse: purse2, tallies } = page;
     const free = inHand(page);
@@ -9254,7 +9352,7 @@ button:focus-visible,
       b.addEventListener("click", () => open2(l.key));
       return b;
     };
-    if (did2.length > 0) head.append(node("p", "paid__did", "", node("span", "", "In this yard:"), ...did2.map((g) => node("span", `paid__gift${g.idle ? " is-idle" : ""}`, "", node("b", "", g.name), ` ${g.told}`))));
+    if (did2.length > 0) head.append(...toldOf2(did2));
     else if (paid2 && levers.length > 0) head.append(node("p", "paid__did", "Your levers did nothing in this yard."));
     const row = node("div", "paid__list", "", ...list.map((l) => one(l, "free")), ...short ? [one(short, "short")] : []);
     row.hidden = row.childElementCount === 0;
