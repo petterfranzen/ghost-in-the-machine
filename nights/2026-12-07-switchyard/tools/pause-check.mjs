@@ -40,8 +40,47 @@ for (const [width, height] of [[390, 844], [1280, 800]]) {
   await tab.mouse.click(5, 5, { button: 'right' });
   check((await hint()).includes('Nothing in hand'), `${at}a right click clears the hint`);
 
+  // The first yard waits for a machine; then the clock on Send runs, and everything that
+  // holds a rolling yard holds it too.
+  const clock = async () => Number(/ in (\d+) s$/.exec(`${await tab.locator('#send-text').textContent()} ${await tab.locator('#send-sub').textContent()}`.replace(/ Send now$/, ''))?.[1] ?? NaN);
+  await tab.waitForTimeout(1200);
+  check(Number.isNaN(await clock()) && /first|Build/.test(await tab.locator('#send-sub').textContent()), `${at}with no machine the first wave waits, and Send says so`);
+  const b = await tab.locator('#stage').boundingBox();
+  const wide = b.width > b.height;
+  const u = b.width / (wide ? 692 : 452);
+  await tab.click('.card[data-key="shoe"]');
+  await tab.mouse.click(b.x + (46 + 60 * (wide ? 1 : 3)) * u, b.y + (46 + 60 * (wide ? 3 : 1)) * u);
+  await tab.keyboard.press('Escape');
+  await tab.waitForTimeout(100);
+  const began = await clock();
+  await tab.waitForTimeout(1300);
+  check(began >= 10 && await clock() < began, `${at}with one the clock runs (${began} s, then ${await clock()})`);
+  /** Does the clock stand still? */
+  const held = async () => { await tab.waitForTimeout(100); const a = await clock(); await tab.waitForTimeout(1300); return a > 0 && await clock() === a; };
+  await tab.click('#ledger-btn');
+  check(await held(), `${at}the Ledger holds the clock`);
+  await tab.click('#ledger-close');
+  await tab.click('#yards-btn');
+  check(await held(), `${at}so does the Depot`);
+  await tab.click('#depot-close');
+  check((await paused()) === '' && !(await held()), `${at}and it runs on after them`);
+  await tab.keyboard.press('p');
+  check((await paused()) === 'Paused' && await held(), `${at}Pause holds it`);
+  await tab.keyboard.press('p');
+  await tab.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.away });
+    window.away = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.away = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  check((await paused()) === 'Paused' && await held(), `${at}and so does a tab that was away`);
+  await tab.keyboard.press('p');
+
   await tab.waitForTimeout(700); // Send is deaf for a moment after a page closes
   await tab.click('#send');
+  await tab.waitForTimeout(150);
+  check(/^Wave 2 in \d+ s$/.test(await tab.locator('#send-text').textContent()) && /left$/.test(await tab.locator('#send-sub').textContent()), `${at}while wave 1 rolls on, Send says when wave 2 comes`);
   await tab.waitForTimeout(1500);
   check(await rolls(), `${at}the wave rolls`);
   {

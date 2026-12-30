@@ -17,14 +17,16 @@ async function loadPlaywright() {
 const { chromium } = await loadPlaywright();
 
 const page = 'file://' + join(dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'index.html');
-/** Far past any run: a saved best stops counting at 1000. */
-const WAVE = 999;
+/** Far past any run: the simulator's strongest player ends around wave 23. */
+const WAVE = 99;
 const SAYS = [
-  [`Send wave ${WAVE}`, `+${Math.ceil(EARLY_BASE + EARLY_PER * WAVE)} brass now`],
+  [`Wave ${WAVE} in 45 s`, `Send now: +${Math.ceil(EARLY_BASE + EARLY_PER * WAVE)}`],
   // With Whistle up, on the last wave of a shift's longest yard.
-  ['Send wave 5', '+99, +99 if clean'],
-  [`Wave ${WAVE}`, '999 left'],
-  ['Paused', 'Resume to send'],
+  ['Wave 5 in 45 s', '+99, +99 if clean'],
+  [`Wave ${WAVE} in 99 s`, '99 left'],
+  ['Send wave 1', 'Build first'],
+  ['Paused', `Wave ${WAVE} in 45 s`],
+  ['Paused', 'Resume to go on'],
 ];
 const SIZES = [[320, 640], [360, 640], [375, 667], [390, 844], [393, 852], [412, 915], [430, 932]];
 
@@ -50,7 +52,7 @@ for (const [width, height] of SIZES) {
         return rows.length !== 1 || rows[0].left < button.left - 0.5 || rows[0].right > button.right + 0.5
           || rows[0].top < button.top - 0.5 || rows[0].bottom > button.bottom + 0.5;
       });
-    }).map(([text]) => text));
+    }).map((lines) => lines.join(' / ')));
   }, SAYS);
   console.log((bad.length ? 'FAIL ' : 'ok   ') + `${width}x${height}` + (bad.length ? `: ${bad.join(', ')}` : ''));
   failed += bad.length;

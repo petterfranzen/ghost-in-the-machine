@@ -72,7 +72,8 @@ const aria = (tab) => tab.evaluate(() => ({
   await tab.waitForTimeout(80);
   ok(await tab.isHidden('#between'), `${at}the page closes under the second tap`);
   const after = await aria(tab);
-  ok(JSON.stringify(before) === JSON.stringify(after), `${at}Sound, Pause and 2x are untouched (${JSON.stringify(before)} -> ${JSON.stringify(after)})`);
+  // The page holds the clock behind it, and lets go as it closes: a tap on Pause would hold it still.
+  ok(before.paused === 'Paused' && after.paused === '' && before.sound === after.sound && before.speed === after.speed, `${at}Sound, Pause and 2x are untouched (${JSON.stringify(before)} -> ${JSON.stringify(after)})`);
   await tab.close();
 }
 
@@ -129,7 +130,7 @@ for (const [sel, name] of [['#sound', 'sound'], ['#pause', 'paused'], ['#speed',
   await atDepot(tab);
   await tab.click('#between-take');
   const label = await tab.locator('#send').innerText();
-  ok(/send wave/i.test(label), `${at}still reads Send wave (${label.replace(/\s+/g, ' ')})`);
+  ok(/wave 1 in \d+ s\s+send now/i.test(label), `${at}still says what comes and that it can be sent (${label.replace(/\s+/g, ' ')})`);
   const deaf = await tab.locator('#send').getAttribute('aria-disabled');
   ok(deaf === 'true', `${at}is shown as not ready in the moment after the page closes`);
   const really = await tab.evaluate(() => document.querySelector('#send').disabled);

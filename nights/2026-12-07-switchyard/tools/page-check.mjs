@@ -63,11 +63,11 @@ async function check(width, height) {
   await tab.click('.ticket >> nth=0');
   await tab.mouse.dblclick(x, y, { delay: 20 });
   await tab.waitForTimeout(100);
-  pass(await tab.isHidden('#between') && (await text('#send-sub')) === 'When ready', `${at}a double tap on Take leaves the first wave unsent`);
+  pass(await tab.isHidden('#between') && /^Send now/.test(await text('#send-sub')), `${at}a double tap on Take leaves the first wave unsent`);
   await tab.clock.runFor(700);
   await tab.mouse.click(x, over ? y : send.y + send.height / 2);
   await tab.waitForTimeout(50);
-  pass((await text('#send-sub')) !== 'When ready', `${at}and a tap after that sends it`);
+  pass(/left$/.test(await text('#send-sub')), `${at}and a tap after that sends it`);
 
   // The tab goes away while the Depot lies over a rolling wave.
   const away = (hidden) => tab.evaluate((h) => {

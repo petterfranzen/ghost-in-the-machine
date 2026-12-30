@@ -59,8 +59,8 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
         await place(...next);
         if ((await text('#hud-brass')) !== before) squares.shift();
       }
-      if (await tab.isEnabled('#send') && /When ready/.test(await text('#send-sub'))) await tab.click('#send');
-      await tab.clock.runFor(2500);
+      // Small steps: the page must be met as it comes up.
+      for (let t = 0; t < 2500 && await tab.isHidden('#between') && await tab.isHidden('#end'); t += 250) await tab.clock.runFor(250);
     }
   };
   await play();
