@@ -1,6 +1,6 @@
 import { PLACES } from './places.ts';
 import type { PlaceId } from './places.ts';
-import { closest, fresh, tile, walkFrom } from './rules.ts';
+import { closest, fresh, isLit, sceneOver, tile, walkFrom } from './rules.ts';
 import type { State } from './rules.ts';
 
 const KEY = 'long-dusk:save';
@@ -34,7 +34,10 @@ export function read(text: string | null): Save | null {
     if (got.v !== 1 || !s || !(s.place in PLACES) || !xy(s.at) || !xy(s.copy)) return null;
     if (!Number.isInteger(s.lantern) || s.lantern < 0 || s.lantern > 4 || !Array.isArray(s.lit) || !Array.isArray(s.carvings)) return null;
     const base = newSave();
-    const state: State = { ...base.state, ...s, flags: { ...s.flags } };
+    let state: State = { ...base.state, ...s, flags: { ...s.flags } };
+    // The ledge stone used to keep its light for good, and that put a carving out
+    // of reach. Whoever has walked on since the last scene gets the light back.
+    if (isLit(state, 'Z') && (state.place !== 'clearing' || state.at[1] > 3 || state.flags.ladder)) state = sceneOver(state);
     // If a map has changed since, stand on the nearest tile that still holds.
     if (tile(state, state.at[0], state.at[1]) !== 'walk') {
       const way = PLACES[state.place].ways[0]!;

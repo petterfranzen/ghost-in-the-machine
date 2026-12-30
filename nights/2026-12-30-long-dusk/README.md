@@ -62,11 +62,13 @@ Licence).
 ```sh
 bash build.sh                         # writes dist/, which is what the site serves
 node --test tests/*.test.ts           # rules and saves
-node tools/solve.ts                   # walks every state, fails on a dead end
+node tools/solve.ts                   # walks every state, fails on a dead end or a lost carving
 node tests/play.mjs root              # plays it through by touch, one choice
 node tests/play.mjs wheel out 1280 800  # the other, on a desktop, with pictures
+node tests/return.mjs                 # old saves, the last scene after a reload, hints, boxes, the map
 ```
 
-`play.mjs` needs Playwright and a Chromium. Add `calm` last to play with reduced
-motion. The solver finds 937 states and no dead end; the shortest way through is 18
-moves with the root and 20 with the wheel.
+`play.mjs` and `return.mjs` need Playwright and a Chromium. Add `calm` last to play
+with reduced motion. The solver looks past the ending too. It finds 1,490 states, no
+dead end, and all six carvings within reach from every one of them. The shortest way
+through is 18 moves with the root and 20 with the wheel.

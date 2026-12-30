@@ -1,11 +1,11 @@
 // Walks every state the slice can be in, over the game's own rules, and says
 // whether it can be finished, how many moves that takes, and whether there is
-// anywhere you could get stuck for good.   node tools/solve.ts
+// anywhere you could get stuck for good or lose a carving.   node tools/solve.ts
 
 import { HALL, PLACES } from '../src/places.ts';
 import type { XY } from '../src/places.ts';
 import {
-  BAITED, WEIR, catchLight, closest, cupsHere, fresh, copyStep, inHall, isLit, key, steps, useCup, walkFrom,
+  BAITED, WEIR, catchLight, closest, cupsHere, fresh, copyStep, inHall, isLit, key, steps, sceneOver, useCup, walkFrom,
 } from '../src/rules.ts';
 import type { State } from '../src/rules.ts';
 
@@ -52,7 +52,7 @@ export function moves(s: State, carvings = false): Move[] {
       const at: XY = [c.at[0] + dx, c.at[1] + dy];
       const to = w.cost.has(key(at)) ? useCup({ ...s, at }, c.id) : null;
       const verb = isLit(s, c.id) ? 'take' : c.gift ? 'give' : 'light';
-      if (to) out.push({ name: `${verb} ${c.name} from ${at}`, to });
+      if (to) out.push({ name: `${verb} ${c.name} from ${at}`, to: sceneOver(to) });
     }
   }
   for (const v of PLACES[s.place].ways) {
@@ -78,7 +78,7 @@ export function moves(s: State, carvings = false): Move[] {
   return out;
 }
 
-export interface Report { states: number; stuck: string[]; best: Record<string, string[]>; first: Record<string, number> }
+export interface Report { states: number; stuck: string[]; best: Record<string, string[]>; first: Record<string, number>; lost: string[] }
 
 export function solve(): Report {
   const start = fresh();
@@ -86,6 +86,7 @@ export function solve(): Report {
   const seen = new Map<string, { s: State; prev: string; by: string; n: number }>([[id0, { s: start, prev: '', by: '', n: 0 }]]);
   const back = new Map<string, string[]>();
   const queue = [id0];
+  const beside: string[][] = [[], [], [], [], [], []];
   const ends: string[] = [];
   const best: Record<string, string[]> = {};
   const first: Record<string, number> = {};
@@ -98,24 +99,33 @@ export function solve(): Report {
     const id = queue[i]!;
     const { s, n } = seen.get(id)!;
     for (const f of Object.keys(s.flags)) first[f] ??= n;
-    for (const c of PLACES[s.place].carvings) if (closest(walkFrom(s), c.at).off <= 1.01) first[`carving ${c.id}`] ??= n;
-    if (s.flags.seen) { ends.push(id); best[s.flags.wheel ? 'wheel' : s.flags.root ? 'root' : 'neither'] ??= story(id); continue; }
+    for (const c of PLACES[s.place].carvings) if (closest(walkFrom(s), c.at).off <= 1.01) { first[`carving ${c.id}`] ??= n; beside[c.id]!.push(id); }
+    if (s.flags.seen) { ends.push(id); best[s.flags.wheel ? 'wheel' : s.flags.root ? 'root' : 'neither'] ??= story(id); }
     for (const m of moves(s)) {
       const k = sorted(m.to);
       (back.get(k) ?? back.set(k, []).get(k)!).push(id);
       if (!seen.has(k)) { seen.set(k, { s: m.to, prev: id, by: m.name, n: n + 1 }); queue.push(k); }
     }
   }
-  const good = new Set(ends);
-  const q = [...ends];
-  while (q.length) for (const p of back.get(q.pop()!) ?? []) if (!good.has(p)) { good.add(p); q.push(p); }
-  return { states: seen.size, stuck: [...seen.keys()].filter((k) => !good.has(k)).map((k) => `${k}  <-  ${story(k).join(' / ')}`), best, first };
+  /** The states from which none of these can be reached any more. */
+  const never = (these: string[]): string[] => {
+    const good = new Set(these);
+    const q = [...these];
+    while (q.length) for (const p of back.get(q.pop()!) ?? []) if (!good.has(p)) { good.add(p); q.push(p); }
+    return [...seen.keys()].filter((k) => !good.has(k)).map((k) => `${k}  <-  ${story(k).join(' / ')}`);
+  };
+  // The walk goes on after the last scene, so this looks past it too.
+  const lost = beside.flatMap((these, n) => never(these).map((k) => `carving ${n}: ${k}`));
+  return { states: seen.size, stuck: never(ends), best, first, lost };
 }
 
 if (process.argv[1]?.endsWith('solve.ts')) {
   const r = solve();
   console.log(`${r.states} states, ${r.stuck.length} with no way on`);
   for (const s of r.stuck.slice(0, 8)) console.log('  stuck:', s);
+  console.log(`${r.lost.length} from which a carving can no longer be reached`);
+  for (const s of r.lost.slice(0, 8)) console.log('  lost:', s);
+  if (r.stuck.length || r.lost.length) process.exitCode = 1;
   for (const [k, v] of Object.entries(r.best)) console.log(`\nshortest with the ${k} (${v.length} moves):\n  ${v.join('\n  ')}`);
   console.log('\nfirst possible after this many moves:', r.first);
   const s: State = { ...fresh(), place: 'underroot' };

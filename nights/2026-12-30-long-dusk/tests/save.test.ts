@@ -46,3 +46,17 @@ test('there is always something to aim for', () => {
     s.state.flags[f] = true;
   }
 });
+
+test('a walk saved by the first version, with a light stuck in the ledge stone, gets it back', () => {
+  const old = (place: string, at: number[], ladder = false): string => JSON.stringify({
+    v: 1, been: ['clearing', 'mill', 'underroot'], met: ['orrel'], seconds: 700,
+    state: { place, at, copy: [15, 23], dizzy: 0, lantern: 2, lit: ['R', 'Z'], carvings: [5], flags: { shy: true, bait: true, orrel: true, weir: true, copy: true, barefoot: true, root: true, seen: true, ...(ladder ? { ladder } : {}) } },
+  });
+  for (const [text, lantern] of [[old('mill', [5, 12]), 3], [old('clearing', [12, 12], true), 3], [old('clearing', [12, 3], true), 3], [old('clearing', [9, 3]), 2]] as const) {
+    shelf.set('long-dusk:save', text);
+    const s = load()!.state;
+    assert.equal(s.lantern, lantern, text);
+    assert.equal(s.lit.includes('Z'), lantern === 2); // still on the ledge: the scene is played, and then it comes back
+    assert.deepEqual(s.carvings, [5]);
+  }
+});

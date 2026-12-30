@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { HALL, PLACES, PLACE_ORDER, MOTH_HOME } from '../src/places.ts';
-import { DIZZY, beside, closest, copyStep, fresh, ground, inHall, lamplit, mothsAt, pathTo, steps, tile, useCup, walkFrom } from '../src/rules.ts';
+import { DIZZY, beside, blockedBy, closest, copyStep, fresh, ground, inHall, lamplit, mothsAt, pathTo, sceneOver, steps, tile, useCup, walkFrom } from '../src/rules.ts';
 import type { XY } from '../src/places.ts';
-import { lightsOut } from '../src/story.ts';
+import { REMARKS, goal, lightsOut, mothLine } from '../src/story.ts';
 import type { State } from '../src/rules.ts';
-import { hallSteps, moves, solve } from '../tools/solve.ts';
+import { hallSteps, solve } from '../tools/solve.ts';
 
 const r = solve();
 const late = (gift: 'wheel' | 'root'): State => ({
@@ -35,22 +35,38 @@ test('barefoot is learned in the third place, before the choice', () => {
   assert.ok(r.first.wheel! > r.first.barefoot! && r.first.root! > r.first.barefoot!);
 });
 
-test('all six carvings can be found, whichever choice was made', () => {
-  for (const gift of ['wheel', 'root'] as const) {
-    const found = new Set<number>();
-    const seen = new Set<string>();
-    const queue: State[] = [late(gift)];
-    while (queue.length) {
-      const s = queue.pop()!;
-      const k = `${s.place}${Math.min(...walkFrom(s).cost.keys())}${s.lantern}${s.lit}${!!s.flags.ladder}`;
-      if (seen.has(k)) continue;
-      seen.add(k);
-      const w = walkFrom(s);
-      for (const c of PLACES[s.place].carvings) if (closest(w, c.at).off <= 1.01) found.add(c.id);
-      for (const m of moves(s)) queue.push(m.to);
-    }
-    assert.deepEqual([...found].sort(), [0, 1, 2, 3, 4, 5], gift);
-  }
+test('every carving can still be reached from everywhere, after the last scene too', () => {
+  assert.deepEqual(r.lost.slice(0, 5), []);
+});
+
+test('the ledge stone gives its light back once the scene is over', () => {
+  const s: State = { ...late('root'), at: [9, 3] };
+  const lit = useCup(s, 'Z')!;
+  assert.equal(lit.lantern, 2);
+  const done = sceneOver(lit);
+  assert.equal(done.lantern, 3);
+  assert.deepEqual(done.lit, ['R']);
+  assert.ok(done.flags.seen);
+  assert.equal(sceneOver(done), done);
+});
+
+test('the game can say what is in the way', () => {
+  const s: State = { ...fresh(), place: 'underroot', at: [16, 14] };
+  assert.equal(blockedBy({ ...s, lantern: 1 }, [9, 14]), 'snail');
+  assert.equal(blockedBy({ ...s, at: [19, 1] }, [18, 14]), 'dark');
+  const m: State = { ...late('root'), place: 'mill', at: [7, 29] };
+  assert.equal(blockedBy(m, [7, 25]), 'moths');
+  assert.equal(blockedBy({ ...m, at: [7, 20] }, [7, 28]), 'moths');
+  assert.equal(mothLine(m), REMARKS.mothsBehind);
+  assert.notEqual(mothLine({ ...m, at: [7, 20] }), REMARKS.mothsBehind);
+});
+
+test('an empty lantern at the door of Underroot sends you for a light, and says where they are', () => {
+  const s: State = { ...fresh(), place: 'underroot', at: [19, 1], lit: ['A', 'C', 'F'], flags: { shy: true, bait: true, orrel: true, weir: true } };
+  const g = goal(s, ['clearing', 'mill', 'underroot']);
+  assert.match(g.now, /Fetch a light/);
+  assert.match(g.hint, /sluice stone at the mill/);
+  assert.match(goal({ ...s, lantern: 1 }, ['underroot']).now, /does what you do/);
 });
 
 const hall = (at: XY, copy: XY, dizzy = 0): State => ({ ...fresh(), place: 'underroot', at, copy, dizzy });

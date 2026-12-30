@@ -38,9 +38,10 @@ remember. There is no right answer and no wrong one.
 planned as three parts of about that length. A visit can be two minutes: it saves
 after every step, on the device.
 
-**What it will never do.** Chase you, count down, end the walk, or let you get
-stuck. The solver in `tools/solve.ts` walks every state the game can be in and
-checks that the ending can be reached from each one.
+**What it will never do.** Chase you, count down, end the walk, let you get
+stuck, or put something out of reach for good. The solver in `tools/solve.ts` walks
+every state the game can be in, after the last scene too, and checks that the ending
+and all six carvings can be reached from each one.
 
 **Later parts, in one line each.** The valley, with the other Lantern who is ahead
 of you and nearly full. Then the place where the sun was stopped, and the choice

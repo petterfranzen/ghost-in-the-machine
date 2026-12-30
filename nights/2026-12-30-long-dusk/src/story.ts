@@ -1,7 +1,7 @@
 // Every word in the game, and which of them are true right now.
 
-import { mothsAt } from './rules.ts';
-import { PLACES, PLACE_ORDER } from './places.ts';
+import { closest, mothsAt, walkFrom } from './rules.ts';
+import { HALL, PLACES, PLACE_ORDER } from './places.ts';
 import type { PlaceId } from './places.ts';
 import type { LooseLight, State } from './rules.ts';
 
@@ -22,6 +22,12 @@ export function lightsOut(s: State): string {
 }
 const IN: Record<PlaceId, string> = { clearing: 'in the clearing', mill: 'at the mill', underroot: 'in Underroot' };
 
+/** Which places still have a carving you haven't read. */
+export function carvingsLeft(s: State): string {
+  const out = PLACE_ORDER.map((id) => [PLACES[id].carvings.filter((c) => !s.carvings.includes(c.id)).length, IN[id]] as const).filter(([n]) => n > 0);
+  return `Still to find: ${out.map(([n, where]) => `${n === 1 ? 'one' : 'two'} ${where}`).join(', ')}.`;
+}
+
 /** The line at the top, and the plainer one you get by tapping it. */
 export function goal(s: State, been: readonly string[]): { now: string; hint: string } {
   const f = s.flags;
@@ -35,6 +41,9 @@ export function goal(s: State, been: readonly string[]): { now: string; hint: st
   }
   if (!f.copy) {
     if (!been.includes('underroot')) return { now: 'Find the way down to Underroot', hint: 'Moths cover the lane south of the mill. They sit by the nearest lit stone they can see, and there is one on each bank.' };
+    if (s.place === 'underroot' && s.lantern === 0 && closest(walkFrom(s), HALL.enter).off > 1.01) {
+      return { now: 'Fetch a light to carry through the dark', hint: `Any stone gives back the light you put in it. ${lightsOut(s)}` };
+    }
     return { now: 'Find the light that does what you do', hint: s.lantern > 0 ? 'The snail in the doorway lets nobody by with a light. Leave yours in a stone.' : 'It steps left when you step right. It never lets you touch it, but it doesn\u2019t look where it is going. Get it to walk into a pillar, then go to it while it sees stars.' };
   }
   if (!f.barefoot) return { now: 'Tell Tansy you have the copycat', hint: 'She is by the big root, on the west side of Underroot.' };
@@ -49,7 +58,7 @@ export function goal(s: State, been: readonly string[]): { now: string; hint: st
     };
   }
   if (!f.ladder) return { now: 'Let the rope ladder down', hint: 'It is rolled up at the east end of the ledge.' };
-  if (s.carvings.length < 6) return { now: `Carvings found: ${s.carvings.length} of 6`, hint: 'Two in each place. Islands and corners you could not reach before are worth another look.' };
+  if (s.carvings.length < 6) return { now: `Carvings found: ${s.carvings.length} of 6`, hint: `${carvingsLeft(s)} Islands and corners you could not reach before are worth another look.` };
   return { now: 'All six carvings found', hint: 'The way on is still being written.' };
 }
 
@@ -124,6 +133,7 @@ export const GIFT: Record<'wheel' | 'root', { ask: string; yes: string; no: stri
 /** What the other lights do, once one is given away. */
 export const HOME = {
   away: 'The lights you had left in stones saw it from where they were, and have come home to the lantern. You carry three.',
+  moths: ' Over at the mill, the moths have nothing left to look at. They will be back across the lane.',
   here: 'The other three lean out of the lantern to look. Then they settle down again, closer together.',
 };
 
@@ -160,12 +170,16 @@ export const VALLEY: Line[] = [
 ];
 
 export const mothLine = (s: State): string =>
-  mothsAt(s) && s.lit.some((k) => k === 'E' || k === 'F')
+  s.place === 'mill' && s.at[1] > 27 ? REMARKS.mothsBehind : mothsAt(s) && s.lit.some((k) => k === 'E' || k === 'F')
     ? 'They have settled in the glow, wing to wing. They always choose the lit stone nearest the lane.'
     : 'Moths, hundreds of them, asleep across the lane. A few lean towards your lantern, but it won\u2019t hold still for them.';
 
 export const REMARKS = {
-  after: 'There is a rope ladder here, rolled up at the east end of the ledge.',
+  after: 'Your light climbs back into the lantern. The stone stays awake. At the east end of the ledge there is a rope ladder, rolled up.',
+  afterAgain: 'Your light climbs back into the lantern.',
+  taken: 'It took its light back out of the stone, and the moss went with it.',
+  takenEmpty: 'It took its light back out of the stone, and the moss went with it. Yours is empty, and it is too dark in there to follow.',
+  mothsBehind: 'With no stone lit at the mill, the moths have settled across the lane again. The other way out is the hollow tree, on the far left of Underroot.',
   snail: 'A snail the size of a door, in the door. It draws in its eyes at your lantern. It isn\u2019t moving for anything that bright.',
   dark: 'It is too dark to walk there with an empty lantern.',
   ladder: 'A rope ladder, rolled up at the top. Of course it is.',

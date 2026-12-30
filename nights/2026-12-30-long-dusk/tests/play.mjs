@@ -30,7 +30,7 @@ async function read(pick = '') {
   await page.waitForTimeout(380); // the first moment after a box closes, taps go nowhere
 }
 async function rest() {
-  for (let i = 0; i < 400; i++) { const s = await state(); if (!s.busy && s.mode !== 'panel') return s; await page.waitForTimeout(50); }
+  for (let i = 0; i < 400; i++) { const s = await state(); if (!s.busy && s.mode !== 'panel' && s.mode !== 'scene') return s; await page.waitForTimeout(50); }
   throw new Error('never came to rest');
 }
 /** Taps a tile. If it is off the screen, taps as near as the screen allows and tries again. */
@@ -76,7 +76,7 @@ await tap(17, 24); await must('far bank', (s) => s.lit.includes('F')); await pag
 await tap(11, 4); await must('weir', (s) => s.flags.weir); await note(); await look('weir');
 await tap(11, 11); await must('sluice', (s) => s.lit.includes('C'));
 await tap(8, 13); await tap(11, 11); await must('sluice back', (s) => s.lantern === 1);
-await tap(5, 21); await tap(7, 30); await must('underroot', (s) => s.place === 'underroot'); await rest(); await look('underroot');
+await tap(5, 21); await tap(7, 25); await tap(7, 30, false); await must('underroot', (s) => s.mode === 'scene'); await page.waitForTimeout(800); await look('copycat-before'); await page.waitForTimeout(1700); await look('copycat-took-it'); await rest(); await note(); await look('underroot');
 await tap(16, 7); await must('top stone', (s) => s.lantern === 0 && s.lit.includes('H')); await page.waitForTimeout(1500); await look('snail');
 await tap(7, 14); await read(); await look('tansy');
 await tap(6, 21);
@@ -96,17 +96,22 @@ if (gift === 'wheel') {
   await tap(6, 10); await read();
   await tap(...(await page.evaluate(() => window.longDusk.ways()))[0]); await must('clearing', (s) => s.place === 'clearing'); await rest();
 }
-await tap(5, 28); await read(); await note(); await look('island');
 await tap(11, 14); await read();
 await page.locator('#open-map').tap(); await page.waitForTimeout(100); await look('map'); await page.locator('#map-close').tap(); await page.waitForTimeout(400);
 await page.locator('#open-menu').tap(); await page.waitForTimeout(100); await look('menu'); await page.locator('#menu-close').tap(); await page.waitForTimeout(400);
 await tap(9, 2); await must('the ledge', (s) => s.flags.seen);
 await page.waitForTimeout(1600); await look('valley');
+// Left in the middle of the last scene: it has to come back.
+await page.reload(); await page.locator('#begin').tap(); await page.waitForTimeout(200);
+if ((await state()).mode !== 'valley') throw new Error('the last scene was lost');
 await page.locator('#talk-next').tap(); await page.waitForTimeout(2500); await look('valley2');
 await read(); await page.waitForTimeout(150); await look('end');
 said.push(await page.locator('#end-text').textContent());
-await page.locator('#end-close').tap(); await page.waitForTimeout(400);
+await page.locator('#end-close').tap(); await must('the light comes back', (s) => s.lantern === 3 && !s.lit.includes('Z')); await note(); await page.waitForTimeout(600); await look('after');
 await tap(14, 2); await read(); await tap(18, 3); await must('ladder', (s) => s.flags.ladder); await look('ladder');
+// The carving that the first version put out of reach.
+await tap(18, 8); await tap(16, 12); await tap(13, 19); await tap(12, 23); await tap(5, 28); await must('the pond', (s) => s.at[0] === 5 || s.at[0] === 6);
+await read(); await note(); await must('the pond carving', (s) => s.carvings.includes(0)); await look('island');
 const kept = await state();
 await page.reload(); await page.locator('#begin').tap();
 const again = await state();

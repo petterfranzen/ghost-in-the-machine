@@ -87,10 +87,10 @@ export function tile(s: State, x: number, y: number): Tile {
 export interface Step { at: XY; over: XY[] }
 
 /** Every tile you can reach in one step or one hop. `stride` is how wide a gap may be. */
-export function steps(s: State, from: XY, stride = s.flags.barefoot ? s.lantern : 0): Step[] {
+export function steps(s: State, from: XY, stride = s.flags.barefoot ? s.lantern : 0, through?: Tile): Step[] {
   const out: Step[] = [];
   const [x, y] = from;
-  const ok = (dx: number, dy: number): boolean => tile(s, x + dx, y + dy) === 'walk';
+  const ok = (dx: number, dy: number): boolean => { const k = tile(s, x + dx, y + dy); return k === 'walk' || k === through; };
   for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
     if (ok(dx, dy)) { out.push({ at: [x + dx, y + dy], over: [] }); continue; }
     const over: XY[] = [];
@@ -108,7 +108,7 @@ export interface Walk { cost: Map<number, number>; from: Map<number, { prev: num
 export const key = (at: XY): number => at[1] * 64 + at[0];
 
 /** The cheapest way to everywhere you can get to from here. */
-export function walkFrom(s: State, stride?: number): Walk {
+export function walkFrom(s: State, stride?: number, through?: Tile): Walk {
   const cost = new Map([[key(s.at), 0]]);
   const from: Walk['from'] = new Map();
   const open: { at: XY; c: number }[] = [{ at: s.at, c: 0 }];
@@ -117,7 +117,7 @@ export function walkFrom(s: State, stride?: number): Walk {
     for (let i = 1; i < open.length; i++) if (open[i]!.c < open[b]!.c) b = i;
     const { at, c } = open.splice(b, 1)[0]!;
     if (c > cost.get(key(at))!) continue;
-    for (const st of steps(s, at, stride)) {
+    for (const st of steps(s, at, stride, through)) {
       const straight = st.at[0] === at[0] || st.at[1] === at[1];
       const nc = c + (st.over.length ? st.over.length * 1.2 + 4 : straight ? 1 : 1.42);
       if (nc < (cost.get(key(st.at)) ?? Infinity)) {
@@ -160,6 +160,12 @@ export function strideFor(s: State, goal: XY): number | null {
   return null;
 }
 
+/** The one thing that keeps you from a tile, if it isn't the width of a gap. */
+export function blockedBy(s: State, goal: XY): 'dark' | 'snail' | 'moths' | null {
+  for (const k of ['dark', 'snail', 'moths'] as const) if (closest(walkFrom(s, undefined, k), goal).off <= 1.01) return k;
+  return null;
+}
+
 export const beside = (a: XY, b: XY): boolean => far(a, b) <= 1.01;
 
 // ------------------------------------------------------------ what you can do
@@ -168,7 +174,7 @@ export const beside = (a: XY, b: XY): boolean => far(a, b) <= 1.01;
 export function useCup(s: State, id: string): State | null {
   const c = findCup(id);
   if (isLit(s, id)) {
-    if (c.gift || id === 'Z') return null;
+    if (c.gift || id === 'Z') return null; // the ledge stone gives its light back by itself, see `sceneOver`
     return { ...s, lantern: s.lantern + 1, lit: s.lit.filter((k) => k !== id) };
   }
   if (s.lantern === 0) return null;
@@ -183,6 +189,14 @@ export function useCup(s: State, id: string): State | null {
   const flags = id === 'Z' ? { ...s.flags, seen: true } : s.flags;
   return { ...s, lantern: s.lantern - 1, lit: [...s.lit, id], flags };
 }
+
+/**
+ * The ledge stone holds a light only for as long as the last scene goes on.
+ * So a lit ledge stone in a save means that the scene has yet to be seen, and
+ * afterwards you have the three lights that every carving can be reached with.
+ */
+export const sceneOver = (s: State): State =>
+  isLit(s, 'Z') ? { ...s, lantern: s.lantern + 1, lit: s.lit.filter((k) => k !== 'Z') } : s;
 
 export const canGive = (s: State): boolean => !!s.flags.barefoot && !s.flags.wheel && !s.flags.root;
 

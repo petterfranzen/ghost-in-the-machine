@@ -8,15 +8,15 @@ import { glow, hash, sheet } from './pixels.ts';
 import { HALL, PLACES, PLACE_ORDER, SNAIL } from './places.ts';
 import type { PlaceId, XY } from './places.ts';
 import {
-  BAITED, WEIR, beside, canGive, catchLight, closest, copyStep, findCup, ground, inHall, isLit, key, lamplit,
-  mothsAt, pathTo, same, strideFor, tile, useCup, walkFrom,
+  BAITED, WEIR, beside, blockedBy, canGive, catchLight, closest, copyStep, findCup, ground, inHall, isLit, key, lamplit,
+  mothsAt, pathTo, same, sceneOver, strideFor, tile, useCup, walkFrom,
 } from './rules.ts';
 import type { Did, LooseLight, State, Step } from './rules.ts';
 import { forget, keepSound, load, newSave, soundWanted, store } from './save.ts';
 import type { Save } from './save.ts';
 import { blip, hum, rest, sound } from './sound.ts';
 import {
-  AGAIN, CARVINGS, EMPTY, ENOUGH, GIFT, HOME, LIGHTS, NAMES, NOT_YET, ORREL_WAKES, REMARKS, VALLEY, goal, mothLine, talk, wide,
+  AGAIN, CARVINGS, EMPTY, ENOUGH, GIFT, HOME, LIGHTS, NAMES, NOT_YET, ORREL_WAKES, REMARKS, VALLEY, goal, lightsOut, mothLine, talk, wide,
 } from './story.ts';
 import type { Line } from './story.ts';
 
@@ -31,7 +31,7 @@ const OVER_BROOK: XY = [9, 21];
 
 let save: Save = load() ?? newSave();
 let s: State = save.state;
-let mode: 'title' | 'play' | 'talk' | 'panel' | 'valley' = 'title';
+let mode: 'title' | 'play' | 'talk' | 'panel' | 'valley' | 'scene' = 'title';
 
 // ------------------------------------------------------------------ the view
 
@@ -63,7 +63,7 @@ let before: { base: HTMLCanvasElement; x: number; y: number; r: number } | null 
 /** Repaints the place; a change spreads out from the stone that caused it. */
 function repaint(from?: XY): void {
   const old = base;
-  ({ base, over } = paint(s));
+  ({ base, over } = paint(scene && !scene.taken ? { ...s, lit: [...s.lit, 'H'] } : s));
   before = from && old && !calm.matches ? { base: old, x: from[0] * T + 8, y: from[1] * T + 8, r: 0 } : null;
 }
 
@@ -77,8 +77,9 @@ function aim(k: number): void {
   const h = p.rows.length * T;
   const fit = (at: number, view: number, size: number, a: number, b: number): number =>
     size + a + b <= view ? (size - view) / 2 : Math.max(-a, Math.min(size + b - view, at - view / 2));
-  const tx = fit(me.x * T + 8, VW, w, 0, 0);
-  let ty = fit(me.y * T + 4, VH, h, Math.ceil(104 / scale), Math.ceil(68 / scale));
+  const [ex, ey] = scene ? SCENE.eye : [me.x, me.y];
+  const tx = fit(ex * T + 8, VW, w, 0, 0);
+  let ty = fit(ey * T + 4, VH, h, Math.ceil(104 / scale), Math.ceil(68 / scale));
   // Never let the words hide the walker.
   if (cover) ty = Math.max(ty, me.y * T + 26 - cover / scale);
   cam.x += (tx - cam.x) * k;
@@ -210,9 +211,10 @@ function arrive(): void {
 }
 
 function why(at: XY): string {
-  // The lane south of the mill, with the moths in the way.
-  if (s.place === 'mill' && at[1] >= 26 && at[0] <= 11 && s.at[1] < 26 && s.at[0] < 12 && (mothsAt(s)?.[1] ?? 0) >= 26) return mothLine(s);
-  if (s.lantern === 0 && !lamplit(s, at[0], at[1])) return REMARKS.dark;
+  const by = blockedBy(s, at);
+  if (by === 'moths') return mothLine(s);
+  if (by === 'snail') return REMARKS.snail;
+  if (by === 'dark' || (s.lantern === 0 && !lamplit(s, at[0], at[1]))) return `${REMARKS.dark} ${lightsOut(s)}`;
   if (s.flags.barefoot) {
     const need = strideFor(s, at);
     if (need !== null && need > s.lantern) return wide(need, s.lantern);
@@ -242,6 +244,7 @@ function travel(to: PlaceId, land: XY): void {
     $('place').textContent = PLACES[to].name;
     veil.classList.remove('is-on');
     mode = held;
+    if (!openScene() && to === 'mill' && s.at[1] > 27 && blockedBy(s, [7, 25]) === 'moths') note(REMARKS.mothsBehind);
   }, calm.matches ? 0 : 260);
 }
 
@@ -292,12 +295,13 @@ function useStone(id: string): void {
     if (!s.lantern) { note(EMPTY); return; }
     const q = GIFT[c.gift];
     const away = s.lit.length > 0;
+    const moths = c.gift === 'root' && (isLit(s, 'E') || isLit(s, 'F'));
     ask(q.ask, q.yes, q.no, () => {
       s = useCup(s, id)!;
       bursts.push({ x: c.at[0], y: c.at[1], t: 0 });
       blip.great();
       changed(c.at);
-      speak([...q.done, { who: '', text: away ? HOME.away : HOME.here }]);
+      speak([...q.done, { who: '', text: away ? HOME.away + (moths ? HOME.moths : '') : HOME.here }]);
     });
     return;
   }
@@ -376,6 +380,7 @@ function update(dt: number): void {
   bursts = bursts.filter((p) => p.t < 1.1);
   if (before) { before.r += dt * 260; if (before.r > 520) before = null; }
 
+  if (scene) playScene(dt);
   if (mode === 'play') {
     save.seconds += dt;
     quiet += dt;
@@ -431,6 +436,55 @@ function lights(dt: number): void {
     if (d < 1.05) got('shy');
   } else if (!s.flags.bait && isLit(s, 'A') && Math.hypot(bait.x - BAITED[0], bait.y - BAITED[1]) < 0.2 && beside(s.at, BAITED) && !me.step) got('bait');
 }
+
+// The first time you come down into Underroot, the copycat is there before you.
+// It takes its light out of the first stone, the moss lets go, and off it runs.
+// That is all the game has to say about getting a light back.
+const SCENE = { eye: [18, 5] as XY, by: [17, 7] as XY, stone: [16, 7] as XY, take: 1.5, look: 2.3, run: 3, end: 4.6, off: [[17, 7], [17, 8], [18, 9], [18, 13]] as XY[] };
+let scene: { t: number; taken: boolean } | null = null;
+
+function openScene(): boolean {
+  if (s.place !== 'underroot' || s.flags.copy || isLit(s, 'H') || save.met.includes('stone') || s.at[1] > 2) return false;
+  scene = { t: 0, taken: false };
+  mode = 'scene';
+  repaint();
+  return true;
+}
+function playScene(dt: number): void {
+  const q = scene!;
+  q.t += dt;
+  if (!q.taken && q.t >= SCENE.take) {
+    q.taken = true;
+    blip.take();
+    bursts.push({ x: SCENE.stone[0], y: SCENE.stone[1] - 0.4, t: 0 });
+    repaint(SCENE.stone);
+  }
+  if (q.t >= SCENE.end) closeScene();
+}
+function closeScene(): void {
+  if (!scene) return;
+  const cut = !scene.taken;
+  scene = null;
+  mode = 'play';
+  if (cut) repaint(SCENE.stone);
+  save.met.push('stone');
+  keep();
+  note(s.lantern ? REMARKS.taken : REMARKS.takenEmpty);
+}
+/** Where the copycat is in that scene, and how much of it is left to see. */
+function sceneCopy(): { x: number; y: number; face: Facing; walking: boolean; see: number } {
+  const { t } = scene!;
+  const face: Facing = t < SCENE.look ? 'left' : t < SCENE.run ? 'up' : 'down';
+  if (t < SCENE.run || calm.matches) return { x: SCENE.by[0], y: SCENE.by[1], face: t < SCENE.look ? 'left' : 'up', walking: false, see: calm.matches && t > SCENE.end - 0.6 ? 0 : 1 };
+  const k = (t - SCENE.run) / (SCENE.end - SCENE.run);
+  const at = k * (SCENE.off.length - 1);
+  const i = Math.min(SCENE.off.length - 2, Math.floor(at));
+  const [a, b] = [SCENE.off[i]!, SCENE.off[i + 1]!];
+  return { x: a[0] + (b[0] - a[0]) * (at - i), y: a[1] + (b[1] - a[1]) * (at - i), face, walking: true, see: Math.min(1, (1 - k) * 3) };
+}
+
+/** Is this stone drawn alight? The ledge stone stays awake, once it is. */
+const glowing = (id: string): boolean => isLit(s, id) || (id === 'Z' && !!s.flags.seen) || (id === 'H' && !!scene && !scene.taken);
 
 // -------------------------------------------------------------------- drawing
 
@@ -488,13 +542,13 @@ function render(): void {
   const shine = (lamp: number, stone: number): void => {
     g.globalCompositeOperation = 'lighter';
     if (s.lantern) g.drawImage(glow(lampR, WARM, lamp), hx - lampR, hy - lampR);
-    for (const c of p.cups) if (isLit(s, c.id)) g.drawImage(glow(58, WARM, stone), mid(c.at[0]) - 58, c.at[1] * T - 56);
+    for (const c of p.cups) if (glowing(c.id)) g.drawImage(glow(58, WARM, stone), mid(c.at[0]) - 58, c.at[1] * T - 56);
     g.globalCompositeOperation = 'source-over';
   };
   shine(0.24, 0.32);
   for (const c of p.cups) {
     if (c.id === 'O') continue;
-    const lit = isLit(s, c.id);
+    const lit = glowing(c.id);
     if (c.gift === 'wheel') things.push({ y: foot(9), draw: () => wheel(g, mid(9.3), 8 * T + 6, turn, lit) });
     else if (c.gift === 'root') things.push({ y: foot(c.at[1]), draw: () => lampRoot(g, mid(c.at[0]), foot(c.at[1]) + 2, lit) });
     else things.push({ y: foot(c.at[1]), draw: () => cup(g, mid(c.at[0]), foot(c.at[1]) + 2, c.id.charCodeAt(0), lit) });
@@ -525,6 +579,8 @@ function render(): void {
     const other: Record<Facing, Facing> = { left: 'right', right: 'left', up: 'up', down: 'down' };
     things.push({ y: foot(copy.y), draw: () => { g.globalAlpha = 0.45; walker(g, mid(copy.x), foot(copy.y), other[me.face], me.phase, !!me.step, 0, false); g.globalAlpha = 1; } });
   }
+  const imp = scene ? sceneCopy() : null;
+  if (imp) things.push({ y: foot(imp.y), draw: () => { g.globalAlpha = 0.6 * imp.see; walker(g, mid(imp.x), foot(imp.y), imp.face, scene!.t * 2.6 % 1, imp.walking, 0, false); g.globalAlpha = 1; } });
   things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
   g.drawImage(over, 0, 0);
 
@@ -545,7 +601,8 @@ function render(): void {
     d.globalCompositeOperation = 'destination-out';
     const hole = (x: number, y: number, r: number, k = 1): void => { d.drawImage(glow(r, [0, 0, 0], k, 9), Math.round(x - cx - r), Math.round(y - cy - r)); };
     if (s.lantern) { hole(hx, hy, 66 + s.lantern * 16); hole(hx, hy, 50); } else hole(mid(me.x), feet - 6, 26, 0.7);
-    for (const c of p.cups) if (isLit(s, c.id)) { hole(mid(c.at[0]), c.at[1] * T + 4, 118); hole(mid(c.at[0]), c.at[1] * T + 4, 80); }
+    if (scene?.taken) { const q = sceneCopy(); hole(mid(q.x), foot(q.y) - 9, 60, q.see); }
+    for (const c of p.cups) if (glowing(c.id)) { hole(mid(c.at[0]), c.at[1] * T + 4, 118); hole(mid(c.at[0]), c.at[1] * T + 4, 80); }
     for (const l of p.glows) hole(mid(l.at[0]), l.at[1] * T + 8, l.r * T + 16, 0.95);
     g.drawImage(dark.c, 0, 0);
   }
@@ -564,6 +621,7 @@ function render(): void {
     if (!s.flags.bait) spark(g, mid(bait.x), Math.round(bait.y * T) + 4 + bob(2), 20);
   }
   if (s.place === 'mill' && !s.flags.weir) spark(g, mid(WEIR[0]), WEIR[1] * T + 4 + bob(1), 22);
+  if (imp && scene!.taken && imp.see > 0.3) spark(g, mid(imp.x) + handAt(imp.face), foot(imp.y) - 8, 20);
   if (s.place === 'underroot' && !s.flags.copy) {
     spark(g, mid(copy.x), foot(copy.y) - 8, 20);
     // One star for every two steps before it has its wits back.
@@ -699,6 +757,7 @@ stage.addEventListener('contextmenu', (e) => e.preventDefault());
 stage.addEventListener('pointerdown', (e) => {
   if (press) return;
   if (mode === 'talk' || mode === 'valley') { advance(); return; }
+  if (mode === 'scene') { closeScene(); return; }
   if (mode !== 'play') return;
   if (performance.now() < deaf) return;
   try { stage.setPointerCapture(e.pointerId); } catch { /* a pointer that is already gone */ }
@@ -726,6 +785,8 @@ const KEYS: Record<string, XY> = {
 const down = new Set<string>();
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Tab') { trap(e); return; }
+  if (mode === 'scene' && (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); closeScene(); return; }
   if (e.key === 'Escape' && mode === 'panel' && !$('panel').hidden) { closePanel(); return; }
   if (mode !== 'play') return;
   const onButton = document.activeElement instanceof HTMLButtonElement;
@@ -736,6 +797,16 @@ addEventListener('keydown', (e) => {
     if (near && Math.hypot(near.x - me.x, near.y - me.y) < 3) goFor(near.want);
   } else if (e.key === 'm') openMap();
 });
+/** Keeps Tab inside whatever box is open. */
+function trap(e: KeyboardEvent): void {
+  const box = ['panel', 'talk', 'title'].map((id) => $(id)).find((b) => !b.hidden);
+  if (!box) return;
+  const all = [...box.querySelectorAll('button')].filter((b) => b.offsetParent !== null || b.getClientRects().length > 0);
+  if (!all.length) return;
+  const i = all.indexOf(document.activeElement as HTMLButtonElement);
+  e.preventDefault();
+  all[i < 0 ? 0 : (i + (e.shiftKey ? all.length - 1 : 1)) % all.length]!.focus();
+}
 addEventListener('keyup', (e) => down.delete(e.key));
 addEventListener('blur', () => { down.clear(); press = null; follow = null; });
 
@@ -840,7 +911,7 @@ function hud(): void {
   }));
   $('lantern').setAttribute('aria-label', `Lights in the lantern: ${s.lantern}`);
 }
-$('goal').addEventListener('click', () => { if (mode === 'play' && performance.now() > deaf) note(goal(s, save.been).hint); });
+$('goal').addEventListener('click', () => { closeScene(); if (mode === 'play' && performance.now() > deaf) note(goal(s, save.been).hint); });
 
 let opener: HTMLElement | null = null;
 function openPanel(which: 'map' | 'menu' | 'end'): void {
@@ -854,14 +925,24 @@ function openPanel(which: 'map' | 'menu' | 'end'): void {
   $(`${which}-close`).focus({ preventScroll: true });
 }
 function closePanel(): void {
+  const ended = !$('panel-end').hidden;
   $('panel').hidden = true;
   deaf = performance.now() + 350;
   $('sure').hidden = true;
   $('again').hidden = false;
   mode = 'play';
   opener?.focus({ preventScroll: true });
+  if (!ended) return;
+  // The last scene has been seen to its end, whichever way the card was closed.
+  $('panel-end').hidden = true;
+  document.body.classList.remove('is-valley');
+  s = sceneOver(s);
+  bursts.push({ x: me.x, y: me.y - 0.5, t: 0 });
+  changed();
+  note(s.flags.ladder ? REMARKS.afterAgain : REMARKS.after);
 }
 function openMap(): void {
+  closeScene();
   if (mode !== 'play' || performance.now() < deaf) return;
   const c = $<HTMLCanvasElement>('map');
   [c.width, c.height] = MAP_SIZE;
@@ -879,7 +960,7 @@ function openMap(): void {
   openPanel('map');
 }
 $('open-map').addEventListener('click', openMap);
-$('open-menu').addEventListener('click', () => { if (mode === 'play' && performance.now() > deaf) openPanel('menu'); });
+$('open-menu').addEventListener('click', () => { closeScene(); if (mode === 'play' && performance.now() > deaf) openPanel('menu'); });
 for (const k of ['map', 'menu', 'end']) $(`${k}-close`).addEventListener('click', closePanel);
 $('panel').addEventListener('pointerdown', (e) => { if (e.target === $('panel')) closePanel(); });
 
@@ -922,7 +1003,10 @@ $('begin').addEventListener('click', () => {
   if (loud) sound(true, s.place);
   const isNew = save.seconds < 1;
   keep();
-  if (isNew) intro(); else stage.focus({ preventScroll: true });
+  if (isNew) { intro(); return; }
+  stage.focus({ preventScroll: true });
+  if (isLit(s, 'Z')) openValley(); // left in the middle of the last scene
+  else openScene();
 });
 
 function openValley(): void {
@@ -932,11 +1016,10 @@ function openValley(): void {
   speak(VALLEY, () => {
     const min = Math.max(1, Math.round(save.seconds / 60));
     const left = 6 - s.carvings.length;
-    $('end-text').textContent = `That was the first part, in ${min} ${min === 1 ? 'minute' : 'minutes'}. Who that is, and what they want with the lights, is still being written. ${left ? `Your walk isn\u2019t over, though: ${left === 1 ? 'one carving is' : `${left} carvings are`} still out there, and there is a rope ladder up here that makes a good way down.` : 'You found all six carvings, too.'}`;
+    $('end-text').textContent = `That was the first part, in ${min} ${min === 1 ? 'minute' : 'minutes'}. Who that is, and what they want with the lights, is still being written. ${left ? `Your walk isn\u2019t over, though: ${left === 1 ? 'one carving is' : `${left} carvings are`} still out there, and you have three lights to go looking with.` : 'You found all six carvings, too.'}`;
     openPanel('end');
   });
 }
-$('end-close').addEventListener('click', () => { document.body.classList.remove('is-valley'); note(REMARKS.after); });
 
 let last = 0;
 function frame(now: number): void {

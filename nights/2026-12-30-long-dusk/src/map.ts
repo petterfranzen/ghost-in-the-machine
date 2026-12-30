@@ -43,7 +43,7 @@ export function drawMap(g: Ctx, save: Save): void {
     };
     for (const c of p.carvings) if (save.state.carvings.includes(c.id)) dot(...c.at, '#c9b9d8', 0);
     for (const v of p.ways) dot(...v.at, '#d9c9a8', 0);
-    for (const c of p.cups) if (c.id !== 'O') dot(...c.at, isLit(s, c.id) ? '#ffd996' : '#8a929a');
+    for (const c of p.cups) if (c.id !== 'O') dot(...c.at, isLit(s, c.id) || (c.id === 'Z' && s.flags.seen) ? '#ffd996' : '#8a929a');
     if (save.state.place === id) {
       const [x, y] = save.state.at;
       g.fillStyle = '#17142a'; g.fillRect(ox + x * Q - 3, oy + y * Q - 4, 9, 11);
