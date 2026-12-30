@@ -156,8 +156,8 @@ const mill: Place = {
     d: { cup: 'C', off: 'bed', on: 'water' },
   },
   cups: [
-    { id: 'C', at: [11, 11], name: 'sluice stone' },
-    { id: 'E', at: [7, 24], name: 'lane stone' },
+    { id: 'C', at: [11, 11], name: 'river stone' },
+    { id: 'E', at: [7, 24], name: 'path stone' },
     { id: 'F', at: [17, 24], name: 'far bank stone' },
     { id: 'W', at: [9, 8], gift: 'wheel', name: 'mill wheel' },
   ],
@@ -210,7 +210,7 @@ const underroot: Place = {
   cups: [
     { id: 'H', at: [16, 7], name: 'top stone' },
     { id: 'I', at: [18, 14], name: 'passage stone' },
-    { id: 'R', at: [5, 13], gift: 'root', name: 'lamp-root' },
+    { id: 'R', at: [5, 13], gift: 'root', name: 'Tansy\u2019s root' },
   ],
   ways: [
     { at: [19, 0], to: 'mill', land: [7, 29], name: 'Up to the mill' },

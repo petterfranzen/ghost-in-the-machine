@@ -117,7 +117,7 @@ for (const calm of [false, true]) {
   await t.page.waitForTimeout(300);
   await t.tap(7, 24);
   await t.settle();
-  assert.match(await t.told(), /Moths fill the lane/);
+  assert.match(await t.told(), /Moths fill the path/);
   assert.equal(await t.note(), '', 'a picture, not a sentence');
   await t.look('moths-behind');
   await t.done();
@@ -139,7 +139,7 @@ for (const calm of [false, true]) {
   await t.page.locator('#goal').click();
   assert.match(await t.note(), /Fetch a light/);
   await t.page.locator('#goal').click();
-  assert.match(await t.note(), /gives back.*sluice stone/);
+  assert.match(await t.note(), /gives back.*river stone/);
   await t.look(`empty-hint${calm ? '-calm' : ''}`);
   assert.deepEqual((await t.now()).lit, ['A', 'C', 'F']);
   await t.done();

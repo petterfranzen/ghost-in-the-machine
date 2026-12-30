@@ -64,7 +64,7 @@ test('an empty lantern at the door of Underroot sends you for a light, and says 
   const s: State = { ...fresh(), place: 'underroot', at: [19, 1], lit: ['A', 'C', 'F'], flags: { shy: true, bait: true, orrel: true, weir: true } };
   const g = goal(s, ['clearing', 'mill', 'underroot']);
   assert.match(g.now, /Fetch a light/);
-  assert.match(g.hint, /sluice stone at the mill/);
+  assert.match(g.hint, /river stone at the mill/);
   assert.match(goal({ ...s, lantern: 1 }, ['underroot']).now, /snail/);
 });
 

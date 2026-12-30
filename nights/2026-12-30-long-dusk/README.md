@@ -20,7 +20,7 @@ around it, and a light you carry is your own reach.**
 
 ```mermaid
 flowchart TD
-  A[Stillmoss Clearing<br>two lights, a bridge, Orrel wakes] --> B[Trundle Mill<br>sluice, moths, a light on the weir]
+  A[Stillmoss Clearing<br>two lights, a bridge, Orrel wakes] --> B[Trundle Mill<br>a stone that moves the river, moths, a light on the dam]
   B --> C[Underroot<br>the light that copies you]
   C --> D[Barefoot<br>moss grows under you on still water]
   D -->|the hollow tree is now a shortcut| A

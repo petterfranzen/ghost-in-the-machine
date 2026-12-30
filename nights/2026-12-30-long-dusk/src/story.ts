@@ -29,22 +29,22 @@ export function carvingsLeft(s: State): string {
 export function goal(s: State, been: readonly string[]): { now: string; hint: string } {
   const f = s.flags;
   if (!f.shy) return { now: 'The light by the pond is shy.', hint: 'Walk close, then stand still and wait.' };
-  if (!f.bait && !s.lit.includes('A')) return { now: 'The stone by the brook is hollow.', hint: 'Tap the stone to put your light in it.' };
+  if (!f.bait && !s.lit.includes('A')) return { now: 'The stone by the brook has a hole for a light.', hint: 'Tap the stone to put your light in it.' };
   if (!f.bait) return { now: 'Somebody came to look.', hint: 'Tap the light beside the stone.' };
   if (!f.orrel) return { now: 'The biggest stone is asleep.', hint: 'Leave one light by the brook. Bring the other to the big stone.' };
   if (!f.weir) {
-    if (!been.includes('mill')) return { now: 'The brambles have opened.', hint: 'Take the path east of the big stone.' };
+    if (!been.includes('mill')) return { now: 'The thorns have opened.', hint: 'Take the path to the right of the big stone.' };
     return { now: 'The stone in the river moves the water.', hint: 'Lit, you can cross below it. Dark, you can cross above it. You can reach it from both sides.' };
   }
   if (!f.copy) {
-    if (!been.includes('underroot')) return { now: 'Moths love a lit stone.', hint: 'Light the stone on the far bank. Then go down the lane they left.' };
+    if (!been.includes('underroot')) return { now: 'Moths love a lit stone.', hint: 'Light the stone on the far bank. Then take the path they left.' };
     if (s.place === 'underroot' && s.lantern === 0 && closest(walkFrom(s), HALL.enter).off > 1.01) {
       return { now: 'Too dark. Fetch a light.', hint: `A stone gives back what you put in. ${lightsOut(s)}` };
     }
     if (s.lantern > 0) return { now: 'The snail won\u2019t move for a light.', hint: 'Leave your light in a stone, then walk past the snail.' };
     return { now: 'It does what you do. There are two rings.', hint: 'Its ring is not straight across from yours. Let the pillar hold it back while you walk on, then go to your ring.' };
   }
-  if (!f.barefoot) return { now: 'Go and tell Tansy.', hint: 'Tansy sits by the big root, west in Underroot.' };
+  if (!f.barefoot) return { now: 'Go and tell Tansy.', hint: 'Tansy sits by the big root, on the left in Underroot.' };
   if (!f.wheel && !f.root) return { now: 'Only one can have a light: the wheel, or the root.', hint: s.lantern < 1 && s.lit.length
     ? `Your lantern is empty. ${lightsOut(s)}`
     : 'Mirren\u2019s wheel is at the mill. Tansy\u2019s root is in Underroot. You can only wake one.' };
@@ -52,7 +52,7 @@ export function goal(s: State, been: readonly string[]): { now: string; hint: st
     if (s.lantern < 3 && s.lit.length > 1) return { now: 'The ledge above the clearing. Bring three lights.', hint: `You carry ${['none', 'one', 'two'][s.lantern]}. ${lightsOut(s)}` };
     return { now: 'There is a stone on the ledge, above the clearing.', hint: f.wheel ? 'A flat stone shows in the pond now, below the cliff. Hop from there.' : 'The root has grown into the pond, below the cliff. Hop from there.' };
   }
-  if (!f.ladder) return { now: 'The ledge has a rope ladder.', hint: 'It is rolled up at the east end of the ledge.' };
+  if (!f.ladder) return { now: 'The ledge has a rope ladder.', hint: 'It is rolled up at the right end of the ledge.' };
   if (s.carvings.length < 6) return { now: `Carvings: ${s.carvings.length} of 6. Stand still, and see where the moths go.`, hint: carvingsLeft(s) };
   return { now: 'You found them all.', hint: 'The way on is still being written.' };
 }
@@ -101,7 +101,7 @@ export const FIRST = 'Tap where you want to go.';
 /** The pictures, in words. Only a screen reader gets to these. */
 export const CARVINGS: string[] = [
   'A hooded figure with a lantern, taking a light out of a stone.',
-  'Somebody in a hood, tucking a light in behind a weir.',
+  'Somebody in a hood, tucking a light in behind a small dam.',
   'A ring of people round one big stone, holding on to each other.',
   'Somebody in a hood sits by a small bed. The lantern is shut.',
   'The sun, halfway down, with a rope round it and many hands on the rope.',
@@ -114,17 +114,17 @@ export const VALLEY: string[] = [
   'Then they look up at you, and lift a hand. You wave back.',
 ];
 export const TOLD = {
-  asleep: 'A very old stone, fast asleep, with a hollow in its brow.',
-  empty: 'It has a hollow for a light. Your lantern is empty.',
+  asleep: 'A very old stone, fast asleep, with a hole for a light in its forehead.',
+  empty: 'It has a hole for a light. Your lantern is empty.',
   dark: 'It is too dark there with an empty lantern.',
   snail: 'The snail in the doorway does not move for anyone who carries a light.',
-  moths: 'Moths fill the lane. They like lit stones better.',
+  moths: 'Moths fill the path. They like lit stones better.',
   mothsGone: 'The moths have flown to the lit stone.',
   water: 'Too wide to step over.',
   keeps: 'It does not take a light now.',
-  either: 'A picture: one light, between the mill wheel and the lamp-root. Whichever you give it to will keep it.',
+  either: 'A picture: one light, between the mill wheel and Tansy\u2019s root. Whichever you give it to will keep it.',
   gaveWheel: 'You gave your light to the mill wheel.',
-  gaveRoot: 'You gave your light to the lamp-root.',
+  gaveRoot: 'You gave your light to Tansy\u2019s root.',
   all: 'You have found all six. Six small lights circle your lantern.',
   over: 'It hovers over the water.',
   bump: 'It walked into the pillar and stayed behind.',
@@ -136,8 +136,8 @@ export const TOLD = {
   root: 'The root glows, and behind the small doors they fall asleep.',
   ladder: 'A rope ladder, rolled up at the top.',
   ladderDown: 'The rope ladder is down.',
-  brambles: 'Brambles block the path.',
-  open: 'The brambles open.',
+  brambles: 'Thorns block the path.',
+  open: 'The thorns open.',
 };
 export const carry = (n: number): string => `You carry ${['no lights', 'one light', 'two lights', 'three lights', 'four lights'][n]}.`;
 export const wide = (need: number, have: number): string => `That gap takes ${need} lights. You carry ${have}.`;
