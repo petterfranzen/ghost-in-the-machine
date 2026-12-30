@@ -69,7 +69,8 @@ each glasshouse won 35 to 60% of the time by the player who looks ahead.
 
 **Petter's direction** (23 Dec): "very fun now, slightly on the more difficult
 side", with more roguelike growth between levels. The shift, its tickets, the
-crews and the lever frame came from that.
+crews and the lever frame came from that. (30 Dec): "it shouldn't pause between
+waves".
 
 **Next, in order:**
 
@@ -77,8 +78,9 @@ crews and the lever frame came from that.
    spent everything, then watched 10 to 25 seconds at 2x. In most yards only wave
    5 hurt." And: "Waves 1 to 4 need to threaten something or go faster". The
    yard now says at its start which engines wave 5 brings, so there is something
-   to save for; the waves themselves are not retuned yet. Look at the cap layer in
-   the same round: the tester guessed that it is too strong.
+   to save for, and since 30 Dec the waves come by themselves, a few seconds after
+   the rails are empty. What the first four waves threaten is not retuned yet. Look
+   at the cap layer in the same round: the tester guessed that it is too strong.
 2. A sanded wagon takes more damage from drag shoes, shown on the wagon, so
    that two machines work together.
 3. Signals you set: a machine that holds a wagon until you let it go.
