@@ -76,18 +76,16 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
 .panel__card { width: min(100%, 400px); padding: 16px 18px 18px; background: var(--card); border: 2px solid var(--line); display: grid; gap: 12px; }
 .panel h2 { font-size: 24px; line-height: 1.1; }
 #sure { display: grid; gap: 8px; }
-.map { position: relative; margin: 0 auto; width: min(324px, 100%, calc((100dvh - 230px) * 0.757)); }
+.map { position: relative; margin: 0 auto; width: min(324px, 100%, calc((100dvh - 230px) * 0.623)); }
 .map canvas { width: 100%; height: auto; }
 #map-names span { position: absolute; transform: translate(-50%, -110%); font-size: 15px; line-height: 1; white-space: nowrap; color: var(--text); }
 #map-names b { gap: 5px; margin-top: 5px; }
 #map-names .is-far { transform: translate(-50%, 220%); font-size: 26px; color: var(--soft); }
 
-/* On a phone on its side the map takes the height, and the words go beside it. */
+/* On a phone on its side the places stand in one row, with the button under them. */
 @media (min-width: 540px) and (max-height: 500px) {
-  #panel-map { width: auto; max-width: 100%; grid-template: auto 1fr auto / auto minmax(150px, auto); gap: 8px 20px; }
-  #panel-map .map { grid-row: 1 / 4; width: calc((100dvh - 64px) * 0.757); }
-  #panel-map h2, #panel-map p, #panel-map button { grid-column: 2; }
-  #panel-map button { grid-row: 3; align-self: end; }
+  #panel-map { width: auto; max-width: 100%; grid-template: auto auto / 1fr 150px; gap: 8px 20px; padding: 8px 18px 12px; align-items: center; }
+  #panel-map .map { grid-area: 1 / 1 / 2 / 3; width: min(100vw - 70px, (100dvh - 110px) * 2.23); }
 }
 
 .veil { position: fixed; inset: 0; background: #17142a; opacity: 0; pointer-events: none; transition: opacity 0.24s; }
@@ -173,7 +171,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     dark: false,
     rows: [
       "########################",
-      "###^^^^^^^^^^^^^^^^^^###",
+      "###^^^6^^^^^^^^^^^^^^###",
       "###^.....Z..........^###",
       "###^................^###",
       "###^^^==^^^^^^^^^^l^^###",
@@ -221,7 +219,8 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     ],
     ways: [
       { at: [1, 15], to: "underroot", land: [1, 14], name: "The hollow tree" },
-      { at: [23, 15], to: "mill", land: [1, 11], name: "The mill path" }
+      { at: [23, 15], to: "mill", land: [1, 11], name: "The mill path" },
+      { at: [6, 1], to: "valley", land: [12, 37], name: "Over the edge" }
     ],
     people: [{ id: "orrel", at: [11, 14] }],
     carvings: [{ id: 0, at: [5, 28] }, { id: 5, at: [14, 2] }],
@@ -339,8 +338,71 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       { at: [13, 23], r: 8 }
     ]
   };
-  var PLACES = { clearing, mill, underroot };
-  var PLACE_ORDER = ["clearing", "mill", "underroot"];
+  var valley = {
+    id: "valley",
+    name: "The Long Valley",
+    dark: false,
+    rows: [
+      "^^^^^^^^^^^^^^^^^^^^^^^^^^",
+      "######^^........^^########",
+      "######............########",
+      "######............########",
+      "#####^^^^^.^^^^^^^^^^#####",
+      "#####^^~~~~~~~~~^^^^^#####",
+      "#####^^^~~~~~~~~o~...#####",
+      "#####^^^~o~~.~~~~iB..#####",
+      "#####^^^~~~~~~~~~....#####",
+      "#####^^^~~~~~~~~~....#####",
+      "#####^^^~~~~~o~~~....#####",
+      "#####^^^~N.i~~~~~iG..#####",
+      "#####...~...~~~~~....#####",
+      "#####.Vi~~~~~~o~~....#####",
+      "#####...~~~~~~~~~....#####",
+      "#####........i..i....#####",
+      "#####........D..J....#####",
+      "#####^^^^^^^.........#####",
+      "#####^^^.^^^^^^^.^^^^#####",
+      "#####^^^~~~~~~~~~^^^^#####",
+      "#####^^^~~~~~~~~~^^^^#####",
+      "#####...~~~~o~~~~....#####",
+      "#####.Pi~~~~~~~~~iQ..#####",
+      "#####...~~~~~~~~~....#####",
+      "#####...~~~~~~~~~....#####",
+      "#####...~~~~~~~~~....#####",
+      "#####.......i........#####",
+      "#####.......S........#####",
+      "######..............######",
+      "######~~~~~~~~~~~~~~######",
+      "######~~~~~~~~~~~~~~######",
+      "######~~~~~~~~~~~~~~######",
+      "#####^^^^^^^.^^^^^^^^#####",
+      "#####.Ki............######",
+      "#####..............#######",
+      "#####..............#######",
+      "######............########",
+      "#########......###########",
+      "############7#############"
+    ],
+    shifts: {},
+    cups: [
+      { id: "K", at: [6, 33], name: "gate stone" },
+      { id: "S", at: [12, 27], name: "pond stone" },
+      { id: "P", at: [6, 22], name: "left pond stone" },
+      { id: "Q", at: [18, 22], name: "right pond stone" },
+      { id: "V", at: [6, 13], name: "left bank stone" },
+      { id: "D", at: [13, 16], name: "near bank stone" },
+      { id: "J", at: [16, 16], name: "corner stone" },
+      { id: "N", at: [9, 11], name: "islet stone" },
+      { id: "G", at: [18, 11], name: "right bank stone" },
+      { id: "B", at: [18, 7], name: "far bank stone" }
+    ],
+    ways: [{ at: [12, 38], to: "clearing", land: [6, 2], name: "Back to the ledge" }],
+    people: [{ id: "other", at: [12, 2] }],
+    carvings: [{ id: 6, at: [8, 18] }, { id: 7, at: [12, 7] }],
+    glows: []
+  };
+  var PLACES = { clearing, mill, underroot, valley };
+  var PLACE_ORDER = ["clearing", "mill", "underroot", "valley"];
   var START = { place: "clearing", at: [11, 32] };
   var SNAIL = [13, 14];
   var MOTH_HOME = [7, 27];
@@ -357,6 +419,9 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     light: [13, 21],
     rings: { you: [6, 25], it: [11, 25] }
   };
+  var BALES = [[12, 33], [12, 25], [10, 13]];
+  var NEAR_STONE = 2;
+  var VALLEY_STEPS = [[12, 28], [16, 17], [10, 3]];
 
   // src/pixels.ts
   var rgb = (hex) => {
@@ -446,6 +511,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     lit: [],
     flags: {},
     copy: HALL.light,
+    bales: BALES,
     carvings: []
   });
   var same = (a, b) => a[0] === b[0] && a[1] === b[1];
@@ -459,6 +525,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
   function ground(s2, x, y) {
     const p = PLACES[s2.place];
     const ch = p.rows[y]?.[x] ?? "#";
+    if (ch === "6" && !s2.flags.seen) return "^";
     const shift = p.shifts[ch];
     if (!shift) return ch;
     let on2 = shift.cup ? isLit(s2, shift.cup) : !!s2.flags[shift.flag];
@@ -488,6 +555,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
   }
   function tile(s2, x, y) {
     const g2 = ground(s2, x, y);
+    if (s2.place === "valley" && s2.bales.some((b) => b[0] === x && b[1] === y)) return GAPS.has(g2) ? "walk" : "bale";
     if (GAPS.has(g2)) return "gap";
     const p = PLACES[s2.place];
     const at = [x, y];
@@ -501,12 +569,12 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     if (s2.lantern === 0 && !lamplit(s2, x, y)) return "dark";
     return "walk";
   }
-  function steps(s2, from, stride = s2.flags.barefoot ? s2.lantern : 0, through, square = false, read2 = (x, y) => tile(s2, x, y)) {
+  function steps(s2, from, stride = s2.flags.barefoot ? s2.lantern : 0, through2, square = false, read2 = (x, y) => tile(s2, x, y)) {
     const out2 = [];
     const [x, y] = from;
     const ok = (dx, dy) => {
       const k = read2(x + dx, y + dy);
-      return k === "walk" || k === through;
+      return k === "walk" || k === through2;
     };
     for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
       if (ok(dx, dy)) {
@@ -528,7 +596,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     return out2;
   }
   var key = (at) => at[1] * 64 + at[0];
-  function walkFrom(s2, stride, through) {
+  function walkFrom(s2, stride, through2) {
     const cost = /* @__PURE__ */ new Map([[key(s2.at), 0]]);
     const from = /* @__PURE__ */ new Map();
     const open = [{ at: s2.at, c: 0 }];
@@ -537,7 +605,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       for (let i = 1; i < open.length; i++) if (open[i].c < open[b].c) b = i;
       const { at, c } = open.splice(b, 1)[0];
       if (c > cost.get(key(at))) continue;
-      for (const st of steps(s2, at, stride, through)) {
+      for (const st of steps(s2, at, stride, through2)) {
         const straight = st.at[0] === at[0] || st.at[1] === at[1];
         const nc = c + (st.over.length ? st.over.length * 1.2 + 4 : straight ? 1 : 1.42);
         if (nc < (cost.get(key(st.at)) ?? Infinity)) {
@@ -596,7 +664,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     return null;
   }
   function blockedBy(s2, goal2) {
-    for (const k of ["dark", "snail", "moths"]) if (closest(walkFrom(s2, void 0, k), goal2).off <= 1.01) return k;
+    for (const k of ["dark", "snail", "moths", "bale"]) if (closest(walkFrom(s2, void 0, k), goal2).off <= 1.01) return k;
     return null;
   }
   var beside = (a, b) => far(a, b) <= 1.01;
@@ -613,7 +681,37 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       return { ...s2, lantern: s2.lantern - 1 + s2.lit.length, lit: [id], flags: { ...s2.flags, [c.gift]: true } };
     }
     const flags = id === "Z" ? { ...s2.flags, seen: true } : s2.flags;
-    return { ...s2, lantern: s2.lantern - 1, lit: [...s2.lit, id], flags };
+    const to = { ...s2, lantern: s2.lantern - 1, lit: [...s2.lit, id], flags };
+    return s2.place === "valley" ? { ...to, bales: follow(to, id) } : to;
+  }
+  function shadow(id) {
+    const cup2 = PLACES.valley.cups.find((c) => c.id === id);
+    if (!cup2) return [];
+    const [x, y] = cup2.at;
+    const open = (a, b) => ".~".includes(PLACES.valley.rows[b]?.[a] ?? "#");
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      let k = 1;
+      while (k < NEAR_STONE && open(x + dx * k, y + dy * k)) k++;
+      if (PLACES.valley.rows[y + dy * k]?.[x + dx * k] !== "i") continue;
+      const out2 = [];
+      while (open(x + dx * (k + 1), y + dy * (k + 1))) {
+        k++;
+        out2.push([x + dx * k, y + dy * k]);
+      }
+      return out2;
+    }
+    return [];
+  }
+  function follow(s2, id) {
+    const lane = shadow(id);
+    const end = lane[lane.length - 1];
+    return end ? s2.bales.map((b) => lane.some((t) => same(t, b)) ? end : b) : s2.bales;
+  }
+  function through(s2, way) {
+    const to = { ...s2, place: way.to, at: way.land };
+    if (s2.place !== "valley" && way.to !== "valley") return to;
+    const stay = s2.lit.filter((id) => findCup(id).gift);
+    return { ...to, lantern: s2.lantern + s2.lit.length - stay.length, lit: stay };
   }
   var sceneOver = (s2) => isLit(s2, "Z") ? { ...s2, lantern: s2.lantern + 1, lit: s2.lit.filter((k) => k !== "Z") } : s2;
   var canGive = (s2) => !!s2.flags.barefoot && !s2.flags.wheel && !s2.flags.root;
@@ -641,6 +739,322 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     return { s: { ...s2, at: to, copy: [x, y] }, bump };
   }
   var ringsMet = (s2) => same(s2.at, HALL.rings.you) && same(s2.copy, HALL.rings.it);
+
+  // src/valley-art.ts
+  var HAIR = ["#2b2542", "#40375c", "#5b4f78", "#7d7096", "#a598b3", "#cdc0cc"];
+  var FACE = "#ecd0b0";
+  var kept = /* @__PURE__ */ new Map();
+  var drawn = (id, w, h, f) => {
+    let c = kept.get(id);
+    if (!c) {
+      const made = sheet(w, h);
+      f(made.g);
+      c = made.c;
+      kept.set(id, c);
+    }
+    return c;
+  };
+  function coat(g2, cx, cy, rx, ry, seed) {
+    lump(g2, cx, cy, rx, ry, HAIR, seed, 0.1);
+    for (let i = 0; i < 54; i++) {
+      const u = (hash(i, seed, 1) * 2 - 1) * 0.94;
+      const v = hash(i, seed, 2) * 1.5 - 0.72;
+      if (u * u + v * v > 0.86) continue;
+      const x = Math.round(cx + u * rx);
+      const y = Math.round(cy + v * ry);
+      const lit = 0.55 - u * 0.3 - v * 0.5;
+      g2.fillStyle = HAIR[Math.max(0, Math.min(5, Math.round(lit * 5) + (i % 2 ? 1 : -1)))];
+      for (let k = 0; k < 4; k++) g2.fillRect(x + Math.round(u * k * 0.7), y + k, 1, 1);
+    }
+    for (let x = Math.ceil(cx - rx * 0.9); x < cx + rx * 0.9; x++) {
+      const u = (x - cx) / rx;
+      const y = Math.floor(cy + Math.sqrt(Math.max(0, 1 - u * u)) * ry);
+      g2.fillStyle = HAIR[(x + seed) % 3 ? 0 : 1];
+      g2.fillRect(x, y - 1, 1, 1 + Math.floor(hash(x, seed, 7) * 3.5));
+    }
+  }
+  function face(g2, x, y, shut) {
+    g2.fillStyle = HAIR[1];
+    g2.fillRect(x - 5, y - 4, 10, 8);
+    g2.fillRect(x - 4, y + 4, 8, 1);
+    g2.fillStyle = "#c99c86";
+    g2.fillRect(x - 4, y - 3, 8, 6);
+    g2.fillRect(x - 3, y + 3, 6, 1);
+    g2.fillStyle = FACE;
+    g2.fillRect(x - 3, y - 3, 6, 6);
+    g2.fillRect(x - 4, y - 2, 8, 3);
+    g2.fillStyle = "#2b2542";
+    if (shut) {
+      g2.fillRect(x - 3, y, 2, 1);
+      g2.fillRect(x + 1, y, 2, 1);
+    } else {
+      g2.fillRect(x - 3, y - 1, 1, 2);
+      g2.fillRect(x + 2, y - 1, 1, 2);
+    }
+    g2.fillStyle = "#b5716f";
+    g2.fillRect(x - 1, y + 1, 2, 1);
+    g2.fillStyle = HAIR[4];
+    for (const [dx, n] of [[-5, 5], [-4, 3], [-2, 2], [0, 1], [2, 2], [4, 4]]) g2.fillRect(x + dx, y - 5, 1, n);
+    g2.fillStyle = HAIR[3];
+    for (const [dx, n] of [[-3, 2], [1, 2], [3, 2]]) g2.fillRect(x + dx, y - 5, 1, n);
+  }
+  function bale(g2, b) {
+    const { x, y, walking, wet, seed } = b;
+    const side = b.dir === "left" ? -1 : 1;
+    const step2 = walking ? Math.sin(b.t * 13) : 0;
+    const breath = walking ? Math.round(Math.abs(step2)) : Math.sin(b.t * 1.3 + seed) > 0.3 ? 1 : 0;
+    if (wet && !walking) {
+      const c2 = drawn(`wet${seed}`, 36, 26, (k) => {
+        lump(k, 18, 13, 16, 10.5, HAIR, seed + 3, 0.08);
+        for (let i = 0; i < 26; i++) {
+          const a = hash(i, seed, 3) * 6.283;
+          const r = Math.sqrt(hash(i, seed, 4)) * 0.8;
+          k.fillStyle = HAIR[i % 3 ? 4 : 5];
+          k.fillRect(Math.round(18 + Math.cos(a) * r * 13), Math.round(10 + Math.sin(a) * r * 6), 3, 1);
+        }
+        k.clearRect(0, 22, 36, 4);
+        k.fillStyle = "#8f78a4";
+        k.fillRect(5, 21, 26, 1);
+      });
+      g2.drawImage(c2, x - 18, y - 17);
+      face(g2, x + side * 13, y - 1, Math.sin(b.t * 0.9 + seed) < 0.5);
+      g2.fillStyle = "rgba(214,178,204,0.55)";
+      const w = 17 + (Math.sin(b.t * 1.6 + seed) > 0 ? 1 : 0);
+      g2.fillRect(x - w, y + 4, 9, 1);
+      g2.fillRect(x + w - 9, y + 5, 9, 1);
+      g2.fillRect(x - 6, y + 6, 12, 1);
+      return;
+    }
+    const up = wet ? 8 : 0;
+    g2.fillStyle = "rgba(24,16,40,0.45)";
+    if (!wet) {
+      g2.fillRect(x - 14, y - 2, 28, 4);
+      g2.fillRect(x - 11, y - 3, 22, 6);
+    }
+    const c = drawn(`dry${seed}`, 36, 32, (k) => coat(k, 18, 14, 15.5, 12.5, seed));
+    if (walking) {
+      if (!wet) for (const [i, lx] of [[0, -10], [1, -4], [2, 4], [3, 10]]) {
+        const lift = (i % 2 ? step2 : -step2) > 0.2 ? 2 : 0;
+        g2.fillStyle = HAIR[0];
+        g2.fillRect(x + lx - 1, y - 9, 3, 9 - lift);
+        g2.fillStyle = FACE;
+        g2.fillRect(x + lx - 1, y - 1 - lift, 3, 1);
+      }
+      g2.drawImage(c, x - 18, y - 32 + up - breath);
+      if (b.dir !== "up") face(g2, b.dir === "down" ? x : x + side * 12, y - 16 + up - breath, false);
+      if (wet) {
+        g2.fillStyle = "rgba(214,178,204,0.7)";
+        g2.fillRect(x - 17, y + 4, 34, 1);
+        g2.fillRect(x - 21 - Math.round(step2 * 2), y + 6, 9, 1);
+        g2.fillRect(x + 13 + Math.round(step2 * 2), y + 6, 9, 1);
+      }
+      return;
+    }
+    g2.drawImage(c, 0, 0, 36, 32, x - 18, y - 25 + breath, 36, 29 - breath);
+    face(g2, x + side * 9, y - 5, Math.sin(b.t * 0.9 + seed) < 0.6);
+  }
+  function standing(g2, x, y, seed) {
+    const s2 = seed % 4;
+    const c = drawn(`standing${s2}`, 24, 50, (k) => {
+      const lean = [3, -3, 2, -2][s2];
+      k.fillStyle = "rgba(24,16,40,0.45)";
+      k.fillRect(4, 45, 16, 4);
+      k.fillRect(6, 44, 12, 6);
+      for (let i = 0; i < 36; i++) {
+        const h = i / 36;
+        const half = 2.2 + Math.sin(h * 2.2 + 0.5) * 3 + (noise(i, s2, 5, 3) - 0.5) * 1.6;
+        const mid = 12 + lean * (1 - h);
+        for (let a = Math.round(mid - half); a <= Math.round(mid + half); a++) {
+          const u = (a - mid) / half;
+          const v = 0.62 - u * 0.42 + (noise(a, i, 4, s2) - 0.5) * 0.4 + (dither(a, i) - 0.5) * 0.15;
+          k.fillStyle = ["#2e2740", "#443b56", "#61566f", "#867991", "#b3a2ab"][Math.max(0, Math.min(4, Math.floor(v * 5)))];
+          k.fillRect(a, 11 + i, 1, 1);
+        }
+      }
+      k.fillStyle = "#2e2740";
+      for (let i = 0; i < 3; i++) k.fillRect(10 + Math.round(lean * 0.6), 20 + i * 4, 4, 1);
+      for (let i = 0; i < 9; i++) {
+        k.fillStyle = i % 2 ? "#c79a5e" : "#8d6650";
+        k.fillRect(5 + i * 2 - i % 2, 44 - i * 5 % 4, 1, 5);
+      }
+    });
+    g2.drawImage(c, x - 12, y - 47);
+  }
+  function shade(g2, x0, y0, x1, y1, strength) {
+    const flat = y0 === y1;
+    const n = Math.abs(flat ? x1 - x0 : y1 - y0);
+    const dir = Math.sign(flat ? x1 - x0 : y1 - y0);
+    for (let i = 0; i < n; i++) {
+      const half = 6 + Math.min(2, i / 30) - (n - i < 5 ? 5 - (n - i) : 0);
+      g2.fillStyle = `rgba(26,16,62,${(0.7 * strength).toFixed(2)})`;
+      const a = Math.round((flat ? x0 : y0) + dir * i);
+      if (flat) g2.fillRect(a, y0 - half, 1, half * 2);
+      else g2.fillRect(x0 - half, a, half * 2, 1);
+      g2.fillStyle = `rgba(26,16,62,${(0.35 * strength).toFixed(2)})`;
+      if ((a >> 1) % 2) continue;
+      if (flat) {
+        g2.fillRect(a, y0 - half - 1, 1, 1);
+        g2.fillRect(a, y0 + half, 1, 1);
+      } else {
+        g2.fillRect(x0 - half - 1, a, 1, 1);
+        g2.fillRect(x0 + half, a, 1, 1);
+      }
+    }
+  }
+  function sitting(g2, x, y, look3, other, lantern) {
+    const key2 = look3 === "left" || look3 === "right" ? "side" : look3;
+    const rows = [...WALK[key2].slice(0, 11), ".cccccccccd.", "ccccccccccdd", ".dddddddddd."];
+    const id = `sit-${key2}-${other}`;
+    let c = kept.get(id);
+    if (!c) {
+      c = sprite(rows, other ? OTHER : CLOAK);
+      kept.set(id, c);
+    }
+    g2.fillStyle = "rgba(24,16,40,0.45)";
+    g2.fillRect(x - 7, y - 2, 14, 4);
+    g2.save();
+    g2.translate(x, y - 14);
+    if (look3 === "left") g2.scale(-1, 1);
+    g2.drawImage(c, -6, 0);
+    g2.restore();
+    if (lantern === "none") return;
+    const lx = x + (other ? -11 : 7);
+    g2.fillStyle = "#3a3328";
+    g2.fillRect(lx, y - 7, 5, 6);
+    g2.fillRect(lx + 1, y - 9, 3, 1);
+    g2.fillStyle = lantern === "open" ? "#ffe9a8" : "#6b5a45";
+    g2.fillRect(lx + 1, y - 5, 3, 3);
+  }
+  function littleOne(g2, x, y, seed, out2, t) {
+    const h = Math.round(9 * out2);
+    if (h < 2) return;
+    const c = drawn(`little${seed % 3}`, 12, 12, (k) => {
+      lump(k, 6, 7, 5, 4.8, ["#2a2036", "#3c2d48", "#533f5c", "#75597a"], seed, 0.1);
+      k.fillStyle = "#533f5c";
+      if (seed % 3 === 0) {
+        k.fillRect(2, 1, 2, 3);
+        k.fillRect(8, 1, 2, 3);
+      } else if (seed % 3 === 1) {
+        k.fillRect(5, 0, 1, 3);
+        k.fillRect(4, 0, 1, 1);
+      } else {
+        k.fillRect(1, 3, 2, 2);
+        k.fillRect(9, 3, 2, 2);
+      }
+    });
+    const hop = out2 >= 1 && Math.sin(t * 2.2 + seed * 1.9) > 0.86 ? 1 : 0;
+    g2.drawImage(c, 0, 0, 12, h + 3, x - 6, y - h - hop, 12, h + 3);
+    if (t % 4.1 > 3.95 - seed % 3 * 0.05) return;
+    g2.fillStyle = "#ffe9c0";
+    const e = y - h + 5 - hop;
+    g2.fillRect(x - 3, e, 2, 2);
+    g2.fillRect(x + 1, e, 2, 2);
+    g2.fillStyle = "#1a1226";
+    g2.fillRect(x - 2, e, 1, 1);
+    g2.fillRect(x + 2, e, 1, 1);
+  }
+  function plume(g2, x, y, seed, warm) {
+    const blades = warm + (hash(seed, 9) - 0.5) * 0.7 > 0.5 ? ["#6d4a4c", "#a37352", "#d9a765", "#f2d08c"] : ["#4a3350", "#6f4f62", "#9a7272", "#c9a08a"];
+    for (let i = 0; i < 5; i++) {
+      const h = 15 + Math.floor(hash(seed, i, 1) * 15);
+      const bend = (hash(seed, i, 2) - 0.45) * 9;
+      const bx = x - 7 + i * 3 + Math.floor(hash(seed, i, 3) * 3);
+      for (let k = 0; k < h; k++) {
+        const q = k / h;
+        g2.fillStyle = blades[q > 0.68 ? 2 : q > 0.3 ? 1 : 0];
+        g2.fillRect(Math.round(bx + bend * q * q), y - k, 1, 1);
+      }
+      for (let k = 0; k < 7; k++) {
+        const q = 1 - k / (h * 1.4);
+        const w = k === 0 ? 1 : k < 5 ? 3 : 2;
+        g2.fillStyle = blades[k < 3 ? 3 : 2];
+        g2.fillRect(Math.round(bx + bend * q * q) - (w >> 1), y - h + k, w, 1);
+      }
+    }
+  }
+  function horizon(g2, w, h, t, still2) {
+    const sky = ["#2a1c44", "#43264f", "#6a3356", "#9a4657", "#c96455", "#e98d58", "#f8bb6c", "#ffdf98"];
+    const hz = Math.floor(h * 0.6);
+    for (let y = 0; y < hz; y++) {
+      const v = (y / hz) ** 0.85 * (sky.length - 1);
+      for (let i = 0; i < 4; i++) {
+        g2.fillStyle = sky[Math.min(sky.length - 1, Math.floor(v + dither(i, y)))];
+        for (let x = i; x < w; x += 4) g2.fillRect(x, y, 1, 1);
+      }
+    }
+    g2.fillStyle = sky[sky.length - 1];
+    g2.fillRect(0, hz, w, 10);
+    const sx = Math.floor(w * 0.5);
+    const r = Math.min(Math.floor(w * 0.27), Math.floor(h * 0.2));
+    const sy = hz - Math.floor(r * 0.35);
+    g2.globalCompositeOperation = "lighter";
+    g2.drawImage(glow(Math.floor(r * 2.4), [255, 190, 110], 0.5, 9), sx - Math.floor(r * 2.4), sy - Math.floor(r * 2.4));
+    g2.globalCompositeOperation = "source-over";
+    for (let y = -r; y <= r; y++) {
+      const half = Math.round(Math.sqrt(r * r - y * y));
+      g2.fillStyle = y < -r * 0.3 ? "#fff3c9" : y < r * 0.2 ? "#ffe6a2" : "#ffd07c";
+      g2.fillRect(sx - half, sy + y, half * 2, 1);
+    }
+    const sway2 = still2 ? 0 : Math.sin(t * 0.8) * 1.5;
+    const rope = (at, n) => {
+      for (let i = 0; i <= n; i++) {
+        const [x, y] = at(i / n);
+        g2.fillStyle = i % 5 < 3 ? "#7a4636" : "#4b2738";
+        g2.fillRect(Math.round(x), Math.round(y), 2, 3);
+      }
+    };
+    for (const d of [-0.12, 0.1]) rope((k) => {
+      const u = k * 2 - 1;
+      const y = d + (1 - u * u) * 0.2;
+      return [sx + u * r * Math.sqrt(1 - d * d), sy + y * r];
+    }, r * 3);
+    const far2 = ["#6b3652", "#4f2a4a", "#38203f"];
+    far2.forEach((c, i) => {
+      const y0 = hz + i * Math.floor((h - hz) * 0.17);
+      g2.fillStyle = c;
+      for (let x = 0; x < w; x++) {
+        const y = Math.floor(y0 - noise(x + i * 211, 0, 52 - i * 9, i + 30) * (16 - i * 2) * (i ? 1 : Math.min(1, Math.abs(x - sx) / (r * 1.4)))) + 6;
+        g2.fillRect(x, y, 1, h - y);
+      }
+      if (i === 0) for (const side of [-1, 1]) {
+        const end = [sx + side * Math.floor(w * 0.44), hz + 5];
+        const from = [sx + side * r * 0.98, sy + 1];
+        rope((k) => [from[0] + (end[0] - from[0]) * k, from[1] + (end[1] - from[1]) * k + Math.sin(k * Math.PI) * (5 + sway2)], Math.floor(w * 0.3));
+        for (let n = 0; n < 5; n++) {
+          const px = end[0] - side * n * 5;
+          const py = end[1] + 1 - Math.floor(n * 0.5);
+          g2.fillStyle = "#2c1836";
+          g2.fillRect(px - 1, py - 5, 3, 6);
+          g2.fillRect(px, py - 7, 2, 2);
+          g2.fillRect(side > 0 ? px - 4 : px + 2, py - 4, 3, 1);
+        }
+      }
+    });
+    const top = h - Math.floor(h * 0.17);
+    for (let x = 0; x < w; x++) {
+      const e = Math.floor(top + ((x - w / 2) / w) ** 2 * 46 - noise(x, 3, 20, 9) * 3);
+      g2.fillStyle = "#1d1128";
+      g2.fillRect(x, e, 1, h - e);
+      if (hash(x, 2) > 0.55) {
+        g2.fillStyle = hash(x, 5) > 0.7 ? "#e39a62" : "#4a2a42";
+        g2.fillRect(x, e - 2 - Math.floor(hash(x, 3) * 5), 1, 5);
+      }
+    }
+    g2.save();
+    g2.translate(sx, top);
+    g2.scale(2, 2);
+    sitting(g2, 9, 1, "up", false, "none");
+    sitting(g2, -9, 1, "up", true, "none");
+    g2.fillStyle = "rgba(255,190,110,0.9)";
+    for (const px of [-9, 9]) g2.fillRect(px - 2, -14, 4, 1);
+    [[-24, 0], [-32, 3], [24, 0], [33, 2], [0, 2]].forEach(([x, y], i) => {
+      const c = kept.get(`little${i % 3}`);
+      if (!c) littleOne(g2, 0, -99, i, 1, 0);
+      const hop = !still2 && Math.sin(t * 2.2 + i * 1.9) > 0.86 ? 1 : 0;
+      g2.drawImage(kept.get(`little${i % 3}`), x - 6, y - 9 - hop);
+    });
+    g2.restore();
+  }
 
   // src/art.ts
   var T = 16;
@@ -676,6 +1090,16 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       rock: ["#2f2a30", "#403941", "#524a51", "#6b6166"],
       flowers: ["#8fb8d6", "#b9d8e6"],
       bank: ["#3b2925", "#a08260"]
+    },
+    valley: {
+      floor: ["#4b3349", "#68474f", "#875f55", "#a87b5c", "#cba06b"],
+      path: ["#584050", "#6f5258", "#896860", "#a5836b"],
+      water: ["#241d49", "#2e2659", "#3b316b", "#9a76a2"],
+      leaf: ["#22162e", "#2e1e3a", "#3f2a47", "#573a55", "#7a5563"],
+      deep: "#1d1328",
+      rock: ["#33274a", "#493a5c", "#64516e", "#87707f"],
+      flowers: ["#ffd992", "#f2a58f"],
+      bank: ["#3a2740", "#573b4c"]
     }
   };
   var STONE = ["#2f353b", "#373d43", "#4b5158", "#5b6269", "#6a7178", "#828a90"];
@@ -764,8 +1188,8 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
         } else if (k === TREE) {
           if (under) {
             const lip = !wall(m(x, y + 1)) || !wall(m(x - 1, y)) || !wall(m(x + 1, y));
-            const face = !wall(m(x, y + 9)) && !lip;
-            c = lip ? C.leaf[4] : face ? ramp(C.leaf.slice(1, 4), n * 0.7 + noise(x * 2, y, 5, 8) * 0.3) : ramp(C.leaf.slice(0, 2), n);
+            const face2 = !wall(m(x, y + 9)) && !lip;
+            c = lip ? C.leaf[4] : face2 ? ramp(C.leaf.slice(1, 4), n * 0.7 + noise(x * 2, y, 5, 8) * 0.3) : ramp(C.leaf.slice(0, 2), n);
           } else c = C.deep;
         } else if (k === PLANK) {
           const across2 = s2.place === "clearing" ? y % 5 === 0 : x % 5 === 0;
@@ -780,6 +1204,10 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
           else if (wall(m(x, y - 6))) v -= 0.1;
           if (wet(m(x, y + 1)) || wet(m(x, y + 2))) v += 0.25;
           c = ramp(cols, v);
+        }
+        if (s2.place === "valley") {
+          const f = Math.max(0, 1 - y / h) ** 1.4 * (wet(k) ? 0.16 : 0.3);
+          c = [c[0] + (255 - c[0]) * f, c[1] + (170 - c[1]) * f, c[2] + (96 - c[2]) * f];
         }
         img.data.set([c[0], c[1], c[2], 255], (y * w + x) * 4);
       }
@@ -828,6 +1256,15 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
         for (let x = -1; x <= W; x++) {
           if (at(x, y) !== TREE) continue;
           const edge = [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([a, b]) => at(x + a, y + b) !== TREE);
+          if (s2.place === "valley") {
+            for (let i = 0; i < (edge ? 2 : 1); i++) {
+              const gx = x * T + 8 + i * 6 - 3 + Math.round(hash(x, y, 80 + i) * 4);
+              const gy = y * T + 9 + i * 5;
+              plume(g2, gx, gy, x * 57 + y * 7 + i, 1 - y / H);
+              if (!wall(at(x, y - 1)) || !wall(at(x, y - 2))) plume(top, gx, gy, x * 57 + y * 7 + i, 1 - y / H);
+            }
+            continue;
+          }
           const cx = x * T + 8 + Math.round((hash(x, y, 80) - 0.5) * 5);
           const cy = y * T + (at(x, y + 1) === TREE ? 8 : 3) + Math.round((hash(x, y, 81) - 0.5) * 4);
           const r = edge ? 10 + hash(x, y, 82) * 2.5 : 9;
@@ -874,13 +1311,13 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     }
     return c;
   };
-  var drawn = (id, w, h, f) => once(id, () => {
+  var drawn2 = (id, w, h, f) => once(id, () => {
     const { c, g: g2 } = sheet(w, h);
     f(g2);
     return c;
   });
-  function walker(g2, x, y, face, phase, moving, lift, bare, other = false) {
-    const key2 = face === "left" || face === "right" ? "side" : face;
+  function walker(g2, x, y, face2, phase, moving, lift, bare, other = false) {
+    const key2 = face2 === "left" || face2 === "right" ? "side" : face2;
     const body = once(`walk-${key2}${other ? "-other" : ""}`, () => sprite(WALK[key2], other ? OTHER : CLOAK));
     const step2 = moving ? Math.sin(phase * Math.PI * 2) : 0;
     const bob = moving ? Math.round(Math.abs(step2)) : 0;
@@ -896,7 +1333,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     }
     g2.save();
     g2.translate(x, top);
-    if (face === "left") g2.scale(-1, 1);
+    if (face2 === "left") g2.scale(-1, 1);
     const edge = once(`edge-${key2}`, () => sprite(WALK[key2], Object.fromEntries(Object.keys(CLOAK).map((k) => [k, "#14161c"]))));
     for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1]]) g2.drawImage(edge, -6 + dx, dy);
     g2.drawImage(body, -6, 0);
@@ -909,7 +1346,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     }
     g2.restore();
   }
-  var handAt = (face) => face === "left" ? -6 : 5;
+  var handAt = (face2) => face2 === "left" ? -6 : 5;
   var MIRREN = [".....bbw......", "....wwwwb.....", "yyyywewwbb....", "..yywwww.b....", ".....www......", "......ww......", "......www.....", ".......ww.....", "......www.....", ".....www......", ".....wwggg....", "....aaagggg...", "....aaaaggggg.", "....aAaaaggggg", "....aaaaagggGg", "....aAaaaggGGg", "....aaaaagGGG.", ".....aaaagGG..", "......aaGG....", ".......o.o....", ".......o.o....", ".......o.o....", ".......o.o....", "......oo.oo..."];
   var TANSY = [".......rr...", ".....rrrrp..", "....rRRr....", "...rRRrrrr..", "..mmmmmmmm..", "..memmmmem..", "..mmmppmmm..", "..mmmppmmm..", "..smmmmmms..", ".pssSssssSp.", "..ssSsssSs..", "..ssssssss..", "...pp..pp..."];
   function person(g2, id, x, y, t, awake) {
@@ -925,7 +1362,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     g2.drawImage(c, x - (c.width >> 1), y - c.height + bob, c.width, c.height - bob);
   }
   function orrel(g2, x, y, t, awake) {
-    const c = drawn("orrel", 54, 46, (k) => {
+    const c = drawn2("orrel", 54, 46, (k) => {
       k.fillStyle = "rgba(8,10,16,0.35)";
       k.fillRect(3, 40, 48, 4);
       lump(k, 27, 24, 24, 20, STONE, 5, 0.08);
@@ -961,7 +1398,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     }
   }
   function cup(g2, x, y, seed, lit) {
-    const c = drawn(`cup${seed % 3}`, 20, 24, (k) => {
+    const c = drawn2(`cup${seed % 3}`, 20, 24, (k) => {
       k.fillStyle = "rgba(8,10,16,0.35)";
       k.fillRect(2, 20, 16, 3);
       lump(k, 10, 12, 7.5, 10, STONE, seed, 0.1);
@@ -985,7 +1422,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     }
   }
   function boulder(g2, x, y, seed) {
-    const c = drawn(`rock${seed % 5}`, 22, 20, (k) => {
+    const c = drawn2(`rock${seed % 5}`, 22, 20, (k) => {
       k.fillStyle = "rgba(8,10,16,0.3)";
       k.fillRect(2, 16, 18, 3);
       lump(k, 11, 10, 9, 8, STONE.slice(0, 5), seed % 5, 0.2);
@@ -1007,7 +1444,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     }
   }
   function slab(g2, x, y, found, t) {
-    const c = drawn("slab", 14, 18, (k) => {
+    const c = drawn2("slab", 14, 18, (k) => {
       k.fillStyle = "rgba(8,10,16,0.3)";
       k.fillRect(1, 15, 12, 3);
       k.fillStyle = "#5b6269";
@@ -1031,7 +1468,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     }
   }
   function snail(g2, x, y, shy2) {
-    const c = drawn("snail", 34, 30, (k) => {
+    const c = drawn2("snail", 34, 30, (k) => {
       k.fillStyle = "#8d7a6b";
       k.fillRect(3, 23, 28, 5);
       k.fillRect(1, 25, 32, 3);
@@ -1072,7 +1509,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     }
   }
   function millHouse(g2, x, y, panes2) {
-    const c = drawn(`mill${panes2}`, 108, 92, (k) => {
+    const c = drawn2(`mill${panes2}`, 108, 92, (k) => {
       k.fillStyle = "#5f5348";
       k.fillRect(6, 44, 96, 46);
       for (let i = 0; i < 90; i++) {
@@ -1143,7 +1580,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     }
   }
   function lampRoot(g2, x, y, lit) {
-    const c = drawn("lamproot", 40, 44, (k) => {
+    const c = drawn2("lamproot", 40, 44, (k) => {
       const cols = ["#33241e", "#4a3529", "#644936", "#7f6046", "#9a7a59"];
       for (let i = 0; i < 9; i++) lump(k, 20 + Math.sin(i * 0.8) * 3, 6 + i * 4, 6 + i * 0.7, 5, cols, i, 0.1);
       lump(k, 6, 39, 7, 4, cols, 3);
@@ -1175,7 +1612,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     for (let y = top; y < bottom; y += 5) g2.fillRect(x - 5, y, 10, 2);
   }
   function brambles(g2, x, y) {
-    const c = drawn("bramble", 36, 28, (k) => {
+    const c = drawn2("bramble", 36, 28, (k) => {
       for (let i = 0; i < 7; i++) {
         k.fillStyle = i % 2 ? "#3b2b33" : "#513a42";
         for (let a = 0; a < 6.283; a += 0.06) k.fillRect(Math.round(18 + Math.cos(a) * (6 + i * 1.5) + Math.sin(i * 3) * 4), Math.round(15 + Math.sin(a + i) * (4 + i)), 2, 1);
@@ -1332,7 +1769,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     flame(g2, w / 2, h / 2, true);
   }
   function thoughts(g2, x, y, what, need, have, t) {
-    const w = what === "wide" ? 12 + need * 11 : what === "snail" || what === "moths" ? 46 : 28;
+    const w = what === "wide" ? 12 + need * 11 : what === "snail" || what === "moths" || what === "bale" ? 46 : 28;
     const h = 22;
     const top = y - h - 4 + (t > 0 && t < 0.12 ? 2 : 0);
     const l = x - (w >> 1);
@@ -1385,6 +1822,16 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       flame(g2, x, m, true);
       return;
     }
+    if (what === "bale") {
+      g2.save();
+      g2.translate(x - 9, m + 8);
+      g2.scale(0.6, 0.6);
+      bale(g2, { x: 0, y: 0, dir: "right", walking: false, wet: false, t: 0, seed: 1 });
+      g2.restore();
+      flame(g2, x + 15, m, true);
+      cross(x + 15);
+      return;
+    }
     if (what === "snail") {
       g2.save();
       g2.translate(x - 11, m + 8);
@@ -1408,7 +1855,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       g2.fillRect(x + dx, m + dy, 1, 2);
     }
   }
-  function valley(g2, w, h, t, look3) {
+  function valley2(g2, w, h, t, look3) {
     const sky = ["#171a2e", "#1f1d37", "#2a2340", "#38294a", "#463450", "#5a4058", "#74505c"];
     const hz = Math.floor(h * 0.52);
     for (let y2 = 0; y2 < hz; y2++) {
@@ -1580,10 +2027,53 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       g2.fillStyle = "#868e94";
       g2.fillRect(38, by - 9, 5, 7);
     }
+    if (id === 6) {
+      g2.fillStyle = "#2f343a";
+      g2.fillRect(16, by - 5, 44, 5);
+      for (let i = 0; i < 22; i++) cut(11 + (i > 11 ? 0 : 1), by - 22 + i, i > 5 ? 4 : 3, 1);
+      stone(4, by, 4, true);
+      for (let i = -10; i <= 10; i++) {
+        const r = Math.round(Math.sqrt(100 - i * i));
+        cut(44 + i, by - 6 - r, 1, r + 2);
+      }
+      for (const x of [37, 42, 47, 52]) cut(x, by - 4, 1, 4);
+      g2.fillStyle = "#868e94";
+      g2.fillRect(51, by - 11, 4, 4);
+      g2.fillStyle = "#23282d";
+      g2.fillRect(52, by - 10, 1, 1);
+      g2.fillRect(54, by - 10, 1, 1);
+    }
+    if (id === 7) {
+      cut(29, by - 17, 6, 1);
+      cut(28, by - 16, 8, 6);
+      cut(26, by - 10, 12, 9);
+      g2.fillStyle = "#5b6269";
+      g2.fillRect(30, by - 14, 4, 2);
+      g2.fillRect(30, by - 5, 4, 4);
+      g2.fillStyle = "#23282d";
+      g2.fillRect(31, by - 4, 2, 2);
+      for (const [x, y] of [[8, 0], [17, 2], [46, 2], [56, 0], [12, -9], [51, -9]]) {
+        cut(x - 3, by - 5 + y, 7, 5);
+        cut(x - 2, by - 6 + y, 5, 1);
+        g2.fillStyle = "#e6cf98";
+        g2.fillRect(x - 1, by - 4 + y, 1, 1);
+        g2.fillRect(x + 1, by - 4 + y, 1, 1);
+      }
+    }
   }
 
   // src/plan.ts
+  var floods = /* @__PURE__ */ new Map();
   function flood(s2) {
+    const id = `${s2.place}|${s2.at}|${s2.lantern}|${[...s2.lit].sort().join("")}|${Object.keys(s2.flags).sort().join()}|${s2.place === "valley" ? s2.bales.join(" ") : ""}`;
+    const known2 = floods.get(id);
+    if (known2) return known2;
+    const room = spread(s2);
+    if (floods.size > 5e4) floods.clear();
+    floods.set(id, room);
+    return room;
+  }
+  function spread(s2) {
     const seen = /* @__PURE__ */ new Set([key(s2.at)]);
     const open = [s2.at];
     const known2 = /* @__PURE__ */ new Map();
@@ -1597,7 +2087,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     }
     return seen;
   }
-  var nameOf = (s2, room) => [s2.place, Math.min(...room), s2.lantern, [...s2.lit].sort().join(""), Object.keys(s2.flags).sort().join(","), [...s2.carvings].sort().join("")].join("|");
+  var nameOf = (s2, room) => [s2.place, Math.min(...room), s2.lantern, [...s2.lit].sort().join(""), Object.keys(s2.flags).sort().join(","), [...s2.carvings].sort().join(""), s2.bales.join(" ")].join("|");
   var AROUND = [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]];
   function moves(s2, room = flood(s2)) {
     const out2 = [];
@@ -1618,7 +2108,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       }, true);
     }
     for (const v of PLACES[s2.place].ways) {
-      if (room.has(key(v.at))) out2.push({ name: `go: ${v.name}`, what: v.at, from: v.at, kind: "way", id: v.to, to: { ...s2, place: v.to, at: v.land } });
+      if (room.has(key(v.at))) out2.push({ name: `go: ${v.name}`, what: v.at, from: v.at, kind: "way", id: v.to, to: through(s2, v) });
     }
     const flag = (k) => (t) => ({ ...t, flags: { ...t.flags, [k]: true } });
     if (s2.place === "clearing") {
@@ -1633,6 +2123,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       }
       if (s2.flags.copy && !s2.flags.barefoot) add("person", "tansy", "talk to Tansy", [7, 14], flag("barefoot"));
     }
+    if (s2.place === "valley" && !s2.flags.end) add("person", "other", "sit down by the other Lantern", [12, 2], flag("end"));
     for (const c of PLACES[s2.place].carvings) {
       if (!s2.carvings.includes(c.id)) add("carving", String(c.id), `carving ${c.id}`, c.at, (t) => ({ ...t, carvings: [...t.carvings, c.id] }));
     }
@@ -1662,14 +2153,20 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
   }
 
   // src/lead.ts
-  var STORY = ["shy", "bait", "orrel", "weir", "copy", "barefoot", "wheel", "seen", "ladder"];
+  var STORY = ["shy", "bait", "orrel", "weir", "copy", "barefoot", "wheel", "seen", "end", "ladder"];
   var known = /* @__PURE__ */ new Map();
+  function valley3(s2) {
+    if (s2.place !== "valley") return plan(s2, (t) => t.place === "valley");
+    const over2 = (t, at) => !!t.flags.end || t.place === "valley" && flood(t).has(key(at));
+    const next2 = VALLEY_STEPS.find((at) => !over2(s2, at));
+    return plan(s2, (t) => next2 ? over2(t, next2) : !!t.flags.end);
+  }
   function step(s2) {
     const flag = STORY.find((f) => !(f === "wheel" ? s2.flags.wheel || s2.flags.root : s2.flags[f]));
-    if (!flag && s2.carvings.length === 6) return null;
+    if (!flag && s2.carvings.length === 8) return null;
     const id = nameOf(s2, flood(s2));
     if (known.has(id)) return known.get(id);
-    const way = flag ? plan(s2, (t) => !!t.flags[flag]) : plan(s2, (t) => t.carvings.length > s2.carvings.length, true);
+    const way = flag === "end" ? valley3(s2) : flag ? plan(s2, (t) => !!t.flags[flag]) : plan(s2, (t) => t.carvings.length > s2.carvings.length, true);
     known.set(id, way[0] ?? null);
     for (let i = 1; i < way.length; i++) known.set(nameOf(way[i - 1].to, flood(way[i - 1].to)), way[i]);
     return way[0] ?? null;
@@ -1691,19 +2188,24 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
 
   // src/map.ts
   var Q = 3;
-  var MAP_AT = {
-    clearing: [2, 14, 24 * Q],
-    mill: [82, 14, 26 * Q],
-    underroot: [82, 128, 26 * Q]
+  var TALL = {
+    size: [162, 282],
+    rope: [97, 2],
+    at: { valley: [2, 22, 26 * Q], clearing: [5, 177, 24 * Q], mill: [82, 63, 26 * Q], underroot: [82, 194, 26 * Q] }
   };
-  var MAP_SIZE = [162, 214];
+  var WIDE = {
+    size: [326, 146],
+    rope: [99, 116],
+    at: { valley: [2, 26, 26 * Q], underroot: [84, 26, 26 * Q], clearing: [167, 26, 24 * Q], mill: [246, 26, 26 * Q] }
+  };
   var INK = {
     clearing: { land: "#4f7354", wet: "#34456a" },
     mill: { land: "#55806c", wet: "#256672" },
-    underroot: { land: "#7a5f43", wet: "#2b2228" }
+    underroot: { land: "#7a5f43", wet: "#2b2228" },
+    valley: { land: "#a87b5c", wet: "#4a3d7c" }
   };
-  function drawMap(g2, save2) {
-    g2.clearRect(0, 0, ...MAP_SIZE);
+  function drawMap(g2, save2, { size, at, rope }) {
+    g2.clearRect(0, 0, ...size);
     const dashed = (x, y, w, h) => {
       g2.fillStyle = "#6f688c";
       for (let i = 0; i < w; i += 6) {
@@ -1717,7 +2219,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     };
     for (const id of PLACE_ORDER) {
       const p = PLACES[id];
-      const [ox, oy, w] = MAP_AT[id];
+      const [ox, oy, w] = at[id];
       if (!save2.been.includes(id)) {
         dashed(ox + 12, oy + 14, w - 24, 50);
         continue;
@@ -1752,7 +2254,18 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
         g2.fillRect(ox + x * Q - 1, oy + y * Q, 5, 5);
       }
     }
-    if (save2.state.flags.seen) dashed(14, 140, 50, 50);
+    if (save2.state.flags.end) {
+      dashed(...rope, 48, 24);
+      const [x, y] = [rope[0] + 24, rope[1] + 19];
+      for (let i = 0; i <= 9; i++) {
+        const half = Math.round(Math.sqrt(81 - i * i));
+        g2.fillStyle = "#ffd996";
+        g2.fillRect(x - half, y - i, half * 2, 1);
+      }
+      g2.fillStyle = "#7a4636";
+      g2.fillRect(x - 14, y - 2, 28, 1);
+      g2.fillRect(x - 9, y - 4, 18, 1);
+    }
   }
 
   // src/save.ts
@@ -1762,7 +2275,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
   var newSave = () => ({
     v: 1,
     state: fresh(),
-    seen: { clearing: blank("clearing"), mill: blank("mill"), underroot: blank("underroot") },
+    seen: { clearing: blank("clearing"), mill: blank("mill"), underroot: blank("underroot"), valley: blank("valley") },
     been: ["clearing"],
     met: [],
     seconds: 0
@@ -1777,6 +2290,8 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       if (!Number.isInteger(s2.lantern) || s2.lantern < 0 || s2.lantern > 4 || !Array.isArray(s2.lit) || !Array.isArray(s2.carvings)) return null;
       const base2 = newSave();
       let state = { ...base2.state, ...s2, flags: { ...s2.flags } };
+      const dry = (b) => xy(b) && ".~".includes(PLACES.valley.rows[b[1]]?.[b[0]] ?? "#");
+      if (!Array.isArray(state.bales) || state.bales.length !== BALES.length || !state.bales.every(dry)) state.bales = BALES;
       if (isLit(state, "Z") && (state.place !== "clearing" || state.at[1] > 3 || state.flags.ladder)) state = sceneOver(state);
       if (tile(state, state.at[0], state.at[1]) !== "walk") {
         const way = PLACES[state.place].ways[0];
@@ -1860,7 +2375,8 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
   var HUM = {
     clearing: [110, 165.4, 220, 277.2, 329.6, 440],
     mill: [123.5, 185.6, 246.9, 293.7, 370, 493.9],
-    underroot: [82.4, 123.9, 164.8, 207.7, 246.9, 329.6]
+    underroot: [82.4, 123.9, 164.8, 207.7, 246.9, 329.6],
+    valley: [92.5, 138.9, 220, 277.2, 370, 554.4]
   };
   function sound(want2, place) {
     on = want2;
@@ -1944,14 +2460,22 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       note(98, 0, 0.16, 0.05);
       note(147, 0.03, 0.1, 0.02);
     },
-    talk: (who) => note(who === "orrel" ? 110 : who === "tansy" ? 554.4 : 293.7, 0, 0.14, 0.03),
+    talk: (who) => note(who === "orrel" ? 110 : who === "tansy" ? 554.4 : who === "other" ? 370 : 293.7, 0, 0.14, 0.03),
     carving: (n = 1) => run([4, 3, ...LIGHTS.slice(0, Math.max(0, n - 2))], 0.14, 1),
+    /** One of the small ones, out of the grass. */
+    little: (n) => note(740 * [1, 1.125, 1.25, 1.5, 1.25, 1.667, 2][n % 7], 0, 0.12, 0.018),
+    /** A Bale getting up, step by step, and settling down again. */
+    bale: () => {
+      note(92.5, 0, 0.5, 0.05);
+      note(110, 0.35, 0.3, 0.03);
+      note(82.4, 0.8, 0.9, 0.045);
+    },
     no: () => note(165, 0, 0.22, 0.03),
     great: () => run([0, 2, 3, 5, 7, 8], 0.14, 2.2)
   };
 
   // src/story.ts
-  var IN = { clearing: "in the clearing", mill: "at the mill", underroot: "in Underroot" };
+  var IN = { clearing: "in the clearing", mill: "at the mill", underroot: "in Underroot", valley: "in the valley" };
   function lightsOut(s2) {
     const out2 = [];
     for (const id of PLACE_ORDER) for (const c of PLACES[id].cups) if (s2.lit.includes(c.id) && !c.gift && c.id !== "Z") out2.push(`the ${c.name} ${id === s2.place ? "here" : IN[id]}`);
@@ -1980,13 +2504,19 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       return ["The stone in the river moves the water.", "Lit, you can cross below it. Dark, you can cross above it.", "You can reach it from both sides."];
     }
     if (!f.copy) {
-      if (!been.includes("underroot")) {
-        return isLit(s2, "F") ? ["The moths have left the path.", "Follow it down."] : ["Moths love a lit stone.", "They fill the path down. Give them somewhere else to be.", "There is a stone on the far bank."];
-      }
-      if (s2.place === "underroot" && s2.lantern === 0 && closest(walkFrom(s2), HALL.enter).off > 1.01) {
+      const moths2 = ["Moths love a lit stone.", "They fill the path down. Give them somewhere else to be.", "There is a stone on the far bank."];
+      if (!been.includes("underroot")) return isLit(s2, "F") ? ["The moths have left the path.", "Follow it down."] : moths2;
+      const toHall = (at) => closest(walkFrom({ ...s2, place: "underroot", at }), HALL.enter).off <= 1.01;
+      if (s2.place === "underroot" && s2.lantern === 0 && !toHall(s2.at)) {
         return ["Too dark. Fetch a light.", "A stone gives back what you put in.", lightsOut(s2)].filter(Boolean);
       }
       if (s2.lantern > 0) return ["The snail won\u2019t move for a light.", "It means the lights you carry, too.", "A stone can look after them for a while."];
+      if (s2.place !== "underroot") {
+        if (!isLit(s2, "F")) return moths2;
+        if (!PLACES.underroot.ways.some((w) => toHall(PLACES[w.to].ways.find((v) => v.to === "underroot").land))) return ["Underroot is dark. Bring a light.", "There is a stone down there to put it in.", lightsOut(s2)].filter(Boolean);
+        return ["Go back down to Underroot.", "The snail lets you past when you carry no light."];
+      }
+      if (!inHall(s2.at)) return s2.at[0] >= SNAIL[0] ? ["The snail is out of the way.", "Go on, down and to the left."] : ["There is a way down, by the big root.", "Go and see who lives there."];
       return ["It is your mirror image. There are two rings.", "When you go left, it goes right.", "The pillar can hold it back while you walk on."];
     }
     if (!f.barefoot) return ["Go and tell Tansy.", "Tansy sits by the big root, on the left in Underroot."];
@@ -2001,9 +2531,26 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       if (s2.lantern < 3 && s2.lit.length > 1) return ["The ledge above the clearing. Bring three lights.", `You carry ${["none", "one", "two"][s2.lantern]}.`, lightsOut(s2)].filter(Boolean);
       return ["There is a stone on the ledge, above the clearing.", f.wheel ? "A flat stone shows in the pond now, below the cliff." : "The root has grown into the pond, below the cliff.", "You can hop from there."];
     }
+    if (!f.end) return valleyHints(s2, been);
     if (!f.ladder) return ["The ledge has a rope ladder.", "It is rolled up at the right end of the ledge."];
-    if (s2.carvings.length < 6) return [`Carvings: ${s2.carvings.length} of 6. Stand still, and see where the moths go.`, carvingsLeft(s2), firstStep(s2)].filter(Boolean);
+    if (s2.carvings.length < 8) return [`Carvings: ${s2.carvings.length} of 8. Stand still, and see where the moths go.`, carvingsLeft(s2), firstStep(s2)].filter(Boolean);
     return ["You found them all.", "The way on is still being written."];
+  }
+  function valleyHints(s2, been) {
+    if (s2.place !== "valley") {
+      return been.includes("valley") ? ["Go back to the valley.", "The way down starts on the ledge above the clearing."] : ["Somebody is out there. Go after them.", "There is a way down behind the ledge, at the left end."];
+    }
+    const over2 = (at) => flood(s2).has(key(at));
+    if (!over2(VALLEY_STEPS[0])) {
+      if (same(s2.bales[0], BALES[0])) return ["Somebody big sleeps in the gap.", "Bales don\u2019t like light. They walk where it is dark.", "A lit stone gives the tall stone beside it a long shadow."];
+      return ["The gap is free, and the brook is three wide.", "Your light can come out of the stone again."];
+    }
+    if (!over2(VALLEY_STEPS[1])) {
+      if (same(s2.bales[1], BALES[1])) return ["There is a Bale in the pond. Its back is dry.", "It lies too near this side to help you over.", "Which shadow would fall on it?"];
+      return ["You can land on a Bale\u2019s back.", "It has come up the pond. The two stones there throw shadows sideways.", "Look where each shadow ends, and what you could hop to from there."];
+    }
+    if (!over2(VALLEY_STEPS[2])) return ["The way up is at the top left. The Bale could be your last step there.", "It goes to the end of a shadow, and the next shadow has to find it there.", "You can light the stone on the islet too, and come back."];
+    return ["They are waiting at the top.", "Go and sit with them."];
   }
   function talk(who, s2, met) {
     const f = s2.flags;
@@ -2015,6 +2562,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       if (f.barefoot) return ["No shoes. Good."];
       return ["Mm. Slowly."];
     }
+    if (who === "other") return f.end ? ["Rest first.", "Then the rope."] : [];
     if (who === "mirren") {
       if (f.wheel) return met ? ["Here. Still warm."] : ["Listen to it!"];
       if (f.root) return ["Bread can wait."];
@@ -2029,6 +2577,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     return met ? ["It does what I do!"] : ["Shh. They can\u2019t sleep."];
   }
   var ORREL_WAKES = ["Is it morning?", "No? Then keep it, little one."];
+  var TOGETHER = ["You came.", "Oh. Hello."];
   var GIFT = {
     ask: "Only one of them can have a light. This one?",
     yes: "Give",
@@ -2043,7 +2592,13 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     "A ring of people round one big stone, holding on to each other.",
     "Somebody in a hood sits by a small bed. The lantern is shut.",
     "The sun, halfway down, with a rope round it and many hands on the rope.",
-    "Two hooded figures, facing each other. One lantern is full and one is empty."
+    "Two hooded figures, facing each other. One lantern is full and one is empty.",
+    "A lit stone throws a long shadow, and somebody big and shaggy walks in it.",
+    "Somebody in a hood shuts their lantern. Small ones with bright eyes sit all around."
+  ];
+  var TOP = [
+    "You sit side by side in the grass, and the small ones sit with you.",
+    "Far off, the sun lies on the edge of the world. A rope goes round it, and tiny people hold both ends."
   ];
   var VALLEY = [
     "From the ledge you can see over the trees. All the stones out there are dark.",
@@ -2064,7 +2619,15 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     either: "A picture: one light, between the mill wheel and Tansy\u2019s root. Whichever you give it to will keep it.",
     gaveWheel: "You gave your light to the mill wheel.",
     gaveRoot: "You gave your light to Tansy\u2019s root.",
-    all: "You have found all six. Six small lights circle your lantern.",
+    bale: "Something big and shaggy lies in the way, eyes shut. It does not walk where it is light.",
+    baleWalks: "The tall stone throws a long shadow. Something big and shaggy gets up, walks to the end of it, and lies down.",
+    shadow: "The tall stone beside it throws a long shadow.",
+    ahead: "Somebody in a hood hurries on ahead, with a lantern full of light. The big shaggy one in the grass shuffles away from it, into the gap.",
+    other: "The other one with a lantern sits alone at the top. All around, small eyes keep away from the light.",
+    other2: "They sit beside you. Their lantern is shut, and the small ones stay close.",
+    edge: "Behind the ledge, at the left end, a way leads down the other side.",
+    together: "You sit down. They shut their lantern. It gets dark and soft, and the small ones come out of the grass.",
+    all: "You have found all eight. Eight small lights circle your lantern.",
     over: "It hovers over the water.",
     bump: "It walked into the pillar and stayed behind.",
     ring: "You stand on your ring.",
@@ -2127,9 +2690,10 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     const p = PLACES[s.place];
     const w = p.rows[0].length * T;
     const h = p.rows.length * T;
-    const fit = (at, view, size, a, b) => size + a + b <= view ? (size - view) / 2 : Math.max(-a, Math.min(size + b - view, at - view / 2));
-    const [ex, ey] = scene ? SCENE.eye : look2 ? look2.at : hallOn() && inHall(s.at) ? HALL_EYE : [me.x, me.y];
-    const tx = fit(ex * T + 8, VW, w, 0, 0);
+    const fit = (at, view2, size, a, b) => size + a + b <= view2 ? (size - view2) / 2 : Math.max(-a, Math.min(size + b - view2, at - view2 / 2));
+    const [ex, ey] = scene ? SCENE.eye : ahead ? aheadEye() : rest2 ? [12.5, 2] : look2 ? look2.at : hallOn() && inHall(s.at) ? HALL_EYE : [me.x, me.y];
+    const tall = s.place === "valley" ? -2.5 * T : 0;
+    const tx = fit(ex * T + 8, VW, w, tall, tall);
     let ty = fit(ey * T + 4, VH, h, Math.ceil(104 / scale), Math.ceil(68 / scale));
     if (cover) ty = Math.max(ty, me.y * T + 26 - cover / scale);
     cam.x += (tx - cam.x) * k;
@@ -2181,7 +2745,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
   function stop() {
     me.path = [];
     want = null;
-    follow = null;
+    follow2 = null;
   }
   function walkTo(at) {
     const w = walkFrom(s);
@@ -2210,13 +2774,17 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
   function beginStep() {
     const next2 = me.path.shift();
     if (!next2) return;
+    if (herding().some((h) => [next2.at, ...next2.over, s.at].some((q) => Math.hypot(q[0] - h.x, q[1] - h.y) < 1.7 || same(q, h.to)))) {
+      me.path.unshift(next2);
+      return;
+    }
     const kind = tile(s, next2.at[0], next2.at[1]);
     if (kind !== "walk") {
       me.path = [];
       return;
     }
     me.first = still > 0.05;
-    me.last = !me.path.length && !follow && !down.size;
+    me.last = !me.path.length && !follow2 && !down.size;
     me.from = s.at;
     me.step = next2;
     me.t = 0;
@@ -2248,7 +2816,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     else if (steps2 % 2) blip.step(steps2 >> 1);
     look();
     if (s.flags.barefoot && !st.over.length && !calm.matches) puff([s.at[0], s.at[1] + 0.35], 2, "moss", 0.25);
-    if (!me.path.length && !follow && !down.size && meet()) return;
+    if (!me.path.length && !follow2 && !down.size && meet()) return;
     if (s.place === "clearing" && s.at[1] === 33) {
       stop();
       return;
@@ -2259,11 +2827,11 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     }
     const way = PLACES[s.place].ways.find((v) => same(v.at, s.at));
     if (way) {
-      travel(way.to, way.land);
+      travel(way);
       return;
     }
-    if (time - keptAt > 1 || !me.path.length && !follow) keep();
-    if (!me.path.length && !follow) arrive();
+    if (time - keptAt > 1 || !me.path.length && !follow2) keep();
+    if (!me.path.length && !follow2) arrive();
   }
   function meet() {
     if (!hallOn() || !ringsMet(s)) return false;
@@ -2272,6 +2840,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     return true;
   }
   function arrive() {
+    if (want?.kind === "cup" && herding().length) return;
     const t = want;
     want = null;
     if (!t) return;
@@ -2283,6 +2852,10 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     }
     if (t.kind === "moths") {
       think("moths", TOLD.moths);
+      return;
+    }
+    if (t.kind === "bale") {
+      think("bale", TOLD.bale);
       return;
     }
     if (t.kind === "snail") {
@@ -2334,6 +2907,10 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     const by = blockedBy(s, at);
     if (by === "moths") {
       think("moths", TOLD.moths);
+      return;
+    }
+    if (by === "bale") {
+      think("bale", TOLD.bale);
       return;
     }
     if (by === "snail") {
@@ -2395,14 +2972,15 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       return;
     }
   }
-  function travel(to, land) {
+  function travel(way) {
+    const { to, land } = way;
     const veil = $("veil");
     veil.classList.add("is-on");
     stop();
     const held2 = mode;
     mode = "panel";
     setTimeout(() => {
-      s.place = to;
+      s = through(s, way);
       s.copy = HALL.light;
       put(land);
       quiet = 0;
@@ -2432,6 +3010,8 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     flies = [];
     bits = [];
     gone = null;
+    herd = [];
+    fading = [];
     looked = 0;
     silence();
     const m = mothsAt(s);
@@ -2480,7 +3060,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     s = catchLight(s, id);
     me.path = [];
     want = null;
-    follow = null;
+    follow2 = null;
     changed();
     told(carry(s.lantern));
     if (id === "copy") {
@@ -2534,6 +3114,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       }
       return;
     }
+    const was = s.bales;
     s = next2;
     const bowl = [c.at[0], c.at[1] - 0.5];
     const hand = [me.x, me.y - 0.3];
@@ -2554,6 +3135,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     }
     changed(c.at, lit ? 0 : 0.42);
     told(carry(s.lantern));
+    if (s.place === "valley") cast(id, was, lit);
     if (s.place === "mill") {
       const to = mothsAt(s);
       if (to && swarmed && !same(to, swarmed)) {
@@ -2562,7 +3144,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       }
     }
     if (id === "Z") {
-      setTimeout(openValley, calm.matches ? 0 : 1700);
+      setTimeout(() => openView("ledge"), calm.matches ? 0 : 1700);
       mode = "panel";
     }
   }
@@ -2648,7 +3230,158 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
   }
   var LAKE = [7, 7];
   var LAKE_FROM = { wheel: [7, 7], root: [4, 9.5] };
+  var GROW = 4.6;
+  var herd = [];
+  var fading = [];
+  var herding = () => herd.filter((h) => !h.done);
+  function grown(id) {
+    const all = shadow(id).length;
+    return calm.matches ? all : Math.max(0, Math.min(all, (time - (late[id] ?? -99)) * GROW));
+  }
+  function cast(id, was, lit) {
+    const lane = shadow(id);
+    if (!lane.length) return;
+    if (lit) {
+      if (!calm.matches) fading.push({ id, t: 0, far: lane.length });
+      return;
+    }
+    told(TOLD.shadow);
+    const end = lane[lane.length - 1];
+    let walks = false;
+    s.bales.forEach((to, i) => {
+      const from = was[i];
+      if (same(from, to)) return;
+      walks = true;
+      if (calm.matches) return;
+      const dir = to[0] > from[0] ? "right" : to[0] < from[0] ? "left" : to[1] > from[1] ? "down" : "up";
+      herd = [...herd.filter((h) => h.i !== i), { i, id, from, to, x: from[0], y: from[1], dir, done: false }];
+      setTimeout(() => {
+        if (s.place === "valley") blip.bale();
+      }, 420 + lane.findIndex((q) => same(q, from)) / GROW * 1e3);
+    });
+    if (walks) told(TOLD.baleWalks);
+    glance([(me.x + end[0]) / 2, (me.y + end[1]) / 2], 0.42 + lane.length / GROW + 0.9);
+  }
+  function walkBales(dt) {
+    for (const f of fading) f.t += dt / 0.45;
+    fading = fading.filter((f) => f.t < 1);
+    for (const h of herding()) {
+      const first = shadow(h.id)[0];
+      const tip = grown(h.id) - 1;
+      const own = Math.abs(h.from[0] - first[0]) + Math.abs(h.from[1] - first[1]);
+      const all = Math.abs(h.to[0] - first[0]) + Math.abs(h.to[1] - first[1]);
+      const k = Math.max(0, Math.min(1, (tip - own) / (all - own)));
+      h.x = h.from[0] + (h.to[0] - h.from[0]) * k;
+      h.y = h.from[1] + (h.to[1] - h.from[1]) * k;
+      if (k >= 1) {
+        h.done = true;
+        puff([h.to[0], h.to[1] + 0.3], 6, "moss", 3);
+      }
+    }
+  }
+  function perch() {
+    if (s.place !== "valley") return 0;
+    const d = Math.min(9, ...s.bales.filter((b) => PLACES.valley.rows[b[1]][b[0]] === "~").map((b) => Math.hypot(b[0] - me.x, b[1] - me.y)));
+    return Math.round(7 * Math.max(0, 1 - d));
+  }
+  var AHEAD = [[0, [12, 34]], [0.9, [12, 34]], [1.5, [12, 32]], [2.1, [12, 28]], [2.9, [14, 28]], [3.5, [17, 26]], [4.4, [18, 23]]];
+  var SHUFFLE = [[0, [15, 34]], [0.5, [15, 34]], [1.4, [16, 34]], [2.6, [16, 34]], [4.4, [12, 33]]];
+  var AHEAD_END = 5.4;
+  var ahead = null;
+  function along(path, t) {
+    const i = Math.max(0, path.filter((q) => q[0] <= t).length - 1);
+    const [t0, a] = path[i];
+    const [t1, b] = path[i + 1] ?? [t0 + 1, a];
+    const k = Math.min(1, (t - t0) / (t1 - t0));
+    return { x: a[0] + (b[0] - a[0]) * k, y: a[1] + (b[1] - a[1]) * k, dx: Math.sign(b[0] - a[0]), dy: Math.sign(b[1] - a[1]) };
+  }
+  var aheadEye = () => {
+    const q = along(AHEAD, Math.min(2.2, ahead.t));
+    return [12.5, Math.max(30.5, q.y)];
+  };
+  function closeAhead() {
+    if (!ahead) return;
+    ahead = null;
+    mode = "play";
+    save.met.push("ahead");
+    keep();
+    told(TOLD.ahead);
+  }
+  var SEAT = [13, 2];
+  var REST = { sit: 0.7, shut: 2.9, out: 3.5, hello: 5.6, end: 9 };
+  var SMALL = [
+    { hide: [6.4, 2.2], by: [10.2, 2.7] },
+    { hide: [17, 2.3], by: [14.9, 2.6] },
+    { hide: [7.4, 3], by: [11.1, 3.3] },
+    { hide: [16.4, 3], by: [14, 3.4] },
+    { hide: [7.6, 1.2], by: [10, 1.4] },
+    { hide: [15.8, 1.2], by: [15.2, 1.5] },
+    { hide: [9.2, 3.1], by: [12.5, 3.6] }
+  ];
+  var rest2 = null;
+  var restSaid = 0;
+  var seated = () => s.place === "valley" && !!s.flags.end && same(s.at, SEAT) && !me.step && !me.path.length;
+  function sitDown() {
+    s.flags.end = true;
+    rest2 = { t: 0, from: [me.x, me.y] };
+    restSaid = 0;
+    mode = "scene";
+    stop();
+    s.at = SEAT;
+    me.step = null;
+    silence();
+    mood("hush");
+    changed();
+    told(TOLD.together);
+  }
+  function playRest(dt) {
+    const q = rest2;
+    const was = q.t;
+    q.t += dt;
+    const k = Math.min(1, q.t / REST.sit);
+    me.x = q.from[0] + (SEAT[0] - q.from[0]) * k;
+    me.y = q.from[1] + (SEAT[1] - q.from[1]) * k;
+    me.phase = (me.phase + dt * 2.6) % 1;
+    me.face = k < 1 ? SEAT[0] > q.from[0] ? "right" : "left" : "left";
+    if (!restSaid && q.t > 0.9) {
+      restSaid = 1;
+      say("other", TOGETHER.slice(0, 1));
+    }
+    if (was < REST.shut && q.t >= REST.shut) blip.take();
+    SMALL.forEach((_, i) => {
+      const at = REST.out + i * 0.3;
+      if (was < at && q.t >= at) blip.little(i);
+    });
+    if (restSaid < 2 && q.t > REST.hello) {
+      restSaid = 2;
+      say("other", TOGETHER.slice(1));
+    }
+    if (q.t >= REST.end) lookOut();
+  }
+  function lookOut() {
+    if (!rest2) return;
+    rest2 = null;
+    mode = "panel";
+    [me.x, me.y] = SEAT;
+    $("veil").classList.add("is-on");
+    setTimeout(() => {
+      $("veil").classList.remove("is-on");
+      openView("top");
+    }, calm.matches ? 0 : 420);
+  }
+  function smallOnes() {
+    return SMALL.map(({ hide, by }, i) => {
+      if (!s.flags.end) return { x: hide[0], y: hide[1], out: Math.hypot(hide[0] - me.x, hide[1] - me.y) < 3 ? 0.25 : 0.6 };
+      const k = !rest2 ? 1 : calm.matches ? rest2.t > REST.out ? 1 : 0 : Math.max(0, Math.min(1, (rest2.t - REST.out - i * 0.3) / 1.6));
+      return { x: hide[0] + (by[0] - hide[0]) * k, y: hide[1] + (by[1] - hide[1]) * k - Math.abs(Math.sin(k * Math.PI * 4)) * 0.2, out: 0.6 + Math.min(0.4, k * 2) };
+    });
+  }
+  var shutNow = () => !!s.flags.end && !(rest2 && rest2.t < REST.shut);
   function chat(id) {
+    if (id === "other" && !s.flags.end) {
+      sitDown();
+      return;
+    }
     if (id === "orrel" && !s.flags.orrel) {
       if (!s.lantern) {
         think("empty", TOLD.asleep);
@@ -2705,8 +3438,8 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     const c = $("talk-pic");
     carving(c.getContext("2d"), id);
     c.setAttribute("aria-label", CARVINGS[id]);
-    $("talk-count").replaceChildren(...pips(6, s.carvings.length));
-    $("talk-count").setAttribute("aria-label", `Carvings found: ${s.carvings.length} of 6`);
+    $("talk-count").replaceChildren(...pips(8, s.carvings.length));
+    $("talk-count").setAttribute("aria-label", `Carvings found: ${s.carvings.length} of 8`);
     $("talk-close").focus({ preventScroll: true });
   }
   function look() {
@@ -2747,6 +3480,9 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       if (before.r > 520) before = null;
     }
     if (scene) playScene(dt);
+    if (ahead && (ahead.t += dt) >= AHEAD_END) closeAhead();
+    if (rest2) playRest(dt);
+    if (s.place === "valley") walkBales(dt);
     if (mode === "valley") playValley(dt);
     if (mode === "play") {
       save.seconds += dt;
@@ -2754,9 +3490,9 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       drift(dt);
       showHop(dt);
       still += dt;
-      if (!me.step && follow) lead();
+      if (!me.step && follow2) lead();
       if (!me.step && me.path.length) beginStep();
-      if (!me.step && !me.path.length && want && !follow) arrive();
+      if (!me.step && !me.path.length && want && !follow2) arrive();
       if (me.step) {
         me.t += dt / me.len;
         me.phase = (me.phase + dt * 2.6) % 1;
@@ -2808,7 +3544,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
   }
   var drifted = 0;
   var heading = null;
-  var hunting = () => !!s.flags.ladder && s.carvings.length < 6;
+  var hunting = () => !!s.flags.ladder && !!s.flags.end && s.carvings.length < 8;
   function drift(dt) {
     const here2 = PLACES[s.place].carvings.some((c) => !s.carvings.includes(c.id));
     if (s.flags.seen && here2) looked += dt;
@@ -2830,6 +3566,11 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
   var SCENE = { eye: [18, 5], by: [17, 7], stone: [16, 7], take: 1.5, look: 2.3, run: 3, end: 4.6, off: [[17, 7], [17, 8], [18, 9], [18, 13]] };
   var scene = null;
   function openScene() {
+    if (s.place === "valley" && !save.met.includes("ahead") && same(s.bales[0], BALES[0]) && s.at[1] > 34) {
+      ahead = { t: 0 };
+      mode = "scene";
+      return true;
+    }
     if (s.place !== "underroot" || s.flags.copy || isLit(s, "H") || save.met.includes("stone") || s.at[1] > 2) return false;
     scene = { t: 0, taken: false };
     mode = "scene";
@@ -2848,6 +3589,8 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     if (q.t >= SCENE.end) closeScene();
   }
   function closeScene() {
+    closeAhead();
+    if (rest2 && rest2.t > 1.2) lookOut();
     if (!scene) return;
     const cut = !scene.taken;
     scene = null;
@@ -2859,24 +3602,25 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
   }
   function sceneCopy() {
     const { t } = scene;
-    const face = t < SCENE.look ? "left" : t < SCENE.run ? "up" : "down";
+    const face2 = t < SCENE.look ? "left" : t < SCENE.run ? "up" : "down";
     if (t < SCENE.run || calm.matches) return { x: SCENE.by[0], y: SCENE.by[1], face: t < SCENE.look ? "left" : "up", walking: false, see: calm.matches && t > SCENE.end - 0.6 ? 0 : 1 };
     const k = (t - SCENE.run) / (SCENE.end - SCENE.run);
     const at = k * (SCENE.off.length - 1);
     const i = Math.min(SCENE.off.length - 2, Math.floor(at));
     const [a, b] = [SCENE.off[i], SCENE.off[i + 1]];
-    return { x: a[0] + (b[0] - a[0]) * (at - i), y: a[1] + (b[1] - a[1]) * (at - i), face, walking: true, see: Math.min(1, (1 - k) * 3) };
+    return { x: a[0] + (b[0] - a[0]) * (at - i), y: a[1] + (b[1] - a[1]) * (at - i), face: face2, walking: true, see: Math.min(1, (1 - k) * 3) };
   }
   var glowing = (id) => isLit(s, id) && !(late[id] > time) || id === "H" && !!scene && !scene.taken;
   function render() {
     if (mode === "valley" || !$("panel-end").hidden) {
-      valley(g, VW, VH, time - valleyAt, vista);
+      if (view === "top") horizon(g, VW, VH, calm.matches ? 0 : time, calm.matches);
+      else valley2(g, VW, VH, time - valleyAt, vista);
       return;
     }
     const cx = Math.round(cam.x);
     const cy = Math.round(cam.y);
     const p = PLACES[s.place];
-    g.fillStyle = s.place === "underroot" ? "#150f13" : "#10171a";
+    g.fillStyle = s.place === "underroot" ? "#150f13" : s.place === "valley" ? "#1d1328" : "#10171a";
     g.fillRect(0, 0, VW, VH);
     g.drawImage(base, -cx, -cy);
     if (before) {
@@ -2904,9 +3648,19 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
         if ((k === "~" || k === "water") && !calm.matches) glint(x, y);
         if (k === "stone") flatStone(g, mid(x), y * T + 16);
         if (ch === "o") things.push({ y: foot(y), draw: () => boulder(g, mid(x), foot(y) + 1, x * 7 + y) });
+        if (ch === "i") things.push({ y: foot(y), draw: () => {
+          const near = Math.max(Math.abs(me.x - x) - 0.3, Math.abs(me.y - y + 1.1) - 0.7);
+          g.globalAlpha = Math.max(0.35, Math.min(1, 0.35 + near * 1.6));
+          standing(g, mid(x), foot(y) + 1, x + y);
+          g.globalAlpha = 1;
+        } });
         if (ch === "m") things.push({ y: foot(y), draw: () => mushrooms(g, mid(x), foot(y), x + y) });
         if (ch === "n") things.push({ y: foot(y) + 1, draw: () => doorway(g, mid(x), foot(y) + 4) });
       }
+    }
+    if (s.place === "valley") {
+      for (const c of p.cups) if (isLit(s, c.id)) shadeOf(c.id, grown(c.id), 1);
+      for (const f of fading) shadeOf(f.id, f.far, 1 - f.t);
     }
     for (const q of pads) {
       if (q.t < 0) continue;
@@ -2933,11 +3687,12 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     }
     if (s.flags.barefoot && s.place === "underroot") shoes(g, mid(7) + 11, foot(14) + 1);
     const hx = mid(me.x) + handAt(me.face) + Math.round(sway * 0.6);
-    const hy = foot(me.y) - 9 - me.lift;
+    const hy = foot(me.y) - 9 - me.lift - perch();
     const lampR = 26 + s.lantern * 14;
+    const hushed = s.place === "valley" && shutNow() && (!!rest2 || seated()) ? rest2 && !calm.matches ? Math.min(1, (rest2.t - REST.shut) / 0.8) : 1 : 0;
     const shine = (lamp2, stone) => {
       g.globalCompositeOperation = "lighter";
-      if (s.lantern) g.drawImage(glow(lampR, WARM, lamp2), hx - lampR, hy - lampR);
+      if (s.lantern && !hushed) g.drawImage(glow(lampR, WARM, lamp2), hx - lampR, hy - lampR);
       for (const c of p.cups) if (glowing(c.id)) g.drawImage(glow(58, WARM, stone), mid(c.at[0]) - 58, c.at[1] * T - 56);
       g.globalCompositeOperation = "source-over";
     };
@@ -2949,7 +3704,8 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       else if (c.gift === "root") things.push({ y: foot(c.at[1]), draw: () => lampRoot(g, mid(c.at[0]), foot(c.at[1]) + 2, lit) });
       else things.push({ y: foot(c.at[1]), draw: () => cup(g, mid(c.at[0]), foot(c.at[1]) + 2, c.id.charCodeAt(0), lit) });
     }
-    for (const n of p.people) things.push({ y: foot(n.at[1]), draw: () => person(g, n.id, mid(n.at[0]), foot(n.at[1]) + (n.id === "orrel" ? 2 : 0), time, !!s.flags.orrel && !(late["O"] > time)) });
+    if (s.place === "valley") valleyThings(things, mid, foot);
+    for (const n of p.people) if (n.id !== "other") things.push({ y: foot(n.at[1]), draw: () => person(g, n.id, mid(n.at[0]), foot(n.at[1]) + (n.id === "orrel" ? 2 : 0), time, !!s.flags.orrel && !(late["O"] > time)) });
     for (const c of p.carvings) things.push({ y: foot(c.at[1]) - 2, draw: () => slab(g, mid(c.at[0]), foot(c.at[1]) - 1, s.carvings.includes(c.id), time + c.id) });
     if (s.place === "clearing") {
       if (!s.flags.orrel) for (const y of [15.4]) things.push({ y: foot(y), draw: () => {
@@ -2987,16 +3743,19 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       [4, 6, 8, 10].forEach((x, i) => things.push({ y: 0, draw: () => smallDoor(g, mid(x), 13 * T, !(s.flags.root && time > givenAt + 0.7 + i * 0.45), calm.matches ? 0 : time + i * 1.7, !!s.flags.wheel) }));
     }
     const feet = foot(me.y);
-    things.push({ y: feet, draw: () => walker(g, mid(me.x), feet, me.face, me.phase, !!me.step, me.lift, !!s.flags.barefoot) });
+    things.push({ y: feet + (perch() ? 4 : 0), draw: () => {
+      if (seated()) sitting(g, mid(me.x), feet, me.face, false, "none");
+      else walker(g, mid(me.x), feet, me.face, me.phase, !!me.step || !!rest2, me.lift + perch(), !!s.flags.barefoot);
+    } });
     if (demo) {
       const q = demo;
       const k = calm.matches ? 1 : Math.max(0, Math.min(1, (q.t - 0.9) / 0.55));
       const x = q.from[0] + (q.to[0] - q.from[0]) * k;
       const y = q.from[1] + (q.to[1] - q.from[1]) * k;
-      const face = q.to[0] > q.from[0] ? "right" : q.to[0] < q.from[0] ? "left" : q.to[1] > q.from[1] ? "down" : "up";
+      const face2 = q.to[0] > q.from[0] ? "right" : q.to[0] < q.from[0] ? "left" : q.to[1] > q.from[1] ? "down" : "up";
       if (q.t > 0.5 || calm.matches) things.push({ y: foot(y) + 1, draw: () => {
         g.globalAlpha = q.t > DEMO - 0.4 && !calm.matches ? 0.35 : 0.75;
-        walker(g, mid(x), foot(y), face, 0, k > 0 && k < 1, Math.round(Math.sin(k * Math.PI) * (3 + q.over.length * 2)), true);
+        walker(g, mid(x), foot(y), face2, 0, k > 0 && k < 1, Math.round(Math.sin(k * Math.PI) * (3 + q.over.length * 2)), true);
         g.globalAlpha = 1;
       } });
     }
@@ -3025,6 +3784,15 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     } });
     things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
     g.drawImage(over, 0, 0);
+    if (hushed) {
+      g.fillStyle = `rgba(28,14,54,${(0.42 * hushed).toFixed(2)})`;
+      g.fillRect(cx, cy, VW, VH);
+      for (const q of smallOnes()) if (q.out >= 1) {
+        g.fillStyle = "#ffe9c0";
+        g.fillRect(mid(q.x) - 3, foot(q.y) - 4, 1, 1);
+        g.fillRect(mid(q.x) + 1, foot(q.y) - 4, 1, 1);
+      }
+    }
     shine(0.07, 0.1);
     g.globalCompositeOperation = "lighter";
     for (const b of bursts) {
@@ -3086,15 +3854,16 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     if (s.place === "underroot" && !s.flags.copy) {
       spark(g, mid(copy.x), foot(copy.y) - 8, 20);
     }
-    const held2 = Math.max(0, s.lantern - flies.filter((f) => f.home).length);
+    const held2 = hushed ? 0 : Math.max(0, s.lantern - flies.filter((f) => f.home).length);
     for (let i = 0; i < held2; i++) {
       const a = (calm.matches ? 0 : time * 1.5) + i * 6.283 / Math.max(1, held2);
       const r = i === 0 ? 0 : 6;
       spark(g, Math.round(hx + Math.cos(a) * r), Math.round(hy + 3 + Math.sin(a) * r * 0.6), 9);
     }
-    if (s.carvings.length === 6) {
-      for (let i = 0; i < 6; i++) {
-        const a = (calm.matches ? 0 : time * 0.8) + i * 6.283 / 6;
+    const n8 = s.carvings.length;
+    if (n8 >= 6) {
+      for (let i = 0; i < n8; i++) {
+        const a = (calm.matches ? 0 : time * 0.8) + i * 6.283 / n8;
         g.fillStyle = "#d9c8f2";
         g.fillRect(Math.round(mid(me.x) + Math.cos(a) * 15), Math.round(foot(me.y) - 9 - me.lift + Math.sin(a) * 8), 2, 2);
       }
@@ -3143,7 +3912,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     if (s.flags.seen) glimmers();
     if (s.place === "clearing" && !s.flags.orrel) snore(g, mid(11) + 18, foot(14) - 38, calm.matches ? 1.2 : time);
     if (thought) thoughts(g, Math.max(cx + 34, Math.min(cx + VW - 34, mid(me.x))), foot(me.y) - 24, thought.what, thought.need, thought.have, calm.matches ? 0 : thought.t);
-    if (me.path.length > 2 && want && !follow) {
+    if (me.path.length > 2 && want && !follow2) {
       g.fillStyle = "rgba(241,223,174,0.45)";
       me.path.forEach((st, i) => {
         if (i % 2) g.fillRect(mid(st.at[0]) - 1, st.at[1] * T + 9, 2, 2);
@@ -3165,6 +3934,64 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       }
     }
     g.restore();
+  }
+  function shadeOf(id, far2, strength) {
+    const lane = shadow(id);
+    if (!lane.length || far2 <= 0) return;
+    const [a, b] = [lane[0], lane[1] ?? lane[0]];
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+    const x = (a[0] - dx) * T + 8;
+    const y = (a[1] - dy) * T + 11;
+    shade(g, x, y, x + dx * Math.round((far2 + 0.5) * T), y + dy * Math.round((far2 + 0.5) * T), strength);
+  }
+  function valleyThings(things, mid, foot) {
+    const now = calm.matches ? 0 : time;
+    s.bales.forEach((b, i) => {
+      const h = herd.find((q) => q.i === i);
+      let [x, y] = h && !h.done ? [h.x, h.y] : [b[0], b[1]];
+      let dir = h ? h.dir : i < 2 ? "left" : "right";
+      let walking = !!h && !h.done && !(h.x === h.from[0] && h.y === h.from[1]);
+      if (ahead && i === 0) {
+        const q = along(SHUFFLE, ahead.t);
+        [x, y] = [q.x, q.y];
+        walking = q.dx !== 0 && !calm.matches;
+        dir = ahead.t < 3.5 && !q.dx ? "left" : q.dx > 0 ? "right" : "left";
+      }
+      const wet = PLACES.valley.rows[Math.round(y)][Math.round(x)] === "~";
+      things.push({ y: foot(y) - (wet ? 2 : 0), draw: () => bale(g, { x: mid(x), y: foot(y), dir, walking, wet, t: now, seed: i + 1 }) });
+    });
+    const blaze = (x, y, r) => {
+      g.globalCompositeOperation = "lighter";
+      g.drawImage(glow(r, WARM, 0.55), x - r, y - r);
+      g.globalCompositeOperation = "source-over";
+    };
+    const crown = (x, y) => {
+      for (let i = 0; i < 6; i++) {
+        const a = now * 1.2 + i * 1.047;
+        spark(g, Math.round(x + Math.cos(a) * 13), Math.round(y - 4 + Math.sin(a) * 7), 10);
+      }
+    };
+    if (ahead) {
+      const q = along(AHEAD, calm.matches ? 0 : ahead.t);
+      const hop = ahead.t > 1.5 && ahead.t < 2.1 ? Math.round(Math.sin((ahead.t - 1.5) / 0.6 * Math.PI) * 10) : 0;
+      const see = Math.max(0, Math.min(1, (calm.matches ? AHEAD_END - 1 : 4.4) - ahead.t));
+      const face2 = ahead.t < 0.6 ? "right" : q.dx > 0 && Math.abs(q.dx) >= Math.abs(q.dy) && ahead.t > 2.1 ? "right" : "up";
+      if (see) things.push({ y: foot(q.y), draw: () => {
+        g.globalAlpha = see;
+        blaze(mid(q.x) + handAt(face2), foot(q.y) - 9 - hop, 74);
+        walker(g, mid(q.x), foot(q.y), face2, ahead.t * 2.6 % 1, !calm.matches && !!(q.dx || q.dy), hop, true, true);
+        crown(mid(q.x) + handAt(face2), foot(q.y) - 9 - hop);
+        g.globalAlpha = 1;
+      } });
+    }
+    const [ox, oy] = PLACES.valley.people[0].at;
+    things.push({ y: foot(oy), draw: () => {
+      const shut = shutNow();
+      if (!shut) blaze(mid(ox) - 9, foot(oy) - 5, 92);
+      sitting(g, mid(ox), foot(oy), rest2 || seated() ? "right" : "up", true, shut ? "shut" : "open");
+      if (!shut) crown(mid(ox) - 9, foot(oy) - 5);
+    } });
+    smallOnes().forEach((q, i) => things.push({ y: foot(q.y), draw: () => littleOne(g, mid(q.x), foot(q.y), i, q.out, now) }));
   }
   var panes = () => !s.flags.wheel ? 0 : time > givenAt + 1.5 ? 2 : time > givenAt + 0.8 ? 1 : 0;
   function glimmers() {
@@ -3196,13 +4023,13 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     for (let i = 0; i < 2; i++) {
       const k = (time * 0.16 + hash(x, y, i)) % 1;
       if (k > 0.3) continue;
-      g.fillStyle = s.place === "mill" ? "#4d8f92" : "#4a5b7c";
+      g.fillStyle = s.place === "mill" ? "#4d8f92" : s.place === "valley" ? "#8d6f9e" : "#4a5b7c";
       const w = 2 + Math.floor(Math.sin(k / 0.3 * Math.PI) * 5);
       g.fillRect(x * T + 3 + Math.floor(hash(x, y, i + 4) * 6), y * T + 5 + Math.floor(hash(x, y, i + 8) * 9) + (s.place === "mill" ? Math.floor(k * 20) : 0), w, 1);
     }
   }
   function exit(at, W, H) {
-    if (s.place === "clearing" && at[0] === 23 && !s.flags.orrel) return;
+    if (s.place === "clearing" && (at[0] === 23 && !s.flags.orrel || at[0] === 6 && !s.flags.seen)) return;
     const near = Math.hypot(me.x - at[0], me.y - at[1]) < 2.5;
     const [dx, dy] = at[0] <= 1 ? [-1, 0] : at[0] >= W - 1 ? [1, 0] : at[1] <= 1 ? [0, -1] : [0, H > 0 ? 1 : 0];
     const k = calm.matches ? 1 : Math.floor(time * 2.5) % 3;
@@ -3228,7 +4055,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     }
   }
   var deaf = 0;
-  var follow = null;
+  var follow2 = null;
   var press = null;
   var world = (sx, sy) => [(sx / scale + Math.round(cam.x)) / T - 0.5, (sy / scale + Math.round(cam.y)) / T - 0.5];
   function thingsHere() {
@@ -3251,6 +4078,9 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       if (!s.flags.weir) add({ kind: "light", id: "weir", at: WEIR });
       const m = mothsAt(s);
       if (m) add({ kind: "moths", at: m }, 1.3);
+    }
+    if (s.place === "valley") {
+      for (const b of s.bales) if (tile(s, b[0], b[1]) === "bale") add({ kind: "bale", at: b }, 1.2, -0.3);
     }
     if (s.place === "underroot") {
       if (!s.flags.copy) add({ kind: "light", id: "copy", at: s.copy });
@@ -3297,7 +4127,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     if (off <= 1.5) want = me.path.length ? { kind: "ground", at: me.path[me.path.length - 1].at } : null;
   }
   function lead() {
-    const [x, y] = world(follow.sx, follow.sy);
+    const [x, y] = world(follow2.sx, follow2.sy);
     if (Math.hypot(x - me.x, y - me.y) < 0.7) {
       me.path = [];
       return;
@@ -3327,27 +4157,27 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     } catch {
     }
     press = { id: e.pointerId, sx: e.clientX, sy: e.clientY, t: performance.now() };
-    follow = null;
+    follow2 = null;
     hush();
     look2 = null;
     tap(e.clientX, e.clientY);
   });
   stage.addEventListener("pointermove", (e) => {
     if (!press || e.pointerId !== press.id || mode !== "play") return;
-    if (follow) {
-      follow = { sx: e.clientX, sy: e.clientY };
+    if (follow2) {
+      follow2 = { sx: e.clientX, sy: e.clientY };
       return;
     }
     if (Math.hypot(e.clientX - press.sx, e.clientY - press.sy) > 14) {
       want = null;
-      follow = { sx: e.clientX, sy: e.clientY };
+      follow2 = { sx: e.clientX, sy: e.clientY };
     }
   });
   var release = (e) => {
     if (!press || e.pointerId !== press.id) return;
     press = null;
-    if (follow) {
-      follow = null;
+    if (follow2) {
+      follow2 = null;
       me.path = [];
       if (!me.step) meet();
     }
@@ -3396,6 +4226,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       down.add(e.key);
       want = null;
       hush();
+      if (onButton) stage.focus({ preventScroll: true });
     } else if ((e.key === "Enter" || e.key === " ") && !onButton) {
       e.preventDefault();
       const near = thingsHere().filter((t) => t.want.kind !== "way").sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0];
@@ -3418,7 +4249,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
   addEventListener("blur", () => {
     down.clear();
     press = null;
-    follow = null;
+    follow2 = null;
   });
   function keysLead() {
     if (me.step || !down.size || mode !== "play") return;
@@ -3467,7 +4298,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     told(text);
   }
   var saying = null;
-  var HEAD = { orrel: 48, mirren: 27, tansy: 17 };
+  var HEAD = { orrel: 48, mirren: 27, tansy: 17, other: 22 };
   function say(who, lines, wait = 0) {
     if (!lines.length) return;
     saying = { who, at: PLACES[s.place].people.find((q) => q.id === who).at, lines, i: -1, t: calm.matches ? 0 : -wait };
@@ -3495,7 +4326,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     const el = $("say");
     const half = el.offsetWidth / 2 + 8;
     const x = ((q.at[0] + 0.5) * T - cam.x) * scale;
-    const under = q.who !== "orrel" && me.y < q.at[1] + 0.6;
+    const under = q.who !== "orrel" && q.who !== "other" && me.y < q.at[1] + 0.6;
     const y = ((q.at[1] + 1) * T - (under ? 0 : HEAD[q.who]) - cam.y) * scale;
     el.classList.toggle("is-under", under);
     const left = Math.max(half, Math.min(innerWidth - half, x));
@@ -3517,10 +4348,10 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     covered($("talk"));
   }
   function closeTalk() {
-    if (justFound && s.carvings.length === 6) {
+    if (justFound && (s.carvings.length === 6 || s.carvings.length === 8)) {
       bloom([me.x, me.y - 0.5]);
       blip.great();
-      told(TOLD.all);
+      if (s.carvings.length === 8) told(TOLD.all);
     }
     justFound = false;
     $("talk").hidden = true;
@@ -3595,19 +4426,17 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     if (!ended) return;
     $("panel-end").hidden = true;
     document.body.classList.remove("is-valley");
-    s = sceneOver(s);
+    if (!save.met.includes("top")) save.met.push("top");
     mood("walk");
-    fly([9, 1.5], [me.x, me.y - 0.4], true, () => bloom([me.x, me.y - 0.5]), 0.6);
-    changed();
-    quiet = 60;
-    told(TOLD.ladder);
+    keep();
+    told(TOLD.other2);
   }
-  function openMap() {
-    closeScene();
-    if (mode !== "play" || performance.now() < deaf) return;
+  var lying = matchMedia("(min-width: 540px) and (max-height: 500px)");
+  function paintMap() {
+    const how = lying.matches ? WIDE : TALL;
     const c = $("map");
-    [c.width, c.height] = MAP_SIZE;
-    drawMap(c.getContext("2d"), save);
+    [c.width, c.height] = how.size;
+    drawMap(c.getContext("2d"), save, how);
     $("map-names").replaceChildren(...PLACE_ORDER.map((id) => {
       const e = document.createElement("span");
       e.textContent = save.been.includes(id) ? PLACES[id].name : "?";
@@ -3620,11 +4449,17 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
         e.append(m);
       }
       e.className = save.been.includes(id) ? "" : "is-far";
-      const [x, y, w] = MAP_AT[id];
-      e.style.left = `${(x + w / 2) / MAP_SIZE[0] * 100}%`;
-      e.style.top = `${y / MAP_SIZE[1] * 100}%`;
+      const [x, y, w] = how.at[id];
+      e.style.left = `${(x + w / 2) / how.size[0] * 100}%`;
+      e.style.top = `${y / how.size[1] * 100}%`;
       return e;
     }));
+  }
+  lying.addEventListener("change", paintMap);
+  function openMap() {
+    closeScene();
+    if (mode !== "play" || performance.now() < deaf) return;
+    paintMap();
     openPanel("map");
   }
   $("open-map").addEventListener("click", openMap);
@@ -3695,8 +4530,13 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       return;
     }
     stage.focus({ preventScroll: true });
-    if (isLit(s, "Z")) openValley();
-    else openScene();
+    if (isLit(s, "Z")) openView("ledge");
+    else if (s.flags.end && !save.met.includes("top")) openView("top");
+    else if (s.flags.seen && !save.been.includes("valley") && s.place === "clearing" && s.at[1] <= 3) wayOver();
+    else {
+      if (s.flags.seen && !save.been.includes("valley")) quiet = 60;
+      if (!meet()) openScene();
+    }
   }
   $("begin").addEventListener("click", () => {
     if (loud) sound(true, s.place);
@@ -3708,11 +4548,13 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     setSound(true);
     begin();
   });
+  var view = "ledge";
   var vista = 0;
   var valleyAt = 0;
   var vistaTold = -1;
   var VISTA = 3.6;
-  function openValley() {
+  function openView(which) {
+    view = which;
     document.body.classList.add("is-valley");
     hush();
     silence();
@@ -3723,22 +4565,48 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     vistaTold = -1;
   }
   function hurryOn() {
-    if (vista < VALLEY.length - 1 && vista % 1 * VISTA > 1.2) vista = Math.floor(vista) + 1;
+    if (vista < (view === "top" ? TOP : VALLEY).length - 1 && vista % 1 * VISTA > 1.2) vista = Math.floor(vista) + 1;
+  }
+  function ledgeOver() {
+    mode = "play";
+    document.body.classList.remove("is-valley");
+    deaf = performance.now() + 350;
+    s = sceneOver(s);
+    mood("walk");
+    fly([9, 1.5], [me.x, me.y - 0.4], true, () => bloom([me.x, me.y - 0.5]), 0.6);
+    changed();
+    wayOver();
+  }
+  var OVER_EDGE = [6, 1];
+  function wayOver() {
+    quiet = 60;
+    glance([6, 3], 2.4);
+    bloom(OVER_EDGE);
+    told(TOLD.edge);
   }
   function playValley(dt) {
     vista += dt / VISTA;
     const n = Math.floor(vista);
-    if (n >= VALLEY.length) {
-      vista = VALLEY.length - 0.01;
-      $("end-count").replaceChildren(...pips(6, s.carvings.length));
-      $("end-count").setAttribute("aria-label", `Carvings found: ${s.carvings.length} of 6`);
+    const words = view === "top" ? TOP : VALLEY;
+    if (n >= words.length) {
+      vista = words.length - 0.01;
+      if (view === "ledge") {
+        ledgeOver();
+        return;
+      }
+      $("end-count").replaceChildren(...pips(8, s.carvings.length));
+      $("end-count").setAttribute("aria-label", `Carvings found: ${s.carvings.length} of 8`);
       openPanel("end");
       deaf = performance.now() + 700;
       return;
     }
     if (n === vistaTold) return;
     vistaTold = n;
-    told(VALLEY[n]);
+    told(words[n]);
+    if (view === "top") {
+      if (!n) blip.great();
+      return;
+    }
     if (n === 1) blip.caught(1);
     if (n === 2) blip.take();
     if (n === 3) blip.great();
@@ -3747,9 +4615,9 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1e3 || 0);
     last = now;
-    if (press && !follow && mode === "play" && now - press.t > 280) {
+    if (press && !follow2 && mode === "play" && now - press.t > 280) {
       want = null;
-      follow = { sx: press.sx, sy: press.sy };
+      follow2 = { sx: press.sx, sy: press.sy };
     }
     keysLead();
     update(dt);
@@ -3775,6 +4643,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
   Object.assign(window, {
     longDusk: {
       state: () => ({ ...s, mode, busy: !!me.step || me.path.length > 0, shy: [shy.x, shy.y], me: [me.x, me.y], heading, looked }),
+      herding: () => herding().length,
       ways: () => PLACES[s.place].ways.map((v) => v.at),
       screen: (x, y) => [((x + 0.5) * T - Math.round(cam.x)) * scale, ((y + 0.5) * T - Math.round(cam.y)) * scale]
     }
