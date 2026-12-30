@@ -117,7 +117,8 @@ Six yards, each once, Hairpin first and the rest in an order dealt from the seed
 start from bare ballast with more brass than the time before, and the fifth wave brings an
 engine (from the second yard; two in the last). The yard says so at its start, and what works
 best on that engine for its brass: a Yard crane or a Drop ball, and once the engine is strong
-enough, always in the last yard, a Derail or a Drop ball. A test plays every machine against
+enough, always in the last yard, a Derail or a Drop ball. The page before the yard also says which
+machine each of those grows from. A test plays every machine against
 every engine to keep that true. Between two yards the sheds are made whole again (on the day
 turn; see below) and you choose:
 

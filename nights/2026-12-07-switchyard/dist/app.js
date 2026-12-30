@@ -4988,11 +4988,12 @@
     return Math.round(WAGONS.loco.hp * hpMulForWave(waves + grade) * YARDS[yard2].hp * hp);
   }
   var DERAIL_FROM = 4400;
-  function engineWord(leg, yard2) {
+  function engineWord(leg, yard2, full = true) {
     const { engines, waves } = LEGS[leg];
     if (engines === 0) return "";
-    const best2 = engineStrength(leg, yard2) < DERAIL_FROM ? "Yard crane" : "Derail";
-    return ` Wave ${waves} has ${engines === 1 ? "an engine" : "two engines"}. A ${best2} or Drop ball works best.`;
+    const crane = engineStrength(leg, yard2) < DERAIL_FROM;
+    const best2 = full ? `Best: ${crane ? "a Yard crane, or one" : "a Drag shoe raised to Derail, or a Yard crane"} raised to a Drop ball.` : `A ${crane ? "Yard crane" : "Derail"} or Drop ball works best.`;
+    return ` Wave ${waves} has ${engines === 1 ? "an engine" : "two engines"}. ${best2}`;
   }
   var CLEAN = 90;
   var OFFERED = 3;
@@ -6766,7 +6767,7 @@
   function opening({ grade, leg }) {
     const { name: name2, idea } = YARDS[state.yard];
     if (grade > 0 && leg === 0) return `${GRADES[grade].name}: ${shortOf(grade)}.`;
-    const warning = engineWord(leg, state.yard);
+    const warning = engineWord(leg, state.yard, false);
     if (warning) return warning.trim();
     return `${name2}. ${state.rules.lamp > 0 ? "Your first machine here carries the lamp." : idea}`;
   }

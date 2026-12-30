@@ -3407,10 +3407,8 @@ button:focus-visible,
   }
 
   .between__step {
-    overflow: hidden;
     font-size: 16px;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    line-height: 19px;
   }
 
   .between__idea {

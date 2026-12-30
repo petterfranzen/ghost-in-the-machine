@@ -40,12 +40,17 @@ export function engineStrength(leg: number, yard: YardKey): number {
  *  The tests play every machine against every engine to see that this holds. */
 export const DERAIL_FROM = 4400;
 
-/** What the last wave of a yard brings and what stops it, told while there is time to build it. */
-export function engineWord(leg: number, yard: YardKey): string {
+/** What the last wave of a yard brings and what stops it, told while there is time to build it.
+ *  In full, the upgrades come with the machine they grow from, as a new player has not met them
+ *  yet. The board has one line, and only reminds. */
+export function engineWord(leg: number, yard: YardKey, full = true): string {
   const { engines, waves } = LEGS[leg];
   if (engines === 0) return '';
-  const best = engineStrength(leg, yard) < DERAIL_FROM ? 'Yard crane' : 'Derail';
-  return ` Wave ${waves} has ${engines === 1 ? 'an engine' : 'two engines'}. A ${best} or Drop ball works best.`;
+  const crane = engineStrength(leg, yard) < DERAIL_FROM;
+  const best = full
+    ? `Best: ${crane ? 'a Yard crane, or one' : 'a Drag shoe raised to Derail, or a Yard crane'} raised to a Drop ball.`
+    : `A ${crane ? 'Yard crane' : 'Derail'} or Drop ball works best.`;
+  return ` Wave ${waves} has ${engines === 1 ? 'an engine' : 'two engines'}. ${best}`;
 }
 
 /** Sheds left at or over this make a clean yard. */
