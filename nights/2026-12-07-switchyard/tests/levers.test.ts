@@ -50,7 +50,7 @@ test('a lever wants what it stands on, a tally to pay with, and only one end sta
   for (const side of ['steam', 'swept']) assert.equal(lockedBy(['whistle', side], 'latefare', ALL), null);
   assert.ok(lockedBy(['whistle'], 'steam', 1));
   assert.equal(lockedBy(['whistle'], 'steam', 2), null);
-  assert.match(lockedBy(['whistle'], 'steam2', ALL) ?? '', /notch before/);
+  assert.match(lockedBy(['whistle'], 'steam2', ALL) ?? '', /step before/);
   assert.equal(nextNotch(['whistle', 'steam'], 'steam').key, 'steam2');
   assert.ok(lockedBy(['coupled', 'sanded'], 'fullset', ALL));
   for (const two of [['sanded', 'capped'], ['hold', 'weight']]) assert.equal(lockedBy(['coupled', ...two], 'fullset', ALL), null);

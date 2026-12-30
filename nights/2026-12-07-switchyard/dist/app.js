@@ -22,9 +22,9 @@
     first: { label: "First", says: "the wagon furthest along" },
     last: { label: "Last", says: "the wagon furthest back" },
     heavy: { label: "Heavy", says: "the wagon with the most strength left" },
-    weak: { label: "Weak", says: "the wagon nearest to wrecking" },
+    weak: { label: "Weak", says: "the wagon with the least strength left" },
     fast: { label: "Fast", says: "the fastest wagon" },
-    crowd: { label: "Crowd", says: "where the wagons stand thickest" },
+    crowd: { label: "Crowd", says: "where most wagons are close together" },
     helper: { label: "Vans", says: "workshop vans and oil tanks, then the first wagon" }
   };
   var MACHINES = {
@@ -36,8 +36,8 @@
       specs: ["twin", "derail"],
       aims: ["first", "weak", "fast", "helper"],
       marks: [{ range: 1.9, rate: 0.85, dmg: 10 }, { range: 2, rate: 1, dmg: 15 }],
-      brief: "Quick and cheap. Slings an iron shoe under a wheel.",
-      role: "Slings an iron shoe under a wagon in reach. The wheel climbs it and grinds. Cheap and quick, but plate shrugs most of it off."
+      brief: "Quick and cheap. Throws an iron shoe under a wheel.",
+      role: "Throws an iron shoe under a wagon in reach. Cheap and quick, but armour stops most of the damage."
     },
     crane: {
       key: "crane",
@@ -47,8 +47,8 @@
       specs: ["ball", "grab"],
       aims: ["heavy", "first", "last", "helper"],
       marks: [{ range: 2.6, rate: 0.42, dmg: 44 }, { range: 2.7, rate: 0.46, dmg: 68 }],
-      brief: "Swings out and drops an iron weight. Goes through plate.",
-      role: "Swings its jib over a wagon and lets an iron weight fall on the roof. Slow, but it goes through plate."
+      brief: "Drops an iron weight. Goes through armour.",
+      role: "Swings over a wagon and drops an iron weight on its roof. Slow, but it goes through armour."
     },
     brake: {
       key: "brake",
@@ -58,8 +58,8 @@
       specs: ["sand", "clasp"],
       aims: [],
       marks: [{ range: 1.15, rate: 0, dmg: 0, slow: 0.6 }, { range: 1.15, rate: 0, dmg: 0, slow: 0.5 }],
-      brief: "Squeezes the wheels on the rails beside it, to slow them.",
-      role: "Beams beside the rail squeeze passing wheels, as in every hump yard. It does no damage of its own, but wagons spend longer in front of everything else. Oily wheels slip through."
+      brief: "Slows the wagons on the rails beside it.",
+      role: "Squeezes the wheels of passing wagons to slow them. It does no damage itself, but your other machines get more time to hit. Oily wheels slip through."
     },
     caps: {
       key: "caps",
@@ -69,8 +69,8 @@
       specs: ["charge", "row"],
       aims: ["crowd", "first", "last"],
       marks: [{ range: 2.1, rate: 0.52, dmg: 21, splash: 1.1 }, { range: 2.2, rate: 0.58, dmg: 32, splash: 1.15 }],
-      brief: "Lays a cap where they crowd. It bangs under all of them.",
-      role: "An arm lays a detonating cap on the rail. The wheel sets it off and the bang catches every wagon close by."
+      brief: "Lays small explosives on the rail. Good against groups.",
+      role: "Lays a cap, a small explosive, on the rail. A wheel sets it off, and the blast hits every wagon close by."
     }
   };
   var MACHINE_ORDER = ["shoe", "crane", "brake", "caps"];
@@ -83,7 +83,7 @@
       aims: ["first", "weak", "fast", "helper"],
       marks: [{ range: 2.2, rate: 1.25, dmg: 20, targets: 2 }, { range: 2.3, rate: 1.3, dmg: 28, targets: 3 }],
       brief: "Shoes for two wagons at once, and faster.",
-      role: "A full rack: every throw goes to two wagons, three at the last mark. Good against packs, poor against plate."
+      role: "Every throw goes to two wagons, or three at the top level. Good against groups, weak against armour."
     },
     derail: {
       key: "derail",
@@ -92,8 +92,8 @@
       costs: [50, 150],
       aims: ["heavy", "first", "helper"],
       marks: [{ range: 2, rate: 0.36, dmg: 24, bite: 0.08 }, { range: 2.1, rate: 0.42, dmg: 34, bite: 0.1 }],
-      brief: "Tips a wheel off the rail. The heavier the wagon, the worse.",
-      role: "A hinged wedge lifts the wheel off the rail. It costs a wagon a share of its full strength whatever its plate, so the heavier the better. An engine feels a third of it."
+      brief: "Tips wheels off the rail. Best against heavy wagons.",
+      role: "Lifts a wheel off the rail. It also takes a share of the wagon\u2019s full strength, whatever its armour, so it is best against heavy wagons. An engine loses only a third as much."
     },
     ball: {
       key: "ball",
@@ -102,8 +102,8 @@
       costs: [80, 230],
       aims: ["heavy", "first", "last", "helper"],
       marks: [{ range: 2.8, rate: 0.36, dmg: 130, crack: 2 }, { range: 2.9, rate: 0.4, dmg: 200, crack: 4 }],
-      brief: "A far heavier ball, and it cracks plate for good.",
-      role: "An iron ball on a long cable. One very heavy blow at a time, and every one knocks plate off the wagon for good. Wasted on skates."
+      brief: "A far heavier ball. It breaks armour for good.",
+      role: "An iron ball on a long cable. It hits slowly and very hard, and every hit takes off some of the wagon\u2019s armour for good. Too much for a small skate."
     },
     grab: {
       key: "grab",
@@ -113,7 +113,7 @@
       aims: ["first", "heavy", "fast", "helper"],
       marks: [{ range: 2.8, rate: 0.4, dmg: 125, haul: 9 }, { range: 3, rate: 0.5, dmg: 210, haul: 13 }],
       brief: "Lifts a wagon off the rails and sets it down further back.",
-      role: "Lifts a wagon clear of the rails and sets it down as far back up the line as the jib reaches. Best where two runs lie side by side. A wagon can be lifted twice, an engine never."
+      role: "Lifts a wagon off the rails and sets it down as far back as the crane can reach. Best where two stretches of track lie side by side. It can lift a wagon twice, but never an engine."
     },
     sand: {
       key: "sand",
@@ -122,8 +122,8 @@
       costs: [50, 130],
       aims: [],
       marks: [{ range: 1.9, rate: 0, dmg: 0, slow: 0.5 }, { range: 2.3, rate: 0, dmg: 0, slow: 0.42 }],
-      brief: "Sands a long run of rail. Works on oily wheels too.",
-      role: "Buries a long run of rail in sand. It slows everything on it, oily wheels as well, but holds nothing."
+      brief: "Slows a longer stretch of rail. Oil does not matter.",
+      role: "Covers a long stretch of rail in sand. It slows every wagon there, oily wheels too, but cannot stop one."
     },
     clasp: {
       key: "clasp",
@@ -132,8 +132,8 @@
       costs: [55, 140],
       aims: ["first", "heavy", "fast"],
       marks: [{ range: 1.15, rate: 0.22, dmg: 50, slow: 0.5, hold: 1.2 }, { range: 1.15, rate: 0.28, dmg: 90, slow: 0.45, hold: 1.4 }],
-      brief: "Clamps one wagon dead for a moment and grinds it.",
-      role: "Heavy jaws clamp one wagon to a stand and grind its wheels, and the line behind has to wait. Each wagon is held once. Oily wheels and engines cannot be held."
+      brief: "Stops one wagon for a moment and damages it.",
+      role: "Grabs one wagon, stops it for a moment and damages it. The wagons behind have to wait. Each wagon can be stopped once, but not engines or oily wheels."
     },
     charge: {
       key: "charge",
@@ -142,8 +142,8 @@
       costs: [80, 220],
       aims: ["crowd", "first", "last"],
       marks: [{ range: 2.3, rate: 0.3, dmg: 58, splash: 1.5 }, { range: 2.4, rate: 0.33, dmg: 88, splash: 1.7 }],
-      brief: "One big charge. Wide, and very slow to load.",
-      role: "A plunger and one big charge. The bang is half as wide again and catches a whole crowd, but it is slow to load and a lone wagon is a waste of it."
+      brief: "One big blast. Wide, but very slow to load.",
+      role: "One big blast, wide enough for a whole group. It is slow to load, so do not waste it on a single wagon."
     },
     row: {
       key: "row",
@@ -152,8 +152,8 @@
       costs: [70, 190],
       aims: [],
       marks: [{ range: 2.2, rate: 0.75, dmg: 40, splash: 0.8, lay: 6 }, { range: 2.4, rate: 0.95, dmg: 56, splash: 0.85, lay: 10 }],
-      brief: "Keeps a row of caps waiting on the rail, even between waves.",
-      role: "Lays caps along the rail and leaves them there for the next wheel, between waves too. A full row stops the head of a wave; an empty one stops little."
+      brief: "Leaves caps waiting on the rail, even between waves.",
+      role: "Lays caps along the rail, between waves too, and they wait there for the next wagon. A full row stops the first wagons of a wave. An empty one does little."
     }
   };
   var LAMP_REACH = 2;
@@ -169,8 +169,8 @@
       carries: 0,
       len: 0.6,
       brief: "fast, and hides behind slower wagons.",
-      role: "Fast and light, and never alone. It runs up behind slower wagons and hides there. A crane is wasted on it.",
-      answer: "Skates run in packs. Lay rail caps under the crowd, or tell a shoe to go for Fast."
+      role: "Fast and light, and never alone. It hides behind slower wagons. A crane is too slow for it.",
+      answer: "Skates come in groups. Use rail caps against the group, or set a drag shoe to aim at Fast."
     },
     box: {
       key: "box",
@@ -182,9 +182,9 @@
       leak: 6,
       carries: 0,
       len: 0.8,
-      brief: "solid and unhurried.",
-      role: "Solid and unhurried. Nothing special about it except the weight.",
-      answer: "Box wagons only need more hits. Raise a mark, or brake them where your machines reach."
+      brief: "heavy and slow.",
+      role: "Heavy and rather slow. Nothing special about it.",
+      answer: "Box wagons only need more hits. Raise a machine to the next level, or brake them where your machines reach."
     },
     plate: {
       key: "plate",
@@ -196,9 +196,9 @@
       leak: 9,
       carries: 0,
       len: 0.84,
-      brief: "takes 8 off every blow. Derail it.",
-      role: "Plate takes 8 off every blow, so a shoe hardly marks it. Drop something on it, derail it, or crack the plate.",
-      answer: "Plate takes 8 off every blow. A crane goes through it, and a derail does not mind it."
+      brief: "armour takes 8 off every hit.",
+      role: "Its armour takes 8 off every hit, so a drag shoe does very little. Use a crane or a derail, or break the armour.",
+      answer: "Its armour takes 8 off every hit. Cranes and derails get through it."
     },
     well: {
       key: "well",
@@ -211,8 +211,8 @@
       carries: 2,
       len: 0.95,
       brief: "wreck it and two skates roll off.",
-      role: "Carries two skates. Wreck it and they roll off and run, so do it early, or with something quick close behind.",
-      answer: "Wreck a well wagon early, so there is line left to stop its two skates."
+      role: "Carries two skates. When you wreck it they roll on, so do it early, or have a quick machine further along.",
+      answer: "Wreck a well wagon early, so there is track left to stop its two skates."
     },
     oil: {
       key: "oil",
@@ -224,9 +224,9 @@
       leak: 8,
       carries: 0,
       len: 0.87,
-      brief: "brakes slip near it. Sand still grips.",
-      role: "Leaks oil. Brakes and clasps slip on it and on every wagon close by. Sand still bites.",
-      answer: "Brakes slip near an oil tank. Sand still grips."
+      brief: "brakes slip near it. Sand works.",
+      role: "Leaks oil. Brakes slip on it and on every wagon close by. A sand drag still works.",
+      answer: "Brakes slip near an oil tank. A sand drag still works."
     },
     shop: {
       key: "shop",
@@ -238,9 +238,9 @@
       leak: 12,
       carries: 0,
       len: 1,
-      brief: "mends the wagons close to it.",
-      role: "Fitters aboard mend the wagons close to it as they roll. Tell a machine to go for vans, or hit harder than they can mend.",
-      answer: "A van mends its neighbours. Tell a machine to go for Vans."
+      brief: "repairs the wagons close to it.",
+      role: "A crew on board repairs the wagons close to it. Set a machine to aim at Vans, or do damage faster than they can repair it.",
+      answer: "A van repairs the wagons near it. Set a machine to aim at Vans."
     },
     loco: {
       key: "loco",
@@ -253,8 +253,8 @@
       carries: 0,
       len: 1.3,
       brief: "cannot be lifted or held.",
-      role: "A locomotive with nobody aboard. Too heavy to lift or hold, brakes only half work on it, and it takes 18 of the 100 sheds with it.",
-      answer: "An engine cannot be lifted or held. Raise the marks of what hits hard, all along the line."
+      role: "A locomotive with nobody on board. It is too heavy to lift or stop, and brakes only half work on it. It does 18 damage to the sheds.",
+      answer: "An engine cannot be lifted or held. Raise the machines that do most damage to higher levels, all along the track."
     }
   };
   var BUFFER = 0.06;
@@ -271,7 +271,7 @@
   ];
   var THEMES = [
     { name: "Skate rush", from: 4, share: { skate: 0.8, box: 0.2 } },
-    { name: "Plated", from: 4, share: { plate: 0.5, box: 0.25, skate: 0.25 } },
+    { name: "Armoured", from: 4, share: { plate: 0.5, box: 0.25, skate: 0.25 } },
     { name: "Well wagons", from: 5, share: { well: 0.65, skate: 0.35 } },
     { name: "Oil", from: 6, share: { oil: 0.35, box: 0.35, skate: 0.3 } },
     { name: "Workshops", from: 8, share: { shop: 0.35, box: 0.2, plate: 0.25, skate: 0.2 } },
@@ -305,7 +305,7 @@
     hairpin: {
       key: "hairpin",
       name: "Hairpin",
-      idea: "One line folded back on itself. A machine between two runs covers both.",
+      idea: "The track folds back beside itself. A machine between the two stretches reaches both.",
       // Lanes sit two rows apart so a strip of ballast lies between each pair.
       routes: [[at(0, -1), at(0, 0), at(6, 0), at(6, 2), at(0, 2), at(0, 4), at(6, 4), at(6, 6), at(0, 6), at(0, 8), at(3, 8), at(3, 10)]],
       sheds: at(3, 10),
@@ -315,7 +315,7 @@
     flyover: {
       key: "flyover",
       name: "Flyover",
-      idea: "The line crosses over itself. The four squares at the bridge see every wagon twice.",
+      idea: "The track crosses over itself. The four squares at the bridge see every wagon twice.",
       routes: [[at(3, -1), at(3, 6), at(6, 6), at(6, 2), at(0, 2), at(0, 8), at(3, 8), at(3, 10)]],
       sheds: at(3, 10),
       hills: [],
@@ -324,7 +324,7 @@
     tunnel: {
       key: "tunnel",
       name: "The hill",
-      idea: "Nothing can touch a wagon inside the hill, so be ready on both sides of it.",
+      idea: "Nothing can hit a wagon inside the hill, so build on both sides of it.",
       routes: [[at(6, -1), at(6, 1), at(0, 1), at(0, 4), at(6, 4), at(6, 7), at(0, 7), at(0, 9), at(3, 9), at(3, 10)]],
       sheds: at(3, 10),
       hills: [[at(2, 0), at(4, 7)]],
@@ -333,7 +333,7 @@
     points: {
       key: "points",
       name: "The points",
-      idea: "The points change after every bunch: left, right, left. The strip in the middle reaches both.",
+      idea: "The track splits in two, and each group of wagons takes the other side from the last. Machines in the middle reach both.",
       routes: [BRANCH, mirror(BRANCH)],
       sheds: at(3, 10),
       hills: [],
@@ -341,8 +341,8 @@
     },
     corners: {
       key: "corners",
-      name: "Two inclines",
-      idea: "Two ways in, from opposite corners, and the sheds in the middle. Neither side can be left alone.",
+      name: "Two ways in",
+      idea: "Wagons come from two opposite corners, and the sheds are in the middle. Defend both sides.",
       routes: [CORNER, turned(CORNER)],
       sheds: at(3, 5),
       hills: [],
@@ -351,7 +351,7 @@
     roads: {
       key: "roads",
       name: "Four roads",
-      idea: "Four long roads side by side. A machine between two of them has a wagon in reach for a long while.",
+      idea: "Four long tracks side by side. A machine between two of them can reach a wagon for a long time.",
       routes: [[at(0, -1), at(0, 9), at(2, 9), at(2, 1), at(4, 1), at(4, 9), at(6, 9), at(6, 0)]],
       sheds: at(6, 0),
       hills: [],
@@ -643,10 +643,10 @@
   // src/levers.ts
   var LINES = [
     { key: "office", name: "Yard office", short: "Office", idea: "Small helps for any way of playing. Start anywhere." },
-    { key: "express", name: "Express", short: "Express", idea: "Send waves early, and be paid and hurried along for it." },
-    { key: "skeleton", name: "Skeleton crew", short: "Skeleton", idea: "Few machines, far apart, every one of them strong." },
+    { key: "express", name: "Express", short: "Express", idea: "Send waves early, and get more brass and faster machines for it." },
+    { key: "skeleton", name: "Skeleton crew", short: "Skeleton", idea: "Few machines, far apart, each of them strong." },
     { key: "gang", name: "Big gang", short: "Gang", idea: "Many cheap machines, packed close together." },
-    { key: "signals", name: "Signals", short: "Signals", idea: "Hold the wagons up, and forgive what gets through." },
+    { key: "signals", name: "Signals", short: "Signals", idea: "Slow the wagons down, and lose less when one gets through." },
     { key: "couplings", name: "Couplings", short: "Couplings", idea: "Put different machines side by side, and they help each other." }
   ];
   var FRAME = {
@@ -686,31 +686,31 @@
   var SMALL = [1, 2, 2];
   var DEEP = [2, 3, 3];
   var END = [3, 3, 3, 3];
-  var NO_GAIN = "Brakes that only slow gain nothing.";
+  var NO_GAIN = "Brakes that only slow wagons gain nothing.";
   var LIST = [
     { key: "float", line: "office", at: 0, costs: [1, 2, 3], sums: [[10], [20], [30]], unit: "+{0} brass", name: "Float", text: "You start every yard with {0} more brass.", apply: (r, n) => {
       r.brass += n;
     } },
-    { key: "timbers", line: "office", at: 1, costs: [1, 2, 3], sums: [[4], [8], [12]], unit: "+{0}", name: "Shed timbers", text: "The sheds can take {0} more before they are lost.", apply: (r, n) => {
+    { key: "timbers", line: "office", at: 1, costs: [1, 2, 3], sums: [[4], [8], [12]], unit: "+{0}", name: "Shed timbers", text: "The sheds can take {0} more damage before the yard is lost.", apply: (r, n) => {
       r.sheds += n;
     } },
-    { key: "second", line: "office", at: 2, costs: [3], sums: [[1]], unit: "twice", name: "Second look", text: "Between yards you can swap the three tickets for three others twice, not once.", apply: (r) => {
+    { key: "second", line: "office", at: 2, costs: [3], sums: [[1]], unit: "twice", name: "Second look", text: "Between yards you choose one of three tickets. You can swap them for three others twice, not once.", apply: (r) => {
       r.deals += 1;
     } },
-    { key: "whistle", line: "express", at: 0, costs: [1], sums: [[1]], unit: "x2", name: "Whistle up", text: "Sending a wave early pays twice as much: half at once, half when it is cleared, if no wagon at all got through before then.", apply: (r) => {
+    { key: "whistle", line: "express", at: 0, costs: [1], sums: [[1]], unit: "x2", name: "Whistle up", text: "Sending a wave early pays twice as much. You get half at once, and half when the wave is cleared, if no wagon got through before then.", apply: (r) => {
       r.early += 1;
       r.stake += 1;
     } },
-    { key: "steam", line: "express", at: 1, costs: SMALL, sums: [[12], [16], [20]], unit: "+{0}%", needs: ["whistle"], name: "Full steam", text: `After a wave sent early, every machine works {0}% faster for 12 seconds. ${NO_GAIN}`, apply: (r, n) => {
+    { key: "steam", line: "express", at: 1, costs: SMALL, sums: [[12], [16], [20]], unit: "+{0}%", needs: ["whistle"], name: "Full steam", text: `After you send a wave early, every machine works {0}% faster for 12 seconds. ${NO_GAIN}`, apply: (r, n) => {
       r.rush += n / 100;
     } },
-    { key: "swept", line: "express", at: 1, costs: SMALL, sums: [[4], [6], [8]], unit: "+{0}", needs: ["whistle"], name: "Swept platforms", text: "Every wave sent early gives the sheds {0} back.", apply: (r, n) => {
+    { key: "swept", line: "express", at: 1, costs: SMALL, sums: [[4], [6], [8]], unit: "+{0}", needs: ["whistle"], name: "Swept platforms", text: "Every wave you send early gives the sheds {0} strength back.", apply: (r, n) => {
       r.sweep += n;
     } },
-    { key: "latefare", line: "express", at: 2, costs: SMALL, sums: [[10], [13], [15]], unit: "+{0} s", needs: ["steam", "swept"], name: "Late fare", text: "The clock to each wave runs {0} seconds longer, and so does the brass for sending early.", apply: (r, n) => {
+    { key: "latefare", line: "express", at: 2, costs: SMALL, sums: [[10], [13], [15]], unit: "+{0} s", needs: ["steam", "swept"], name: "Late fare", text: "The countdown to each wave is {0} seconds longer, and the bonus for sending early lasts as long.", apply: (r, n) => {
       r.earlySeconds += n;
     } },
-    { key: "head", line: "express", at: 3, costs: DEEP, sums: [[3, 9], [3.5, 10.5], [4, 12]], unit: "+{1}%", needs: ["latefare"], name: "Head of steam", text: `Each wave in a row sent early makes every machine {0}% faster until the yard ends, {1}% at most. A wave not sent early clears it. ${NO_GAIN}`, apply: (r, n) => {
+    { key: "head", line: "express", at: 3, costs: DEEP, sums: [[3, 9], [3.5, 10.5], [4, 12]], unit: "+{1}%", needs: ["latefare"], name: "Head of steam", text: `Machines work {0}% faster for every wave in a row you send early in a yard, {1}% at most. ${NO_GAIN}`, apply: (r, n) => {
       r.head += n / 100;
     } },
     {
@@ -723,8 +723,8 @@
       unit: "+{0}%",
       needs: ["latefare"],
       name: "Non-stop",
-      text: `An early wave hurries the machines by {0}% more, and for {1} seconds. ${NO_GAIN}`,
-      but: "Machines work {2}% slower all the time, in the hurry too.",
+      text: `After you send a wave early, machines work another {0}% faster, for {1} seconds. ${NO_GAIN}`,
+      but: "Machines work {2}% slower all the time, also during those seconds.",
       apply: (r, n, seconds, slower) => {
         r.rush += n / 100;
         r.rushSeconds += seconds;
@@ -733,19 +733,19 @@
         });
       }
     },
-    { key: "tools", line: "skeleton", at: 0, costs: [1], sums: [[25]], unit: "\u2212{0}%", name: "Good tools", text: "Mark 2 costs {0}% less.", apply: (r) => {
+    { key: "tools", line: "skeleton", at: 0, costs: [1], sums: [[25]], unit: "\u2212{0}%", name: "Good tools", text: "Level 2 costs {0}% less.", apply: (r) => {
       r.mark2Cost -= 0.25;
     } },
-    { key: "corner", line: "skeleton", at: 1, costs: SMALL, sums: [[15], [20], [25]], unit: "+{0}%", needs: ["tools"], name: "A corner each", text: `A machine with no other next to it works {0}% faster. ${NO_GAIN}`, apply: (r, n) => {
+    { key: "corner", line: "skeleton", at: 1, costs: SMALL, sums: [[15], [20], [25]], unit: "+{0}%", needs: ["tools"], name: "A corner each", text: `A machine with no other machine next to it works {0}% faster. ${NO_GAIN}`, apply: (r, n) => {
       r.alone += n / 100;
     } },
-    { key: "oldiron", line: "skeleton", at: 1, costs: SMALL, sums: [[18], [24], [30]], unit: "\u2212{0}%", needs: ["tools"], name: "Old iron", text: "Mark 4 costs {0}% less.", apply: (r, n) => {
+    { key: "oldiron", line: "skeleton", at: 1, costs: SMALL, sums: [[18], [24], [30]], unit: "\u2212{0}%", needs: ["tools"], name: "Old iron", text: "Level 4 costs {0}% less.", apply: (r, n) => {
       r.mark4Cost -= n / 100;
     } },
-    { key: "masterwork", line: "skeleton", at: 2, costs: SMALL, sums: [[15], [20], [25]], unit: "+{0}%", needs: ["corner", "oldiron"], name: "Masterwork", text: "Machines at mark 4 hit {0}% harder.", apply: (r, n) => {
+    { key: "masterwork", line: "skeleton", at: 2, costs: SMALL, sums: [[15], [20], [25]], unit: "+{0}%", needs: ["corner", "oldiron"], name: "Masterwork", text: "Machines at level 4 do {0}% more damage.", apply: (r, n) => {
       r.topDmg += n / 100;
     } },
-    { key: "oldhands", line: "skeleton", at: 3, costs: DEEP, sums: [[6], [8], [10]], unit: "+{0}%", needs: ["masterwork"], name: "Old hands", text: "A machine that has wrecked 10 wagons in a yard hits {0}% harder until that yard ends. It wears a stripe.", apply: (r, n) => {
+    { key: "oldhands", line: "skeleton", at: 3, costs: DEEP, sums: [[6], [8], [10]], unit: "+{0}%", needs: ["masterwork"], name: "Old hands", text: "A machine that has wrecked 10 wagons does {0}% more damage until the yard ends. You can tell it by its stripe.", apply: (r, n) => {
       r.veteran += n / 100;
     } },
     {
@@ -757,9 +757,9 @@
       unit: "+{0}%",
       needs: ["masterwork"],
       name: "Five and no more",
-      text: "Every machine hits {0}% harder.",
-      but: "No more than {1} machines may stand.",
-      yet: "Each notch takes one away, down to 5.",
+      text: "Every machine does {0}% more damage.",
+      but: "You can have no more than {1} machines.",
+      yet: "Each step makes it one fewer, down to 5.",
       bars: ["bigcrew", "racks", "trade"],
       apply: (r, dmg, most) => {
         r.most = Number.isFinite(r.most) ? r.most + most : most;
@@ -768,21 +768,21 @@
         });
       }
     },
-    { key: "spares", line: "gang", at: 0, costs: [1], sums: [[25]], unit: "\u2212{0}%", name: "Spare parts", text: "The first of each machine costs {0}% less.", apply: (r) => {
+    { key: "spares", line: "gang", at: 0, costs: [1], sums: [[25]], unit: "\u2212{0}%", name: "Spare parts", text: "The first machine of each kind costs {0}% less.", apply: (r) => {
       everyKind(r, (k) => {
         k.first = 0.25;
       });
     } },
-    { key: "shoulder", line: "gang", at: 1, costs: SMALL, sums: [[2, 10], [2.5, 12.5], [3, 15]], unit: "+{1}%", needs: ["spares"], name: "Shoulder to shoulder", text: `Every machine works {0}% faster for each machine next to it: {1}% with five, and no more than that. ${NO_GAIN}`, apply: (r, n) => {
+    { key: "shoulder", line: "gang", at: 1, costs: SMALL, sums: [[2, 10], [2.5, 12.5], [3, 15]], unit: "+{1}%", needs: ["spares"], name: "Shoulder to shoulder", text: `Every machine works {0}% faster for each machine next to it, up to {1}% with five. ${NO_GAIN}`, apply: (r, n) => {
       r.elbow += n / 100;
     } },
-    { key: "daylabour", line: "gang", at: 1, costs: SMALL, sums: [[30], [40], [50]], unit: "\u2212{0}%", needs: ["spares"], name: "Day labour", text: "More machines of one kind get dearer {0}% slower.", apply: (r, n) => {
+    { key: "daylabour", line: "gang", at: 1, costs: SMALL, sums: [[30], [40], [50]], unit: "\u2212{0}%", needs: ["spares"], name: "Day labour", text: "Each extra machine of the same kind normally costs more. Now the price rises {0}% slower.", apply: (r, n) => {
       r.crowding -= n / 100;
     } },
-    { key: "rough", line: "gang", at: 2, costs: SMALL, sums: [[4], [5], [6]], unit: "+{0}%", needs: ["shoulder", "daylabour"], name: "Rough and ready", text: "Machines at marks 1 to 3 hit {0}% harder.", apply: (r, n) => {
+    { key: "rough", line: "gang", at: 2, costs: SMALL, sums: [[4], [5], [6]], unit: "+{0}%", needs: ["shoulder", "daylabour"], name: "Rough and ready", text: "Machines at levels 1 to 3 do {0}% more damage.", apply: (r, n) => {
       r.lowDmg += n / 100;
     } },
-    { key: "across", line: "gang", at: 3, costs: DEEP, sums: [[6], [8], [10]], unit: "+{0}%", needs: ["rough"], name: "Across the road", text: "Two machines straight across the rails from each other, with one square of rail between them, both hit {0}% harder.", apply: (r, n) => {
+    { key: "across", line: "gang", at: 3, costs: DEEP, sums: [[6], [8], [10]], unit: "+{0}%", needs: ["rough"], name: "Across the road", text: "Two machines that face each other across one square of rail both do {0}% more damage.", apply: (r, n) => {
       r.across += n / 100;
     } },
     {
@@ -795,7 +795,7 @@
       needs: ["rough"],
       name: "All hands",
       text: "Machines cost {0}% less to build.",
-      but: "Every mark costs {1}% more.",
+      but: "Every level costs {1}% more.",
       bars: ["smallcrew"],
       apply: (r, less, more) => {
         everyKind(r, (k) => {
@@ -804,16 +804,16 @@
         r.markCost += more / 100;
       }
     },
-    { key: "sandbags", line: "signals", at: 0, costs: [1], sums: [[1]], unit: "\u2212{0}", name: "Sandbags", text: "Each wagon let through costs the sheds {0} less.", apply: (r) => {
+    { key: "sandbags", line: "signals", at: 0, costs: [1], sums: [[1]], unit: "\u2212{0}", name: "Sandbags", text: "Each wagon that gets through does {0} less damage to the sheds.", apply: (r) => {
       r.padding += 1;
     } },
     { key: "sprags", line: "signals", at: 1, costs: SMALL, sums: [[0.2], [0.25], [0.3]], unit: "+{0}", needs: ["sandbags"], name: "Long arms", text: "Brakes reach {0} squares further.", apply: (r, n) => {
       r.kind.brake.reach += n;
     } },
-    { key: "nightshift", line: "signals", at: 1, costs: [2, 3], sums: [[2], [3]], unit: "+{0}", needs: ["sandbags"], name: "Night shift", text: "The sheds get {0} back after every cleared wave.", apply: (r, n) => {
+    { key: "nightshift", line: "signals", at: 1, costs: [2, 3], sums: [[2], [3]], unit: "+{0}", needs: ["sandbags"], name: "Night shift", text: "The sheds get {0} strength back after every cleared wave.", apply: (r, n) => {
       r.mend += n;
     } },
-    { key: "redlight", line: "signals", at: 2, costs: SMALL, sums: [[2], [3], [4]], unit: "{0} s", needs: ["sprags", "nightshift"], name: "Red light", text: "Once a wave, when a wagon comes close to the sheds, every wagon stands still. Seconds: {0}.", apply: (r, n) => {
+    { key: "redlight", line: "signals", at: 2, costs: SMALL, sums: [[2], [3], [4]], unit: "{0} s", needs: ["sprags", "nightshift"], name: "Red light", text: "Once in each wave, when a wagon comes close to the sheds, all wagons stop. They stand still for {0} seconds.", apply: (r, n) => {
       r.signal += n;
     } },
     {
@@ -826,7 +826,7 @@
       needs: ["redlight"],
       name: "Slow orders",
       text: "All wagons roll {0}% slower.",
-      but: "Machines hit {1}% softer.",
+      but: "Machines do {1}% less damage.",
       apply: (r, slower, softer) => {
         r.speed -= slower / 100;
         everyKind(r, (k) => {
@@ -834,22 +834,22 @@
         });
       }
     },
-    { key: "coupled", line: "couplings", at: 0, costs: [1], sums: [[12]], unit: "+{0}%", name: "Coupled up", text: `A machine with a different kind of machine next to it works {0}% faster. ${NO_GAIN}`, apply: (r, n) => {
+    { key: "coupled", line: "couplings", at: 0, costs: [1], sums: [[12]], unit: "+{0}%", name: "Coupled up", text: `A machine next to a machine of another kind works {0}% faster. ${NO_GAIN}`, apply: (r, n) => {
       r.coupled += n / 100;
     } },
-    { key: "sanded", line: "couplings", at: 1, costs: SMALL, sums: [[20], [30], [40]], unit: "+{0}%", needs: ["coupled"], name: "Sanded shoes", text: "Drag shoe next to a brake: its shoes hit a wagon held in that brake {0}% harder. A brake helps one drag shoe.", apply: (r, n) => {
+    { key: "sanded", line: "couplings", at: 1, costs: SMALL, sums: [[20], [30], [40]], unit: "+{0}%", needs: ["coupled"], name: "Sanded shoes", text: "Put a drag shoe next to a brake: it does {0}% more damage to a wagon held in that brake. Each brake helps one drag shoe.", apply: (r, n) => {
       r.sanded += n / 100;
     } },
-    { key: "hold", line: "couplings", at: 1, costs: SMALL, sums: [[20], [30], [40]], unit: "+{0}%", needs: ["coupled"], name: "Hold it there", text: "Crane next to a brake: it works {0}% faster while a wagon is held in that brake. A brake helps one crane.", apply: (r, n) => {
+    { key: "hold", line: "couplings", at: 1, costs: SMALL, sums: [[20], [30], [40]], unit: "+{0}%", needs: ["coupled"], name: "Hold it there", text: "Put a crane next to a brake: it works {0}% faster while that brake holds a wagon. Each brake helps one crane.", apply: (r, n) => {
       r.hold += n / 100;
     } },
-    { key: "weight", line: "couplings", at: 2, costs: SMALL, sums: [[20], [30], [40]], unit: "+{0}%", needs: ["coupled"], name: "Weight on the cap", text: "Crane next to rail caps: it hits {0}% harder on a wagon that a bang has touched in the last 2 seconds. Rail caps help one crane.", apply: (r, n) => {
+    { key: "weight", line: "couplings", at: 2, costs: SMALL, sums: [[20], [30], [40]], unit: "+{0}%", needs: ["coupled"], name: "Weight on the cap", text: "Put a crane next to rail caps: it does {0}% more damage to a wagon hit by a blast in the last 2 seconds. One set of rail caps helps one crane.", apply: (r, n) => {
       r.weight += n / 100;
     } },
-    { key: "capped", line: "couplings", at: 2, costs: SMALL, sums: [[25], [38], [50]], unit: "{0}%", needs: ["coupled"], name: "Capped shoes", text: "Drag shoe next to rail caps: every third shoe goes off with a bang, {0}% as strong as a cap. Rail caps help one drag shoe.", apply: (r, n) => {
+    { key: "capped", line: "couplings", at: 2, costs: SMALL, sums: [[25], [38], [50]], unit: "{0}%", needs: ["coupled"], name: "Capped shoes", text: "Put a drag shoe next to rail caps: every third shoe explodes, with {0}% of the damage of a cap. One set of rail caps helps one drag shoe.", apply: (r, n) => {
       r.capped += n / 100;
     } },
-    { key: "fullset", line: "couplings", at: 3, costs: DEEP, sums: [[0.5], [0.6], [0.8]], unit: "+{0}", needs: ["sanded", "hold", "weight", "capped"], ofThem: 2, name: "Full set", text: "One of each of the four machines on a block of two by two squares: all four reach {0} squares further.", apply: (r, n) => {
+    { key: "fullset", line: "couplings", at: 3, costs: DEEP, sums: [[0.5], [0.6], [0.8]], unit: "+{0}", needs: ["sanded", "hold", "weight", "capped"], ofThem: 2, name: "Full set", text: "Put one of each of the four machines in a block of two by two squares. All four reach {0} squares further.", apply: (r, n) => {
       r.fullSet += n;
     } }
   ].flatMap(notches);
@@ -873,11 +873,11 @@
   function lockedBy(thrown, key, tallies) {
     const lever = LEVERS[key];
     if (!met(lever, thrown)) {
-      if (lever.notch > 1) return "Throw the notch before it first.";
-      return lever.ofThem ? `Throw any two of ${wordsFor(lever.needs ?? [], "and")} first.` : `Throw ${wordsFor(lever.needs ?? [], "or")} first.`;
+      if (lever.notch > 1) return "Buy the step before it first.";
+      return lever.ofThem ? `Buy any two of ${wordsFor(lever.needs ?? [], "and")} first.` : `Buy ${wordsFor(lever.needs ?? [], "or")} first.`;
     }
     const ends = [...new Set(lever.but ? thrown.map((k) => LEVERS[k]).filter((l) => l.but && l.base !== lever.base).map((l) => l.base) : [])];
-    if (ends.length >= FRAME.ends) return `Only one line can be thrown to its end, and ${LEVERS[ends[0]].name} is.`;
+    if (ends.length >= FRAME.ends) return `You can buy the last lever of one line only, and you have ${LEVERS[ends[0]].name}.`;
     const left = tallies - spent(thrown);
     return lever.cost > left ? `Costs ${lever.cost}, you have ${left > 0 ? left : "none"}.` : null;
   }
@@ -1000,7 +1000,7 @@
     sheds: (n) => `${n} for the sheds`,
     seconds: (n) => `${n} s`
   };
-  var SECONDS = { sprags: "of braking", redlight: "at a stand", slow: "more on the rails" };
+  var SECONDS = { sprags: "of braking", redlight: "of standing still", slow: "more on the rails" };
   var NAME_EVERY = 1.6;
   var NAME_LIFE = 1.8;
   function credit(state2, key, n, at2) {
@@ -1066,7 +1066,7 @@
     if (built.length === 0) return "nothing was built";
     if (pair) {
       const [helped, helper] = PAIRS[pair];
-      return linksOf(state2).pairs[pair].size > 0 ? noHit : `no ${CALLED[helped]} stood beside ${helper === "brake" ? "a brake" : CALLED[helper]}`;
+      return linksOf(state2).pairs[pair].size > 0 ? noHit : `no ${CALLED[helped]} was next to ${helper === "brake" ? "a brake" : CALLED[helper]}`;
     }
     switch (key) {
       case "steam":
@@ -1075,15 +1075,15 @@
       case "swept":
       case "head":
         if (tally.early === 0) return "no wave was sent early";
-        return key === "swept" ? "the sheds were whole each time" : key === "latefare" ? "the waves were sent at once" : "nothing was hit in the hurry";
+        return key === "swept" ? "the sheds were whole each time" : key === "latefare" ? "the waves were sent at once" : "nothing was hit while it worked";
       case "whistle":
         return tally.early > 0 ? "a wagon got through before the second half was paid" : "no wave was sent early";
       case "tools":
-        return "no mark 2 was bought";
+        return "no level two was bought";
       case "oldiron":
-        return "no mark 4 was bought";
+        return "no level four was bought";
       case "masterwork":
-        return machines.some((m) => m.level === MAX_LEVEL) ? noHit : "no machine stood at mark 4";
+        return machines.some((m) => m.level === MAX_LEVEL) ? noHit : "no machine was at level four";
       case "oldhands":
         return `no machine wrecked more than ${VETERAN} wagons`;
       case "corner":
@@ -1091,13 +1091,13 @@
       case "shoulder":
         return near ? noHit : "no machine had another next to it";
       case "coupled":
-        return near ? "no two different machines that hit stood side by side" : "no machine had another next to it";
+        return near ? "no two machines of different kinds were side by side" : "no machine had another next to it";
       case "spares":
         return "it saved less than one brass";
       case "daylabour":
-        return rules.crowding === rules.without(key).crowding ? "your ticket Big crew already stops the rise" : "no second machine of a kind was built";
+        return rules.crowding === rules.without(key).crowding ? "your ticket Big crew already keeps the price the same" : "no second machine of a kind was built";
       case "across":
-        return linksOf(state2).across.size > 0 ? noHit : "no two machines stood straight across the rails";
+        return linksOf(state2).across.size > 0 ? noHit : "no two machines faced each other across the rails";
       case "sandbags":
         return "no wagon got through";
       case "sprags":
@@ -1107,7 +1107,7 @@
       case "redlight":
         return "no wagon came close to the sheds";
       case "fullset":
-        return linksOf(state2).full.size > 0 ? "nothing was hit that far out" : "no block of all four machines stood";
+        return linksOf(state2).full.size > 0 ? "nothing was hit that far out" : "no block had all four machines";
       default:
         return noHit;
     }
@@ -1210,7 +1210,7 @@
   }
 
   // src/state.ts
-  var OPENING = "Build on the ballast beside the rails. The first wave comes once a machine stands.";
+  var OPENING = "Build on a square beside the rails. The first wave comes when you have a machine.";
   function newGame(seed2, run = 0, carried2 = {}) {
     const rules = carried2.rules ?? PLAIN;
     return {
@@ -1285,7 +1285,7 @@
     const first = state2.built.includes(key) ? 1 : 1 - kind[key].first;
     return Math.round(base * (1 + CROWD[key] * crowding * standing2) * (1 + kind[key].cost) * first);
   }
-  var noRoom = (state2) => state2.machines.length >= state2.rules.most ? `No more than ${state2.rules.most} machines may stand on this shift. Scrap one first.` : null;
+  var noRoom = (state2) => state2.machines.length >= state2.rules.most ? `No more than ${state2.rules.most} machines in this shift. Scrap one first.` : null;
   var canEvolve = (m) => m.level === EVOLVE_AT - 1;
   function upgradeCostFor(m, rules = PLAIN) {
     if (m.level >= MAX_LEVEL || canEvolve(m)) return null;
@@ -1305,7 +1305,7 @@
     if (!m || !wordsOf(m).aims.includes(aim)) return false;
     m.aim = aim;
     state2.habits[m.spec ?? m.key] = aim;
-    state2.hint = `${wordsOf(m).name} goes for ${AIMS[aim].says}.`;
+    state2.hint = `${wordsOf(m).name} aims at ${AIMS[aim].says}.`;
     return true;
   }
   function mark(state2, kind, x, y, more = {}) {
@@ -1338,7 +1338,7 @@
     const p = cellCentre(cell.col, cell.row);
     mark(state2, "build", p.x, p.y);
     if (lampBearer(state2) === m) state2.hint = `${spec.name} in place, with the lamp. Build near it.`;
-    else state2.hint = level > 1 && !apprentice ? `${spec.name} in place, at mark 2 thanks to its foremen.` : `${spec.name} in place. Tap it to improve, aim or scrap it.`;
+    else state2.hint = level > 1 && !apprentice ? `${spec.name} in place, at level 2 thanks to its foremen.` : `${spec.name} in place. Tap it to improve, aim or scrap it.`;
     return true;
   }
   function upgrade(state2, id) {
@@ -1348,7 +1348,7 @@
     creditPrice(state2, ["tools", "oldiron"], cost, cellCentre(machine.cell.col, machine.cell.row), (s) => upgradeCostFor(machine, s.rules));
     pay(state2, machine, cost);
     const { name: name2 } = wordsOf(machine);
-    state2.hint = canEvolve(machine) ? `${name2} is at mark 2. Next it can become one of two things.` : `${name2} is at mark ${machine.level}.`;
+    state2.hint = canEvolve(machine) ? `${name2} is at level 2. Next it can become one of two things.` : `${name2} is at level ${machine.level}.`;
     return true;
   }
   function evolve(state2, id, spec) {
@@ -1455,8 +1455,8 @@
     state2.sinceOut = null;
     state2.emptyAt = null;
     state2.phase = "wave";
-    let said2 = `Wave ${state2.wave}: ${spawns.length} wagons on the incline.${bonus > 0 ? ` ${bonus - stake} brass for sending it early${stake > 0 ? `, ${stake} more if no wagon gets through before it is cleared` : ""}.` : ""}`;
-    if (rules.head > 0 && (state2.head > 0 || had > 0)) said2 += state2.head > 0 ? ` Head of steam: ${Math.round(rules.head * state2.head * 100)}% faster.` : " The head of steam is gone.";
+    let said2 = `Wave ${state2.wave}: ${spawns.length} wagons on the way.${bonus > 0 ? ` ${bonus - stake} brass for sending it early${stake > 0 ? `, ${stake} more if no wagon gets through before it is cleared` : ""}.` : ""}`;
+    if (rules.head > 0 && (state2.head > 0 || had > 0)) said2 += state2.head > 0 ? ` Head of steam: ${Math.round(rules.head * state2.head * 100)}% faster.` : " Head of steam starts again from zero.";
     news(state2, said2);
     return true;
   }
@@ -1557,14 +1557,14 @@
       letGo(state2);
       if (again) return;
       state2.inspecting = machine.id;
-      state2.hint = `${wordsOf(machine).name}, mark ${machine.level}. ${wordsOf(machine).brief}`;
+      state2.hint = `${wordsOf(machine).name}, level ${machine.level}. ${wordsOf(machine).brief}`;
       return;
     }
     state2.inspecting = null;
     if (fieldOf(state2.yard).canPlant(cell.col, cell.row)) return pickCell(state2, cell, wide, keep);
     state2.selected = null;
     state2.reading = null;
-    state2.hint = "You can build on the ballast squares beside the rails.";
+    state2.hint = "You can build on the squares beside the rails.";
   }
   var shown = (state2) => state2.placing ?? state2.reading;
   var readHint = (state2, key, cost, how = "Tap again to build.") => `${MACHINES[key].brief} ${state2.brass < cost ? `It costs ${cost}, you have ${state2.brass}.` : how}`;
@@ -1596,7 +1596,7 @@
       state2.selected = null;
       state2.reading = null;
       state2.placing = keep ? key : null;
-      if (keep) state2.hint = `${MACHINES[key].name} in place, and still in hand. Esc or right-click to stop.`;
+      if (keep) state2.hint = `${MACHINES[key].name} in place, and still in hand. Click to build another, Esc or right-click to stop.`;
       return;
     }
     state2.selected = cell;
@@ -3294,7 +3294,7 @@
       if (rules.veteran > 0 && m.wrecks === VETERAN) {
         const p = machinePoint(m);
         mark(state2, "build", p.x, p.y);
-        news(state2, `Old hands: this ${wordsOf(m).name.toLowerCase()} has wrecked ${VETERAN} wagons and hits harder until the yard ends.`);
+        news(state2, `Old hands: this ${wordsOf(m).name.toLowerCase()} has wrecked ${VETERAN} wagons and does more damage until the yard ends.`);
       }
     }
     teach(state2, w);
@@ -3302,7 +3302,7 @@
     pop(state2, at2, `+${brass}`, w.golden ? "#f2c14e" : "#f0e3a8");
     for (let i = 0; i < spec.carries; i += 1) roll(state2, "skate", w.wave, { route: w.route, dist: w.dist + 0.36 - i * 0.72 }, false);
     if (rules.chain > 0 && w.last === "bang") bang(state2, at2, { range: 0, rate: 0, dmg: w.maxHp * rules.chain, splash: CHAIN_REACH }, w.by, 0, true);
-    if (w.golden) news(state2, `A brass special wrecked: ${brass} brass.`);
+    if (w.golden) news(state2, `Brass skate wrecked: ${brass} brass.`);
   }
   function leak(state2, w) {
     if (state2.buffers > 0 && w.key !== "loco") {
@@ -3363,7 +3363,7 @@
     const { sheds } = fieldOf(state2.yard);
     credit(state2, "redlight", state2.rules.signal - state2.rules.without("redlight").signal, sheds);
     mark(state2, "halt", sheds.x, sheds.y);
-    news(state2, "Signals at red. Everything on the rails stands still.");
+    news(state2, "Red light: all wagons stand still.");
   }
   function tickWagons(state2, dt) {
     tickCompany(state2, dt);
@@ -3446,7 +3446,7 @@
     if (state2.condition > 0) return false;
     close(state2);
     const n = state2.tally.cleared;
-    state2.hint = `The sheds are full. ${n} ${n === 1 ? "wave" : "waves"} cleared.`;
+    state2.hint = `The sheds are lost. ${n} ${n === 1 ? "wave" : "waves"} cleared.`;
     return true;
   }
   function step(state2, dt) {
@@ -4011,16 +4011,16 @@
   }
   var TOLD2 = [
     ["damage", (s) => s.dmg ? String(Math.round(s.dmg)) : null],
-    ["wagons a throw", (s) => s.targets ? String(s.targets) : null],
-    ["share of strength", (s) => s.bite ? `${Math.round(s.bite * 100)}%` : null],
-    ["speed left", (s) => s.slow ? `${Math.round(s.slow * 100)}%` : null],
+    ["wagons at once", (s) => s.targets ? String(s.targets) : null],
+    ["share of its strength", (s) => s.bite ? `${Math.round(s.bite * 100)}%` : null],
+    ["slows to", (s) => s.slow ? `${Math.round(s.slow * 100)}%` : null],
     ["holds", (s) => s.hold ? `${s.hold} s` : null],
     ["caps waiting", (s) => s.lay ? String(s.lay) : null],
-    ["plate cracked", (s) => s.crack ? String(s.crack) : null],
-    ["strikes a minute", (s) => s.rate ? String(Math.round(s.rate * 60)) : null],
+    ["armour broken", (s) => s.crack ? String(s.crack) : null],
+    ["hits a minute", (s) => s.rate ? String(Math.round(s.rate * 60)) : null],
     ["reach", (s) => s.range.toFixed(1)]
   ];
-  var lampSay = (state2, m) => state2.rules.lamp === 0 ? "" : lampBearer(state2) === m ? "Carries the lamp" : lit(state2, m.cell) ? "" : m.key === "brake" && m.spec !== "clasp" ? "In the dark, but squeezes as hard" : "In the dark: a fifth slower";
+  var lampSay = (state2, m) => state2.rules.lamp === 0 ? "" : lampBearer(state2) === m ? "Carries the lamp" : lit(state2, m.cell) ? "" : m.key === "brake" && m.spec !== "clasp" ? "In the dark, but works as well" : "In the dark: 20% slower";
   function gains(from, to) {
     const said2 = TOLD2.flatMap(([name2, read]) => {
       const [a, b] = [read(from), read(to)];
@@ -4485,21 +4485,21 @@
     { name: "Day turn", rule: "", short: "" },
     {
       name: "Late turn",
-      rule: "The menders go home early: between two yards the sheds get back only a third of what they lost.",
-      short: "sheds only a third mended between yards"
+      rule: "Between two yards the sheds get back only a third of the strength they lost.",
+      short: "sheds get only a third back between yards"
     },
     {
       name: "Night turn",
-      rule: "Your first machine in a yard carries the lamp. More than two squares from it, machines work a fifth slower.",
-      short: "one lamp a yard, slow work out of its light",
+      rule: "Your first machine in a yard carries the lamp. Machines more than two squares from it work 20% slower.",
+      short: "machines far from the lamp are slower",
       apply: (r) => {
         r.lamp = 0.2;
       }
     },
     {
       name: "Frost turn",
-      rule: "The pay office is shut: a cleared wave pays only what your tickets add. Wrecks and sending early still pay.",
-      short: "the yard pays nothing for a cleared wave",
+      rule: "A cleared wave pays no brass, except what your tickets add. Wrecked wagons and sending early still pay.",
+      short: "no brass for a cleared wave",
       apply: (r) => {
         r.unpaid = true;
       }
@@ -4521,55 +4521,55 @@
     return (learned - RANK_AT[rank]) / (RANK_AT[rank + 1] - RANK_AT[rank]);
   }
   var LIST2 = [
-    { key: "quick", kind: "shoe", rank: 1, name: "Quick hands", text: "Drag shoes throw 20% faster.", apply: (r) => {
+    { key: "quick", kind: "shoe", rank: 1, name: "Quick hands", text: "Drag shoes work 20% faster.", apply: (r) => {
       r.kind.shoe.rate += 0.2;
     } },
-    { key: "iron", kind: "shoe", rank: 1, name: "Heavy iron", text: "Drag shoes hit 12% harder and go through 5 armour.", apply: (r) => {
+    { key: "iron", kind: "shoe", rank: 1, name: "Heavy iron", text: "Drag shoes do 12% more damage and ignore 5 armour.", apply: (r) => {
       r.kind.shoe.dmg += 0.12;
       r.pierce += 5;
     } },
-    { key: "tipper", kind: "shoe", rank: 3, name: "Tippers", text: "Every fourth shoe tips the wheel: 6% of the wagon\u2019s full strength, whatever its plate.", apply: (r) => {
+    { key: "tipper", kind: "shoe", rank: 3, name: "Tippers", text: "Every fourth shoe also takes 6% of the wagon\u2019s full strength, whatever its armour.", apply: (r) => {
       r.tip = 0.06;
     } },
-    { key: "armful", kind: "shoe", rank: 3, name: "An armful", text: "Every throw goes to one more wagon.", apply: (r) => {
+    { key: "armful", kind: "shoe", rank: 3, name: "An armful", text: "Drag shoes hit one more wagon each time.", apply: (r) => {
       r.kind.shoe.targets += 1;
     } },
     { key: "winch", kind: "crane", rank: 1, name: "Fast winch", text: "Cranes work 18% faster.", apply: (r) => {
       r.kind.crane.rate += 0.18;
     } },
-    { key: "steady", kind: "crane", rank: 1, name: "Steady hand", text: "Cranes reach 0.3 squares further and hit 10% harder.", apply: (r) => {
+    { key: "steady", kind: "crane", rank: 1, name: "Steady hand", text: "Cranes reach 0.3 squares further and do 10% more damage.", apply: (r) => {
       r.kind.crane.reach += 0.3;
       r.kind.crane.dmg += 0.1;
     } },
-    { key: "follow", kind: "crane", rank: 3, name: "Follow through", text: "A crane that wrecks its wagon may strike again at once.", apply: (r) => {
+    { key: "follow", kind: "crane", rank: 3, name: "Follow through", text: "A crane that wrecks a wagon can hit again at once.", apply: (r) => {
       r.follow = true;
     } },
     { key: "breakers", kind: "crane", rank: 3, name: "Breakers\u2019 yard", text: "Wagons wrecked by a crane pay 60% more brass.", apply: (r) => {
       r.salvage += 0.6;
     } },
-    { key: "squeeze", kind: "brake", rank: 1, name: "Hard squeeze", text: "Brakes slow wagons further, by a tenth of their speed.", apply: (r) => {
+    { key: "squeeze", kind: "brake", rank: 1, name: "Hard squeeze", text: "Brakes slow wagons a little more.", apply: (r) => {
       r.squeeze -= 0.07;
     } },
-    { key: "warm", kind: "brake", rank: 1, name: "Warm blocks", text: "Brakes wear wagons down: 4 damage a second for each mark, more in later waves.", apply: (r) => {
+    { key: "warm", kind: "brake", rank: 1, name: "Warm blocks", text: "Brakes also damage the wagons they slow: 4 a second for each level of the brake. The damage grows in later waves.", apply: (r) => {
       r.grind += 4;
     } },
     { key: "dragging", kind: "brake", rank: 3, name: "Dragging brakes", text: "Wagons stay slow for 1.5 seconds after they leave the brakes.", apply: (r) => {
       r.drag = 1.5;
     } },
-    { key: "vice", kind: "brake", rank: 3, name: "The vice", text: "Brakes grip engines in full, and make every wagon in them take 12% more damage.", apply: (r) => {
+    { key: "vice", kind: "brake", rank: 3, name: "The vice", text: "Brakes slow engines as much as other wagons. Every wagon in a brake takes 12% more damage.", apply: (r) => {
       r.vice = true;
       r.squeal += 0.12;
     } },
-    { key: "wide", kind: "caps", rank: 1, name: "Wide powder", text: "Bangs are 18% wider.", apply: (r) => {
+    { key: "wide", kind: "caps", rank: 1, name: "Wide powder", text: "Blasts are 18% wider.", apply: (r) => {
       r.kind.caps.splash += 0.18;
     } },
     { key: "short", kind: "caps", rank: 1, name: "Short fuse", text: "Caps are laid 18% faster.", apply: (r) => {
       r.kind.caps.rate += 0.18;
     } },
-    { key: "even", kind: "caps", rank: 3, name: "Even bang", text: "A bang hits every wagon in it as hard as the one it went off under.", apply: (r) => {
+    { key: "even", kind: "caps", rank: 3, name: "Even bang", text: "A blast does full damage to every wagon it reaches, not only to the one on top of it.", apply: (r) => {
       r.spread = 1;
     } },
-    { key: "smoke", kind: "caps", rank: 3, name: "Powder smoke", text: "A bang slows every wagon in it for 1.2 seconds.", apply: (r) => {
+    { key: "smoke", kind: "caps", rank: 3, name: "Powder smoke", text: "A blast slows every wagon it hits for 1.2 seconds.", apply: (r) => {
       r.smoke = 1.2;
     } }
   ];
@@ -4585,7 +4585,7 @@
       class: 2,
       kind: "shoe",
       pairs: ["hotbox", "fourth", "rust", "shortline"],
-      text: "Every shoe skips on to one more wagon close by, with 60% of its strength.",
+      text: "Every shoe skips on to one more wagon close by, with 60% of its damage.",
       apply: (r) => {
         r.skip = 0.6;
       }
@@ -4596,7 +4596,7 @@
       class: 2,
       kind: "shoe",
       pairs: ["flashpoint", "skip", "shortline"],
-      text: "Shoes leave the axles hot: 50% of each blow again as heat, which plate does not stop.",
+      text: "Shoes also burn the wagon: 50% of the damage of each hit again, as heat. Armour does not stop heat.",
       apply: (r) => {
         r.heat += 0.5;
       }
@@ -4607,7 +4607,7 @@
       class: 3,
       kind: "shoe",
       pairs: ["bulk", "bigcrew", "trade"],
-      text: "A drag shoe throws 22% faster for each drag shoe standing next to it.",
+      text: "A drag shoe works 22% faster for each other drag shoe right next to it.",
       apply: (r) => {
         r.rack += 0.22;
       }
@@ -4618,7 +4618,7 @@
       class: 3,
       kind: "shoe",
       pairs: ["hotbox", "skip", "rust"],
-      text: "Drag shoes throw 50% faster.",
+      text: "Drag shoes work 50% faster.",
       but: "Their reach is 0.3 squares shorter.",
       apply: (r) => {
         r.kind.shoe.rate += 0.5;
@@ -4631,7 +4631,7 @@
       class: 2,
       kind: "shoe",
       pairs: ["jam", "skip", "shortline"],
-      text: "Every fourth shoe jams the wheel and stops the wagon for a second. Three times a wagon.",
+      text: "Every fourth shoe jams a wheel and stops the wagon for a second. This works three times on each wagon.",
       apply: (r) => {
         r.chock = 1;
       }
@@ -4642,7 +4642,7 @@
       class: 3,
       kind: "shoe",
       pairs: ["racks", "trade", "bigcrew"],
-      text: "Drag shoes cost half to build, and reach 0.15 squares further.",
+      text: "Drag shoes cost half as much to build, and reach 0.15 squares further.",
       apply: (r) => {
         r.kind.shoe.cost -= 0.5;
         r.kind.shoe.reach += 0.15;
@@ -4655,7 +4655,7 @@
       class: 2,
       kind: "crane",
       pairs: ["jam", "finish", "secondhook"],
-      text: "A crane\u2019s load also hits the wagons beside the one under it, for half.",
+      text: "When a crane drops its load, the wagons beside the target are hit too, for half the damage.",
       apply: (r) => {
         r.swing += 0.5;
       }
@@ -4666,8 +4666,8 @@
       class: 3,
       kind: "crane",
       pairs: ["finish", "opening"],
-      text: "Cranes hit 55% harder.",
-      but: "They are 15% slower.",
+      text: "Cranes do 55% more damage.",
+      but: "They work 15% slower.",
       apply: (r) => {
         r.kind.crane.dmg += 0.55;
         r.kind.crane.rate -= 0.15;
@@ -4679,7 +4679,7 @@
       class: 2,
       kind: "crane",
       pairs: ["jam", "secondhook", "packed"],
-      text: "Every crane\u2019s blow drags the wagon 0.7 squares back up the line.",
+      text: "Every hit from a crane drags the wagon back 0.7 squares.",
       apply: (r) => {
         r.haulBack += 0.7;
       }
@@ -4690,7 +4690,7 @@
       class: 1,
       kind: "crane",
       pairs: ["swing", "secondhook", "hotbox"],
-      text: "A wagon left under 25% by a crane is wrecked outright, and pays half as much again. Not engines.",
+      text: "A crane hit that leaves a wagon under 25% strength wrecks it, for 50% more brass. Not engines.",
       apply: (r) => {
         r.finish = 0.25;
       }
@@ -4714,8 +4714,8 @@
       class: 1,
       kind: "crane",
       pairs: ["swing", "finish", "dragback"],
-      text: "Every crane strikes two wagons at once.",
-      but: "Cranes are 35% slower.",
+      text: "Every crane hits two wagons at once.",
+      but: "Cranes work 35% slower.",
       apply: (r) => {
         r.kind.crane.targets += 1;
         r.kind.crane.rate -= 0.35;
@@ -4728,7 +4728,7 @@
       class: 3,
       kind: "brake",
       pairs: ["stacked", "longbeams", "drysand"],
-      text: "Brakes wear wagons down as they squeeze: 5 damage a second for each mark, more in later waves.",
+      text: "Brakes also damage the wagons they slow: 5 a second for each level of the brake. It grows in later waves.",
       apply: (r) => {
         r.grind += 5;
       }
@@ -4739,7 +4739,7 @@
       class: 2,
       kind: "brake",
       pairs: ["longbeams", "packed", "drysand"],
-      text: "A wagon in the brakes takes 30% more damage from everything.",
+      text: "A wagon held in a brake takes 30% more damage from everything.",
       apply: (r) => {
         r.squeal += 0.3;
       }
@@ -4750,7 +4750,7 @@
       class: 2,
       kind: "brake",
       pairs: ["grinding", "longbeams", "squeal"],
-      text: "Brakes that cover the same rail add up, instead of only the hardest one counting. All squeeze a little harder.",
+      text: "Every brake slows wagons a little more. Now two brakes on the same rail slow a wagon more than one.",
       apply: (r) => {
         r.stack = true;
         r.squeeze -= 0.05;
@@ -4762,7 +4762,7 @@
       class: 1,
       kind: "brake",
       pairs: ["jam", "squeal", "stacked"],
-      text: "Every 4 seconds each brake stops one wagon dead for a second. Each wagon once a brake.",
+      text: "Every 4 seconds, each brake stops one wagon completely for a second. A brake can do this once to each wagon.",
       apply: (r) => {
         r.bell = 4;
       }
@@ -4786,7 +4786,7 @@
       class: 3,
       kind: "brake",
       pairs: ["squeal", "flashpoint", "grinding"],
-      text: "Brakes grip oily wheels, and an oil tank in the brakes catches fire.",
+      text: "Oil no longer makes your brakes slip. An oil tank held in a brake catches fire.",
       apply: (r) => {
         r.grip = 1;
         r.oilFire = true;
@@ -4800,7 +4800,7 @@
       class: 1,
       kind: "caps",
       pairs: ["shove", "jam", "loose", "flashpoint"],
-      text: "A wagon wrecked by a bang goes off itself, for 40% of its full strength.",
+      text: "A wagon wrecked by a blast explodes too, with 40% of its full strength as damage.",
       apply: (r) => {
         r.chain = 0.4;
       }
@@ -4811,7 +4811,7 @@
       class: 2,
       kind: "caps",
       pairs: ["loose", "chain", "packed"],
-      text: "Every bang goes off again half a second later, for 45%.",
+      text: "Every blast goes off again half a second later, for 45% of the damage.",
       apply: (r) => {
         r.echo = 0.45;
       }
@@ -4823,7 +4823,7 @@
       kind: "caps",
       pairs: ["packed", "opening"],
       not: ["loose"],
-      text: "Bangs do 60% more damage.",
+      text: "Blasts do 60% more damage.",
       but: "They are 25% narrower.",
       apply: (r) => {
         r.kind.caps.dmg += 0.6;
@@ -4837,7 +4837,7 @@
       kind: "caps",
       pairs: ["chain", "echo", "jam"],
       not: ["shaped"],
-      text: "Bangs are 45% wider.",
+      text: "Blasts are 45% wider.",
       apply: (r) => {
         r.kind.caps.splash += 0.45;
       }
@@ -4848,7 +4848,7 @@
       class: 2,
       kind: "caps",
       pairs: ["chain", "jam", "packed"],
-      text: "A bang shoves every wagon in it 0.6 squares back up the line.",
+      text: "A blast pushes every wagon it hits back 0.6 squares.",
       apply: (r) => {
         r.shove = 0.6;
       }
@@ -4860,7 +4860,7 @@
       kind: null,
       pairs: ["hotbox", "drysand", "chain"],
       needs: ["hotbox", "drysand"],
-      text: "Any blow on a hot wagon sets its heat off as a bang, and that can set off the next.",
+      text: "Hit a burning wagon, and its heat goes off as a blast. That blast can set off the next burning wagon.",
       apply: (r) => {
         r.flash = true;
         r.heat += 0.15;
@@ -4872,7 +4872,7 @@
       class: 2,
       kind: "caps",
       pairs: ["squeal", "longbeams", "shaped"],
-      text: "Bangs do 70% more to a wagon in the brakes.",
+      text: "Blasts do 70% more damage to a wagon held in a brake.",
       apply: (r) => {
         r.packed = 0.7;
       }
@@ -4884,7 +4884,7 @@
       class: 2,
       kind: null,
       pairs: ["bell", "fourth", "shove", "swing"],
-      text: "A wagon pressed against another takes 35% more damage.",
+      text: "A wagon pressed against another wagon takes 35% more damage.",
       apply: (r) => {
         r.jam += 0.35;
       }
@@ -4895,7 +4895,7 @@
       class: 3,
       kind: null,
       pairs: ["deadweight", "shaped", "echo"],
-      text: "The first blow on a wagon nothing has touched yet does 90% more.",
+      text: "The first hit on a wagon that is still whole does 90% more damage.",
       apply: (r) => {
         r.opening += 0.9;
       }
@@ -4917,7 +4917,7 @@
       class: 3,
       kind: null,
       pairs: ["skip", "shortline", "echo"],
-      text: "Every blow takes 2 off a wagon\u2019s armour for good, and all do 6% more.",
+      text: "Every hit takes 2 off a wagon\u2019s armour for good. All machines do 6% more damage.",
       apply: (r) => {
         r.rust += 2;
         everyKind(r, (k) => {
@@ -4932,7 +4932,7 @@
       kind: null,
       pairs: ["longjib", "deadweight", "apprentice"],
       not: ["bigcrew", "mixed"],
-      text: "While no more than 6 machines stand, every one hits 40% harder.",
+      text: "While you have no more than 6 machines, every one does 40% more damage.",
       apply: (r) => {
         r.small = 0.4;
         r.smallMax = 6;
@@ -4945,8 +4945,8 @@
       kind: null,
       pairs: ["racks", "bulk", "trade", "elbow"],
       not: ["smallcrew"],
-      text: "Machines no longer get dearer the more you have of a kind.",
-      but: "All marks cost 10% more.",
+      text: "Normally each extra machine of the same kind costs more. Now the price stays the same.",
+      but: "Every level costs 10% more.",
       apply: (r) => {
         r.crowding = 0;
         r.markCost += 0.1;
@@ -4958,7 +4958,7 @@
       class: 3,
       kind: null,
       pairs: ["racks", "bigcrew"],
-      text: "Every machine works 6% faster for each machine next to it, five at most. Brakes that only slow gain nothing.",
+      text: "Machines work 6% faster for each machine right next to them, five at most. Brakes that only slow gain nothing.",
       apply: (r) => {
         r.elbow += 0.06;
       }
@@ -4970,7 +4970,7 @@
       kind: null,
       pairs: ["elbow", "squeal"],
       not: ["trade", "smallcrew"],
-      text: "While all four kinds of machine stand, every one works 22% faster. Brakes that only slow gain nothing.",
+      text: "With all four kinds of machine in the yard, every one works 22% faster. Brakes that only slow gain nothing.",
       apply: (r) => {
         r.mixed = 0.22;
       }
@@ -4982,8 +4982,8 @@
       kind: null,
       pairs: ["bulk", "racks", "bigcrew"],
       not: ["mixed"],
-      text: "Your commonest kind hits 10% harder for each of them standing.",
-      but: "All other kinds hit 15% softer.",
+      text: "Your most common kind of machine does 10% more damage for each one you have.",
+      but: "All other kinds do 15% less.",
       apply: (r) => {
         r.trade = 0.1;
       }
@@ -4994,8 +4994,8 @@
       class: 2,
       kind: null,
       pairs: ["smallcrew", "advance"],
-      text: "Every machine is built at mark 2, and for less: a drag shoe costs 37 instead of 45.",
-      but: "You can no longer start with one at mark 1, for 25.",
+      text: "Machines are built at level 2, for less: a drag shoe costs 37 instead of 45.",
+      but: "You cannot build at level 1, for 25.",
       apply: (r) => {
         r.apprentice = true;
       }
@@ -5020,7 +5020,7 @@
       class: 3,
       kind: null,
       pairs: ["advance", "apprentice"],
-      text: "Scrapping pays back everything, and each cleared wave 8 brass more.",
+      text: "When you scrap a machine you get all its brass back. Each cleared wave pays 8 brass more.",
       apply: (r) => {
         r.refund = 1;
         r.wavePay += 8;
@@ -5032,7 +5032,7 @@
       class: 3,
       kind: null,
       pairs: ["strongbox", "fitters"],
-      text: "Sending a wave early pays twice as much, and the clock to each wave runs 15 seconds longer.",
+      text: "Sending a wave early pays twice as much. The countdown and the bonus last 15 seconds longer.",
       apply: (r) => {
         r.early += 1;
         r.earlySeconds += 15;
@@ -5044,7 +5044,7 @@
       class: 2,
       kind: null,
       pairs: ["overtime", "dealer"],
-      text: "Each cleared wave pays 15% of the brass in your hand, 60 at most, and 6 besides.",
+      text: "Each cleared wave pays you 15% of the brass you have, 60 at most, plus 6 more.",
       apply: (r) => {
         r.interest = 0.15;
         r.interestMax = 60;
@@ -5057,8 +5057,8 @@
       class: 3,
       kind: null,
       pairs: ["apprentice", "dealer", "fitters"],
-      text: "Start every yard with 90 more brass.",
-      but: "The sheds start 15 short.",
+      text: "You start every yard with 90 more brass.",
+      but: "The sheds start with 15 less strength.",
       apply: (r) => {
         r.brass += 90;
         r.sheds -= 15;
@@ -5070,7 +5070,7 @@
       class: 3,
       kind: null,
       pairs: ["advance", "overtime"],
-      text: "The sheds get 8 back after every cleared wave.",
+      text: "The sheds get 8 strength back after every cleared wave.",
       apply: (r) => {
         r.mend += 8;
       }
@@ -5081,7 +5081,7 @@
       class: 2,
       kind: null,
       pairs: ["advance", "overtime"],
-      text: "The first two wagons to reach the sheds each wave are wrecked there and cost nothing. Not engines.",
+      text: "In each wave, the first two wagons to reach the sheds are wrecked and do no harm. Engines still get through.",
       apply: (r) => {
         r.buffers += 2;
       }
@@ -5092,7 +5092,7 @@
       class: 3,
       kind: null,
       pairs: ["strongbox", "dealer"],
-      text: "A brass skate comes with every other wave, not every fifth.",
+      text: "The brass skate, a wagon that pays well, comes in every second wave instead of every fifth.",
       apply: (r) => {
         r.goldenEvery = 2;
       }
@@ -5120,7 +5120,7 @@
     const { engines, waves } = LEGS[leg];
     if (engines === 0) return "";
     const crane = engineStrength(leg, yard2) < DERAIL_FROM;
-    const best2 = full ? `Best: ${crane ? "a Yard crane, or one" : "a Drag shoe raised to Derail, or a Yard crane"} raised to a Drop ball.` : `A ${crane ? "Yard crane" : "Derail"} or Drop ball works best.`;
+    const best2 = full ? `Best: ${crane ? "a Yard crane, or one" : "a Drag shoe upgraded to Derail, or a Yard crane"} upgraded to a Drop ball.` : `A ${crane ? "Yard crane" : "Derail"} or Drop ball works best.`;
     return ` Wave ${waves} has ${engines === 1 ? "an engine" : "two engines"}. ${best2}`;
   }
   var CLEAN = 90;
@@ -5235,7 +5235,7 @@
   function heldBack(shift2, thrown, key, tallies) {
     const why = lockedBy(thrown, key, tallies);
     const clash = shift2?.picks.find((p) => LEVERS[key].bars?.includes(p));
-    return why ?? (clash ? `Your ticket ${UPGRADES[clash].name} leaves no room for it on this shift.` : null);
+    return why ?? (clash ? `Your ticket ${UPGRADES[clash].name} does not go with it, so you cannot buy it in this shift.` : null);
   }
   var joined = (shift2, frame2) => LEVER_ORDER.reduce((have, k) => !frame2.includes(k) || have.includes(k) || heldBack(shift2, have, k, Infinity) ? have : [...have, k], shift2.levers);
   function bring(shift2, frame2) {
@@ -5458,8 +5458,8 @@
     );
     b.type = "button";
     b.dataset.key = l.key;
-    const how = state2 === "free" ? "can be thrown" : state2 === "short" ? "not enough tallies yet" : state2 === "locked" ? "locked" : "thrown";
-    b.setAttribute("aria-label", `${l.name}, ${all.length > 1 && n > 0 ? `${n} of ${all.length} notches thrown${n < all.length ? `, the next ${how}` : ""}` : how}${n < all.length ? `, costs ${next2.cost}` : ""}`);
+    const how = state2 === "free" ? "can be bought" : state2 === "short" ? "not enough tokens yet" : state2 === "locked" ? "locked" : "bought";
+    b.setAttribute("aria-label", `${l.name}, ${all.length > 1 && n > 0 ? `${n} of ${all.length} steps bought${n < all.length ? `, the next ${how}` : ""}` : how}${n < all.length ? `, costs ${next2.cost}` : ""}`);
     return b;
   }
   var pips = (n, of) => node("span", "pips", "", ...Array.from({ length: of }, (_, i) => node("i", i < n ? "is-on" : "")));
@@ -5504,12 +5504,12 @@
     const { levers, purse: purse2, tallies } = page;
     const free = inHand(page);
     const got = paid2 ? paid2.held + paid2.lost + paid2.win : 0;
-    const parts = paid2 ? [paid2.held && `${paid2.held} for holding the yard`, paid2.lost && `${paid2.lost} for the waves you cleared`, paid2.win && `${paid2.win} for your first win on this turn`].filter(Boolean) : [];
+    const parts = paid2 ? [paid2.held && `${paid2.held} for holding the yard`, paid2.lost && `${paid2.lost} for the waves you cleared`, paid2.win && `${paid2.win} for your first win at this difficulty`].filter(Boolean) : [];
     const full = tallies >= FRAME.yards;
     const short = levers.length === 0 ? null : saveFor(page);
     const list = suggested(page, short ? 2 : 3);
-    const why = got > 0 ? `${parts.join(", ")}.` : paid2 ? full ? "Yards have paid all the tallies they can." : `Clear ${PAYS.lostAfter} waves in a yard and it pays a tally, held or not.` : "";
-    const say2 = levers.length === 0 && free > 0 ? "Tallies buy levers, and a lever is yours for every shift after this one." : free > 0 ? "" : purse2 > 0 ? "All your tallies are spent." : "";
+    const why = got > 0 ? `${parts.join(", ")}.` : paid2 ? full ? "You have earned all the tokens there are." : `Clear ${PAYS.lostAfter} waves in a yard and it pays a token, even if you lose.` : "";
+    const say2 = levers.length === 0 && free > 0 ? "Tokens buy levers. A lever helps you in every shift from then on." : free > 0 ? "" : purse2 > 0 ? "All your tokens are spent." : "";
     const all = node("button", `act paid__all${list.length > 0 ? " has-free" : ""}`, "All levers");
     all.type = "button";
     all.addEventListener("click", () => open2());
@@ -5519,7 +5519,7 @@
       "div",
       "paid__head",
       "",
-      node("p", "paid__got", "", node("b", "paid__sum", got > 0 ? `+${plural(got, "tally")}` : `${plural(free, "tally")} to spend`), ...free > 0 ? [node("span", "paid__have", "", discs(free), ...got > 0 ? [`${free} to spend`] : [])] : []),
+      node("p", "paid__got", "", node("b", "paid__sum", got > 0 ? `+${plural(got, "token")}` : `${plural(free, "token")} to spend`), ...free > 0 ? [node("span", "paid__have", "", discs(free), ...got > 0 ? [`${free} to spend`] : [])] : []),
       all,
       ...words2 ? [node("p", "paid__why", words2)] : []
     );
@@ -5538,7 +5538,7 @@
   var purseSay = ({ levers, purse: purse2, going }) => {
     const free = purse2 - spent(levers);
     const can = suggested({ levers, purse: purse2, tallies: 0, going }).length > 0;
-    return { free: can, text: can ? `${plural(free, "tally")} to spend` : levers.length > 0 ? `${WHOLE.filter((l) => levers.includes(l.key)).length} thrown` : "Grows after every yard you hold" };
+    return { free: can, text: can ? `${plural(free, "token")} to spend` : levers.length > 0 ? `${WHOLE.filter((l) => levers.includes(l.key)).length} bought` : "Grows after every yard you hold" };
   };
   var looking = "whistle";
   var line2 = "express";
@@ -5548,9 +5548,9 @@
   }
   function noteFor(page) {
     const { levers, purse: purse2, tallies, going } = page;
-    if (purse2 === 0) return "Hold a yard to earn your first tallies.";
+    if (purse2 === 0) return "Hold a yard to earn your first tokens.";
     const free = inHand(page);
-    const pay2 = tallies >= FRAME.yards ? going ? "Yards pay no more." : "Yards pay no more, but you can move levers." : `Every yard held pays ${PAYS.held}.`;
+    const pay2 = tallies >= FRAME.yards ? going ? "Yards pay no more." : "Yards pay no more, but you can swap levers." : `Every yard held pays ${PAYS.held}.`;
     return `${free > 0 ? `${free} to spend.` : levers.length > 0 ? "All spent." : ""} ${pay2}`.trim();
   }
   var SIGN = {
@@ -5624,11 +5624,11 @@
       const sum = node("span", "frame__sum", "", ...top && top !== l ? [node("s", "", top.sum), shape("frame__to", "M3 12h16", "M13 6l6 6-6 6")] : [], l.sum);
       words2.replaceChildren(
         node("span", "frame__name", "", node("b", "", l.name), ...all.length > 1 ? [pips(all.filter((o) => levers.includes(o.key)).length, all.length)] : [], sum),
-        node("span", "frame__text", "", ...top && top !== l ? [node("i", "", "Next notch: ")] : [], l.text)
+        node("span", "frame__text", "", ...top && top !== l ? [node("i", "", "Next step: ")] : [], l.text)
       );
       if (l.but) words2.append(node("span", "frame__but", "", node("i", "", "But"), ` ${l.but}`));
-      if (l.bars) words2.append(node("span", "frame__lock", `Not dealt beside it: ${l.bars.map((k) => UPGRADES[k].name).join(", ")}.`));
-      if (l.base === "daylabour" && going?.picks.includes("bigcrew")) words2.append(node("span", "frame__lock", `Your ticket ${UPGRADES.bigcrew.name} already stops the rise on this shift.`));
+      if (l.bars) words2.append(node("span", "frame__lock", `While you have it, these tickets cannot come up: ${l.bars.map((k) => UPGRADES[k].name).join(", ")}.`));
+      if (l.base === "daylabour" && going?.picks.includes("bigcrew")) words2.append(node("span", "frame__lock", `Your ticket ${UPGRADES.bigcrew.name} already keeps the price the same in this shift.`));
       if (lock) words2.append(node("span", "frame__lock", lock));
       else if (!on && going) words2.append(node("span", "frame__lock", joined(going, [...levers, l.key]).includes(l.key) ? "It works from the next yard." : "This shift has other levers, so it works from the next shift."));
       const back = el("#frame-back");
@@ -5636,13 +5636,13 @@
       if (top) {
         const after = putBack(levers, top.key);
         const along = [...new Set(levers.filter((k) => k !== top.key && !after.includes(k)).map((k) => LEVERS[k].name))];
-        if (!back.hidden && along.length > 0) words2.append(node("span", "frame__lock", `Put back, it takes ${along.length > 1 ? `${along.slice(0, -1).join(", ")} and ` : ""}${along[along.length - 1]} with it.`));
-        back.textContent = "Put back";
-        back.setAttribute("aria-label", all.length > 1 ? "Put a notch back" : "Put it back");
+        if (!back.hidden && along.length > 0) words2.append(node("span", "frame__lock", `A refund takes ${along.length > 1 ? `${along.slice(0, -1).join(", ")} and ` : ""}${along[along.length - 1]} with it.`));
+        back.textContent = "Refund";
+        back.setAttribute("aria-label", all.length > 1 ? "Refund one step" : "Refund this lever");
         back.onclick = () => change.back(after);
       }
       const button = el("#frame-throw");
-      button.textContent = on ? "Thrown" : `Throw \xB7 ${plural(l.cost, "tally")}`;
+      button.textContent = on ? "Bought" : `Buy \xB7 ${plural(l.cost, "token")}`;
       button.disabled = on || lock !== null;
       button.onclick = add;
     };
@@ -5658,7 +5658,7 @@
       const chip = node("button", `chip${can ? " has-free" : ""}`, "", shape("chip__sign", ...SIGN[l.key]), pips(n, whole2.length));
       chip.type = "button";
       chip.dataset.line = l.key;
-      chip.setAttribute("aria-label", `${l.name}, ${n} of ${whole2.length} thrown${can ? ", something to throw" : ""}`);
+      chip.setAttribute("aria-label", `${l.name}, ${n} of ${whole2.length} bought${can ? ", something to buy" : ""}`);
       chip.addEventListener("click", () => look((whole2.find((o) => stateOf(o) === "free") ?? whole2[0]).key));
       chips.push(chip);
       return chip;
@@ -5800,15 +5800,15 @@
     const last = YARDS[shift2.order[shift2.leg - 1]];
     picked = null;
     el("#between-title").textContent = `Yard ${shift2.leg} is held`;
-    const mended = !behind2 || behind2.sheds >= behind2.full ? "" : hard ? ` A third of what they lost is mended: ${shedsAt(shift2)} for the next one.` : shedsAt(shift2) >= SHED_CONDITION ? " They are whole again in the next one." : ` They are mended to ${shedsAt(shift2)} for the next one.`;
+    const mended = !behind2 || behind2.sheds >= behind2.full ? "" : hard ? ` They get back a third of what they lost, and start the next yard at ${shedsAt(shift2)}.` : shedsAt(shift2) >= SHED_CONDITION ? " They are whole again in the next one." : ` They are repaired to ${shedsAt(shift2)} for the next one.`;
     el("#between-note").textContent = !behind2 ? "" : `${last.name}, with ${behind2.sheds >= behind2.full ? "the sheds untouched" : `the sheds at ${behind2.sheds} of ${behind2.full}`}.${mended}`;
     el("#between-line").replaceChildren(lineMap(shift2));
     const more = promotions(shift2).length;
-    el("#between-ask").textContent = promotion ? `Your ${CREW[promotion.kind].toLowerCase()} crew are ${RANKS[promotion.rank].toLowerCase()} now` : "Take one ticket for the rest of the shift";
+    el("#between-ask").textContent = promotion ? `Your ${CREW[promotion.kind].toLowerCase()} crew are ${RANKS[promotion.rank].toLowerCase()} now` : "Choose one ticket for the rest of the shift";
     const aside = document.createElement("span");
     aside.className = "between__idea";
     aside.textContent = promotion ? "" : ` ${next2.idea}`;
-    el("#between-step").replaceChildren(promotion ? `Choose what they are known for${more > 1 ? `. ${more - 1} more to come` : ""}` : `Next: ${next2.name}.${engineWord(shift2.leg, shift2.order[shift2.leg])}${hard ? ` Sheds start at ${shedsAt(shift2)}.` : ""}`, aside);
+    el("#between-step").replaceChildren(promotion ? `Choose what they are good at${more > 1 ? `. ${more - 1} more to come` : ""}` : `Next: ${next2.name}.${engineWord(shift2.leg, shift2.order[shift2.leg])}${hard ? ` Sheds start at ${shedsAt(shift2)}.` : ""}`, aside);
     const list = promotion ? promotion.options.map((h) => habitTicket(promotion, h.key)) : shift2.offer.map((k) => upgradeTicket(shift2, k));
     const take2 = el("#between-take");
     const reroll2 = el("#between-reroll");
@@ -5858,7 +5858,7 @@
     };
     reroll2.hidden = Boolean(promotion);
     reroll2.disabled = shift2.rerolls === 0;
-    reroll2.textContent = shift2.rerolls === 0 ? "No more deals" : shift2.rerolls > 1 ? `Deal again \xB7 ${shift2.rerolls}` : "Deal again, once";
+    reroll2.textContent = shift2.rerolls === 0 ? "No more swaps" : shift2.rerolls > 1 ? `Swap tickets \xB7 ${shift2.rerolls}` : "Swap tickets, once";
     reroll2.onclick = on.reroll;
     take2.onclick = go;
     paint2();
@@ -5888,7 +5888,7 @@
       list.append(item);
     }
     const both = document.createDocumentFragment();
-    both.append(list, node("p", "crews__how", "Crews learn from the wagons their machines help to wreck. They go from hands to fitters, foremen and masters: the small bars on a machine's card, one for each step. As fitters and as masters you choose what they are known for. Once they are foremen, the first machine of their kind in each new yard is built at mark 2."));
+    both.append(list, node("p", "crews__how", "Each kind of machine has a crew, and the crew learns from the wagons it helps to wreck. It has four ranks: hands, fitters, foremen and masters. The small bars on a machine's card show the rank. When a crew becomes fitters or masters, you choose a skill for it. From foremen on, their first machine in each new yard starts at level 2."));
     return both;
   }
   function gradeSay(grade) {
@@ -5904,7 +5904,7 @@
     const won = shift2.stage === "won";
     const here = YARDS[shift2.order[shift2.leg]].name;
     el("#end").classList.toggle("is-won", won);
-    el("#end-title").textContent = won ? "The whole line is held" : `Lost at ${here}`;
+    el("#end-title").textContent = won ? "You held all the yards" : `Lost at ${here}`;
     const waves = `${shift2.waves} ${shift2.waves === 1 ? "wave" : "waves"} cleared`;
     const yards = won ? `All ${LEGS.length} yards held` : `${shift2.leg} of ${LEGS.length} yards held`;
     const { name: name2 } = GRADES[shift2.grade];
@@ -5918,8 +5918,8 @@
     el("#end-crews").replaceChildren(crewList(shift2));
     const kit = kitList(shift2);
     el("#end-kit").replaceChildren(
-      shift2.picks.length + shift2.habits.length > 0 ? kit : node("p", "panel__p", "No tickets yet. The first comes when a yard is held."),
-      ...shift2.levers.length > 0 ? [node("h3", "panel__h", "Levers thrown"), leverList(shift2.levers)] : []
+      shift2.picks.length + shift2.habits.length > 0 ? kit : node("p", "panel__p", "No tickets yet. You get the first when you hold a yard."),
+      ...shift2.levers.length > 0 ? [node("h3", "panel__h", "Your levers"), leverList(shift2.levers)] : []
     );
     const work = el("#end-worker");
     work.hidden = el("#end-worker-h").hidden = !worker;
@@ -5937,7 +5937,7 @@
     el("#depot-view").replaceChildren(hero);
     el("#depot-line").replaceChildren(lineMap(shift2));
     el("#depot-go").textContent = shift2 ? `Carry on in yard ${shift2.leg + 1}` : opened2 > 0 ? `Start a ${GRADES[grade].name}` : shifts > 0 ? "Start a new shift" : "Start your first shift";
-    el("#depot-say").textContent = shift2 ? `Next is ${YARDS[yard2].name}. ${shift2.stage === "choose" ? "A ticket is waiting for you first." : "The yard starts from its first wave."}` : `Hold ${LEGS.length} yards in a row, five waves in each. Take a ticket after every yard, and your crews learn as they work.`;
+    el("#depot-say").textContent = shift2 ? `Next is ${YARDS[yard2].name}. ${shift2.stage === "choose" ? "A ticket is waiting for you first." : "The yard starts from its first wave."}` : `Hold ${LEGS.length} yards in a row, five waves in each. After every yard you choose a ticket that helps you, and your crews get better as they work.`;
     const picker = el("#depot-grades");
     picker.hidden = Boolean(shift2) || opened2 === 0;
     picker.querySelectorAll("label").forEach((n) => n.remove());
@@ -5949,7 +5949,7 @@
     el("#depot-frame").classList.toggle("has-free", free);
     const best2 = shifts === 0 ? "" : `${shifts} ${shifts === 1 ? "shift" : "shifts"}, ${wins} won. Furthest: ${furthest} of ${LEGS.length * 5} waves.${opened2 === 0 ? ` Win one to open the ${GRADES[1].name}, which is harder.` : ""}`;
     el("#depot-best").textContent = best2;
-    el("#depot-note").textContent = busy ? "Going to another yard ends the one you are in." : "As many waves as you can, with nothing carried over. Each yard keeps its own best.";
+    el("#depot-note").textContent = busy ? "Going to another yard ends the one you are in." : "Clear as many waves as you can, without tickets or levers. Each yard keeps its own best.";
   }
 
   // src/sound/kit.ts
@@ -6590,7 +6590,7 @@
     flag(panel, "inspect--choosing", choosing);
     show(panelPic, `${m.spec ?? m.key}${m.level}`, () => machinePicture(m.key, 72, m.spec, m.level));
     say(panelName, wordsOf(m).name);
-    say(panelMark, `Mark ${m.level}`);
+    say(panelMark, `Level ${m.level}`);
     const lamp = lampSay(state, m);
     say(panelRecord, record(m));
     say(panelText, `${lamp ? `${lamp}. ` : ""}${outlook(m, pick2?.spec ?? null, state.rules)}`);
@@ -6601,7 +6601,7 @@
     }
     upgradeBtn.hidden = choosing;
     const cost = upgradeCostFor(m, state.rules);
-    say(upgradeBtn, cost === null ? "Top mark" : `Mark ${m.level + 1} \xB7 ${cost}`);
+    say(upgradeBtn, cost === null ? "Top level" : `Level ${m.level + 1} \xB7 ${cost}`);
     const off = cost === null || state.brass < cost;
     if (upgradeBtn.disabled !== off) upgradeBtn.disabled = off;
     MACHINES[m.key].specs.forEach((spec, i) => {
@@ -6734,7 +6734,7 @@
     el("#over-worker").hidden = !top;
     if (top) {
       el("#over-pic").replaceChildren(machinePicture(top.key, 72, top.spec, top.level));
-      say(el("#over-name"), `${wordsOf(top).name}, mark ${top.level}`);
+      say(el("#over-name"), `${wordsOf(top).name}, level ${top.level}`);
       say(el("#over-work"), record(top));
     }
     say(el("#over-rest"), `${wrecked} wagons wrecked in all.${early > 0 ? ` ${early} brass earned by sending early.` : ""}`);
@@ -6869,16 +6869,16 @@
       const plate2 = spec.armor > 0 ? ` \xB7 armour ${spec.armor}` : "";
       return { pic: wagonPicture(key, 56), name: spec.name, tag: `${spec.hp} hp${plate2}`, role: spec.role };
     });
-    wagons.splice(1, 0, { pic: wagonPicture("skate", 56, true), name: "Brass skate", tag: `${WAGONS.skate.hp * 3} hp`, role: "One comes with every fifth wave. Three times as strong as a skate, and worth eight times the brass." });
+    wagons.splice(1, 0, { pic: wagonPicture("skate", 56, true), name: "Brass skate", tag: `${WAGONS.skate.hp * 3} hp`, role: "One comes with every fifth wave. It is three times as strong as a skate, and pays eight times as much brass." });
     const old = oldBest > 0 ? [heading("Before the rework"), text(`Your best was ${oldBest} waves. The rules are new, so Best counts from the start again.`)] : [];
     const mine = document.createElement("div");
     mine.id = "ledger-shift";
     el("#ledger-body").append(
       mine,
       heading("How the yard works"),
-      text(`Every machine improves to mark 2. At mark 3 it becomes one of two things, for good. Mark ${MAX_LEVEL} is the last. Each machine of a kind makes the next one of that kind dearer.`),
-      text("Wagons cannot pass each other, so quick ones bunch up behind slow ones. Two brakes on the same rail work no harder than one."),
-      text("Waves come by themselves. Once the last wagon of a wave is on the rails, the clock to the next one runs, and it runs quicker when the rails are empty. Send the wave before that and it pays brass: the sooner, the more."),
+      text(`Every machine can be raised to level 2. At level 3 you choose one of two forms for it, and it keeps that form. Level ${MAX_LEVEL} is the top. Each extra machine of the same kind costs more than the one before.`),
+      text("Wagons cannot pass each other, so fast ones get stuck behind slow ones. Two brakes on the same rail do not slow a wagon more than one."),
+      text("Waves come by themselves. When the last wagon of a wave is on the rails, the countdown to the next wave starts. It runs faster when the rails are empty. If you send the wave before that, you get extra brass: the sooner, the more."),
       heading("Machines you build"),
       ledgerRows(machines),
       heading("What rolls down the rails"),
@@ -6887,10 +6887,10 @@
     );
   }
   var TOUR = [
-    { text: "Runaway wagons roll down the rails to your sheds. Each one that gets there costs you some. At none the run is over.", target: "#hud-sheds" },
+    { text: "Runaway wagons roll down the rails to your sheds. Each one that gets there damages the sheds. At 0 you have lost.", target: "#hud-sheds" },
     { text: "Tap a square beside the rails, then a machine. Hold a finger on the yard to see what every machine reaches.", target: "#palette" },
-    { text: "Brass pays for machines. You get it for wrecking wagons and clearing waves. Tap a machine to improve it. At mark 3 you choose what it becomes.", target: "#hud-brass" },
-    { text: "Most machines can also be told what to go for: a shoe the weakest wagon, a crane the heaviest. Tap one to choose. It matters more each wave.", target: ".yard" },
+    { text: "Brass is your money. You get it for wrecking wagons and clearing waves. Tap a machine to raise its level. At level 3 you choose what it becomes.", target: "#hud-brass" },
+    { text: "You can also tell most machines which wagon to aim at. Tap a machine to choose. Try the weakest wagon for a drag shoe, and the heaviest for a crane.", target: ".yard" },
     { text: "Waves come by themselves, and this says when. The first one waits for your first machine. Tap to send a wave sooner: from the second on, that pays extra.", target: "#send" },
     { text: "The depot is where a shift starts and where you can pick a single yard. A shift waits for you there between yards.", target: "#yards-btn" }
   ];
@@ -7018,7 +7018,7 @@
       record: furthestYet,
       opened: newGrade,
       next: gradeNow(),
-      worker: top && top.work > 0 ? { name: `${wordsOf(top).name}, mark ${top.level}`, text: record(top), pic: machinePicture(top.key, 72, top.spec, top.level) } : null
+      worker: top && top.work > 0 ? { name: `${wordsOf(top).name}, level ${top.level}`, text: record(top), pic: machinePicture(top.key, 72, top.spec, top.level) } : null
     });
     paintPaid(el("#end-paid"), purseNow(), paid, did, (key) => openFrame(end, key));
     turnTo(end);
@@ -7219,7 +7219,7 @@
         h("Your crews"),
         crewList(shift, now),
         ...shift.picks.length + shift.habits.length > 0 ? [h("What you carry"), kitList(shift)] : [],
-        ...shift.levers.length > 0 ? [h("Levers thrown"), leverList(shift.levers)] : []
+        ...shift.levers.length > 0 ? [h("Your levers"), leverList(shift.levers)] : []
       );
     }
     openSheet(ledger);
@@ -7429,7 +7429,7 @@
     }
     if (hurryTold !== state.run) {
       hurryTold = state.run;
-      const said2 = `Only the engine${state.wagons.length > 1 ? "s are" : " is"} left, so time runs quicker. A tap slows it. Build ahead: cranes and caps still bite.`;
+      const said2 = `Only the engine${state.wagons.length > 1 ? "s are" : " is"} left, so time runs quicker. A tap slows it. Build ahead: cranes and caps still hurt it.`;
       news(state, said2);
       tell2(said2);
     }

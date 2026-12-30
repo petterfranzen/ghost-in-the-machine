@@ -301,7 +301,7 @@ test('on a night turn the first machine carries the lamp, and work is slow out o
   const [a, b, c] = s.machines;
   assert.equal(lampBearer(s), a);
   assert.deepEqual([pace(s, a), pace(s, b), pace(s, c)], [1, 1, 0.8]);
-  assert.deepEqual([lampSay(s, a), lampSay(s, b), lampSay(s, c)], ['Carries the lamp', '', 'In the dark: a fifth slower']);
+  assert.deepEqual([lampSay(s, a), lampSay(s, b), lampSay(s, c)], ['Carries the lamp', '', 'In the dark: 20% slower']);
   scrap(s, a.id);
   assert.equal(lampBearer(s), b, 'scrapped, it hands the lamp to the next oldest');
   assert.match(s.hint, /The lamp goes to your next oldest, drag shoe/);

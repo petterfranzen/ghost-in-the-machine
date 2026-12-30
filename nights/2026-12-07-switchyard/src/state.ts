@@ -107,7 +107,7 @@ export interface GameState {
   seen: WagonKey[];
 }
 
-const OPENING = 'Build on the ballast beside the rails. The first wave comes once a machine stands.';
+const OPENING = 'Build on a square beside the rails. The first wave comes when you have a machine.';
 
 /** What carries over from one run to the next: the high-water mark, the wagons
  *  already met, and what you like your machines to aim at. */
@@ -172,7 +172,7 @@ export function costOf(state: GameState, key: MachineKey): number {
 
 /** What stops a build besides brass, in words, or null. */
 export const noRoom = (state: GameState): string | null =>
-  state.machines.length >= state.rules.most ? `No more than ${state.rules.most} machines may stand on this shift. Scrap one first.` : null;
+  state.machines.length >= state.rules.most ? `No more than ${state.rules.most} machines in this shift. Scrap one first.` : null;
 
 /** Is the machine at the point where it has to choose what to become? */
 export const canEvolve = (m: Machine): boolean => m.level === EVOLVE_AT - 1;
@@ -204,7 +204,7 @@ export function setAim(state: GameState, id: number, aim: Aim): boolean {
   if (!m || !wordsOf(m).aims.includes(aim)) return false;
   m.aim = aim;
   state.habits[m.spec ?? m.key] = aim;
-  state.hint = `${wordsOf(m).name} goes for ${AIMS[aim].says}.`;
+  state.hint = `${wordsOf(m).name} aims at ${AIMS[aim].says}.`;
   return true;
 }
 
@@ -243,7 +243,7 @@ export function build(state: GameState, cell: Cell, key: MachineKey): boolean {
   const p = cellCentre(cell.col, cell.row);
   mark(state, 'build', p.x, p.y);
   if (lampBearer(state) === m) state.hint = `${spec.name} in place, with the lamp. Build near it.`;
-  else state.hint = level > 1 && !apprentice ? `${spec.name} in place, at mark 2 thanks to its foremen.` : `${spec.name} in place. Tap it to improve, aim or scrap it.`;
+  else state.hint = level > 1 && !apprentice ? `${spec.name} in place, at level 2 thanks to its foremen.` : `${spec.name} in place. Tap it to improve, aim or scrap it.`;
   return true;
 }
 
@@ -254,7 +254,7 @@ export function upgrade(state: GameState, id: number): boolean {
   creditPrice(state, ['tools', 'oldiron'], cost, cellCentre(machine.cell.col, machine.cell.row), (s) => upgradeCostFor(machine, s.rules));
   pay(state, machine, cost);
   const { name } = wordsOf(machine);
-  state.hint = canEvolve(machine) ? `${name} is at mark 2. Next it can become one of two things.` : `${name} is at mark ${machine.level}.`;
+  state.hint = canEvolve(machine) ? `${name} is at level 2. Next it can become one of two things.` : `${name} is at level ${machine.level}.`;
   return true;
 }
 
@@ -411,8 +411,8 @@ export function sendWave(state: GameState, byItself = false): boolean {
   state.sinceOut = null;
   state.emptyAt = null;
   state.phase = 'wave';
-  let said = `Wave ${state.wave}: ${spawns.length} wagons on the incline.${bonus > 0 ? ` ${bonus - stake} brass for sending it early${stake > 0 ? `, ${stake} more if no wagon gets through before it is cleared` : ''}.` : ''}`;
-  if (rules.head > 0 && (state.head > 0 || had > 0)) said += state.head > 0 ? ` Head of steam: ${Math.round(rules.head * state.head * 100)}% faster.` : ' The head of steam is gone.';
+  let said = `Wave ${state.wave}: ${spawns.length} wagons on the way.${bonus > 0 ? ` ${bonus - stake} brass for sending it early${stake > 0 ? `, ${stake} more if no wagon gets through before it is cleared` : ''}.` : ''}`;
+  if (rules.head > 0 && (state.head > 0 || had > 0)) said += state.head > 0 ? ` Head of steam: ${Math.round(rules.head * state.head * 100)}% faster.` : ' Head of steam starts again from zero.';
   news(state, said);
   return true;
 }

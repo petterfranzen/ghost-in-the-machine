@@ -22,19 +22,19 @@ export function preview(state: GameState): { n: number; name: string; groups: { 
 /** The numbers worth telling apart, in words, in the order they are told. */
 const TOLD: [string, (s: Stats) => string | null][] = [
   ['damage', (s) => (s.dmg ? String(Math.round(s.dmg)) : null)],
-  ['wagons a throw', (s) => (s.targets ? String(s.targets) : null)],
-  ['share of strength', (s) => (s.bite ? `${Math.round(s.bite * 100)}%` : null)],
-  ['speed left', (s) => (s.slow ? `${Math.round(s.slow * 100)}%` : null)],
+  ['wagons at once', (s) => (s.targets ? String(s.targets) : null)],
+  ['share of its strength', (s) => (s.bite ? `${Math.round(s.bite * 100)}%` : null)],
+  ['slows to', (s) => (s.slow ? `${Math.round(s.slow * 100)}%` : null)],
   ['holds', (s) => (s.hold ? `${s.hold} s` : null)],
   ['caps waiting', (s) => (s.lay ? String(s.lay) : null)],
-  ['plate cracked', (s) => (s.crack ? String(s.crack) : null)],
-  ['strikes a minute', (s) => (s.rate ? String(Math.round(s.rate * 60)) : null)],
+  ['armour broken', (s) => (s.crack ? String(s.crack) : null)],
+  ['hits a minute', (s) => (s.rate ? String(Math.round(s.rate * 60)) : null)],
   ['reach', (s) => s.range.toFixed(1)],
 ];
 
 /** Where a machine stands to the lamp, on a turn that has one. */
 export const lampSay = (state: GameState, m: Machine): string =>
-  state.rules.lamp === 0 ? '' : lampBearer(state) === m ? 'Carries the lamp' : lit(state, m.cell) ? '' : m.key === 'brake' && m.spec !== 'clasp' ? 'In the dark, but squeezes as hard' : 'In the dark: a fifth slower';
+  state.rules.lamp === 0 ? '' : lampBearer(state) === m ? 'Carries the lamp' : lit(state, m.cell) ? '' : m.key === 'brake' && m.spec !== 'clasp' ? 'In the dark, but works as well' : 'In the dark: 20% slower';
 
 /** What a machine's next mark changes, the most telling first. */
 export function gains(from: Stats, to: Stats): string {

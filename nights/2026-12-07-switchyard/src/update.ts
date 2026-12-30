@@ -609,7 +609,7 @@ function wreck(state: GameState, w: Wagon): void {
     if (rules.veteran > 0 && m.wrecks === VETERAN) {
       const p = machinePoint(m);
       mark(state, 'build', p.x, p.y);
-      news(state, `Old hands: this ${wordsOf(m).name.toLowerCase()} has wrecked ${VETERAN} wagons and hits harder until the yard ends.`);
+      news(state, `Old hands: this ${wordsOf(m).name.toLowerCase()} has wrecked ${VETERAN} wagons and does more damage until the yard ends.`);
     }
   }
   teach(state, w);
@@ -618,7 +618,7 @@ function wreck(state: GameState, w: Wagon): void {
   // What it was carrying rolls off either end and runs.
   for (let i = 0; i < spec.carries; i += 1) roll(state, 'skate', w.wave, { route: w.route, dist: w.dist + 0.36 - i * 0.72 }, false);
   if (rules.chain > 0 && w.last === 'bang') bang(state, at, { range: 0, rate: 0, dmg: w.maxHp * rules.chain, splash: CHAIN_REACH }, w.by, 0, true);
-  if (w.golden) news(state, `A brass special wrecked: ${brass} brass.`);
+  if (w.golden) news(state, `Brass skate wrecked: ${brass} brass.`);
 }
 
 function leak(state: GameState, w: Wagon): void {
@@ -687,7 +687,7 @@ function redSignal(state: GameState): void {
   const { sheds } = fieldOf(state.yard);
   credit(state, 'redlight', state.rules.signal - state.rules.without('redlight').signal, sheds);
   mark(state, 'halt', sheds.x, sheds.y);
-  news(state, 'Signals at red. Everything on the rails stands still.');
+  news(state, 'Red light: all wagons stand still.');
 }
 
 function tickWagons(state: GameState, dt: number): void {
@@ -786,7 +786,7 @@ function overrun(state: GameState): boolean {
   if (state.condition > 0) return false;
   close(state);
   const n = state.tally.cleared;
-  state.hint = `The sheds are full. ${n} ${n === 1 ? 'wave' : 'waves'} cleared.`;
+  state.hint = `The sheds are lost. ${n} ${n === 1 ? 'wave' : 'waves'} cleared.`;
   return true;
 }
 

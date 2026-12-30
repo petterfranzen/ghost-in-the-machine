@@ -239,7 +239,7 @@ function paintPanel(): void {
   flag(panel, 'inspect--choosing', choosing);
   show(panelPic, `${m.spec ?? m.key}${m.level}`, () => machinePicture(m.key, 72, m.spec, m.level));
   say(panelName, wordsOf(m).name);
-  say(panelMark, `Mark ${m.level}`);
+  say(panelMark, `Level ${m.level}`);
   const lamp = lampSay(state, m);
   say(panelRecord, record(m));
   say(panelText, `${lamp ? `${lamp}. ` : ''}${outlook(m, pick?.spec ?? null, state.rules)}`);
@@ -251,7 +251,7 @@ function paintPanel(): void {
 
   upgradeBtn.hidden = choosing;
   const cost = upgradeCostFor(m, state.rules);
-  say(upgradeBtn, cost === null ? 'Top mark' : `Mark ${m.level + 1} \u00b7 ${cost}`);
+  say(upgradeBtn, cost === null ? 'Top level' : `Level ${m.level + 1} \u00b7 ${cost}`);
   const off = cost === null || state.brass < cost;
   if (upgradeBtn.disabled !== off) upgradeBtn.disabled = off;
   MACHINES[m.key].specs.forEach((spec, i) => {
@@ -412,7 +412,7 @@ function paintOver(): void {
   el('#over-worker').hidden = !top;
   if (top) {
     el('#over-pic').replaceChildren(machinePicture(top.key, 72, top.spec, top.level));
-    say(el('#over-name'), `${wordsOf(top).name}, mark ${top.level}`);
+    say(el('#over-name'), `${wordsOf(top).name}, level ${top.level}`);
     say(el('#over-work'), record(top));
   }
   say(el('#over-rest'), `${wrecked} wagons wrecked in all.${early > 0 ? ` ${early} brass earned by sending early.` : ''}`);
@@ -558,24 +558,24 @@ function buildLedger(): void {
     const plate = spec.armor > 0 ? ` \u00b7 armour ${spec.armor}` : '';
     return { pic: wagonPicture(key, 56), name: spec.name, tag: `${spec.hp} hp${plate}`, role: spec.role };
   });
-  wagons.splice(1, 0, { pic: wagonPicture('skate', 56, true), name: 'Brass skate', tag: `${WAGONS.skate.hp * 3} hp`, role: 'One comes with every fifth wave. Three times as strong as a skate, and worth eight times the brass.' });
+  wagons.splice(1, 0, { pic: wagonPicture('skate', 56, true), name: 'Brass skate', tag: `${WAGONS.skate.hp * 3} hp`, role: 'One comes with every fifth wave. It is three times as strong as a skate, and pays eight times as much brass.' });
   const old = oldBest > 0 ? [heading('Before the rework'), text(`Your best was ${oldBest} waves. The rules are new, so Best counts from the start again.`)] : [];
   const mine = document.createElement('div');
   mine.id = 'ledger-shift';
   el('#ledger-body').append(mine,
     heading('How the yard works'),
-    text(`Every machine improves to mark 2. At mark 3 it becomes one of two things, for good. Mark ${MAX_LEVEL} is the last. Each machine of a kind makes the next one of that kind dearer.`),
-    text('Wagons cannot pass each other, so quick ones bunch up behind slow ones. Two brakes on the same rail work no harder than one.'),
-    text('Waves come by themselves. Once the last wagon of a wave is on the rails, the clock to the next one runs, and it runs quicker when the rails are empty. Send the wave before that and it pays brass: the sooner, the more.'),
+    text(`Every machine can be raised to level 2. At level 3 you choose one of two forms for it, and it keeps that form. Level ${MAX_LEVEL} is the top. Each extra machine of the same kind costs more than the one before.`),
+    text('Wagons cannot pass each other, so fast ones get stuck behind slow ones. Two brakes on the same rail do not slow a wagon more than one.'),
+    text('Waves come by themselves. When the last wagon of a wave is on the rails, the countdown to the next wave starts. It runs faster when the rails are empty. If you send the wave before that, you get extra brass: the sooner, the more.'),
     heading('Machines you build'), ledgerRows(machines), heading('What rolls down the rails'), ledgerRows(wagons), ...old,
   );
 }
 
 const TOUR: { text: string; target: string | null }[] = [
-  { text: 'Runaway wagons roll down the rails to your sheds. Each one that gets there costs you some. At none the run is over.', target: '#hud-sheds' },
+  { text: 'Runaway wagons roll down the rails to your sheds. Each one that gets there damages the sheds. At 0 you have lost.', target: '#hud-sheds' },
   { text: 'Tap a square beside the rails, then a machine. Hold a finger on the yard to see what every machine reaches.', target: '#palette' },
-  { text: 'Brass pays for machines. You get it for wrecking wagons and clearing waves. Tap a machine to improve it. At mark 3 you choose what it becomes.', target: '#hud-brass' },
-  { text: 'Most machines can also be told what to go for: a shoe the weakest wagon, a crane the heaviest. Tap one to choose. It matters more each wave.', target: '.yard' },
+  { text: 'Brass is your money. You get it for wrecking wagons and clearing waves. Tap a machine to raise its level. At level 3 you choose what it becomes.', target: '#hud-brass' },
+  { text: 'You can also tell most machines which wagon to aim at. Tap a machine to choose. Try the weakest wagon for a drag shoe, and the heaviest for a crane.', target: '.yard' },
   { text: 'Waves come by themselves, and this says when. The first one waits for your first machine. Tap to send a wave sooner: from the second on, that pays extra.', target: '#send' },
   { text: 'The depot is where a shift starts and where you can pick a single yard. A shift waits for you there between yards.', target: '#yards-btn' },
 ];
@@ -743,7 +743,7 @@ function showShift(): void {
   const { top } = state.tally;
   paintEnd({
     shift, lost: shift.stage === 'lost' ? lossOf(shift) : [], record: furthestYet, opened: newGrade, next: gradeNow(),
-    worker: top && top.work > 0 ? { name: `${wordsOf(top).name}, mark ${top.level}`, text: record(top), pic: machinePicture(top.key, 72, top.spec, top.level) } : null,
+    worker: top && top.work > 0 ? { name: `${wordsOf(top).name}, level ${top.level}`, text: record(top), pic: machinePicture(top.key, 72, top.spec, top.level) } : null,
   });
   paintPaid(el('#end-paid'), purseNow(), paid, did, (key) => openFrame(end, key));
   turnTo(end);
@@ -968,7 +968,7 @@ function openLedger(): void {
     const now = Object.fromEntries(MACHINE_ORDER.map((k) => [k, learnedNow(k)])) as Record<MachineKey, number>;
     const h = (text: string): HTMLElement => Object.assign(document.createElement('h2'), { className: 'panel__h', textContent: text });
     mine.replaceChildren(...(shift.grade > 0 ? [h('This shift'), gradeList(shift.grade)] : []), h('Your crews'), crewList(shift, now), ...(shift.picks.length + shift.habits.length > 0 ? [h('What you carry'), kitList(shift)] : []),
-      ...(shift.levers.length > 0 ? [h('Levers thrown'), leverList(shift.levers)] : []));
+      ...(shift.levers.length > 0 ? [h('Your levers'), leverList(shift.levers)] : []));
   }
   openSheet(ledger);
   el('#ledger-close').focus();
@@ -1200,7 +1200,7 @@ function hurry(now: number): boolean {
   }
   if (hurryTold !== state.run) {
     hurryTold = state.run;
-    const said = `Only the engine${state.wagons.length > 1 ? 's are' : ' is'} left, so time runs quicker. A tap slows it. Build ahead: cranes and caps still bite.`;
+    const said = `Only the engine${state.wagons.length > 1 ? 's are' : ' is'} left, so time runs quicker. A tap slows it. Build ahead: cranes and caps still hurt it.`;
     sayNews(state, said);
     tell(said);
   }

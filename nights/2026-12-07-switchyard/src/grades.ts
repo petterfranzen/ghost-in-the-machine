@@ -19,19 +19,19 @@ export const GRADES: Grade[] = [
   { name: 'Day turn', rule: '', short: '' },
   {
     name: 'Late turn',
-    rule: 'The menders go home early: between two yards the sheds get back only a third of what they lost.',
-    short: 'sheds only a third mended between yards',
+    rule: 'Between two yards the sheds get back only a third of the strength they lost.',
+    short: 'sheds get only a third back between yards',
   },
   {
     name: 'Night turn',
-    rule: 'Your first machine in a yard carries the lamp. More than two squares from it, machines work a fifth slower.',
-    short: 'one lamp a yard, slow work out of its light',
+    rule: 'Your first machine in a yard carries the lamp. Machines more than two squares from it work 20% slower.',
+    short: 'machines far from the lamp are slower',
     apply: (r) => { r.lamp = 0.2; },
   },
   {
     name: 'Frost turn',
-    rule: 'The pay office is shut: a cleared wave pays only what your tickets add. Wrecks and sending early still pay.',
-    short: 'the yard pays nothing for a cleared wave',
+    rule: 'A cleared wave pays no brass, except what your tickets add. Wrecked wagons and sending early still pay.',
+    short: 'no brass for a cleared wave',
     apply: (r) => { r.unpaid = true; },
   },
 ];
@@ -44,5 +44,5 @@ export const asGrade = (v: unknown): number => (typeof v === 'number' && Number.
 /** Every rule in force, the newest last. */
 export const rulesOf = (grade: number): Grade[] => GRADES.slice(1, grade + 1);
 
-/** The same in one line: "sheds only a third mended between yards; one lamp a yard, slow work out of its light". */
+/** The same in one line: "sheds get only a third back between yards; machines far from the lamp are slower". */
 export const shortOf = (grade: number): string => rulesOf(grade).map((g) => g.short).join('; ');

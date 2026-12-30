@@ -90,14 +90,14 @@ export function tapCell(state: GameState, cell: Cell, wide: boolean, keep = fals
     letGo(state);
     if (again) return;
     state.inspecting = machine.id;
-    state.hint = `${wordsOf(machine).name}, mark ${machine.level}. ${wordsOf(machine).brief}`;
+    state.hint = `${wordsOf(machine).name}, level ${machine.level}. ${wordsOf(machine).brief}`;
     return;
   }
   state.inspecting = null;
   if (fieldOf(state.yard).canPlant(cell.col, cell.row)) return pickCell(state, cell, wide, keep);
   state.selected = null;
   state.reading = null;
-  state.hint = 'You can build on the ballast squares beside the rails.';
+  state.hint = 'You can build on the squares beside the rails.';
 }
 
 /** The card the page shows as picked up, in hand or only being read. */
@@ -141,7 +141,7 @@ function pickCell(state: GameState, cell: Cell, wide: boolean, keep: boolean): v
     state.selected = null;
     state.reading = null;
     state.placing = keep ? key : null;
-    if (keep) state.hint = `${MACHINES[key].name} in place, and still in hand. Esc or right-click to stop.`;
+    if (keep) state.hint = `${MACHINES[key].name} in place, and still in hand. Click to build another, Esc or right-click to stop.`;
     return;
   }
   state.selected = cell;

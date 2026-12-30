@@ -58,7 +58,7 @@ for (const [width, height] of [[390, 844], [1280, 800]]) {
   /** Does the clock stand still? */
   const held = async () => { await tab.waitForTimeout(100); const a = await clock(); await tab.waitForTimeout(1300); return a > 0 && await clock() === a; };
   await tab.click('#ledger-btn');
-  check(await held(), `${at}the Ledger holds the clock`);
+  check(await held(), `${at}the Guide holds the clock`);
   await tab.click('#ledger-close');
   await tab.click('#yards-btn');
   check(await held(), `${at}so does the Depot`);

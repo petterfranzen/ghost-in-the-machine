@@ -80,23 +80,23 @@ yard, a different roll of it. The simulator uses the same seeds.
 
 | What | What happens |
 | --- | --- |
-| **Tap a ballast square** | Picks it out. Then tap a machine card to build there. Where the cards are too small to say what a machine does, the first tap says it and shows its reach. Tap other squares to compare them for nothing; tap the same square or card again to build. |
+| **Tap a square beside the rails** | Picks it out. Then tap a machine card to build there. Where the cards are too small to say what a machine does, the first tap says it and shows its reach. Tap other squares to compare them for nothing; tap the same square or card again to build. |
 | **Tap a machine card** | Arms it for one placing: every free square lights up, and the one under the mouse shows the machine and its reach. Tap the card again to put it down. |
 | **Shift while placing** | Keeps the machine in hand to place another. **Escape** or a right click puts it away, and the hint says so. |
 | **Tap a machine in the yard** | Shows its reach and the rails it covers, and opens its panel in place of the cards. |
-| **Goes for** | What it strikes first: first, last, heavy, weak, fast, crowd or vans. The next one you build remembers it. |
-| **Mark 2, 3, 4** | Improves it. At mark 3 you pick one of two: the first tap explains, the second buys. |
+| **Aims at** | What it hits first: first, last, heavy, weak, fast, crowd or vans. The next one you build remembers it. |
+| **Level 2, 3, 4** | Improves it. At level 3 you pick one of two: the first tap explains, the second buys. |
 | **Scrap** | Refunds 60% of everything you put in. |
 | **Long press the yard** | Shows every machine's reach at once, until you let go. |
 | **Wave 4 in 5 s** | Waves come by themselves, and this button is the clock. It says **Wave 4 next** while the rails may still empty, and counts seconds only once they are certain. Once the last wagon of a wave is on the rails the next wave is 30 seconds away, or 3 to 8 seconds once the rails are empty. A tap sends it at once, for a bonus that runs out just as the wave would have come. A shift's first yard waits for its first machine; the later ones start in 25 seconds, or at a tap. An open page, Pause and a hidden tab hold the clock. With the lever Whistle up, half the bonus is paid at once and half only if no wagon at all gets through before the wave is cleared. |
-| **Pause** or **P** (Space too, when no button has focus) | Holds everything still and quiet. You can still look, build, upgrade and aim; the clock to the next wave stands still and none can be sent until you resume. Leaving the tab pauses it too, whenever wagons roll or the clock runs. The Ledger and the Depot hold the yard while they are open; P in the Ledger keeps it paused after you close it. |
+| **Pause** or **P** (Space too, when no button has focus) | Holds everything still and quiet. You can still look, build, upgrade and aim; the clock to the next wave stands still and none can be sent until you resume. Leaving the tab pauses it too, whenever wagons roll or the clock runs. The Guide and the Depot hold the yard while they are open; P in the Guide keeps it paused after you close it. |
 | **2x** | Runs the same rules twice as fast. When only an engine is left and no machine can reach it, time runs quicker by itself until one can; any tap or key slows it again. |
 | **Sound** | The yard's sounds, made in the browser: each machine, each thing that happens. Off until you turn it on, and then remembered. |
 | **Arrow keys on the yard** | Move from square to square; Enter builds the machine in hand, Shift+Enter keeps it. |
 | **Depot** | Start a shift or carry on with one, or pick any of the six yards by itself, with a map and your best in each. Once a shift is won, choose here how hard the next one is. |
-| **The lever frame** | In the Depot, after every yard, and at the end of a shift. Tap a picture to read it, then throw it, a notch at a time, for the tallies it costs. Between shifts it can be put back for nothing. A phone shows one line at a time: tap its name, or swipe. Arrow keys go from lever to lever. |
-| **A ticket** | One tap picks it, the red button (or Enter, or a second tap) takes it. Arrow keys go from one to the next. **Deal again** gives three others, once for each yard. |
-| **Ledger** | What this shift has changed, every machine, what it becomes, and every wagon. |
+| **Levers** | In the Depot, after every yard, and at the end of a shift. Tap a picture to read it, then buy it with tokens, a step at a time. Between shifts you can get all its tokens back. A phone shows one line at a time: tap its name, or swipe. Arrow keys go from lever to lever. |
+| **A ticket** | One tap picks it, the red button (or Enter, or a second tap) takes it. Arrow keys go from one to the next. **Swap tickets** gives three others, once for each yard. |
+| **Guide** | What this shift has changed, every machine, what it becomes, and every wagon. |
 
 The first visit also opens a short walkthrough pointing at each counter; it is
 skippable, and it will not come back once skipped.
@@ -104,18 +104,18 @@ skippable, and it will not come back once skipped.
 ## Something to discover
 
 - **Wagons cannot pass each other.** Quick ones bunch up behind slow ones, which is
-  good for a bang and bad for anything that strikes one wagon at a time.
-- **Plate** takes 8 off every blow. Drop something on it, derail it, or crack it.
+  good for an explosion and bad for anything that hits one wagon at a time.
+- **Armour** takes 8 off every hit. Drop something on it, derail it, or break the armour.
 - **Oil** makes brakes slip on the tank and on the wagons around it. Sand still grips.
-- **A workshop van** mends its neighbours. Tell a crane to go for vans.
+- **A workshop van** repairs its neighbours. Tell a crane to aim at vans.
 - **A machine between two runs** of rail covers both, and a grab crane there can set
   a wagon down a long way back.
-- **A brass skate every fifth wave** is worth six times the brass.
+- **A brass skate every fifth wave** is worth eight times the brass.
 
 ## A shift
 
 Six yards, each once, Hairpin first and the rest in an order dealt from the seed. In a yard you
-start from bare ballast with more brass than the time before, and the fifth wave brings an
+start from an empty yard with more brass than the time before, and the fifth wave brings an
 engine (from the second yard; two in the last). The yard says so at its start, and what works
 best on that engine for its brass: a Yard crane or a Drop ball, and once the engine is strong
 enough, always in the last yard, a Derail or a Drop ball. The page before the yard also says which
@@ -127,12 +127,12 @@ turn; see below) and you choose:
   first class is rare and turns up more as the shift goes on. At most one of the three is for a machine you have not
   been building, and a ticket that goes with one you hold turns up more often and says
   so. Most change how a machine works: shoes that skip to a second wagon or leave the
-  axles burning, cranes that strike two at once, brakes that add up, wagons that go off
-  when a bang wrecks them. Many have a price, printed in red.
+  axles burning, cranes that hit two at once, brakes that add up, wagons that go off
+  when an explosion wrecks them. Many have a price, printed in red.
 - **Crews.** Every wagon wrecked teaches the crews of the machines that did the work, by
   their share of it; brakes learn from what they held back. Hands become fitters (you
   choose one of two habits), then foremen (the first machine of their kind in each yard is
-  built at mark 2), then masters (one of two again, and these change a rule). The stripes on a
+  built at level 2), then masters (one of two again, and these change a rule). The stripes on a
   machine's card are its crew's rank.
 
 The shift is written down in the browser at every yard, so it can be left and picked up
@@ -149,61 +149,62 @@ the ones before it and adds one:
 | Turn | The rule it adds | Beginner | Average | Strong |
 | --- | --- | --- | --- | --- |
 | **Day turn** | None. The sheds are whole again in every yard. | 17% | 49% | 90% |
-| **Late turn** | The menders go home early: between two yards the sheds get back only a third of what they lost. | 4% | 30% | 70% |
-| **Night turn** | It is dark. The first machine you build in a yard carries the lamp: more than two squares from it, machines work a fifth slower. | 1% | 22% | 48% |
-| **Frost turn** | The pay office is shut: a cleared wave pays only what your tickets add. Wrecks and sending early still pay. | 0% | 13% | 38% |
+| **Late turn** | Between two yards the sheds get back only a third of what they lost. | 4% | 30% | 70% |
+| **Night turn** | It is dark. The first machine you build in a yard carries the lamp: more than two squares from it, machines work 20% slower. | 1% | 22% | 48% |
+| **Frost turn** | A cleared wave pays only what your tickets add. Wrecks and sending early still pay. | 0% | 13% | 38% |
 
 The figures are shifts won by the simulator's three players, 200 each and with no levers,
 `node tools/shifts.ts 200 grades`. A shift keeps its turn when you leave it and come back. A save
 from before there were turns is a day turn, and if it has a win in it the late turn is open.
 
-## The lever frame
+## Levers
 
 What lasts from one shift to the next, and the one thing you choose for yourself: a tree of 32
-levers in six lines. Every yard pays **tallies**, and tallies buy levers.
+levers in six lines. Every yard pays **tokens**, and tokens buy levers. (The code still calls them tallies, and a
+step a notch.)
 
 A lever is a picture first: the machine, the rail and what changes. Its name and price stand on
-it, and the words for the one you touch stand large below. Most levers go over in three
-**notches**. The first gives half or more of what the whole lever does, so that you feel it. A
-notch costs 1 to 3 tallies, so a yard nearly always ends with something you can throw or with
-something one tally away. The first notch already opens the lever
-after it. The page after a yard shows up to three of them. The rail between the levers is laid as you throw them.
+it, and the words for the one you touch stand large below. Most levers are bought in three
+**steps**. The first gives half or more of what the whole lever does, so that you feel it. A
+step costs 1 to 3 tokens, so a yard nearly always ends with something you can buy or with
+something one token away. The first step already opens the lever
+after it. The page after a yard shows up to three of them. The rail between the levers is laid as you buy them.
 
 | How a lever looks | What it means |
 | --- | --- |
-| Cream plate, a tick | Thrown, all of it |
-| Cream plate, squares partly filled | Some notches thrown, more to have |
-| Brass edge, the price in brass | You can throw it now |
-| Dashed edge, the price in white on dark | Open, but you are short of tallies |
-| Dim, dashed edge, a padlock | Something before it must be thrown first |
+| Cream, a tick | Bought, all of it |
+| Cream, squares partly filled | Some steps bought, more to have |
+| Brass edge, the price in brass | You can buy it now |
+| Dashed edge, the price in white on dark | Open, but you are short of tokens |
+| Dim, dashed edge, a padlock | Something before it must be bought first |
 
 ```mermaid
 flowchart LR
   A[Play a yard] --> B{Held?}
-  B -- yes --> C[1 tally]
+  B -- yes --> C[1 token]
   B -- no --> D{3 waves cleared?}
   D -- yes --> C
   D -- no --> E[nothing]
-  C --> F[Throw a lever, or save up]
+  C --> F[Buy a lever, or save up]
   F --> G[It works from the next yard, and in every shift after]
   G --> A
-  G -. between shifts .-> H[Put any back, for nothing]
+  G -. between shifts .-> H[Refund any, for free]
   H -.-> F
 ```
 
 The first shift won on each turn pays 2 more. Yards pay 24 in all, and the four turns 8, so a
-frame is 32 tallies at most, and all the levers together cost 180: you choose a line and go
+career has 32 tokens at most, and all the levers together cost 180: you choose a line and go
 deep, or two and stay shallow, and you can always move. That limit is one place in the code,
-`FRAME` in `src/levers.ts`. Only one line can be thrown to its end. A yard played by itself knows
+`FRAME` in `src/levers.ts`. You can buy the last lever of one line only. A yard played by itself knows
 nothing of levers.
 
 | Line | How it asks to be played | The lever at its end, and its price |
 | --- | --- | --- |
 | **Yard office** | Small helps for any way of playing. Start anywhere. | none |
 | **Express** | Send waves early, and be paid and hurried along for it. | **Non-stop**: a longer, harder rush, but everything is slower outside it. |
-| **Skeleton crew** | Few machines, far apart, every one of them strong. | **Five and no more**: harder blows, but fewer machines may stand with every notch, down to five. |
-| **Big gang** | Many cheap machines, packed close together. | **All hands**: machines cost less, but every mark costs more. |
-| **Signals** | Hold the wagons up, and forgive what gets through. | **Slow orders**: every wagon is slower, but machines hit softer. |
+| **Skeleton crew** | Few machines, far apart, every one of them strong. | **Five and no more**: more damage, but fewer machines allowed with every step, down to five. |
+| **Big gang** | Many cheap machines, packed close together. | **All hands**: machines cost less, but every level costs more. |
+| **Signals** | Hold the wagons up, and forgive what gets through. | **Slow orders**: every wagon is slower, but machines do less damage. |
 | **Couplings** | Put different machines side by side, and they help each other. | none; **Full set** is its last lever |
 
 Couplings draws itself on the board: a pale link where two different machines help each other, a
@@ -246,7 +247,7 @@ With 60 a row, up to 13 points either way is chance.
 A full frame around each line, on the Day · Late · Night · Frost turn, 100 shifts each,
 `node tools/shifts.ts 100 builds 32` (up to 10 points either way is chance):
 
-| Frame of 32 tallies | Beginner | Average | Strong |
+| 32 tokens of levers | Beginner | Average | Strong |
 | --- | --- | --- | --- |
 | Nothing | 9% · 3% · 1% · 0% | 51% · 29% · 25% · 17% | 81% · 69% · 49% · 40% |
 | Express | 55% · 47% · 33% · 25% | 85% · 81% · 83% · 70% | 95% · 95% · 91% · 90% |
@@ -266,10 +267,10 @@ which stops the pay for cleared waves, leaves Express its pay for sending early.
 does not move its levers between turns; you can. The first shifts of a career are the hard ones,
 and from about the third the average player should look to the harder turns.
 
-A save from before there were tallies keeps every lever it had, all its notches, and gets one tally for each yard
+A save from before there were tokens keeps every lever it had, all its steps, and gets one token for each yard
 it held (24 at most), or what its levers cost if that is more. `tests/old-saves.json` holds 144
 saves written by the game as it was, after 1 to 36 yards, with and without a shift under way, and
-a test takes each of them through a throw, a put back and a reload.
+a test takes each of them through a buy, a refund and a reload.
 
 The design this was built from, and where it was left, is in [docs/tree.md](docs/tree.md).
 
@@ -277,11 +278,11 @@ The design this was built from, and where it was left, is in [docs/tree.md](docs
 
 | Yard | What to plan around |
 | --- | --- |
-| **Hairpin** | One line folded back on itself. A machine between two runs covers both. |
-| **Flyover** | The line crosses over itself, so the squares at the bridge see every wagon twice. |
+| **Hairpin** | The track folds back beside itself. A machine between two stretches reaches both. |
+| **Flyover** | The track crosses over itself, so the squares at the bridge see every wagon twice. |
 | **The hill** | Nothing can touch a wagon inside the hill. Be ready on both sides. |
-| **The points** | Two ways round, and the points change after every bunch. |
-| **Two inclines** | Wagons come from opposite corners to sheds in the middle. |
+| **The points** | Two ways round, and the track switches after every group of wagons. |
+| **Two ways in** | Wagons come from opposite corners to sheds in the middle. |
 | **Four roads** | Four long roads side by side, so a wagon stays in reach for a long while. |
 
 Every yard is drawn by hand on the same squares and keeps the first one's symmetry:
@@ -291,25 +292,25 @@ all of them.
 
 ## Machines and wagons
 
-| Machine | Cost | What it does | At mark 3 |
+| Machine | Cost | What it does | At level 3 |
 | --- | --- | --- | --- |
-| Drag shoe | 25 | Slings an iron shoe under a wheel. Quick, weak against plate. | **Shoe rack**: two, then three wagons a throw. **Derail**: takes a share of a wagon's full strength. |
-| Yard crane | 60 | Drops an iron weight on the roof. Slow, goes through plate. | **Drop ball**: one huge blow that cracks plate. **Grab crane**: lifts a wagon and sets it down further back. |
-| Rail brake | 45 | Squeezes the wheels on the rails beside it, to slow them. | **Sand drag**: a long run, works on oil. **Clasp brake**: clamps one wagon to a stand. |
-| Rail caps | 55 | A cap on the rail that bangs under a crowd. | **Blasting box**: wide and slow. **Cap layer**: caps wait on the rail, between waves too. |
+| Drag shoe | 25 | Throws an iron shoe under a wheel. Quick, weak against armour. | **Shoe rack**: two, then three wagons at once. **Derail**: takes a share of a wagon's full strength. |
+| Yard crane | 60 | Drops an iron weight on the roof. Slow, goes through armour. | **Drop ball**: one huge hit that breaks armour. **Grab crane**: lifts a wagon and sets it down further back. |
+| Rail brake | 45 | Squeezes the wheels on the rails beside it, to slow them. | **Sand drag**: a long run, works on oil. **Clasp brake**: stops one wagon completely. |
+| Rail caps | 55 | Small explosives on the rail, good against groups. | **Blasting box**: wide and slow. **Cap layer**: caps wait on the rail, between waves too. |
 
-Each machine of a kind makes the next one of that kind 20% dearer, a crane 35%. The two
+Each extra machine of the same kind costs 20% more than the one before, a crane 35%. The two
 shoes suit different work: the rack for light crowds and for early waves, the derail for
-plate, vans, engines and late waves.
+armour, vans, engines and late waves.
 
 | Wagon | What it does |
 | --- | --- |
 | Skate | Fast and light. Hides behind whatever is slower. |
-| Box wagon | Solid and unhurried. |
-| Plate wagon | Takes 8 off every blow. |
+| Box wagon | Strong and slow. |
+| Plate wagon | Armoured: takes 8 off every hit. |
 | Well wagon | Carries two skates, which roll off when it is wrecked. |
 | Oil tank | Brakes slip on it and its neighbours. |
-| Workshop van | Mends its neighbours as they roll. |
+| Workshop van | Repairs its neighbours as they roll. |
 | Runaway engine | Wave 7 and every fifth after. Cannot be lifted or held, and takes 18 of the 100 sheds. |
 
 The first three waves are always the same kind. After that the seed gives each wave
@@ -569,12 +570,16 @@ the rails emptied. Now it counts only when it is sure. **Late fare** and **Overt
 seconds after empty rails too, where they used to give one or two. And what the yard has to tell no
 longer wipes the card or machine you are reading; a new kind of wagon waits until you put the card away.
 
+**30 Dec 2026 — plain English.** The owner stopped at the word "dearer". Every text a player reads was
+gone through: names keep their flavour, but the sentence that explains uses everyday words, says the
+effect first and takes two short sentences at most. The lever frame is now just Levers, tallies are tokens,
+marks are levels and the Ledger is the Guide. `tests/words.test.ts` holds a short list of words that
+may not come back.
+
 ## What I would do next
 
 - Give **waves 1 to 4** of a yard something to threaten. The wait between them is short now, but
   in most yards still only wave 5 hurts. Look at the **cap layer** at the same time: it may be too strong.
-- Plainer words on the **lever frame** and the tickets: a first-time player could not tell what
-  "Not dealt beside it" meant, or why some levers do nothing for brakes that only slow.
 - Something to *do* against the last **engine** once it has rolled past every machine. Now it is
   only quicker to watch.
 - A **scrap yard**: some runs, a wagon you stop stays on the ballast as an

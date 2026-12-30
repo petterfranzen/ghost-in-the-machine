@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#14252D" />
     <title>Switchyard</title>
-    <meta name="description" content="A daylight shunting yard you defend with shoes, cranes, brakes and caps." />
+    <meta name="description" content="Stop runaway wagons before they reach your sheds, with drag shoes, cranes, brakes and rail caps." />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
@@ -20,12 +20,12 @@
     </header>
 
     <main class="yard">
-      <canvas id="stage" tabindex="0" role="application" width="452" height="692" aria-label="The shunting yard: rails run from the incline to the sheds, with squares beside them to build on. Arrow keys move between squares; Enter builds, Shift with Enter keeps the machine in hand. P pauses."></canvas>
+      <canvas id="stage" tabindex="0" role="application" width="452" height="692" aria-label="The railway yard: rails run from the start of the track to the sheds, with squares beside them to build on. Arrow keys move between squares; Enter builds, Shift with Enter keeps the machine in hand. P pauses."></canvas>
       <p class="paused" id="paused" role="status"></p>
       <p class="news" id="news" aria-hidden="true"></p>
     </main>
 
-    <p class="hint" id="hint" aria-live="polite">Build on the ballast beside the rails. The first wave comes once a machine stands.</p>
+    <p class="hint" id="hint" aria-live="polite">Build on a square beside the rails. The first wave comes when you have a machine.</p>
 
     <aside class="side">
       <section class="palette" id="palette" aria-label="Machines you can build"></section>
@@ -36,8 +36,8 @@
           <span class="inspect__mark" id="inspect-mark"></span>
           <span class="inspect__record" id="inspect-record"></span>
         </div>
-        <p class="inspect__h">Goes for</p>
-        <div class="aims" id="aims" role="group" aria-label="What it goes for"></div>
+        <p class="inspect__h">Aims at</p>
+        <div class="aims" id="aims" role="group" aria-label="What it aims at"></div>
         <p class="inspect__text" id="inspect-text" aria-live="polite"></p>
         <div class="inspect__acts">
           <button class="act act--up" type="button" id="upgrade">Upgrade</button>
@@ -51,7 +51,7 @@
       </section>
       <footer class="foot">
         <button class="act" type="button" id="yards-btn">Depot</button>
-        <button class="act" type="button" id="ledger-btn">Ledger</button>
+        <button class="act" type="button" id="ledger-btn">Guide</button>
         <button class="act" type="button" id="sound" aria-pressed="false" aria-label="Sound"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path class="sound__horn" d="M3 9h4l6-5v16l-6-5H3z" /><path class="sound__on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" /><path class="sound__off" d="M16.5 9.5l5 5M21.5 9.5l-5 5" /></svg></button>
         <button class="act" type="button" id="pause" aria-label="Pause" title="Pause (P)"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path class="pause__bars" d="M6 5h4v14H6zM14 5h4v14h-4z" /><path class="pause__play" d="M7 4l13 8-13 8z" /></svg></button>
         <button class="act" type="button" id="speed" role="switch" aria-checked="false" aria-label="Run at double speed">2&times;</button>
@@ -62,7 +62,7 @@
     <section class="ledger" id="ledger" role="dialog" aria-modal="true" aria-labelledby="ledger-title" hidden>
       <div class="ledger__sheet">
         <div class="panel__head">
-          <h2 class="panel__title" id="ledger-title">The ledger</h2>
+          <h2 class="panel__title" id="ledger-title">Guide</h2>
           <button class="act" type="button" id="ledger-close">Close</button>
         </div>
         <p class="panel__wait" role="status"></p>
@@ -72,7 +72,7 @@
 
     <section class="over" id="over" role="dialog" aria-modal="true" aria-labelledby="over-title" hidden>
       <div class="over__sheet">
-        <h2 class="panel__title" id="over-title">The sheds are full</h2>
+        <h2 class="panel__title" id="over-title">The sheds are lost</h2>
         <p class="over__waves" id="over-waves"></p>
         <p class="over__best" id="over-best"></p>
         <h3 class="panel__h">Got through</h3>
@@ -104,7 +104,7 @@
             <h3 class="depot__h" id="depot-shift">The shift</h3>
             <p class="depot__say" id="depot-say"></p>
             <fieldset class="grades" id="depot-grades" hidden>
-              <legend>How hard</legend>
+              <legend>Difficulty</legend>
             </fieldset>
             <div class="grades__say" id="depot-rules" aria-live="polite"></div>
             <div id="depot-line"></div>
@@ -113,7 +113,7 @@
               <button class="act" type="button" id="depot-drop">Give it up</button>
             </div>
             <p class="depot__best" id="depot-best"></p>
-            <button class="act depot__frame" type="button" id="depot-frame"><b>The lever frame</b><span id="depot-levers"></span></button>
+            <button class="act depot__frame" type="button" id="depot-frame"><b>Levers</b><span id="depot-levers"></span></button>
           </section>
           <section class="depot__single" aria-labelledby="depot-single">
             <h3 class="depot__h" id="depot-single">One yard by itself</h3>
@@ -133,7 +133,7 @@
           </div>
           <div id="between-line"></div>
         </header>
-        <section class="paid paid--short" id="between-paid" aria-label="Tallies and levers"></section>
+        <section class="paid paid--short" id="between-paid" aria-label="Tokens and levers"></section>
         <div class="between__ask">
           <h3 class="between__h" id="between-ask" tabindex="-1" aria-live="polite"></h3>
           <p class="between__step" id="between-step"></p>
@@ -157,7 +157,7 @@
         </header>
         <div class="why" id="end-why" hidden></div>
         <div class="grades__say" id="end-grade"></div>
-        <section class="paid" id="end-paid" aria-label="Tallies and levers"></section>
+        <section class="paid" id="end-paid" aria-label="Tokens and levers"></section>
         <div class="end__body">
           <section><h3 class="panel__h">Your crews</h3><div id="end-crews"></div><h3 class="panel__h" id="end-worker-h">Did the most work here</h3><div class="end__worker" id="end-worker"></div></section>
           <section><h3 class="panel__h">What you carried</h3><div id="end-kit"></div></section>
@@ -173,16 +173,16 @@
       <div class="page__in">
         <header class="page__head">
           <div class="page__words">
-            <h2 class="page__title" id="frame-title">The lever frame</h2>
+            <h2 class="page__title" id="frame-title">Levers</h2>
             <p class="page__note" id="frame-note" role="status"></p>
           </div>
           <button class="act" type="button" id="frame-close">Back</button>
         </header>
-        <p class="frame__how" id="frame-how">A ticket is dealt to you and lasts one shift. A crew learns by working. A lever you buy yourself: it is yours to keep, and you can move it between shifts.</p>
+        <p class="frame__how" id="frame-how">Levers help you in every shift. You buy them with tokens, which you earn by holding yards. Between shifts you can refund a lever and buy another.</p>
         <div class="frame__chips" id="frame-chips"></div>
         <div class="frame__body">
           <div class="frame__lines" id="frame-lines"></div>
-          <button class="act frame__clear" type="button" id="frame-clear">Put all back</button>
+          <button class="act frame__clear" type="button" id="frame-clear">Refund all</button>
           <div class="frame__side">
             <div class="frame__words" id="frame-words" aria-live="polite"></div>
             <div class="frame__do">

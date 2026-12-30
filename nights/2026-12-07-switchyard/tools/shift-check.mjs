@@ -66,7 +66,7 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
   await play();
   pass(await tab.isVisible('#between'), 'holding it turns to the tickets');
   const earned = (await tab.evaluate(() => JSON.parse(localStorage.getItem('switchyard.career')))).tallies;
-  pass(earned >= 1 && /^\+\d tall/.test(await text('#between-paid .paid__sum')) && /Tallies buy levers/.test(await text('#between-paid .paid__why')), `the page says what the yard paid, and what it is for: ${await text('#between-paid .paid__sum')}`);
+  pass(earned >= 1 && /^\+\d token/.test(await text('#between-paid .paid__sum')) && /Tokens buy levers/.test(await text('#between-paid .paid__why')), `the page says what the yard paid, and what it is for: ${await text('#between-paid .paid__sum')}`);
   pass(await tab.locator('#between-paid .lever.is-free').first().isVisible(), 'and shows a lever they can buy');
   await tab.locator('#between-paid .lever.is-free').first().click();
   pass(await tab.isHidden('#frame'), 'a tap already on its way as the page comes up buys nothing');
@@ -128,7 +128,7 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
   // The lever frame, with what a few shifts would have earned.
   await tab.evaluate(() => localStorage.setItem('switchyard.career', JSON.stringify({ v: 1, shifts: 2, wins: 0, furthest: 14, yards: 8, levers: ['tools'] })));
   await tab.reload();
-  pass((await text('#depot-levers')) === '10 tallies to spend', `an old save of eight yards has 11 tallies, enough for any three levers it could have thrown, and one is in the lever it did throw: ${await text('#depot-levers')}`);
+  pass((await text('#depot-levers')) === '10 tokens to spend', `an old save of eight yards has 11 tallies, enough for any three levers it could have thrown, and one is in the lever it did throw: ${await text('#depot-levers')}`);
   await tab.click('#depot-frame');
   if (await tab.isVisible('#frame-chips')) await tab.click('#frame-chips [data-line=gang]');
   await tab.click('#frame .lever[data-key=shoulder]');
@@ -216,7 +216,7 @@ for (const [width, height] of [[390, 844], [360, 640], [1280, 800]]) {
   await tab.click('#depot-go');
   for (const at of [['crane', 2, 4], ['shoe', 1, 4], ['shoe', 3, 4], ['crane', 2, 6], ['shoe', 1, 6], ['shoe', 3, 6], ['shoe', 1, 2], ['shoe', 3, 2]]) await card(...at);
   await through();
-  pass(/whole line/.test(await text('#end-title')) && /^Day turn\./.test(await text('#end-note')) && /opened the Late turn/.test(await text('#end-grade')), `an old save is won as a day turn, and that says: ${await text('#end-grade')}`);
+  pass(/all the yards/.test(await text('#end-title')) && /^Day turn\./.test(await text('#end-note')) && /opened the Late turn/.test(await text('#end-grade')), `an old save is won as a day turn, and that says: ${await text('#end-grade')}`);
   pass((await text('#end-again')) === 'Start a Late turn' && (await kept('switchyard.career')).opened === 1, 'the next one is offered and kept');
   await tab.click('#end-depot');
   pass(await tab.isChecked('.grade input[value="1"]') && await tab.isDisabled('.grade input[value="2"]'), 'the depot has it picked, and the one after it still shut');
@@ -249,7 +249,7 @@ for (const [width, height] of [[390, 844], [360, 640], [1280, 800]]) {
     await tab.mouse.click(b.x + (46 + 60 * 3) * u, b.y + (46 + 60) * u);
     const brass = await text('#hud-brass');
     await tab.click('.card[data-key=caps]');
-    pass((await text('#hud-brass')) === brass && /Lays a cap/.test(await text('#hint')), `the first tap on a card says: ${await text('#hint')}`);
+    pass((await text('#hud-brass')) === brass && /Lays small explosives/.test(await text('#hint')), `the first tap on a card says: ${await text('#hint')}`);
     await tab.clock.runFor(800); // a finger that reads first; a double tap counts once
     await tab.click('.card[data-key=caps]');
     await tab.clock.runFor(200);

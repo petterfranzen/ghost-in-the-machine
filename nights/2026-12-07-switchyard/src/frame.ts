@@ -52,8 +52,8 @@ function plate(l: Lever, levers: string[], state: State, css: number): HTMLButto
     node('span', 'lever__art', '', platePicture(l.key, css)), ...(all.length > 1 ? [pips(n, all.length)] : []), mark, node('span', 'lever__name', l.name));
   b.type = 'button';
   b.dataset.key = l.key;
-  const how = state === 'free' ? 'can be thrown' : state === 'short' ? 'not enough tallies yet' : state === 'locked' ? 'locked' : 'thrown';
-  b.setAttribute('aria-label', `${l.name}, ${all.length > 1 && n > 0 ? `${n} of ${all.length} notches thrown${n < all.length ? `, the next ${how}` : ''}` : how}${n < all.length ? `, costs ${next.cost}` : ''}`);
+  const how = state === 'free' ? 'can be bought' : state === 'short' ? 'not enough tokens yet' : state === 'locked' ? 'locked' : 'bought';
+  b.setAttribute('aria-label', `${l.name}, ${all.length > 1 && n > 0 ? `${n} of ${all.length} steps bought${n < all.length ? `, the next ${how}` : ''}` : how}${n < all.length ? `, costs ${next.cost}` : ''}`);
   return b;
 }
 
@@ -132,12 +132,12 @@ export function paintPaid(box: HTMLElement, page: Purse, paid: Paid | null, gift
   const { levers, purse, tallies } = page;
   const free = inHand(page);
   const got = paid ? paid.held + paid.lost + paid.win : 0;
-  const parts = paid ? [paid.held && `${paid.held} for holding the yard`, paid.lost && `${paid.lost} for the waves you cleared`, paid.win && `${paid.win} for your first win on this turn`].filter(Boolean) : [];
+  const parts = paid ? [paid.held && `${paid.held} for holding the yard`, paid.lost && `${paid.lost} for the waves you cleared`, paid.win && `${paid.win} for your first win at this difficulty`].filter(Boolean) : [];
   const full = tallies >= FRAME.yards;
   const short = levers.length === 0 ? null : saveFor(page);
   const list = suggested(page, short ? 2 : 3);
-  const why = got > 0 ? `${parts.join(', ')}.` : paid ? full ? 'Yards have paid all the tallies they can.' : `Clear ${PAYS.lostAfter} waves in a yard and it pays a tally, held or not.` : '';
-  const say = levers.length === 0 && free > 0 ? 'Tallies buy levers, and a lever is yours for every shift after this one.' : free > 0 ? '' : purse > 0 ? 'All your tallies are spent.' : '';
+  const why = got > 0 ? `${parts.join(', ')}.` : paid ? full ? 'You have earned all the tokens there are.' : `Clear ${PAYS.lostAfter} waves in a yard and it pays a token, even if you lose.` : '';
+  const say = levers.length === 0 && free > 0 ? 'Tokens buy levers. A lever helps you in every shift from then on.' : free > 0 ? '' : purse > 0 ? 'All your tokens are spent.' : '';
   const all = node('button', `act paid__all${list.length > 0 ? ' has-free' : ''}`, 'All levers');
   all.type = 'button';
   all.addEventListener('click', () => open());
@@ -145,7 +145,7 @@ export function paintPaid(box: HTMLElement, page: Purse, paid: Paid | null, gift
   const did = paid ? gifts : [];
   const words = [(got > 0 || did.length === 0) && why && why[0].toUpperCase() + why.slice(1), say].filter(Boolean).join(' ');
   const head = node('div', 'paid__head', '',
-    node('p', 'paid__got', '', node('b', 'paid__sum', got > 0 ? `+${plural(got, 'tally')}` : `${plural(free, 'tally')} to spend`), ...(free > 0 ? [node('span', 'paid__have', '', discs(free), ...(got > 0 ? [`${free} to spend`] : []))] : [])),
+    node('p', 'paid__got', '', node('b', 'paid__sum', got > 0 ? `+${plural(got, 'token')}` : `${plural(free, 'token')} to spend`), ...(free > 0 ? [node('span', 'paid__have', '', discs(free), ...(got > 0 ? [`${free} to spend`] : []))] : [])),
     all, ...(words ? [node('p', 'paid__why', words)] : []));
   const one = (l: Lever, state: State): HTMLElement => {
     const b = plate(LEVERS[l.base], levers, state, 124);
@@ -164,7 +164,7 @@ export function paintPaid(box: HTMLElement, page: Purse, paid: Paid | null, gift
 export const purseSay = ({ levers, purse, going }: Purse): { text: string; free: boolean } => {
   const free = purse - spent(levers);
   const can = suggested({ levers, purse, tallies: 0, going }).length > 0;
-  return { free: can, text: can ? `${plural(free, 'tally')} to spend` : levers.length > 0 ? `${WHOLE.filter((l) => levers.includes(l.key)).length} thrown` : 'Grows after every yard you hold' };
+  return { free: can, text: can ? `${plural(free, 'token')} to spend` : levers.length > 0 ? `${WHOLE.filter((l) => levers.includes(l.key)).length} bought` : 'Grows after every yard you hold' };
 };
 
 // ---- the page
@@ -180,9 +180,9 @@ export function lookAt(key: string): void {
 
 function noteFor(page: Purse): string {
   const { levers, purse, tallies, going } = page;
-  if (purse === 0) return 'Hold a yard to earn your first tallies.';
+  if (purse === 0) return 'Hold a yard to earn your first tokens.';
   const free = inHand(page);
-  const pay = tallies >= FRAME.yards ? going ? 'Yards pay no more.' : 'Yards pay no more, but you can move levers.' : `Every yard held pays ${PAYS.held}.`;
+  const pay = tallies >= FRAME.yards ? going ? 'Yards pay no more.' : 'Yards pay no more, but you can swap levers.' : `Every yard held pays ${PAYS.held}.`;
   return `${free > 0 ? `${free} to spend.` : levers.length > 0 ? 'All spent.' : ''} ${pay}`.trim();
 }
 
@@ -271,10 +271,10 @@ export function paintLines(page: Purse, change: { add: (key: string) => void; ba
     const words = el('#frame-words');
     const sum = node('span', 'frame__sum', '', ...(top && top !== l ? [node('s', '', top.sum), shape('frame__to', 'M3 12h16', 'M13 6l6 6-6 6')] : []), l.sum);
     words.replaceChildren(node('span', 'frame__name', '', node('b', '', l.name), ...(all.length > 1 ? [pips(all.filter((o) => levers.includes(o.key)).length, all.length)] : []), sum),
-      node('span', 'frame__text', '', ...(top && top !== l ? [node('i', '', 'Next notch: ')] : []), l.text));
+      node('span', 'frame__text', '', ...(top && top !== l ? [node('i', '', 'Next step: ')] : []), l.text));
     if (l.but) words.append(node('span', 'frame__but', '', node('i', '', 'But'), ` ${l.but}`));
-    if (l.bars) words.append(node('span', 'frame__lock', `Not dealt beside it: ${l.bars.map((k) => UPGRADES[k].name).join(', ')}.`));
-    if (l.base === 'daylabour' && going?.picks.includes('bigcrew')) words.append(node('span', 'frame__lock', `Your ticket ${UPGRADES.bigcrew.name} already stops the rise on this shift.`));
+    if (l.bars) words.append(node('span', 'frame__lock', `While you have it, these tickets cannot come up: ${l.bars.map((k) => UPGRADES[k].name).join(', ')}.`));
+    if (l.base === 'daylabour' && going?.picks.includes('bigcrew')) words.append(node('span', 'frame__lock', `Your ticket ${UPGRADES.bigcrew.name} already keeps the price the same in this shift.`));
     if (lock) words.append(node('span', 'frame__lock', lock));
     else if (!on && going) words.append(node('span', 'frame__lock', joined(going, [...levers, l.key]).includes(l.key) ? 'It works from the next yard.' : 'This shift has other levers, so it works from the next shift.'));
     const back = el<HTMLButtonElement>('#frame-back');
@@ -282,13 +282,13 @@ export function paintLines(page: Purse, change: { add: (key: string) => void; ba
     if (top) {
       const after = putBack(levers, top.key);
       const along = [...new Set(levers.filter((k) => k !== top.key && !after.includes(k)).map((k) => LEVERS[k].name))];
-      if (!back.hidden && along.length > 0) words.append(node('span', 'frame__lock', `Put back, it takes ${along.length > 1 ? `${along.slice(0, -1).join(', ')} and ` : ''}${along[along.length - 1]} with it.`));
-      back.textContent = 'Put back';
-      back.setAttribute('aria-label', all.length > 1 ? 'Put a notch back' : 'Put it back');
+      if (!back.hidden && along.length > 0) words.append(node('span', 'frame__lock', `A refund takes ${along.length > 1 ? `${along.slice(0, -1).join(', ')} and ` : ''}${along[along.length - 1]} with it.`));
+      back.textContent = 'Refund';
+      back.setAttribute('aria-label', all.length > 1 ? 'Refund one step' : 'Refund this lever');
       back.onclick = () => change.back(after);
     }
     const button = el<HTMLButtonElement>('#frame-throw');
-    button.textContent = on ? 'Thrown' : `Throw \u00b7 ${plural(l.cost, 'tally')}`;
+    button.textContent = on ? 'Bought' : `Buy \u00b7 ${plural(l.cost, 'token')}`;
     button.disabled = on || lock !== null;
     button.onclick = add;
   };
@@ -306,7 +306,7 @@ export function paintLines(page: Purse, change: { add: (key: string) => void; ba
     const chip = node('button', `chip${can ? ' has-free' : ''}`, '', shape('chip__sign', ...SIGN[l.key]), pips(n, whole.length));
     chip.type = 'button';
     chip.dataset.line = l.key;
-    chip.setAttribute('aria-label', `${l.name}, ${n} of ${whole.length} thrown${can ? ', something to throw' : ''}`);
+    chip.setAttribute('aria-label', `${l.name}, ${n} of ${whole.length} bought${can ? ', something to buy' : ''}`);
     // It opens on something to throw, if the line has it.
     chip.addEventListener('click', () => look((whole.find((o) => stateOf(o) === 'free') ?? whole[0]).key));
     chips.push(chip);

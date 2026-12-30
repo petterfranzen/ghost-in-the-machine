@@ -48,7 +48,7 @@ export function engineWord(leg: number, yard: YardKey, full = true): string {
   if (engines === 0) return '';
   const crane = engineStrength(leg, yard) < DERAIL_FROM;
   const best = full
-    ? `Best: ${crane ? 'a Yard crane, or one' : 'a Drag shoe raised to Derail, or a Yard crane'} raised to a Drop ball.`
+    ? `Best: ${crane ? 'a Yard crane, or one' : 'a Drag shoe upgraded to Derail, or a Yard crane'} upgraded to a Drop ball.`
     : `A ${crane ? 'Yard crane' : 'Derail'} or Drop ball works best.`;
   return ` Wave ${waves} has ${engines === 1 ? 'an engine' : 'two engines'}. ${best}`;
 }
@@ -215,7 +215,7 @@ export function promote(shift: Shift, key: string): boolean {
 export function heldBack(shift: Shift | null, thrown: string[], key: string, tallies: number): string | null {
   const why = lockedBy(thrown, key, tallies);
   const clash = shift?.picks.find((p) => LEVERS[key].bars?.includes(p));
-  return why ?? (clash ? `Your ticket ${UPGRADES[clash].name} leaves no room for it on this shift.` : null);
+  return why ?? (clash ? `Your ticket ${UPGRADES[clash].name} does not go with it, so you cannot buy it in this shift.` : null);
 }
 
 /** Throw a lever while the shift is on. It works from the next yard. */

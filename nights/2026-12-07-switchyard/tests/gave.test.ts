@@ -109,7 +109,7 @@ test('the lever thrown last is always told of, and why when it did nothing', () 
     assert.match(one.told, l.line === 'office' ? /^(gave|made|lets) / : /^did nothing: [a-z ]+$/);
   }
   build(idle, fieldOf(idle.yard).plots()[0], 'crane');
-  assert.match(report(idle, ['sanded'])[0].told, /no drag shoe stood beside a brake/);
+  assert.match(report(idle, ['sanded'])[0].told, /no drag shoe was next to a brake/);
   assert.match(report(idle, ['redlight'])[0].told, /no wagon came close/);
   // Not in this yard's rules: it was thrown while the yard was on.
   assert.deepEqual(report(play([], 5).state, ['steam']), []);

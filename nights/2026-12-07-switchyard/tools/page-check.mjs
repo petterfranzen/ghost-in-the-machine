@@ -95,7 +95,7 @@ async function check(width, height) {
   pass(await lose(), `${at}the yard is lost, and its page not up yet`);
   await tab.click('#ledger-btn');
   await tab.clock.runFor(2000);
-  pass(await tab.isVisible('#ledger') && await tab.isHidden('#end'), `${at}an open Ledger is not covered by the end of the shift`);
+  pass(await tab.isVisible('#ledger') && await tab.isHidden('#end'), `${at}an open Guide is not covered by the end of the shift`);
   if (await tab.isHidden('#end')) await tab.click('#ledger-close');
   pass(await tab.isVisible('#end') && await tab.isHidden('#ledger'), `${at}closing it turns to the end of the shift`);
   await tab.click('#end-again');
@@ -115,7 +115,7 @@ async function check(width, height) {
     return true;
   };
   await tab.click('#ledger-btn');
-  pass(await inside('#ledger', 'Shift+Tab', 6) && await inside('#ledger', 'Tab', 6), `${at}Tab stays in the Ledger`);
+  pass(await inside('#ledger', 'Shift+Tab', 6) && await inside('#ledger', 'Tab', 6), `${at}Tab stays in the Guide`);
   await tab.keyboard.press('Escape');
   pass(await tab.evaluate(() => document.activeElement?.id === 'ledger-btn'), `${at}and goes back to its button`);
 

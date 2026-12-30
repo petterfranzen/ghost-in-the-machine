@@ -29,7 +29,7 @@ const TOLD: Record<Unit, (n: string) => string> = {
 };
 
 /** What seconds are seconds of. */
-const SECONDS: Record<string, string> = { sprags: 'of braking', redlight: 'at a stand', slow: 'more on the rails' };
+const SECONDS: Record<string, string> = { sprags: 'of braking', redlight: 'of standing still', slow: 'more on the rails' };
 
 /** Seconds between two names, so that they can be read one at a time. */
 const NAME_EVERY = 1.6;
@@ -124,28 +124,28 @@ function whyIdle(state: GameState, key: string): string {
   if (built.length === 0) return 'nothing was built';
   if (pair) {
     const [helped, helper] = PAIRS[pair];
-    return linksOf(state).pairs[pair].size > 0 ? noHit : `no ${CALLED[helped]} stood beside ${helper === 'brake' ? 'a brake' : CALLED[helper]}`;
+    return linksOf(state).pairs[pair].size > 0 ? noHit : `no ${CALLED[helped]} was next to ${helper === 'brake' ? 'a brake' : CALLED[helper]}`;
   }
   switch (key) {
     case 'steam': case 'nonstop': case 'latefare': case 'swept': case 'head':
       if (tally.early === 0) return 'no wave was sent early';
-      return key === 'swept' ? 'the sheds were whole each time' : key === 'latefare' ? 'the waves were sent at once' : 'nothing was hit in the hurry';
+      return key === 'swept' ? 'the sheds were whole each time' : key === 'latefare' ? 'the waves were sent at once' : 'nothing was hit while it worked';
     case 'whistle': return tally.early > 0 ? 'a wagon got through before the second half was paid' : 'no wave was sent early';
-    case 'tools': return 'no mark 2 was bought';
-    case 'oldiron': return 'no mark 4 was bought';
-    case 'masterwork': return machines.some((m) => m.level === MAX_LEVEL) ? noHit : 'no machine stood at mark 4';
+    case 'tools': return 'no level two was bought';
+    case 'oldiron': return 'no level four was bought';
+    case 'masterwork': return machines.some((m) => m.level === MAX_LEVEL) ? noHit : 'no machine was at level four';
     case 'oldhands': return `no machine wrecked more than ${VETERAN} wagons`;
     case 'corner': return machines.every((m) => machines.some((o) => touch(m.cell, o.cell))) ? 'every machine had another next to it' : noHit;
     case 'shoulder': return near ? noHit : 'no machine had another next to it';
-    case 'coupled': return near ? 'no two different machines that hit stood side by side' : 'no machine had another next to it';
+    case 'coupled': return near ? 'no two machines of different kinds were side by side' : 'no machine had another next to it';
     case 'spares': return 'it saved less than one brass';
-    case 'daylabour': return rules.crowding === rules.without(key).crowding ? 'your ticket Big crew already stops the rise' : 'no second machine of a kind was built';
-    case 'across': return linksOf(state).across.size > 0 ? noHit : 'no two machines stood straight across the rails';
+    case 'daylabour': return rules.crowding === rules.without(key).crowding ? 'your ticket Big crew already keeps the price the same' : 'no second machine of a kind was built';
+    case 'across': return linksOf(state).across.size > 0 ? noHit : 'no two machines faced each other across the rails';
     case 'sandbags': return 'no wagon got through';
     case 'sprags': return built.includes('brake') ? 'no wagon was held that far out' : 'no brake was built';
     case 'nightshift': return tally.cleared > 0 ? 'the sheds were whole each time' : 'no wave was cleared';
     case 'redlight': return 'no wagon came close to the sheds';
-    case 'fullset': return linksOf(state).full.size > 0 ? 'nothing was hit that far out' : 'no block of all four machines stood';
+    case 'fullset': return linksOf(state).full.size > 0 ? 'nothing was hit that far out' : 'no block had all four machines';
     default: return noHit;
   }
 }
