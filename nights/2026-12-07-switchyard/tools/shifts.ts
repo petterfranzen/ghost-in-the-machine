@@ -13,7 +13,7 @@ import { Worker, isMainThread } from 'node:worker_threads';
 
 import { MACHINE_ORDER } from '../src/config.ts';
 import { GRADES, asGrade } from '../src/grades.ts';
-import { LEVERS, LEVER_ORDER, LINES, leversOf, mainLine, met, spent, throwLever } from '../src/levers.ts';
+import { LEVERS, LEVER_ORDER, LINES, WHOLE, leversOf, mainLine, met, notchesOf, spent, throwLever } from '../src/levers.ts';
 import { makeRng, pick } from '../src/rng.ts';
 import { payWin, payYard, purse, readCareer } from '../src/save.ts';
 import { LEGS, addLever, closeLeg, goesWith, newShift, openLeg, promote, promotions, reroll, suits, take } from '../src/shift.ts';
@@ -250,7 +250,6 @@ async function leverWorth(runs: number): Promise<void> {
     const need = (k: string): void => {
       const l = LEVERS[k];
       const by = (l.needs ?? []).slice(0, l.ofThem ?? 1);
-      if ((l.notch ?? 1) > 1) by.push(leversOf(l.line).find((o) => o.name === l.name && o.notch === (l.notch ?? 1) - 1)?.key as string);
       for (const n of by) need(n);
       if (!have.includes(k)) have.push(k);
     };
@@ -258,8 +257,8 @@ async function leverWorth(runs: number): Promise<void> {
     return have.filter((k) => k !== key);
   };
   const names: PlayerKey[] = ['average', 'strong'];
-  const sets = LEVER_ORDER.map((key) => ({ key, levers: under(key) }));
-  const tried = [...new Set(sets.flatMap(({ key, levers }) => [levers, [...levers, key]]).map((l) => l.join()))];
+  const sets = WHOLE.map(({ key }) => ({ key, levers: under(key), all: [...under(key), ...notchesOf(key).map((l) => l.key)] }));
+  const tried = [...new Set(sets.flatMap(({ levers, all }) => [levers, all]).map((l) => l.join()))];
   const out = await playAll(tried.flatMap((l) => names.flatMap((player) => Array.from({ length: runs }, (_, n) => {
     const levers = l ? l.split(',') : [];
     return { seed: `lever-${n}`, player, levers, way: mainLine(levers)?.key, grade: player === 'strong' ? 1 : 0 };
@@ -269,9 +268,9 @@ async function leverWorth(runs: number): Promise<void> {
     return mean(out.slice(at, at + runs).map((r) => Number(r.won)));
   };
   console.log('| Lever | Costs | Average, day | Strong, late |\n| --- | --- | --- | --- |');
-  for (const { key, levers } of sets) {
-    const cells = names.map((_, p) => `${percent(wins([...levers, key], p))} (${Math.round(100 * (wins([...levers, key], p) - wins(levers, p)))})`);
-    console.log(`| ${key} | ${LEVERS[key].cost} | ${cells.join(' | ')} |`);
+  for (const { key, levers, all } of sets) {
+    const cells = names.map((_, p) => `${percent(wins(all, p))} (${Math.round(100 * (wins(all, p) - wins(levers, p)))})`);
+    console.log(`| ${key} | ${spent(notchesOf(key).map((l) => l.key))} | ${cells.join(' | ')} |`);
   }
 }
 

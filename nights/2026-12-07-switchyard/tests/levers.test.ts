@@ -5,7 +5,8 @@ import test from 'node:test';
 
 import { fieldOf } from '../src/field.ts';
 import { choose, tapCell } from '../src/input.ts';
-import { FRAME, LEVERS, LEVER_ORDER, LINES, PAYS, leversOf, lockedBy, met, putBack, spent, talliesFor, throwLever, trueLevers, withinReach } from '../src/levers.ts';
+import { FRAME, LEVERS, LEVER_ORDER, LINES, PAYS, WHOLE, inNotches, leversOf, lockedBy, met, nextNotch, notchesOf, putBack, spent, talliesFor, throwLever, trueLevers, withinReach } from '../src/levers.ts';
+import { PLATES } from '../src/pictures.ts';
 import { linksAt, linksOf, reachOf, standing } from '../src/pairs.ts';
 import { bank, payOwed, payWin, payYard, purse, readCareer, readShift, writeCareer, writeShift } from '../src/save.ts';
 import { addLever, closeLeg, heldBack, mayOffer, newShift, openLeg, paidFor, rulesFor } from '../src/shift.ts';
@@ -26,9 +27,9 @@ test('six lines, each begun for one tally, with a price printed on every end', (
     const list = leversOf(line.key);
     assert.equal(list[0].cost, 1, line.name);
     for (const l of list) {
-      assert.ok(l.cost >= 1 && l.cost <= 12, l.key);
-      assert.equal(l.cost === 12, Boolean(l.but), l.key);
-      for (const n of l.needs ?? []) assert.ok(LEVERS[n].line === l.line && (LEVERS[n].at < l.at || (l.notch ?? 1) > 1), `${l.key} needs ${n}`);
+      assert.ok(l.cost >= 1 && l.cost <= 3, l.key);
+      assert.doesNotMatch(l.text + (l.but ?? '') + l.sum, /[{}]|undefined|NaN/, l.key);
+      for (const n of l.needs ?? []) assert.ok(LEVERS[n].line === l.line && (LEVERS[n].at < l.at || l.notch > 1), `${l.key} needs ${n}`);
     }
   }
   for (const l of Object.values(LEVERS)) for (const key of l.bars ?? []) assert.ok(UPGRADES[key], `${l.key} bars ${key}`);
@@ -37,29 +38,33 @@ test('six lines, each begun for one tally, with a price printed on every end', (
 test('the frame is never full: not every lever can stand at once', () => {
   const most = FRAME.yards + PAYS.firstWin * 4;
   const ends = Object.values(LEVERS).filter((l) => l.but);
-  assert.ok(spent(LEVER_ORDER) - ends.reduce((a, l) => a + l.cost, 0) + 12 > most);
-  assert.ok(ends.length > FRAME.ends);
+  assert.ok(spent(LEVER_ORDER) - ends.reduce((a, l) => a + l.cost, 0) > most);
+  assert.ok(new Set(ends.map((l) => l.base)).size > FRAME.ends);
 });
 
 test('a lever wants what it stands on, a tally to pay with, and only one end stands', () => {
   assert.match(lockedBy([], 'steam', ALL) ?? '', /Whistle up/);
   assert.match(lockedBy([], 'latefare', ALL) ?? '', /Full steam or Swept platforms/);
   for (const side of ['steam', 'swept']) assert.equal(lockedBy(['whistle', side], 'latefare', ALL), null);
-  assert.ok(lockedBy(['whistle'], 'steam', 5));
-  assert.equal(lockedBy(['whistle'], 'steam', 6), null);
+  assert.ok(lockedBy(['whistle'], 'steam', 1));
+  assert.equal(lockedBy(['whistle'], 'steam', 2), null);
+  assert.match(lockedBy(['whistle'], 'steam2', ALL) ?? '', /notch before/);
+  assert.equal(nextNotch(['whistle', 'steam'], 'steam').key, 'steam2');
   assert.ok(lockedBy(['coupled', 'sanded'], 'fullset', ALL));
   for (const two of [['sanded', 'capped'], ['hold', 'weight']]) assert.equal(lockedBy(['coupled', ...two], 'fullset', ALL), null);
   const express = ['whistle', 'steam', 'latefare', 'nonstop'];
   assert.match(lockedBy([...express, 'tools', 'corner', 'masterwork'], 'five', ALL) ?? '', /Non-stop/);
   assert.deepEqual(throwLever(express, 'five', ALL), express);
+  assert.equal(lockedBy(express, 'nonstop2', ALL), null);
   assert.ok(withinReach([], 1).every((l) => l.cost === 1));
   assert.deepEqual(withinReach([], 0), []);
 });
 
 test('putting one back takes along only what stood on it', () => {
   const full = leversOf('gang').map((l) => l.key);
-  assert.deepEqual(putBack(full, 'shoulder'), full.filter((k) => k !== 'shoulder'));
-  assert.deepEqual(putBack(full.filter((k) => k !== 'daylabour'), 'shoulder'), ['spares']);
+  assert.deepEqual(putBack(full, 'shoulder'), full.filter((k) => LEVERS[k].base !== 'shoulder'));
+  assert.deepEqual(putBack(['spares', 'shoulder', 'shoulder2', 'rough'], 'shoulder'), ['spares']);
+  assert.deepEqual(putBack(['spares', 'shoulder', 'shoulder2', 'rough'], 'shoulder2'), ['spares', 'shoulder', 'rough']);
   assert.deepEqual(putBack([...full, 'tools'], 'spares').sort(), ['tools']);
   for (const line of LINES) {
     const all = leversOf(line.key).map((l) => l.key);
@@ -76,7 +81,7 @@ test('every lever changes the rules of a shift, and a shift without any plays th
     assert.notEqual(JSON.stringify(rulesFor(newShift('a', false, [key]))), plain, key);
     assert.ok(upTo(key).every((k, i, all) => met(LEVERS[k], all.slice(0, i))), key);
   }
-  assert.equal(rulesFor(newShift('a', false, upTo('five'))).most, 5);
+  assert.equal(rulesFor(newShift('a', false, inNotches(upTo('five')))).most, 5);
 });
 
 test('a yard pays: held, or lost late; and the frame fills up once', () => {
@@ -96,14 +101,14 @@ test('a yard pays: held, or lost late; and the frame fills up once', () => {
 
 test('levers can be added to a shift under way, but not taken from it', () => {
   const shift = newShift('add', false, ['whistle']);
-  assert.ok(!addLever(shift, 'steam', 5));
-  assert.ok(addLever(shift, 'steam', 6));
+  assert.ok(!addLever(shift, 'steam', 1));
+  assert.ok(addLever(shift, 'steam', 2));
   assert.deepEqual(shift.levers, ['whistle', 'steam']);
   assert.equal(heldBack(null, [], 'whistle', 1), null);
 });
 
 test('different machines side by side help each other, and a full set reaches further', () => {
-  const state = openLeg(newShift('pairs', false, [...upTo('fullset'), 'hold', 'weight', 'sanded', 'capped'].filter((k, i, a) => a.indexOf(k) === i)));
+  const state = openLeg(newShift('pairs', false, leversOf('couplings').map((l) => l.key)));
   state.brass = 9999;
   const plots = fieldOf(state.yard).plots();
   const free = (c: number, r: number) => plots.some((p) => p.col === c && p.row === r);
@@ -130,7 +135,7 @@ test('a ticket of no use beside a lever is never dealt', () => {
 });
 
 test('an early wave hurries the machines and sweeps the sheds, a late one does not', () => {
-  const state = openLeg(newShift('early', false, ['whistle', 'steam', 'swept']));
+  const state = openLeg(newShift('early', false, inNotches(['whistle', 'steam', 'swept'])));
   assert.ok(build(state, { col: 3, row: 1 }, 'shoe'));
   state.condition = 50;
   sendWave(state);
@@ -150,8 +155,8 @@ test('an old save is turned into tallies and loses nothing', () => {
     [36, ['whistle', 'steam', 'swept', 'latefare', 'nonstop', 'tools', 'corner', 'masterwork']]];
   for (const [yards, levers] of lists) {
     const read = readCareer(JSON.stringify({ v: 1, shifts: 9, wins: 0, furthest: 40, yards, levers }));
-    assert.deepEqual([...read.levers].sort(), [...levers].sort(), `${yards} yards`);
-    assert.ok(purse(read) >= talliesFor(yards) && purse(read) >= spent(levers));
+    assert.deepEqual([...read.levers].sort(), inNotches(levers).sort(), `${yards} yards`);
+    assert.ok(purse(read) >= talliesFor(yards) && purse(read) >= spent(read.levers));
     assert.deepEqual(readCareer(writeCareer(read)), read);
   }
   // Out of order, unknown, twice, or never paid for.
@@ -164,6 +169,7 @@ test('a shift saved before yards were paid one by one is paid what it is owed, o
   shift.paid = 3;
   const text = writeShift(shift);
   assert.deepEqual(readShift(text)?.levers, ['tools', 'oldiron']);
+  assert.deepEqual(readShift(text.replace('"notches":true,', ''))?.levers, ['tools', 'oldiron', 'oldiron2', 'oldiron3']);
   assert.equal(readShift(text)?.paid, 3);
   const old = readShift(text.replace(/"paid":3,/, ''));
   assert.ok(old);
@@ -185,7 +191,7 @@ test('closing a yard marks it paid, and a lost one pays for its waves', () => {
 });
 
 test('a sixth machine is refused for the room, not for the brass', () => {
-  const state = openLeg(newShift('full', false, upTo('five')));
+  const state = openLeg(newShift('full', false, inNotches(upTo('five'))));
   state.brass = 5000;
   const plots = fieldOf(state.yard).plots();
   for (const cell of plots.slice(0, 5)) assert.ok(build(state, cell, 'shoe'));
@@ -243,4 +249,43 @@ test('Whistle up pays half of its bonus at once, and half for letting nothing th
   for (let i = 0; i < 9000 && Object.keys(state.tally.through).length === 0 && state.phase !== 'over'; i += 1) step(state, 1 / 30);
   assert.ok(state.trains.every((t) => t.stake === 0));
   assert.match(state.hint, /got through, and with it the \d+ brass/);
+});
+
+test('a lever once thrown in one go is worth in notches what it was, and costs the same', () => {
+  // What each did, and cost, when it had no notches.
+  const was: [string, number, (r: ReturnType<typeof rulesFor>) => number, number][] = [
+    ['steam', 5, (r) => r.rush, 0.2], ['swept', 5, (r) => r.sweep, 6], ['latefare', 5, (r) => r.earlySeconds, 45], ['head', 8, (r) => r.head, 0.04],
+    ['nonstop', 12, (r) => r.rushSeconds, 24], ['nonstop', 12, (r) => r.kind.shoe.rate, -0.05], ['corner', 5, (r) => r.alone, 0.2], ['oldiron', 5, (r) => r.mark4Cost, -0.3],
+    ['masterwork', 5, (r) => r.topDmg, 0.2], ['oldhands', 8, (r) => r.veteran, 0.1], ['five', 12, (r) => r.kind.crane.reach, 0.3], ['five', 12, (r) => r.kind.crane.dmg, 0.2],
+    ['shoulder', 5, (r) => r.elbow, 0.03], ['daylabour', 5, (r) => r.crowding, 0.5], ['rough', 5, (r) => r.lowDmg, 0.06], ['across', 8, (r) => r.across, 0.1],
+    ['allhands', 12, (r) => r.markCost, 0.3], ['allhands', 12, (r) => r.kind.caps.cost, -0.15], ['sprags', 5, (r) => r.kind.brake.reach, 0.3], ['nightshift', 5, (r) => r.mend, 2],
+    ['redlight', 5, (r) => r.signal, 3], ['slow', 12, (r) => r.speed, -0.08], ['sanded', 5, (r) => r.sanded, 0.25], ['hold', 5, (r) => r.hold, 0.25],
+    ['weight', 5, (r) => r.weight, 0.2], ['fullset', 8, (r) => r.fullSet, 0.4]];
+  for (const [key, cost, of, amount] of was) {
+    const all = notchesOf(key).map((l) => l.key);
+    assert.equal(spent(all), cost, key);
+    const plain = of(rulesFor(newShift('a')));
+    const more = key === 'latefare' || key === 'daylabour' || key === 'nonstop' && amount === 24 ? amount : plain + amount;
+    assert.ok(Math.abs(of(rulesFor(newShift('a', false, all))) - more) < 1e-9, `${key}: ${of(rulesFor(newShift('a', false, all)))}`);
+  }
+  assert.equal(new Set(WHOLE.map((l) => l.name)).size, WHOLE.length);
+});
+
+test('every lever has a picture of its own', () => {
+  for (const l of WHOLE) assert.ok(PLATES.includes(l.key), l.key);
+  assert.equal(PLATES.length, WHOLE.length);
+});
+
+test('a tally is nearly always worth something: a lever in reach, or one short of it', () => {
+  // Every line followed from its top, throwing the cheapest thing in reach after each yard.
+  let levers: string[] = [];
+  let idle = 0;
+  let yards = 0;
+  for (let purse = 1; purse <= FRAME.yards; purse++) {
+    yards++;
+    const reach = LEVER_ORDER.filter((k) => !levers.includes(k) && lockedBy(levers, k, purse) === null).sort((a, b) => LEVERS[a].cost - LEVERS[b].cost);
+    if (reach.length > 0) levers = throwLever(levers, reach[0], purse);
+    else if (!LEVER_ORDER.some((k) => !levers.includes(k) && lockedBy(levers, k, purse + 1) === null)) idle++;
+  }
+  assert.ok(idle <= yards / 8, `${idle} of ${yards} yards leave nothing to look forward to`);
 });

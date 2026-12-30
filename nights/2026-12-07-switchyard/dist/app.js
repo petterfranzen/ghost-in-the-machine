@@ -1303,12 +1303,12 @@
       c.arc(x - r * 0.25, y - r * 0.25, r * 0.55, 0, 7);
       c.fill();
     }
-    for (const { at: at2, across } of mouths) {
-      const [mw, mh] = across ? [12, 54] : [54, 12];
+    for (const { at: at2, across: across2 } of mouths) {
+      const [mw, mh] = across2 ? [12, 54] : [54, 12];
       c.fillStyle = "#C9BFA8";
       c.fillRect(at2.x - mw / 2, at2.y - mh / 2, mw, mh);
       c.fillStyle = C.navy;
-      if (across) c.fillRect(at2.x - mw / 2, at2.y - 18, mw, 36);
+      if (across2) c.fillRect(at2.x - mw / 2, at2.y - 18, mw, 36);
       else c.fillRect(at2.x - 18, at2.y - mh / 2, 36, mh);
     }
   }
@@ -1336,16 +1336,16 @@
   };
   function paintSheds(c, p, wide, ends) {
     const { x, y, w, h } = shedBox(p, wide, ends);
-    const across = ends[0].x !== 0;
+    const across2 = ends[0].x !== 0;
     cast(c, 12, () => c.rect(x, y, w, h));
     const n = 4;
     for (let i = 0; i < n; i += 1) {
-      const s = (across ? w : h) / n;
+      const s = (across2 ? w : h) / n;
       c.fillStyle = i % 2 ? C.redDim : "#E2603F";
-      if (across) c.fillRect(x + i * s, y, s, h);
+      if (across2) c.fillRect(x + i * s, y, s, h);
       else c.fillRect(x, y + i * s, w, s);
       c.fillStyle = "rgba(245,233,207,0.85)";
-      if (across) c.fillRect(x + i * s + 2, y + 8, 3, h - 16);
+      if (across2) c.fillRect(x + i * s + 2, y + 8, 3, h - 16);
       else c.fillRect(x + 8, y + i * s + 2, w - 16, 3);
     }
     c.fillStyle = C.navy;
@@ -1485,27 +1485,27 @@
   var litSide = (ang) => Math.sin(ang) * LIGHT.x - Math.cos(ang) * LIGHT.y < 0 ? -1 : 1;
   var EDGE = 1.6;
   function wagonBody(ctx2, key, golden, lit2) {
-    const { l: L, w: W2, a, b } = golden ? { ...WAGON[key], ...GOLD } : WAGON[key];
+    const { l: L2, w: W2, a, b } = golden ? { ...WAGON[key], ...GOLD } : WAGON[key];
     ctx2.fillStyle = "rgba(20,37,45,0.5)";
     ctx2.beginPath();
-    ctx2.roundRect(-L / 2 - EDGE, -W2 / 2 - EDGE, L + 2 * EDGE, W2 + 2 * EDGE, 3 + EDGE);
+    ctx2.roundRect(-L2 / 2 - EDGE, -W2 / 2 - EDGE, L2 + 2 * EDGE, W2 + 2 * EDGE, 3 + EDGE);
     ctx2.fill();
     ctx2.fillStyle = C.navy;
-    ctx2.fillRect(-L / 2 - 3, -W2 / 2 + 4, 3, 3);
-    ctx2.fillRect(-L / 2 - 3, W2 / 2 - 7, 3, 3);
-    ctx2.fillRect(L / 2, -W2 / 2 + 4, 3, 3);
-    ctx2.fillRect(L / 2, W2 / 2 - 7, 3, 3);
+    ctx2.fillRect(-L2 / 2 - 3, -W2 / 2 + 4, 3, 3);
+    ctx2.fillRect(-L2 / 2 - 3, W2 / 2 - 7, 3, 3);
+    ctx2.fillRect(L2 / 2, -W2 / 2 + 4, 3, 3);
+    ctx2.fillRect(L2 / 2, W2 / 2 - 7, 3, 3);
     ctx2.fillStyle = b;
     ctx2.beginPath();
-    ctx2.roundRect(-L / 2, -W2 / 2, L, W2, 3);
+    ctx2.roundRect(-L2 / 2, -W2 / 2, L2, W2, 3);
     ctx2.fill();
     ctx2.fillStyle = a;
     ctx2.beginPath();
-    ctx2.roundRect(-L / 2, lit2 < 0 ? -W2 / 2 : 0, L, W2 / 2, 3);
+    ctx2.roundRect(-L2 / 2, lit2 < 0 ? -W2 / 2 : 0, L2, W2 / 2, 3);
     ctx2.fill();
     if (key === "skate") {
       ctx2.fillStyle = C.sleeper;
-      for (let x = -L / 2 + 5; x < L / 2 - 2; x += 6) ctx2.fillRect(x, -W2 / 2, 1.4, W2);
+      for (let x = -L2 / 2 + 5; x < L2 / 2 - 2; x += 6) ctx2.fillRect(x, -W2 / 2, 1.4, W2);
       ctx2.fillStyle = C.sand;
       ctx2.fillRect(-7, -5, 9, 9);
       ctx2.fillStyle = "#C8A868";
@@ -1515,13 +1515,13 @@
       ctx2.fillStyle = "rgba(20,37,45,0.35)";
       for (let x = -14; x <= 14; x += 7) ctx2.fillRect(x - 0.6, -W2 / 2, 1.3, W2);
       ctx2.fillStyle = C.cream;
-      ctx2.fillRect(-L / 2 + 3, -0.8, L - 6, 1.6);
+      ctx2.fillRect(-L2 / 2 + 3, -0.8, L2 - 6, 1.6);
     }
     if (key === "plate") {
       ctx2.strokeStyle = C.navy;
       ctx2.lineWidth = 1.4;
       ctx2.beginPath();
-      ctx2.roundRect(-L / 2 + 4, -W2 / 2 + 4, L - 8, W2 - 8, 1);
+      ctx2.roundRect(-L2 / 2 + 4, -W2 / 2 + 4, L2 - 8, W2 - 8, 1);
       ctx2.stroke();
       ctx2.fillStyle = C.navy;
       for (let x = -16; x <= 16; x += 8) {
@@ -1533,7 +1533,7 @@
     }
     if (key === "well") {
       ctx2.fillStyle = "rgba(20,37,45,0.55)";
-      ctx2.fillRect(-L / 2 + 3, -W2 / 2 + 3, L - 6, W2 - 6);
+      ctx2.fillRect(-L2 / 2 + 3, -W2 / 2 + 3, L2 - 6, W2 - 6);
       for (const x of [-12, 12]) {
         ctx2.fillStyle = WAGON.skate.b;
         ctx2.fillRect(x - 10, -7, 20, 14);
@@ -1545,10 +1545,10 @@
     }
     if (key === "oil") {
       ctx2.fillStyle = "rgba(245,233,207,0.28)";
-      ctx2.fillRect(-L / 2 + 4, lit2 < 0 ? -W2 / 2 + 3 : W2 / 2 - 5, L - 8, 2);
+      ctx2.fillRect(-L2 / 2 + 4, lit2 < 0 ? -W2 / 2 + 3 : W2 / 2 - 5, L2 - 8, 2);
       ctx2.fillStyle = "#F2B632";
-      ctx2.fillRect(-L / 2 + 5, -W2 / 2, 4, W2);
-      ctx2.fillRect(L / 2 - 9, -W2 / 2, 4, W2);
+      ctx2.fillRect(-L2 / 2 + 5, -W2 / 2, 4, W2);
+      ctx2.fillRect(L2 / 2 - 9, -W2 / 2, 4, W2);
       ctx2.fillStyle = C.navy;
       ctx2.beginPath();
       ctx2.arc(0, 0, 6, 0, Math.PI * 2);
@@ -1560,8 +1560,8 @@
     }
     if (key === "shop") {
       ctx2.fillStyle = C.brass;
-      ctx2.fillRect(-L / 2 + 2, -W2 / 2, 3, W2);
-      ctx2.fillRect(L / 2 - 5, -W2 / 2, 3, W2);
+      ctx2.fillRect(-L2 / 2 + 2, -W2 / 2, 3, W2);
+      ctx2.fillRect(L2 / 2 - 5, -W2 / 2, 3, W2);
       ctx2.fillStyle = C.cream;
       ctx2.fillRect(-10, -2, 20, 4);
       for (const side of [-1, 1]) {
@@ -1575,12 +1575,12 @@
     if (key === "loco") {
       ctx2.fillStyle = C.red;
       ctx2.beginPath();
-      ctx2.roundRect(-L / 2, -W2 / 2, 24, W2, 2);
+      ctx2.roundRect(-L2 / 2, -W2 / 2, 24, W2, 2);
       ctx2.fill();
       ctx2.fillStyle = C.redDim;
-      ctx2.fillRect(-L / 2, lit2 < 0 ? 0 : -W2 / 2, 24, W2 / 2);
+      ctx2.fillRect(-L2 / 2, lit2 < 0 ? 0 : -W2 / 2, 24, W2 / 2);
       ctx2.fillStyle = "rgba(245,233,207,0.85)";
-      ctx2.fillRect(-L / 2 + 4, -1, 16, 2);
+      ctx2.fillRect(-L2 / 2 + 4, -1, 16, 2);
       ctx2.fillStyle = C.brass;
       for (const x of [-8, 22]) ctx2.fillRect(x, -W2 / 2, 2.4, W2);
       ctx2.beginPath();
@@ -1595,7 +1595,7 @@
       ctx2.arc(29, 0, 2.6, 0, Math.PI * 2);
       ctx2.fill();
       ctx2.fillStyle = C.red;
-      ctx2.fillRect(L / 2 - 2, -W2 / 2 + 2, 3, W2 - 4);
+      ctx2.fillRect(L2 / 2 - 2, -W2 / 2 + 2, 3, W2 - 4);
     }
   }
   var TURNS = 64;
@@ -1603,9 +1603,9 @@
     const step3 = (Math.round(ang / (Math.PI * 2) * TURNS) % TURNS + TURNS) % TURNS;
     return [step3, step3 / TURNS * Math.PI * 2];
   }
-  var extent = (turn, long, across) => {
+  var extent = (turn, long, across2) => {
     const [c, d] = [Math.abs(Math.cos(turn)), Math.abs(Math.sin(turn))];
-    return { x: c * long + d * across, y: d * long + c * across };
+    return { x: c * long + d * across2, y: d * long + c * across2 };
   };
   function drawWagon(ctx2, key, at2, ang, golden, scale = 0) {
     const whole = (c, turn) => {
@@ -1990,7 +1990,7 @@
     c.lineCap = "butt";
     c.lineJoin = "round";
     for (const side of [-gap, gap]) {
-      const line2 = () => {
+      const line3 = () => {
         let down = false;
         c.beginPath();
         pts.forEach((p, i) => {
@@ -2005,7 +2005,7 @@
           down = !off;
         });
       };
-      line2();
+      line3();
       c.strokeStyle = C.navy;
       c.lineWidth = heavy ? 8 : 6;
       c.stroke();
@@ -2073,6 +2073,39 @@
     ctx2.fillStyle = p.colour === POP_LOSS_IN ? POP_LOSS_OUT : POP_CREAM;
     ctx2.fillText(p.text, p.x, p.y);
     ctx2.globalAlpha = 1;
+  }
+  function drawLink(c, a, b, strong) {
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const ang = Math.atan2(b.y - a.y, b.x - a.x);
+    const half = strong ? 11 : 7;
+    c.save();
+    c.translate(mid.x, mid.y);
+    c.rotate(ang);
+    c.lineCap = "round";
+    for (const [colour, more] of [["#0b161b", 4], [strong ? C.brass : C.cream, 0]]) {
+      c.strokeStyle = colour;
+      c.fillStyle = colour;
+      c.lineWidth = (strong ? 5 : 3) + more;
+      c.beginPath();
+      c.moveTo(-half, 0);
+      c.lineTo(half, 0);
+      c.stroke();
+      if (strong) for (const x of [-half, half]) {
+        c.beginPath();
+        c.arc(x, 0, 4 + more / 2, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+    c.restore();
+  }
+  function drawStripe(c, p) {
+    for (const [colour, width] of [["#0b161b", 8], [C.brass, 4]]) {
+      c.strokeStyle = colour;
+      c.lineWidth = width;
+      c.beginPath();
+      c.arc(p.x, p.y, 23, Math.PI * 0.22, Math.PI * 0.78);
+      c.stroke();
+    }
   }
 
   // src/fx.ts
@@ -2973,9 +3006,9 @@
     const key = `${field.yard.key}|${route}|${wide}`;
     let pts = railsOf.get(key);
     if (!pts) {
-      const line2 = (r) => Array.from({ length: Math.floor(r.length * 8) }, (_, k) => place(railPoint(r.points, k / 8), wide));
-      const own = line2(field.routes[route]);
-      pts = field.routes.flatMap((r, i) => i === route ? [] : line2(r).filter((p) => own.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > 5)));
+      const line3 = (r) => Array.from({ length: Math.floor(r.length * 8) }, (_, k) => place(railPoint(r.points, k / 8), wide));
+      const own = line3(field.routes[route]);
+      pts = field.routes.flatMap((r, i) => i === route ? [] : line3(r).filter((p) => own.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > 5)));
       railsOf.set(key, pts);
     }
     const rails = pts;
@@ -3157,45 +3190,12 @@
     c.strokeStyle = C.brass;
     c.lineWidth = 5;
     c.lineCap = c.lineJoin = "round";
-    for (const { line: line2 } of stretches(state2, cell, range, wide)) {
+    for (const { line: line3 } of stretches(state2, cell, range, wide)) {
       c.beginPath();
-      line2.forEach((q, i) => i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y));
+      line3.forEach((q, i) => i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y));
       c.stroke();
     }
     c.globalAlpha = 1;
-  }
-  function drawLink(c, a, b, strong) {
-    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    const ang = Math.atan2(b.y - a.y, b.x - a.x);
-    const half = strong ? 11 : 7;
-    c.save();
-    c.translate(mid.x, mid.y);
-    c.rotate(ang);
-    c.lineCap = "round";
-    for (const [colour, more] of [["#0b161b", 4], [strong ? C.brass : C.cream, 0]]) {
-      c.strokeStyle = colour;
-      c.fillStyle = colour;
-      c.lineWidth = (strong ? 5 : 3) + more;
-      c.beginPath();
-      c.moveTo(-half, 0);
-      c.lineTo(half, 0);
-      c.stroke();
-      if (strong) for (const x of [-half, half]) {
-        c.beginPath();
-        c.arc(x, 0, 4 + more / 2, 0, Math.PI * 2);
-        c.fill();
-      }
-    }
-    c.restore();
-  }
-  function drawStripe(c, p) {
-    for (const [colour, width] of [["#0b161b", 8], [C.brass, 4]]) {
-      c.strokeStyle = colour;
-      c.lineWidth = width;
-      c.beginPath();
-      c.arc(p.x, p.y, 23, Math.PI * 0.22, Math.PI * 0.78);
-      c.stroke();
-    }
   }
   function paintGhost(c, state2, frame2, at2) {
     const cell = frame2.hover ?? state2.selected;
@@ -3232,9 +3232,9 @@
       patches.mark(x - rx * scale - 1, y - ry * scale - 1, x + rx * scale + 1, y + ry * scale + 1);
       return p;
     };
-    const along = (line2, r) => {
-      for (let i = 1; i < line2.length; i += 1) {
-        const [a, b] = [line2[i - 1], line2[i]];
+    const along = (line3, r) => {
+      for (let i = 1; i < line3.length; i += 1) {
+        const [a, b] = [line3[i - 1], line3[i]];
         const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 14));
         for (let k = 0; k <= n; k += 1) at2({ x: a.x + (b.x - a.x) * k / n, y: a.y + (b.y - a.y) * k / n }, r);
       }
@@ -3396,15 +3396,15 @@
     if (run !== lastRun) poses.clear();
     lastRun = run;
     const { width: w, height: h } = ctx2.canvas;
-    const fresh = readyStill(state2, frame2, w, h);
+    const fresh2 = readyStill(state2, frame2, w, h);
     const moving = state2.phase === "wave" || state2.pops.length > 0 || state2.marks.length > 0 || [...poses.values()].some((p) => !atRest(p));
     const rest = moving ? "" : restKey(state2, frame2);
-    if (!fresh && !moving && rest === lastRest) return;
+    if (!fresh2 && !moving && rest === lastRest) return;
     lastRest = rest;
     const picture2 = still;
     ctx2.setTransform(1, 0, 0, 1, 0, 0);
     ctx2.imageSmoothingEnabled = false;
-    if (fresh) ctx2.drawImage(picture2, 0, 0);
+    if (fresh2) ctx2.drawImage(picture2, 0, 0);
     else patches.drain((x, y, pw, ph) => ctx2.drawImage(picture2, x, y, pw, ph, x, y, pw, ph));
     ctx2.imageSmoothingEnabled = true;
     const scale = w / frame2.lw;
@@ -3435,12 +3435,12 @@
   ];
   var lampSay = (state2, m) => state2.rules.lamp === 0 ? "" : lampBearer(state2) === m ? "Carries the lamp" : lit(state2, m.cell) ? "" : m.key === "brake" && m.spec !== "clasp" ? "In the dark, but squeezes as hard" : "In the dark: a fifth slower";
   function gains(from, to) {
-    const said = TOLD.flatMap(([name2, read]) => {
+    const said2 = TOLD.flatMap(([name2, read]) => {
       const [a, b] = [read(from), read(to)];
       return b !== null && a !== null && a !== b ? [`${name2} ${a} \u2192 ${b}`] : [];
     });
-    const line2 = said.slice(0, 3).join(", ");
-    return line2 && line2[0].toUpperCase() + line2.slice(1);
+    const line3 = said2.slice(0, 3).join(", ");
+    return line3 && line3[0].toUpperCase() + line3.slice(1);
   }
   function nextStats(m, spec, rules = PLAIN) {
     if (canEvolve(m)) return spec ? statsOf({ key: m.key, spec, level: m.level + 1 }, rules) : null;
@@ -3455,13 +3455,13 @@
     const { through } = state2.tally;
     const kinds = Object.keys(through).map((key) => ({ ...WAGONS[key], n: through[key] ?? 0, cost: (through[key] ?? 0) * biteOf(key, state2.rules.padding) })).sort((a, b) => b.cost - a.cost);
     if (kinds.length === 0) return [];
-    const said = kinds.slice(0, 3).map((k, i) => `${k.n} ${k.name.toLowerCase()}${k.n === 1 ? "" : "s"} (${i === 0 ? `${k.cost} of the sheds` : k.cost})`);
+    const said2 = kinds.slice(0, 3).map((k, i) => `${k.n} ${k.name.toLowerCase()}${k.n === 1 ? "" : "s"} (${i === 0 ? `${k.cost} of the sheds` : k.cost})`);
     const rest = kinds.slice(3).reduce((sum, k) => sum + k.n, 0);
-    if (rest > 0) said.push(`${rest} more`);
-    const last = said.pop();
+    if (rest > 0) said2.push(`${rest} more`);
+    const last = said2.pop();
     const [worst] = kinds;
     return [
-      `Lost on wave ${state2.wave}${state2.leg ? ` of ${state2.leg.waves}` : ""}. Through in ${state2.leg ? "this yard" : "all"}: ${said.length > 0 ? `${said.join(", ")} and ` : ""}${last}.`,
+      `Lost on wave ${state2.wave}${state2.leg ? ` of ${state2.leg.waves}` : ""}. Through in ${state2.leg ? "this yard" : "all"}: ${said2.length > 0 ? `${said2.join(", ")} and ` : ""}${last}.`,
       worst.answer
     ];
   }
@@ -3589,8 +3589,7 @@
     c.arc(x, y, 4.6, 0, 7);
     c.stroke();
   }
-  function paintScene(c, key) {
-    const s = S[key] ?? {};
+  function paintScene(c, s) {
     c.fillStyle = C.ground;
     c.fillRect(0, 0, 240, 120);
     c.fillStyle = C.groundLit;
@@ -3645,7 +3644,251 @@
     const k = css / 240 * sharp();
     const [pic, c] = sheet2("scene", 240 * k, 120 * k);
     c.scale(k, k);
-    paintScene(c, key);
+    paintScene(c, S[key] ?? {});
+    return pic;
+  }
+  var LOW = 58;
+  var TOP = 23;
+  var line = (c, colour, width, ...points) => {
+    c.strokeStyle = colour;
+    c.lineWidth = width;
+    c.beginPath();
+    points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y));
+    c.stroke();
+  };
+  var disc2 = (c, x, y, r, fill) => {
+    c.fillStyle = fill;
+    c.beginPath();
+    c.arc(x, y, r, 0, 7);
+    c.fill();
+  };
+  function lampPost(c, x, colour) {
+    c.fillStyle = C.navy;
+    c.fillRect(x - 2.5, 24, 5, 24);
+    c.fillRect(x - 11, 4, 22, 24);
+    disc2(c, x, 16, 8, colour);
+  }
+  function clock2(c, x, y, r) {
+    disc2(c, x + 2, y + 2, r, C.shadow);
+    disc2(c, x, y, r, C.navy);
+    disc2(c, x, y, r - 4, C.cream);
+    c.fillStyle = C.brass;
+    c.beginPath();
+    c.moveTo(x, y);
+    c.arc(x, y, r - 4, -Math.PI / 2, Math.PI * 0.75);
+    c.fill();
+    line(c, C.navy, 3, [x, y - r + 8], [x, y], [x - 6, y + 6]);
+  }
+  function ticket(c, x, y, turn, fill) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(turn);
+    c.fillStyle = C.shadow;
+    c.fillRect(-14, -19, 32, 42);
+    c.fillStyle = C.navy;
+    c.fillRect(-17, -22, 34, 44);
+    c.fillStyle = fill;
+    c.fillRect(-14, -19, 28, 38);
+    c.fillStyle = C.navy;
+    c.fillRect(-9, 4, 18, 3);
+    c.fillRect(-9, 10, 12, 3);
+    c.restore();
+  }
+  var L = {
+    float: { coins: [[26, 26], [42, 26], [58, 26], [34, 14], [50, 14], [92, 26], [108, 26], [100, 14]], w: [["box", 75]] },
+    timbers: { shed: true, own: (c) => {
+      for (const x of [98, 118, 138]) {
+        line(c, C.navy, 10, [x, 75], [x - 16, 6]);
+        line(c, C.orange, 6, [x, 75], [x - 16, 6]);
+      }
+    }, w: [["box", 40]] },
+    second: { bare: true, own: (c) => {
+      ticket(c, 34, 40, -0.2, C.sand);
+      ticket(c, 116, 40, 0.2, C.cream);
+      arrow(c, [58, 28, 92, 28]);
+      arrow(c, [92, 50, 58, 50]);
+    } },
+    whistle: { w: [["loco", 62]], go: [[62, 24, 98, 24]], coins: [[114, 24], [132, 24]], own: (c) => {
+      disc2(c, 44, 32, 7, C.cream);
+      disc2(c, 32, 21, 10, C.cream);
+      disc2(c, 14, 14, 12, C.cream);
+    } },
+    steam: { m: [["crane", 96, TOP]], fast: [[66, 14], [60, 24], [66, 34]], w: [["box", 118]], own: (c) => {
+      disc2(c, 14, 50, 11, C.cream);
+      disc2(c, 28, 60, 12, C.cream);
+      disc2(c, 10, 66, 12, C.cream);
+    } },
+    swept: { shed: true, own: (c) => {
+      line(c, C.navy, 7, [22, 4], [62, 48]);
+      line(c, C.brass, 3, [22, 4], [62, 48]);
+      c.fillStyle = C.navy;
+      c.beginPath();
+      c.moveTo(54, 50);
+      c.lineTo(68, 38);
+      c.lineTo(92, 58);
+      c.lineTo(70, 74);
+      c.fill();
+      c.fillStyle = C.orange;
+      c.beginPath();
+      c.moveTo(60, 52);
+      c.lineTo(68, 45);
+      c.lineTo(86, 59);
+      c.lineTo(71, 70);
+      c.fill();
+    } },
+    latefare: { w: [["loco", 110]], own: (c) => clock2(c, 34, 34, 28) },
+    head: { w: [["skate", 18], ["box", 58], ["loco", 110]], go: [[14, 36, 34, 30], [52, 32, 80, 22], [94, 28, 138, 10]] },
+    nonstop: { w: [["loco", 104]], go: [[108, 24, 142, 24]], fast: [[106, 12], [96, 24], [106, 36]], own: (c) => {
+      lampPost(c, 26, "#6FCF7C");
+    } },
+    tools: { m: [["shoe", 40, 30, 2]], own: (c) => {
+      c.save();
+      c.translate(104, 36);
+      c.rotate(0.8);
+      for (const [colour, more] of [[C.navy, 3], [C.cream, 0]]) {
+        c.fillStyle = colour;
+        c.fillRect(-5 - more, -22 - more, 10 + 2 * more, 46 + 2 * more);
+        disc2(c, 0, -24, 12 + more, colour);
+        disc2(c, 0, 26, 9 + more, colour);
+      }
+      c.fillStyle = C.navy;
+      c.fillRect(-5, -40, 10, 16);
+      disc2(c, 0, 26, 4, C.navy);
+      c.restore();
+    } },
+    corner: { m: [["crane", 75, TOP]], empty: [[22, TOP], [128, TOP]], w: [["skate", 98]] },
+    oldiron: { m: [["caps", 42, TOP, 4]], go: [[122, 8, 122, 44]], coins: [[92, 12], [92, 28], [92, 44]] },
+    masterwork: { m: [["crane", 32, TOP, 4, "ball"]], w: [["plate", 104]], hit: [["thud", 104, 56], ["spark", 104, 50], ["spark", 90, 62], ["spark", 118, 60]] },
+    oldhands: { m: [["shoe", 42, TOP + 2, 3]], stripe: [42, TOP + 2], hit: [["wreck", 112, 56]], own: (c) => {
+      for (let i = 0; i < 5; i++) line(c, C.navy, 4, [84 + i * 9, 8], [84 + i * 9, 26]);
+      line(c, C.navy, 4, [78, 23], [126, 11]);
+    } },
+    five: { m: [["crane", 34, 34, 4, "ball"]], own: (c) => {
+      disc2(c, 105, 38, 31, C.red);
+      disc2(c, 105, 38, 24, C.cream);
+      c.font = '700 42px "Barlow Condensed", "Arial Narrow", sans-serif';
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      c.fillStyle = C.navy;
+      c.fillText("5", 105, 40);
+    }, bare: true },
+    spares: { m: [["shoe", 30, 38]], bare: true, own: (c) => {
+      line(c, C.navy, 5, [66, 38], [82, 38]);
+      line(c, C.navy, 5, [74, 30], [74, 46]);
+      for (const [x, y] of [[104, 22], [132, 50]]) {
+        c.fillStyle = C.navy;
+        for (let i = 0; i < 4; i++) {
+          c.save();
+          c.translate(x, y);
+          c.rotate(i * Math.PI / 4);
+          c.fillRect(-4, -19, 8, 38);
+          c.restore();
+        }
+        disc2(c, x, y, 14, C.navy);
+        disc2(c, x, y, 11, C.brass);
+        disc2(c, x, y, 5, C.navy);
+      }
+    } },
+    shoulder: { m: [["shoe", 28, TOP], ["crane", 75, TOP], ["shoe", 122, TOP]], link: [[28, TOP, 75, TOP], [75, TOP, 122, TOP]], w: [["skate", 100]] },
+    daylabour: { m: [["shoe", 26, 42], ["shoe", 75, 42], ["shoe", 124, 42]], coins: [[26, 11], [75, 11], [124, 11]], bare: true },
+    rough: { m: [["shoe", 28, TOP], ["caps", 74, TOP]], w: [["box", 120]], hit: [["spark", 112, 50], ["spark", 126, 64], ["spark", 104, 62]] },
+    across: { far: 0.62, m: [["shoe", 75, -2], ["crane", 75, 76]], own: (c) => {
+      paintTrack(c, [{ points: [{ x: -80, y: 37 }, { x: 300, y: 37 }], from: 0, to: 8 }], false);
+      drawWagon(c, "box", { x: 128, y: 37 }, 0, false);
+    }, bare: true },
+    allhands: { far: 0.7, m: [["shoe", 0, 12], ["crane", 50, 12], ["caps", 100, 12], ["shoe", 150, 12], ["brake", 0, 62], ["shoe", 50, 62], ["crane", 100, 62], ["brake", 150, 62]], bare: true },
+    sandbags: { shed: true, w: [["box", 28]], own: (c) => {
+      for (const [x, y] of [[74, 68], [74, 52], [74, 36], [92, 60], [92, 44]]) {
+        c.fillStyle = C.navy;
+        c.beginPath();
+        c.ellipse(x, y, 14, 9, 0, 0, 7);
+        c.fill();
+        c.fillStyle = C.sand;
+        c.beginPath();
+        c.ellipse(x, y, 11, 6.5, 0, 0, 7);
+        c.fill();
+      }
+    } },
+    sprags: { m: [["brake", 75, TOP]], go: [[50, 20, 10, 44], [100, 20, 140, 44]], w: [["skate", 75]] },
+    nightshift: { shed: true, own: (c) => {
+      c.fillStyle = "rgba(12,20,40,0.62)";
+      c.fillRect(0, 0, 150, 75);
+      disc2(c, 30, 22, 14, C.cream);
+      disc2(c, 37, 17, 13, "#4b4a4c");
+      line(c, "#6FCF7C", 9, [72, 14], [72, 46]);
+      line(c, "#6FCF7C", 9, [56, 30], [88, 30]);
+    } },
+    redlight: { w: [["box", 46], ["box", 92]], own: (c) => lampPost(c, 126, "#FF5A3C"), hit: [] },
+    slow: { w: [["box", 104]], own: (c) => {
+      c.save();
+      c.translate(38, 32);
+      c.rotate(Math.PI / 4);
+      c.fillStyle = C.navy;
+      c.fillRect(-22, -22, 44, 44);
+      c.fillStyle = C.brass;
+      c.fillRect(-18, -18, 36, 36);
+      c.restore();
+      c.font = '700 15px "Barlow Condensed", "Arial Narrow", sans-serif';
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      c.fillStyle = C.navy;
+      c.fillText("SLOW", 38, 33);
+    } },
+    coupled: { m: [["shoe", 44, 34], ["crane", 106, 34]], link: [[44, 34, 106, 34]], bare: true },
+    sanded: { m: [["shoe", 34, TOP], ["brake", 92, TOP]], link: [[34, TOP, 92, TOP]], w: [["box", 92]], hit: [["spark", 74, 54], ["spark", 70, 64]] },
+    hold: { m: [["crane", 34, TOP], ["brake", 92, TOP]], link: [[34, TOP, 92, TOP]], w: [["box", 92]], own: (c) => {
+      c.fillStyle = C.red;
+      c.fillRect(116, 48, 7, 22);
+      c.fillRect(61, 48, 7, 22);
+    } },
+    weight: { m: [["crane", 34, TOP], ["caps", 92, TOP]], link: [[34, TOP, 92, TOP]], hit: [["bang", 116, 58, 24], ["thud", 116, 56]], w: [["plate", 116]] },
+    capped: { m: [["shoe", 34, TOP], ["caps", 92, TOP]], link: [[34, TOP, 92, TOP]], hit: [["bang", 42, 60, 22]], w: [["skate", 42]] },
+    fullset: { far: 0.68, m: [["shoe", 49, 10], ["crane", 101, 10], ["brake", 49, 62], ["caps", 101, 62]], link: [[49, 10, 101, 10], [49, 62, 101, 62], [49, 10, 49, 62], [101, 10, 101, 62]], bare: true }
+  };
+  var PLATES = Object.keys(L);
+  function paintPlate(c, p) {
+    c.fillStyle = C.ground;
+    c.fillRect(0, 0, 150, 75);
+    c.fillStyle = C.groundLit;
+    c.beginPath();
+    c.ellipse(40, 16, 70, 13, -0.2, 0, 7);
+    c.fill();
+    if (p.far) {
+      c.translate(75, 37.5);
+      c.scale(p.far, p.far);
+      c.translate(-75, -37.5);
+    }
+    if (!p.bare) paintTrack(c, [{ points: [{ x: -60, y: LOW }, { x: 330, y: LOW }], from: 0, to: 8 }], false);
+    if (p.shed) {
+      c.fillStyle = C.shadow;
+      c.fillRect(110, 14, 60, 80);
+      c.fillStyle = C.red;
+      c.fillRect(104, 6, 60, 80);
+      c.fillStyle = C.redDim;
+      for (let y = 6; y < 80; y += 10) c.fillRect(104, y, 60, 3);
+    }
+    for (const [x, y] of p.empty ?? []) {
+      c.setLineDash([7, 5]);
+      c.lineWidth = 3;
+      c.strokeStyle = C.navy;
+      c.strokeRect(x - 17, y - 17, 34, 34);
+      c.setLineDash([]);
+    }
+    for (const [x, y] of p.fast ?? []) line(c, C.navy, 4, [x - 24, y], [x, y]);
+    for (const [w, x, how] of p.w ?? []) drawWagon(c, w, { x, y: LOW }, 0, how === "gold");
+    for (const [key, x, y, level, spec] of p.m ?? []) drawMachine(c, { key, spec: spec ?? null, level: level ?? 1 }, { x, y }, 0.9);
+    if (p.stripe) drawStripe(c, { x: p.stripe[0], y: p.stripe[1] });
+    for (const [x0, y0, x1, y1] of p.link ?? []) drawLink(c, { x: x0, y: y0 }, { x: x1, y: y1 }, true);
+    for (const [kind, x, y, r] of p.hit ?? []) drawMark(c, { x, y }, { kind, x, y, r: r ?? 0, wagon: kind === "wreck" ? "box" : null, golden: false, age: AGE[kind] ?? 0.1 }, false);
+    for (const [x, y] of p.coins ?? []) coin(c, x, y);
+    for (const a of p.go ?? []) arrow(c, a);
+    p.own?.(c);
+  }
+  function platePicture(key, css = 168) {
+    const k = css / 150 * sharp();
+    const [pic, c] = sheet2("plate", 150 * k, 75 * k);
+    c.scale(k, k);
+    paintPlate(c, L[key] ?? {});
     return pic;
   }
 
@@ -3771,173 +4014,203 @@
     /** The first shift ever won on each turn. These are paid on top of `FRAME.yards`. */
     firstWin: 2
   };
-  var notches = (n, lever) => Array.from({ length: n }, (_, i) => ({
-    ...lever,
-    key: i === 0 ? lever.key : `${lever.key}${i + 1}`,
-    cost: lever.cost + i,
-    notch: i + 1,
-    ...i > 0 ? { needs: [i === 1 ? lever.key : `${lever.key}${i}`] } : {}
-  }));
+  var said = (text, row) => text.replace(/\{(\d)\}/g, (_, i) => String(row[Number(i)]));
+  var notches = ({ costs, sums, unit, apply, ...lever }) => costs.map((cost, i) => {
+    const more = sums[i].map((v, n) => v - (sums[i - 1]?.[n] ?? 0));
+    return {
+      ...lever,
+      cost,
+      base: lever.key,
+      key: i === 0 ? lever.key : `${lever.key}${i + 1}`,
+      notch: i + 1,
+      of: costs.length,
+      text: said(lever.text, sums[i]),
+      sum: said(unit, sums[i]),
+      ...lever.but ? { but: said(lever.but, sums[i]) } : {},
+      ...i > 0 ? { needs: [i === 1 ? lever.key : `${lever.key}${i}`], ofThem: void 0 } : {},
+      apply: (r) => apply(r, ...more)
+    };
+  });
+  var SMALL = [1, 2, 2];
+  var DEEP = [2, 3, 3];
+  var END = [3, 3, 3, 3];
+  var NO_GAIN = "Brakes that only slow gain nothing.";
   var LIST2 = [
-    ...notches(3, { key: "float", line: "office", at: 0, cost: 1, name: "Float", text: "You start every yard with 10 more brass. Three notches: 1, 2 and 3 tallies.", apply: (r) => {
-      r.brass += 10;
-    } }),
-    ...notches(3, { key: "timbers", line: "office", at: 1, cost: 1, name: "Shed timbers", text: "The sheds can take 4 more before they are lost. Three notches: 1, 2 and 3 tallies.", apply: (r) => {
-      r.sheds += 4;
-    } }),
-    { key: "second", line: "office", at: 2, cost: 3, name: "Second look", text: "Between yards you can swap the three tickets for three others twice, not once.", apply: (r) => {
+    { key: "float", line: "office", at: 0, costs: [1, 2, 3], sums: [[10], [20], [30]], unit: "+{0} brass", name: "Float", text: "You start every yard with {0} more brass.", apply: (r, n) => {
+      r.brass += n;
+    } },
+    { key: "timbers", line: "office", at: 1, costs: [1, 2, 3], sums: [[4], [8], [12]], unit: "+{0}", name: "Shed timbers", text: "The sheds can take {0} more before they are lost.", apply: (r, n) => {
+      r.sheds += n;
+    } },
+    { key: "second", line: "office", at: 2, costs: [3], sums: [[1]], unit: "twice", name: "Second look", text: "Between yards you can swap the three tickets for three others twice, not once.", apply: (r) => {
       r.deals += 1;
     } },
-    { key: "whistle", line: "express", at: 0, cost: 1, name: "Whistle up", text: "Sending a wave early pays twice as much: half at once, half when it is cleared, if no wagon at all got through before then.", apply: (r) => {
+    { key: "whistle", line: "express", at: 0, costs: [1], sums: [[1]], unit: "x2", name: "Whistle up", text: "Sending a wave early pays twice as much: half at once, half when it is cleared, if no wagon at all got through before then.", apply: (r) => {
       r.early += 1;
       r.stake += 1;
     } },
-    { key: "steam", line: "express", at: 1, cost: 5, needs: ["whistle"], name: "Full steam", text: "After a wave sent early, every machine works 20% faster for 12 seconds. Brakes that only slow gain nothing.", apply: (r) => {
-      r.rush += 0.2;
+    { key: "steam", line: "express", at: 1, costs: SMALL, sums: [[7], [14], [20]], unit: "+{0}%", needs: ["whistle"], name: "Full steam", text: `After a wave sent early, every machine works {0}% faster for 12 seconds. ${NO_GAIN}`, apply: (r, n) => {
+      r.rush += n / 100;
     } },
-    { key: "swept", line: "express", at: 1, cost: 5, needs: ["whistle"], name: "Swept platforms", text: "Every wave sent early gives the sheds 6 back.", apply: (r) => {
-      r.sweep += 6;
+    { key: "swept", line: "express", at: 1, costs: SMALL, sums: [[2], [4], [6]], unit: "+{0}", needs: ["whistle"], name: "Swept platforms", text: "Every wave sent early gives the sheds {0} back.", apply: (r, n) => {
+      r.sweep += n;
     } },
-    { key: "latefare", line: "express", at: 2, cost: 5, needs: ["steam", "swept"], name: "Late fare", text: "You have 45 seconds to send a wave early, not 30.", apply: (r) => {
-      r.earlySeconds = 45;
+    { key: "latefare", line: "express", at: 2, costs: SMALL, sums: [[35], [40], [45]], unit: "{0} s", needs: ["steam", "swept"], name: "Late fare", text: "You have {0} seconds to send a wave early, not 30.", apply: (r) => {
+      r.earlySeconds += 5;
     } },
-    { key: "head", line: "express", at: 3, cost: 8, needs: ["latefare"], name: "Head of steam", text: "Each wave in a row sent early makes every machine 4% faster until the yard ends, 12% at most. A wave not sent early clears it. Brakes that only slow gain nothing.", apply: (r) => {
-      r.head += 0.04;
+    { key: "head", line: "express", at: 3, costs: DEEP, sums: [[2, 6], [3, 9], [4, 12]], unit: "+{0}%", needs: ["latefare"], name: "Head of steam", text: `Each wave in a row sent early makes every machine {0}% faster until the yard ends, {1}% at most. A wave not sent early clears it. ${NO_GAIN}`, apply: (r, n) => {
+      r.head += n / 100;
     } },
     {
       key: "nonstop",
       line: "express",
       at: 3,
-      cost: 12,
+      costs: END,
+      sums: [[5, 15, 2], [10, 18, 3], [15, 21, 4], [20, 24, 5]],
+      unit: "+{0}%",
       needs: ["latefare"],
       name: "Non-stop",
-      text: "An early wave hurries the machines by 20% more, and for 24 seconds. Brakes that only slow gain nothing.",
-      but: "At all other times machines work 5% slower.",
-      apply: (r) => {
-        r.rush += 0.2;
-        r.rushSeconds = 24;
+      text: `An early wave hurries the machines by {0}% more, and for {1} seconds. ${NO_GAIN}`,
+      but: "At all other times machines work {2}% slower.",
+      apply: (r, n, _, slower) => {
+        r.rush += n / 100;
+        r.rushSeconds += 3;
         everyKind(r, (k) => {
-          k.rate -= 0.05;
+          k.rate -= slower / 100;
         });
       }
     },
-    { key: "tools", line: "skeleton", at: 0, cost: 1, name: "Good tools", text: "Mark 2 costs 25% less.", apply: (r) => {
+    { key: "tools", line: "skeleton", at: 0, costs: [1], sums: [[25]], unit: "\u2212{0}%", name: "Good tools", text: "Mark 2 costs {0}% less.", apply: (r) => {
       r.mark2Cost -= 0.25;
     } },
-    { key: "corner", line: "skeleton", at: 1, cost: 5, needs: ["tools"], name: "A corner each", text: "A machine with no other next to it works 20% faster. Brakes that only slow gain nothing.", apply: (r) => {
-      r.alone += 0.2;
+    { key: "corner", line: "skeleton", at: 1, costs: SMALL, sums: [[7], [14], [20]], unit: "+{0}%", needs: ["tools"], name: "A corner each", text: `A machine with no other next to it works {0}% faster. ${NO_GAIN}`, apply: (r, n) => {
+      r.alone += n / 100;
     } },
-    { key: "oldiron", line: "skeleton", at: 1, cost: 5, needs: ["tools"], name: "Old iron", text: "Mark 4 costs 30% less.", apply: (r) => {
-      r.mark4Cost -= 0.3;
+    { key: "oldiron", line: "skeleton", at: 1, costs: SMALL, sums: [[10], [20], [30]], unit: "\u2212{0}%", needs: ["tools"], name: "Old iron", text: "Mark 4 costs {0}% less.", apply: (r, n) => {
+      r.mark4Cost -= n / 100;
     } },
-    { key: "masterwork", line: "skeleton", at: 2, cost: 5, needs: ["corner", "oldiron"], name: "Masterwork", text: "Machines at mark 4 hit 20% harder.", apply: (r) => {
-      r.topDmg += 0.2;
+    { key: "masterwork", line: "skeleton", at: 2, costs: SMALL, sums: [[7], [14], [20]], unit: "+{0}%", needs: ["corner", "oldiron"], name: "Masterwork", text: "Machines at mark 4 hit {0}% harder.", apply: (r, n) => {
+      r.topDmg += n / 100;
     } },
-    { key: "oldhands", line: "skeleton", at: 3, cost: 8, needs: ["masterwork"], name: "Old hands", text: "A machine that has wrecked 10 wagons in a yard hits 10% harder until that yard ends. It wears a stripe.", apply: (r) => {
-      r.veteran += 0.1;
+    { key: "oldhands", line: "skeleton", at: 3, costs: DEEP, sums: [[4], [7], [10]], unit: "+{0}%", needs: ["masterwork"], name: "Old hands", text: "A machine that has wrecked 10 wagons in a yard hits {0}% harder until that yard ends. It wears a stripe.", apply: (r, n) => {
+      r.veteran += n / 100;
     } },
     {
       key: "five",
       line: "skeleton",
       at: 3,
-      cost: 12,
+      costs: END,
+      sums: [[5, 0.1, 8], [10, 0.15, 7], [15, 0.2, 6], [20, 0.3, 5]],
+      unit: "+{0}%",
       needs: ["masterwork"],
       name: "Five and no more",
-      text: "Every machine hits 20% harder and reaches 0.3 squares further.",
-      but: "No more than 5 machines may stand.",
+      text: "Every machine hits {0}% harder and reaches {1} squares further.",
+      but: "No more than {2} machines may stand.",
       bars: ["bigcrew", "racks", "trade"],
-      apply: (r) => {
-        r.most = 5;
+      apply: (r, dmg, reach, most) => {
+        r.most = Number.isFinite(r.most) ? r.most + most : most;
         everyKind(r, (k) => {
-          k.dmg += 0.2;
-          k.reach += 0.3;
+          k.dmg += dmg / 100;
+          k.reach += reach;
         });
       }
     },
-    { key: "spares", line: "gang", at: 0, cost: 1, name: "Spare parts", text: "The first of each machine costs a fifth less.", apply: (r) => {
+    { key: "spares", line: "gang", at: 0, costs: [1], sums: [[20]], unit: "\u2212{0}%", name: "Spare parts", text: "The first of each machine costs {0}% less.", apply: (r) => {
       everyKind(r, (k) => {
         k.first = 0.2;
       });
     } },
-    { key: "shoulder", line: "gang", at: 1, cost: 5, needs: ["spares"], name: "Shoulder to shoulder", text: "Every machine works 3% faster for each machine next to it, five at most. Brakes that only slow gain nothing.", apply: (r) => {
-      r.elbow += 0.03;
+    { key: "shoulder", line: "gang", at: 1, costs: SMALL, sums: [[1], [2], [3]], unit: "+{0}%", needs: ["spares"], name: "Shoulder to shoulder", text: `Every machine works {0}% faster for each machine next to it, five at most. ${NO_GAIN}`, apply: (r, n) => {
+      r.elbow += n / 100;
     } },
-    { key: "daylabour", line: "gang", at: 1, cost: 5, needs: ["spares"], name: "Day labour", text: "More machines of one kind get dearer only half as fast.", apply: (r) => {
-      r.crowding = 0.5;
+    { key: "daylabour", line: "gang", at: 1, costs: SMALL, sums: [[20], [35], [50]], unit: "\u2212{0}%", needs: ["spares"], name: "Day labour", text: "More machines of one kind get dearer {0}% slower.", apply: (r, n) => {
+      r.crowding -= n / 100;
     } },
-    { key: "rough", line: "gang", at: 2, cost: 5, needs: ["shoulder", "daylabour"], name: "Rough and ready", text: "Machines at marks 1 to 3 hit 6% harder.", apply: (r) => {
-      r.lowDmg += 0.06;
+    { key: "rough", line: "gang", at: 2, costs: SMALL, sums: [[2], [4], [6]], unit: "+{0}%", needs: ["shoulder", "daylabour"], name: "Rough and ready", text: "Machines at marks 1 to 3 hit {0}% harder.", apply: (r, n) => {
+      r.lowDmg += n / 100;
     } },
-    { key: "across", line: "gang", at: 3, cost: 8, needs: ["rough"], name: "Across the road", text: "Two machines straight across the rails from each other, with one square of rail between them, both hit 10% harder.", apply: (r) => {
-      r.across += 0.1;
+    { key: "across", line: "gang", at: 3, costs: DEEP, sums: [[4], [7], [10]], unit: "+{0}%", needs: ["rough"], name: "Across the road", text: "Two machines straight across the rails from each other, with one square of rail between them, both hit {0}% harder.", apply: (r, n) => {
+      r.across += n / 100;
     } },
     {
       key: "allhands",
       line: "gang",
       at: 3,
-      cost: 12,
+      costs: END,
+      sums: [[4, 8], [8, 16], [12, 24], [15, 30]],
+      unit: "\u2212{0}%",
       needs: ["rough"],
       name: "All hands",
-      text: "Machines cost 15% less to build.",
-      but: "Every mark costs 30% more.",
+      text: "Machines cost {0}% less to build.",
+      but: "Every mark costs {1}% more.",
       bars: ["smallcrew"],
-      apply: (r) => {
+      apply: (r, less, more) => {
         everyKind(r, (k) => {
-          k.cost -= 0.15;
+          k.cost -= less / 100;
         });
-        r.markCost += 0.3;
+        r.markCost += more / 100;
       }
     },
-    { key: "sandbags", line: "signals", at: 0, cost: 1, name: "Sandbags", text: "Each wagon let through costs the sheds 1 less.", apply: (r) => {
+    { key: "sandbags", line: "signals", at: 0, costs: [1], sums: [[1]], unit: "\u2212{0}", name: "Sandbags", text: "Each wagon let through costs the sheds {0} less.", apply: (r) => {
       r.padding += 1;
     } },
-    { key: "sprags", line: "signals", at: 1, cost: 5, needs: ["sandbags"], name: "Long beams", text: "Brakes reach 0.3 squares further.", apply: (r) => {
-      r.kind.brake.reach += 0.3;
+    { key: "sprags", line: "signals", at: 1, costs: SMALL, sums: [[0.1], [0.2], [0.3]], unit: "+{0}", needs: ["sandbags"], name: "Long beams", text: "Brakes reach {0} squares further.", apply: (r, n) => {
+      r.kind.brake.reach += n;
     } },
-    { key: "nightshift", line: "signals", at: 1, cost: 5, needs: ["sandbags"], name: "Night shift", text: "The sheds get 2 back after every cleared wave.", apply: (r) => {
-      r.mend += 2;
+    { key: "nightshift", line: "signals", at: 1, costs: [2, 3], sums: [[1], [2]], unit: "+{0}", needs: ["sandbags"], name: "Night shift", text: "The sheds get {0} back after every cleared wave.", apply: (r, n) => {
+      r.mend += n;
     } },
-    { key: "redlight", line: "signals", at: 2, cost: 5, needs: ["sprags", "nightshift"], name: "Red light", text: "Once a wave, when a wagon comes close to the sheds, every wagon stands still for 3 seconds.", apply: (r) => {
-      r.signal = 3;
+    { key: "redlight", line: "signals", at: 2, costs: SMALL, sums: [[1], [2], [3]], unit: "{0} s", needs: ["sprags", "nightshift"], name: "Red light", text: "Once a wave, when a wagon comes close to the sheds, every wagon stands still. Seconds: {0}.", apply: (r, n) => {
+      r.signal += n;
     } },
     {
       key: "slow",
       line: "signals",
       at: 3,
-      cost: 12,
+      costs: END,
+      sums: [[2, 1], [4, 3], [6, 4], [8, 6]],
+      unit: "\u2212{0}%",
       needs: ["redlight"],
       name: "Slow orders",
-      text: "All wagons roll 8% slower.",
-      but: "Machines hit 6% softer.",
-      apply: (r) => {
-        r.speed -= 0.08;
+      text: "All wagons roll {0}% slower.",
+      but: "Machines hit {1}% softer.",
+      apply: (r, slower, softer) => {
+        r.speed -= slower / 100;
         everyKind(r, (k) => {
-          k.dmg -= 0.06;
+          k.dmg -= softer / 100;
         });
       }
     },
-    { key: "coupled", line: "couplings", at: 0, cost: 1, name: "Coupled up", text: "A machine with a different kind of machine next to it works 8% faster. Brakes that only slow gain nothing.", apply: (r) => {
+    { key: "coupled", line: "couplings", at: 0, costs: [1], sums: [[8]], unit: "+{0}%", name: "Coupled up", text: `A machine with a different kind of machine next to it works {0}% faster. ${NO_GAIN}`, apply: (r) => {
       r.coupled += 0.08;
     } },
-    { key: "sanded", line: "couplings", at: 1, cost: 5, needs: ["coupled"], name: "Sanded shoes", text: "Drag shoe next to a brake: its shoes hit a wagon held in that brake 25% harder.", apply: (r) => {
-      r.sanded += 0.25;
+    { key: "sanded", line: "couplings", at: 1, costs: SMALL, sums: [[8], [16], [25]], unit: "+{0}%", needs: ["coupled"], name: "Sanded shoes", text: "Drag shoe next to a brake: its shoes hit a wagon held in that brake {0}% harder.", apply: (r, n) => {
+      r.sanded += n / 100;
     } },
-    { key: "hold", line: "couplings", at: 1, cost: 5, needs: ["coupled"], name: "Hold it there", text: "Crane next to a brake: it works 25% faster while a wagon is held in that brake.", apply: (r) => {
-      r.hold += 0.25;
+    { key: "hold", line: "couplings", at: 1, costs: SMALL, sums: [[8], [16], [25]], unit: "+{0}%", needs: ["coupled"], name: "Hold it there", text: "Crane next to a brake: it works {0}% faster while a wagon is held in that brake.", apply: (r, n) => {
+      r.hold += n / 100;
     } },
-    { key: "weight", line: "couplings", at: 2, cost: 5, needs: ["coupled"], name: "Weight on the cap", text: "Crane next to rail caps: it hits 20% harder on a wagon that a bang has touched in the last 2 seconds.", apply: (r) => {
-      r.weight += 0.2;
+    { key: "weight", line: "couplings", at: 2, costs: SMALL, sums: [[7], [14], [20]], unit: "+{0}%", needs: ["coupled"], name: "Weight on the cap", text: "Crane next to rail caps: it hits {0}% harder on a wagon that a bang has touched in the last 2 seconds.", apply: (r, n) => {
+      r.weight += n / 100;
     } },
-    { key: "capped", line: "couplings", at: 2, cost: 5, needs: ["coupled"], name: "Capped shoes", text: "Drag shoe next to rail caps: every third shoe goes off with a bang, a third as strong as a cap.", apply: (r) => {
-      r.capped += 1 / 3;
+    { key: "capped", line: "couplings", at: 2, costs: SMALL, sums: [[11], [22], [33]], unit: "{0}%", needs: ["coupled"], name: "Capped shoes", text: "Drag shoe next to rail caps: every third shoe goes off with a bang, {0}% as strong as a cap.", apply: (r, n) => {
+      r.capped += n / 100;
     } },
-    { key: "fullset", line: "couplings", at: 3, cost: 8, needs: ["sanded", "hold", "weight", "capped"], ofThem: 2, name: "Full set", text: "One of each of the four machines on a block of two by two squares: all four reach 0.4 squares further.", apply: (r) => {
-      r.fullSet += 0.4;
+    { key: "fullset", line: "couplings", at: 3, costs: DEEP, sums: [[0.2], [0.3], [0.4]], unit: "+{0}", needs: ["sanded", "hold", "weight", "capped"], ofThem: 2, name: "Full set", text: "One of each of the four machines on a block of two by two squares: all four reach {0} squares further.", apply: (r, n) => {
+      r.fullSet += n;
     } }
-  ];
+  ].flatMap(notches);
   var LEVERS = Object.fromEntries(LIST2.map((l) => [l.key, l]));
   var LEVER_ORDER = LIST2.map((l) => l.key);
-  var leversOf = (line2) => LIST2.filter((l) => l.line === line2);
+  var WHOLE = LIST2.filter((l) => l.notch === 1);
+  var notchesOf = (key) => LIST2.filter((l) => l.base === LEVERS[key].base);
+  var nextNotch = (thrown, key) => {
+    const all = notchesOf(key);
+    return all.find((l) => !thrown.includes(l.key)) ?? all[all.length - 1];
+  };
+  var ALWAYS = ["float", "timbers"];
+  var inNotches = (list) => list.flatMap((k) => LEVER_ORDER.includes(k) && !ALWAYS.includes(LEVERS[k].base) ? notchesOf(k).map((l) => l.key) : [k]);
+  var leversOf = (line3) => LIST2.filter((l) => l.line === line3);
   var met = (lever, thrown) => !lever.needs || lever.needs.filter((k) => thrown.includes(k)).length >= (lever.ofThem ?? 1);
   var spent = (thrown) => thrown.reduce((sum, k) => sum + LEVERS[k].cost, 0);
   var wordsFor = (keys, how) => {
@@ -3947,10 +4220,10 @@
   function lockedBy(thrown, key, tallies) {
     const lever = LEVERS[key];
     if (!met(lever, thrown)) {
-      if (lever.notch) return "Throw the notch before it first.";
+      if (lever.notch > 1) return "Throw the notch before it first.";
       return lever.ofThem ? `Throw any two of ${wordsFor(lever.needs ?? [], "and")} first.` : `Throw ${wordsFor(lever.needs ?? [], "or")} first.`;
     }
-    const ends = lever.but ? thrown.filter((k) => LEVERS[k].but && k !== key) : [];
+    const ends = [...new Set(lever.but ? thrown.map((k) => LEVERS[k]).filter((l) => l.but && l.base !== lever.base).map((l) => l.base) : [])];
     if (ends.length >= FRAME.ends) return `Only one line can be thrown to its end, and ${LEVERS[ends[0]].name} is.`;
     const left = tallies - spent(thrown);
     return lever.cost > left ? `Costs ${lever.cost}, you have ${left > 0 ? left : "none"}.` : null;
@@ -4702,6 +4975,7 @@
     career2.firsts = [...career2.firsts, grade];
     return PAYS.firstWin;
   }
+  var leversIn = (got) => got.notches === true ? words(got.levers) : inNotches(words(got.levers));
   function readCareer(text) {
     const got = parse(text) ?? {};
     const shifts = count(got.shifts);
@@ -4709,12 +4983,12 @@
     const wins = Math.min(shifts, count(got.wins));
     const opened2 = Math.min(asGrade(got.opened), wins);
     const firsts = Array.isArray(got.firsts) ? [...new Set(got.firsts.filter((g) => typeof g === "number" && Number.isInteger(g) && g >= 0 && asGrade(g) === g))].slice(0, wins) : Array.from({ length: Math.max(opened2, wins > 0 ? 1 : 0) }, (_, g) => g);
-    const wanted = trueLevers(words(got.levers), Infinity);
+    const wanted = trueLevers(leversIn(got), Infinity);
     const tallies = typeof got.tallies === "number" && Number.isInteger(got.tallies) && got.tallies >= 0 ? Math.min(got.tallies, FRAME.old) : Math.min(FRAME.old, Math.max(talliesFor(yards), spent(wanted) - PAYS.firstWin * firsts.length));
     const levers = trueLevers(wanted, purse({ tallies, firsts }));
     return { shifts, wins, furthest: count(got.furthest, LEGS.length * 5), yards, tallies, firsts, levers, ...opened2 > 0 ? { opened: opened2 } : {} };
   }
-  var writeCareer = (career2) => JSON.stringify({ v: VERSION, ...career2 });
+  var writeCareer = (career2) => JSON.stringify({ v: VERSION, notches: true, ...career2 });
   function readShift(text) {
     const got = parse(text);
     if (!got || got.v !== VERSION || typeof got.seed !== "string" || got.seed.length > 80) return null;
@@ -4726,7 +5000,7 @@
     const amount = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.min(v, 1e5) : 0;
     const shift2 = {
       seed: got.seed,
-      levers: trueLevers(words(got.levers), Infinity),
+      levers: trueLevers(leversIn(got), Infinity),
       grade: asGrade(got.grade),
       order,
       leg,
@@ -4749,7 +5023,7 @@
     if (shift2.stage === "choose" && (shift2.offer.length === 0 || leg === 0)) return null;
     return shift2.picks.length > shift2.leg ? null : shift2;
   }
-  var writeShift = (shift2) => JSON.stringify({ v: VERSION, ...shift2 });
+  var writeShift = (shift2) => JSON.stringify({ v: VERSION, notches: true, ...shift2 });
 
   // src/frame.ts
   var plural = (n, one) => `${n} ${n === 1 ? one : one.replace(/y$/, "ie") + "s"}`;
@@ -4765,75 +5039,152 @@
   }
   var wordsOn = (l) => l.but ? `${l.text} ${l.but}` : l.text;
   function leverList(keys) {
-    const one = keys.filter((k) => (LEVERS[k].notch ?? 1) === 1);
-    return node("ul", "levers", "", ...one.map((k) => {
-      const n = group(LEVERS[k]).filter((l) => keys.includes(l.key)).length;
-      return node("li", "", "", leverPicture(true), node("b", "", `${LEVERS[k].name}${LEVERS[k].notch ? `, ${plural(n, "notch").replace("notchs", "notches")}` : ""}`), node("span", "", wordsOn(LEVERS[k])));
+    return node("ul", "levers", "", ...WHOLE.filter((l) => keys.includes(l.key)).map((l) => {
+      const all = notchesOf(l.key);
+      const on = all.filter((o) => keys.includes(o.key));
+      return node("li", "", "", leverPicture(true), node("b", "", `${l.name}${all.length > 1 ? `, ${on.length} of ${all.length}` : ""}`), node("span", "", wordsOn(on[on.length - 1])));
     }));
   }
-  var group = (l) => l.notch ? leversOf(l.line).filter((o) => o.name === l.name) : [l];
+  var shape = (cls, ...d) => svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true", class: cls }, ...d.map((path) => svg("path", { d: path })));
+  function plate(l, levers, state2, css) {
+    const all = notchesOf(l.key);
+    const n = all.filter((o) => levers.includes(o.key)).length;
+    const next2 = nextNotch(levers, l.key);
+    const mark2 = n === all.length ? shape("lever__mark lever__mark--tick", "M5 12.5l5 5L19.5 7") : state2 === "locked" ? shape("lever__mark lever__mark--lock", "M8 11V8a4 4 0 0 1 8 0v3", "M6 11h12v8H6z") : node("span", `lever__mark lever__mark--${state2 === "free" ? "free" : "short"}`, String(next2.cost));
+    const b = node(
+      "button",
+      `lever is-${state2}${n > 0 ? " has-notch" : ""}${l.but ? " lever--end" : ""}`,
+      "",
+      node("span", "lever__art", "", platePicture(l.key, css)),
+      ...all.length > 1 ? [pips(n, all.length)] : [],
+      mark2,
+      node("span", "lever__name", l.name)
+    );
+    b.type = "button";
+    b.dataset.key = l.key;
+    const how = state2 === "free" ? "can be thrown" : state2 === "short" ? "not enough tallies yet" : state2 === "locked" ? "locked" : "thrown";
+    b.setAttribute("aria-label", `${l.name}, ${all.length > 1 && n > 0 ? `${n} of ${all.length} notches thrown${n < all.length ? `, the next ${how}` : ""}` : how}${n < all.length ? `, costs ${next2.cost}` : ""}`);
+    return b;
+  }
+  var pips = (n, of) => node("span", "pips", "", ...Array.from({ length: of }, (_, i) => node("i", i < n ? "is-on" : "")));
   var FIRST = ["tools", "spares", "sandbags"];
+  var inHand = ({ levers, purse: purse2 }) => purse2 - spent(levers);
+  var byLine = (levers) => {
+    const begun2 = (key) => levers.filter((k) => LEVERS[k].line === key).length + (key === "office" ? -0.5 : 0);
+    return [...LINES].sort((a, b) => begun2(b.key) - begun2(a.key)).map((l) => l.key);
+  };
   function suggested({ levers, purse: purse2, going }, most = 3) {
     if (levers.length === 0) return FIRST.map((k) => LEVERS[k]).filter((l) => !heldBack(going, levers, l.key, purse2)).slice(0, most);
-    const begun2 = (key) => levers.filter((k) => LEVERS[k].line === key).length + (key === "office" ? -0.5 : 0);
-    const lines = [...LINES].sort((a, b) => begun2(b.key) - begun2(a.key));
-    return lines.flatMap((line2) => leversOf(line2.key).filter((l) => !levers.includes(l.key) && !heldBack(going, levers, l.key, purse2)).sort((a, b) => b.cost - a.cost).slice(0, 1)).slice(0, most);
+    return byLine(levers).flatMap((line3) => leversOf(line3).filter((l) => !levers.includes(l.key) && !heldBack(going, levers, l.key, purse2)).sort((a, b) => b.cost - a.cost).slice(0, 1)).slice(0, most);
   }
+  function saveFor(page) {
+    const { levers, purse: purse2, going } = page;
+    if (purse2 === 0) return null;
+    const short = byLine(levers).flatMap((line3) => leversOf(line3)).filter((l) => !levers.includes(l.key) && heldBack(going, levers, l.key, purse2) && !heldBack(going, levers, l.key, Infinity));
+    return short.sort((a, b) => a.cost - b.cost)[0] ?? null;
+  }
+  var discs = (n, more = 0) => {
+    const row = node("span", "discs", "", ...Array.from({ length: Math.min(n, 12) + more }, (_, i) => node("i", i < Math.min(n, 12) ? "is-on" : "")));
+    row.setAttribute("aria-hidden", "true");
+    return row;
+  };
   function paintPaid(box, page, paid2, open2) {
     const { levers, purse: purse2, tallies } = page;
-    const free = purse2 - spent(levers);
+    const free = inHand(page);
     const got = paid2 ? paid2.held + paid2.lost + paid2.win : 0;
     const parts = paid2 ? [paid2.held && `${paid2.held} for holding the yard`, paid2.lost && `${paid2.lost} for the waves you cleared`, paid2.win && `${paid2.win} for your first win on this turn`].filter(Boolean) : [];
     const full = tallies >= FRAME.yards;
-    const list = suggested(page);
+    const short = levers.length === 0 ? null : saveFor(page);
+    const list = suggested(page, short ? 2 : 3);
     const why = got > 0 ? `${parts.join(", ")}.` : paid2 ? full ? "Yards have paid all the tallies they can." : `Clear ${PAYS.lostAfter} waves in a yard and it pays a tally, held or not.` : "";
-    box.classList.toggle("paid--first", levers.length === 0);
-    const say2 = levers.length === 0 && free > 0 ? "Tallies buy levers. A lever changes how your yards work, and you keep it for every shift after this one." : list.length > 0 ? `You have ${free} to spend on levers.` : free > 0 ? `You have ${free}, and the next lever costs more.` : purse2 > 0 ? "All your tallies are spent." : "";
+    const say2 = levers.length === 0 && free > 0 ? "Tallies buy levers, and a lever is yours for every shift after this one." : free > 0 ? "" : purse2 > 0 ? "All your tallies are spent." : "";
+    const all = node("button", `act paid__all${list.length > 0 ? " has-free" : ""}`, "All levers");
+    all.type = "button";
+    all.addEventListener("click", () => open2());
+    const words2 = [why && why[0].toUpperCase() + why.slice(1), say2].filter(Boolean).join(" ");
     const head = node(
       "div",
       "paid__head",
       "",
-      node("b", "paid__sum", got > 0 ? `+${plural(got, "tally")}` : plural(free, "tally")),
-      node("p", "paid__why", [why && why[0].toUpperCase() + why.slice(1), say2].filter(Boolean).join(" "))
+      node("p", "paid__got", "", node("b", "paid__sum", got > 0 ? `+${plural(got, "tally")}` : `${plural(free, "tally")} to spend`), ...free > 0 ? [node("span", "paid__have", "", discs(free), ...got > 0 ? [`${free} to spend`] : [])] : []),
+      all,
+      ...words2 ? [node("p", "paid__why", words2)] : []
     );
-    const all = node("button", `act paid__all${list.length > 0 ? " has-free" : ""}`, "All levers");
-    all.type = "button";
-    all.addEventListener("click", () => open2());
-    head.append(all);
-    const row = node("div", "paid__list", "", ...list.map((l) => {
-      const b = node("button", "paid__one", "", leverPicture(false), node("span", "", "", node("b", "", l.name), node("i", "", plural(l.cost, "tally")), node("small", "", l.text)));
-      b.type = "button";
-      b.dataset.key = l.key;
+    const one = (l, state2) => {
+      const b = plate(LEVERS[l.base], levers, state2, 124);
+      if (state2 === "short") b.append(node("span", "lever__short", "", discs(free, l.cost - free), `${l.cost - free} more`));
       b.addEventListener("click", () => open2(l.key));
       return b;
-    }));
-    row.hidden = list.length === 0;
+    };
+    const row = node("div", "paid__list", "", ...list.map((l) => one(l, "free")), ...short ? [one(short, "short")] : []);
+    row.hidden = row.childElementCount === 0;
     box.replaceChildren(head, row);
   }
   var purseSay = ({ levers, purse: purse2, going }) => {
     const free = purse2 - spent(levers);
     const can = suggested({ levers, purse: purse2, tallies: 0, going }).length > 0;
-    return { free: can, text: can ? `${plural(free, "tally")} to spend` : levers.length > 0 ? `${levers.length} thrown` : "Grows after every yard you hold" };
+    return { free: can, text: can ? `${plural(free, "tally")} to spend` : levers.length > 0 ? `${WHOLE.filter((l) => levers.includes(l.key)).length} thrown` : "Grows after every yard you hold" };
   };
   var looking = "whistle";
-  var line = "express";
+  var line2 = "express";
   function lookAt(key) {
-    looking = key;
-    line = LEVERS[key].line;
+    looking = LEVERS[key].base;
+    line2 = LEVERS[key].line;
   }
-  function noteFor({ levers, purse: purse2, tallies, going }) {
-    const free = purse2 - spent(levers);
-    if (purse2 === 0) return "Hold a yard to earn your first tallies. Tallies buy levers, and a lever changes how your yards work for every shift after.";
-    const pay2 = tallies >= FRAME.yards ? " The frame is full: yards have paid all the tallies they can. You can still move levers between shifts." : ` Every yard held pays ${PAYS.held}. So does a lost one, once you have cleared ${PAYS.lostAfter} of its waves.`;
-    return `${free > 0 ? `${plural(free, "tally")} to spend.` : "All your tallies are spent."}${pay2}${going && levers.length > 0 ? " Between shifts you can put levers back and spend their tallies again." : ""}`;
+  function noteFor(page) {
+    const { levers, purse: purse2, tallies, going } = page;
+    if (purse2 === 0) return "Hold a yard to earn your first tallies.";
+    const free = inHand(page);
+    const pay2 = tallies >= FRAME.yards ? going ? "Yards pay no more." : "Yards pay no more, but you can move levers." : `Every yard held pays ${PAYS.held}.`;
+    return `${free > 0 ? `${free} to spend.` : levers.length > 0 ? "All spent." : ""} ${pay2}`.trim();
   }
+  var SIGN = {
+    office: ["M4 20V10l8-6 8 6v10z", "M9 20v-6h6v6"],
+    express: ["M3 8h11v8H3z", "M16 7l5 5-5 5"],
+    skeleton: ["M7 7h10v10H7z"],
+    gang: ["M3 3h8v8H3z", "M13 3h8v8h-8z", "M8 13h8v8H8z"],
+    signals: ["M8 2h8v11H8z", "M12 13v9", "M11 7h2"],
+    couplings: ["M2 8h7v8H2z", "M15 8h7v8h-7z", "M9 12h6"]
+  };
+  var across = (row, l) => row.length > 1 ? row.indexOf(l) === 0 ? 25 : 75 : 50;
+  function stretch(d, how, fresh2) {
+    const g = svg("g", { class: `track track--${how}${fresh2 ? " is-fresh" : ""}` });
+    for (const part of how === "bed" ? ["sleepers"] : how === "laid" ? ["sleepers", "rails", "between"] : ["sleepers", "rails", "between", "brass"]) {
+      g.append(svg("path", { d, class: `track__${part}`, "vector-effect": "non-scaling-stroke", pathLength: 100 }));
+    }
+    return g;
+  }
+  function tracks(shown2, levers, fresh2) {
+    const rows = [...new Set(shown2.map((l) => l.at))].map((at2) => shown2.filter((l) => l.at === at2));
+    const box = (from, to, ...of) => {
+      const pic = svg("svg", { viewBox: "0 0 100 100", preserveAspectRatio: "none", "aria-hidden": "true" }, ...of);
+      const cell = node("span", "frame__track", "", pic);
+      cell.style.gridRow = `${from} / ${to}`;
+      return cell;
+    };
+    const how = (from, to) => !levers.includes(from.key) ? "bed" : levers.includes(to.key) ? "run" : "laid";
+    const order = ["bed", "laid", "run"];
+    return shown2.flatMap((to) => (to.needs ?? []).map((k) => LEVERS[k]).filter((from) => from.at < to.at).map((from) => ({ from, to, on: how(from, to) }))).sort((a, b) => order.indexOf(a.on) - order.indexOf(b.on)).flatMap(({ from, to, on }) => {
+      const [x0, x1] = [across(rows[from.at], from), across(rows[to.at], to)];
+      const last = 2 * to.at + 1;
+      const isNew = from.key === fresh2 || to.key === fresh2;
+      const bend = (a, b) => `M${a} 0C${a} 55 ${b} 45 ${b} 100`;
+      if (to.at - from.at === 1) return [box(last - 1, last, stretch(bend(x0, x1), on, isNew))];
+      if (x0 !== 50) return [];
+      return [box(2 * from.at + 2, last - 1, stretch("M50 0V100", on, isNew)), box(last - 1, last, stretch(bend(50, x1), on, isNew))];
+    });
+  }
+  var fresh = null;
   function paintLines(page, change) {
     const { levers, purse: purse2, going } = page;
     el("#frame-note").textContent = noteFor(page);
-    const how = el("#frame-how");
-    how.hidden = levers.length > 0;
+    el("#frame-how").hidden = levers.length > 0 || purse2 > 0;
     const lockOf = (l) => heldBack(going, levers, l.key, purse2);
-    const facing = (l) => group(l).find((o) => !levers.includes(o.key)) ?? group(l)[group(l).length - 1];
+    const facing = (l) => nextNotch(levers, l.key);
+    const stateOf = (l) => {
+      const next2 = facing(l);
+      return levers.includes(next2.key) ? "thrown" : !lockOf(next2) ? "free" : met(next2, levers) && !heldBack(going, levers, next2.key, Infinity) ? "short" : "locked";
+    };
     const cells = [];
     const chips = [];
     const sections = [];
@@ -4843,76 +5194,67 @@
     };
     const paintWords = () => {
       const l = facing(LEVERS[looking]);
-      const all = group(l);
+      const all = notchesOf(l.key);
       const on = levers.includes(l.key);
       const lock = on ? null : lockOf(l);
       const top = [...all].reverse().find((o) => levers.includes(o.key));
       for (const c of cells) {
-        const here = c.dataset.key === all[0].key;
+        const here = c.dataset.key === l.base;
         c.toggleAttribute("data-looking", here);
         c.tabIndex = here ? 0 : -1;
       }
-      for (const c of chips) c.setAttribute("aria-pressed", String(c.dataset.line === line));
-      for (const s of sections) s.classList.toggle("is-open", s.dataset.line === line);
+      for (const c of chips) c.setAttribute("aria-pressed", String(c.dataset.line === line2));
+      for (const s of sections) s.classList.toggle("is-open", s.dataset.line === line2);
       const words2 = el("#frame-words");
-      words2.replaceChildren(node("b", "", l.name), node("span", "frame__text", l.text));
-      if (l.but) words2.append(node("span", "frame__but", l.but));
+      const sum = node("span", "frame__sum", "", ...top && top !== l ? [node("s", "", top.sum), shape("frame__to", "M3 12h16", "M13 6l6 6-6 6")] : [], l.sum);
+      words2.replaceChildren(
+        node("span", "frame__name", "", node("b", "", l.name), ...all.length > 1 ? [pips(all.filter((o) => levers.includes(o.key)).length, all.length)] : [], sum),
+        node("span", "frame__text", l.text)
+      );
+      if (l.but) words2.append(node("span", "frame__but", "", node("i", "", "But"), ` ${l.but}`));
       if (l.bars) words2.append(node("span", "frame__lock", `Not dealt beside it: ${l.bars.map((k) => UPGRADES[k].name).join(", ")}.`));
       if (lock) words2.append(node("span", "frame__lock", lock));
-      else if (!on && going) words2.append(node("span", "frame__lock", "It works from the next yard. Once this shift is over you can put it back."));
+      else if (!on && going) words2.append(node("span", "frame__lock", "It works from the next yard."));
       const back = el("#frame-back");
       back.hidden = !top || going !== null;
       if (top) {
         const after = putBack(levers, top.key);
-        const along = levers.filter((k) => k !== top.key && !after.includes(k)).map((k) => LEVERS[k].name);
-        if (!back.hidden && along.length > 0) words2.append(node("span", "frame__lock", `Put back, it takes ${along.join(" and ")} with it.`));
-        back.textContent = all.length > 1 ? "Put a notch back" : "Put it back";
+        const along = [...new Set(levers.filter((k) => k !== top.key && !after.includes(k)).map((k) => LEVERS[k].name))];
+        if (!back.hidden && along.length > 0) words2.append(node("span", "frame__lock", `Put back, it takes ${along.length > 1 ? `${along.slice(0, -1).join(", ")} and ` : ""}${along[along.length - 1]} with it.`));
+        back.textContent = "Put back";
+        back.setAttribute("aria-label", all.length > 1 ? "Put a notch back" : "Put it back");
         back.onclick = () => change.back(after);
       }
       const button = el("#frame-throw");
-      button.textContent = on ? "Thrown" : `Throw ${all.length > 1 ? "a notch" : "it"} \xB7 ${plural(l.cost, "tally")}`;
+      button.textContent = on ? "Thrown" : `Throw \xB7 ${plural(l.cost, "tally")}`;
       button.disabled = on || lock !== null;
       button.onclick = add;
     };
     const look = (key) => {
-      lookAt(key);
+      lookAt(LEVERS[key].base);
       paintWords();
+      cells.find((c) => c.dataset.key === looking)?.scrollIntoView({ block: "nearest" });
     };
     el("#frame-chips").replaceChildren(...LINES.map((l) => {
-      const n = levers.filter((k) => LEVERS[k].line === l.key).length;
-      const can = leversOf(l.key).some((o) => !levers.includes(o.key) && !lockOf(o));
-      const chip = node("button", `chip${can ? " has-free" : ""}`, l.short, ...n > 0 ? [node("b", "", String(n))] : []);
+      const whole = WHOLE.filter((o) => o.line === l.key);
+      const n = whole.filter((o) => levers.includes(o.key)).length;
+      const can = whole.some((o) => stateOf(o) === "free");
+      const chip = node("button", `chip${can ? " has-free" : ""}`, "", shape("chip__sign", ...SIGN[l.key]), pips(n, whole.length));
       chip.type = "button";
       chip.dataset.line = l.key;
-      chip.setAttribute("aria-label", `${l.name}, ${n} thrown${can ? ", something to throw" : ""}`);
-      chip.addEventListener("click", () => look(leversOf(l.key)[0].key));
+      chip.setAttribute("aria-label", `${l.name}, ${n} of ${whole.length} thrown${can ? ", something to throw" : ""}`);
+      chip.addEventListener("click", () => look((whole.find((o) => stateOf(o) === "free") ?? whole[0]).key));
       chips.push(chip);
       return chip;
     }));
     el("#frame-lines").replaceChildren(...LINES.map((of) => {
-      const grid = node("div", "frame__grid");
-      const shown2 = leversOf(of.key).filter((l) => (l.notch ?? 1) === 1);
-      grid.append(...shown2.map((l) => {
-        const all = group(l);
-        const n = all.filter((o) => levers.includes(o.key)).length;
-        const next2 = facing(l);
-        const lock = levers.includes(next2.key) ? null : lockOf(next2);
-        const beside2 = shown2.filter((o) => o.at === l.at).length > 1;
-        const fed = l.needs?.some((k) => LEVERS[k].at === l.at - 1);
-        const state2 = n > 0 ? "is-thrown" : lock ? "is-locked" : "is-free";
-        const cell = node(
-          "button",
-          `lever ${state2}${beside2 ? " lever--half" : ""}${fed ? " is-fed" : ""}${l.but ? " lever--end" : ""}`,
-          "",
-          leverPicture(n > 0),
-          node("span", "lever__name", l.name, ...all.length > 1 ? [node("i", "lever__notches", "", ...all.map((_, i) => node("i", i < n ? "is-on" : "")))] : []),
-          node("span", "lever__cost", n === all.length ? "" : String(next2.cost)),
-          node("span", "lever__text", "", l.text, ...l.but ? [node("em", "", ` ${l.but}`)] : [])
-        );
-        cell.type = "button";
-        cell.dataset.key = l.key;
-        cell.style.gridRow = String(l.at + 1);
-        cell.setAttribute("aria-label", `${l.name}, ${all.length > 1 ? `${n} of ${all.length} notches thrown` : n > 0 ? "thrown" : lock ? "locked" : "can be thrown"}${n < all.length ? `, costs ${next2.cost}` : ""}`);
+      const shown2 = WHOLE.filter((l) => l.line === of.key);
+      const grid = node("div", "frame__grid", "", ...tracks(shown2, levers, fresh && nextNotch(levers, fresh).notch <= 2 ? fresh : null), ...shown2.map((l) => {
+        const cell = plate(l, levers, stateOf(l), 168);
+        const row = shown2.filter((o) => o.at === l.at);
+        if (row.length > 1) cell.classList.add("lever--half", row[0] === l ? "lever--left" : "lever--right");
+        if (l.key === fresh) cell.classList.add("is-swung");
+        cell.style.gridRow = String(2 * l.at + 1);
         cell.addEventListener("click", () => look(l.key));
         cells.push(cell);
         return cell;
@@ -4922,6 +5264,7 @@
       sections.push(box);
       return box;
     }));
+    fresh = null;
     el("#frame-lines").onkeydown = (event) => {
       const by = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[event.key];
       if (!by) return;
@@ -4936,8 +5279,8 @@
     paintWords();
   }
   function step2(from, dx, dy) {
-    const here = group(LEVERS[from])[0];
-    const row = (key, at2) => leversOf(key).filter((l) => l.at === at2 && (l.notch ?? 1) === 1);
+    const here = LEVERS[LEVERS[from].base];
+    const row = (key, at2) => WHOLE.filter((l) => l.line === key && l.at === at2);
     if (dy !== 0) return row(here.line, here.at + dy)[0]?.key ?? here.key;
     const mates = row(here.line, here.at);
     const mate = mates[mates.indexOf(here) + dx];
@@ -4957,14 +5300,13 @@
       if (!from || !narrow()) return;
       const [dx, dy] = [to.clientX - from.clientX, to.clientY - from.clientY];
       if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
-      const at2 = LINES.indexOf(lineOf(line)) + (dx < 0 ? 1 : -1);
+      const at2 = LINES.indexOf(lineOf(line2)) + (dx < 0 ? 1 : -1);
       const next2 = LINES[at2];
       if (next2) el(`#frame-chips [data-line='${next2.key}']`).click();
     }, { passive: true });
   }
   function swing(key) {
-    const first = LEVER_ORDER.find((k) => LEVERS[k].name === LEVERS[key].name && LEVERS[k].line === LEVERS[key].line);
-    el(`#frame-lines [data-key='${first}']`)?.classList.add("is-swung");
+    fresh = LEVERS[key].base;
   }
 
   // src/screens.ts
@@ -4988,8 +5330,8 @@
     const n = LEGS.length;
     const held2 = !shift2 ? 0 : shift2.stage === "won" ? n : shift2.leg;
     const box = node("ol", "line");
-    const said = !shift2 ? `${n} yards` : shift2.stage === "won" ? `All ${n} yards held` : `${held2} of ${n} yards held`;
-    box.setAttribute("aria-label", said);
+    const said2 = !shift2 ? `${n} yards` : shift2.stage === "won" ? `All ${n} yards held` : `${held2} of ${n} yards held`;
+    box.setAttribute("aria-label", said2);
     for (let i = 0; i < n; i += 1) {
       const here = shift2 !== null && i === held2;
       const stop = node("li", `line__stop${i < held2 ? " is-held" : ""}${here ? lost ? " is-lost" : " is-here" : ""}`);
@@ -5019,7 +5361,7 @@
     return { key, head: [RANKS[p.rank], MACHINES[p.kind].name], tone: `crew-${p.kind}`, name: h.name, text: h.text };
   };
   var picked = null;
-  function ticket(t, choose2, take2) {
+  function ticket2(t, choose2, take2) {
     const button = node("button", `ticket ticket--${t.tone}`);
     button.type = "button";
     button.dataset.key = t.key;
@@ -5069,7 +5411,7 @@
       const name2 = picked ? promotion ? CREW_HABITS[picked].name : UPGRADES[picked].name : "";
       take2.textContent = !picked ? promotion ? "Choose one of the two" : "Choose a ticket" : promotion ? `Take ${name2}` : `Take it to ${next2.name}`;
     };
-    const tickets = list.map((t) => ticket(t, (key) => {
+    const tickets = list.map((t) => ticket2(t, (key) => {
       picked = key;
       paint2();
     }, go));
@@ -5153,7 +5495,7 @@
     el("#end-note").textContent = `${name2}. ${yards}, ${waves}.${record2 ? " Your furthest yet." : ""}`;
     const why = el("#end-why");
     why.hidden = won;
-    why.replaceChildren(...lost.map((line2) => node("p", "", line2)));
+    why.replaceChildren(...lost.map((line3) => node("p", "", line3)));
     el("#end-grade").replaceChildren(...opened2 !== null ? [node("p", "", "", node("b", "", `You opened the ${GRADES[opened2].name}.`), ` It adds one rule. ${GRADES[opened2].rule}`)] : won && shift2.grade === TOP_GRADE ? [node("p", "", "", node("b", "", `The ${name2} is the hardest there is,`), " and you held it.")] : shift2.grade > 0 ? gradeSay(shift2.grade) : []);
     el("#end-again").textContent = next2 > 0 || shift2.grade > 0 ? `Start a ${GRADES[next2].name}` : "Start a new shift";
     el("#end-line").replaceChildren(lineMap(shift2, !won));
@@ -5963,7 +6305,7 @@
       return item;
     });
     el("#over-through").replaceChildren(...list);
-    el("#over-why").replaceChildren(...broke(state).map((line2) => node("p", "", line2)));
+    el("#over-why").replaceChildren(...broke(state).map((line3) => node("p", "", line3)));
     el("#over-worker").hidden = !top;
     if (top) {
       el("#over-pic").replaceChildren(machinePicture(top.key, 72, top.spec, top.level));
@@ -6099,8 +6441,8 @@
     ]);
     const wagons = Object.keys(WAGONS).map((key) => {
       const spec = WAGONS[key];
-      const plate = spec.armor > 0 ? ` \xB7 armour ${spec.armor}` : "";
-      return { pic: wagonPicture(key, 56), name: spec.name, tag: `${spec.hp} hp${plate}`, role: spec.role };
+      const plate2 = spec.armor > 0 ? ` \xB7 armour ${spec.armor}` : "";
+      return { pic: wagonPicture(key, 56), name: spec.name, tag: `${spec.hp} hp${plate2}`, role: spec.role };
     });
     wagons.splice(1, 0, { pic: wagonPicture("skate", 56, true), name: "Brass skate", tag: `${WAGONS.skate.hp * 3} hp`, role: "One comes with every fifth wave. Three times as strong as a skate, and worth eight times the brass." });
     const old = oldBest > 0 ? [heading("Before the rework"), text(`Your best was ${oldBest} waves. The rules are new, so Best counts from the start again.`)] : [];
@@ -6352,9 +6694,9 @@
           if (!addLever(going, key, purse(career))) return;
           keepShift();
         }
+        swing(key);
         save(going ? [...going.levers] : throwLever(career.levers, key, purse(career)));
         chime("lever");
-        swing(key);
         el("#frame-lines [data-looking]").focus({ preventScroll: true });
       },
       back: (levers) => {

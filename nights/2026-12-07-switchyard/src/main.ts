@@ -843,9 +843,9 @@ function paintLevers(): void {
         if (!addLever(going, key, purse(career))) return;
         keepShift();
       }
+      swing(key);
       save(going ? [...going.levers] : throwLever(career.levers, key, purse(career)));
       chime('lever');
-      swing(key);
       el('#frame-lines [data-looking]').focus({ preventScroll: true });
     },
     back: (levers) => {

@@ -20,9 +20,17 @@ soon a formality. The rule was to lower the income before weakening the levers, 
 | First lever of a line | 1 | 1 |
 | Float, Shed timbers | 1 a notch | 1, 2, 3 |
 | Second look | 2 | 3 |
-| Middle of a line | 2 | 5 |
-| Side roads | 3 | 8 |
-| The end of a line | 4 | 12 |
+| Middle of a line | 2 | 5, as notches of 1, 2 and 2 |
+| Side roads | 3 | 8, as notches of 2, 3 and 3 |
+| The end of a line | 4 | 12, as four notches of 3 |
+
+**Levers have notches.** At 5 tallies a lever and 1 tally a yard, a talent came every third to fifth
+yard. Each notch is now a step of its own with its share of the effect, and the first
+notch already opens the lever after it. The totals did not move, so the balance did not either.
+
+**The frame shows pictures, not sentences.** Section 6 put every sentence on the page. A blind
+player called that homework. Now a lever is a plate with a picture, a name and a price, and only
+the one you touch is explained, large, in the sheet below.
 
 **Some levers changed strength**, mostly up, since each now costs more. Sandbags has a new effect
 as well: every wagon that gets through costs the sheds 1 less. The strengths in the tables below

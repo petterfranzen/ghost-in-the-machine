@@ -5,7 +5,7 @@
 import { MACHINE_ORDER } from './config.ts';
 import { CREW_HABITS } from './crews.ts';
 import { asGrade } from './grades.ts';
-import { FRAME, PAYS, spent, talliesFor, trueLevers } from './levers.ts';
+import { FRAME, PAYS, inNotches, spent, talliesFor, trueLevers } from './levers.ts';
 import { LEGS, OFFERED, REROLLS, mayOffer, paidFor, rulesFor } from './shift.ts';
 import { UPGRADES } from './upgrades.ts';
 import { YARD_ORDER } from './yards.ts';
@@ -89,6 +89,9 @@ export function payWin(career: Career, grade: number): number {
   return PAYS.firstWin;
 }
 
+/** The levers in a save. One without `notches` is from when a throw was the whole lever. */
+const leversIn = (got: Loose): string[] => (got.notches === true ? words(got.levers) : inNotches(words(got.levers)));
+
 export function readCareer(text: string | null): Career {
   const got = parse(text) ?? {};
   const shifts = count(got.shifts);
@@ -101,7 +104,7 @@ export function readCareer(text: string | null): Career {
     ? [...new Set(got.firsts.filter((g): g is number => typeof g === 'number' && Number.isInteger(g) && g >= 0 && asGrade(g) === g))].slice(0, wins)
     // From before the grades paid: every grade that opened another was won.
     : Array.from({ length: Math.max(opened, wins > 0 ? 1 : 0) }, (_, g) => g);
-  const wanted = trueLevers(words(got.levers), Infinity);
+  const wanted = trueLevers(leversIn(got), Infinity);
   // From before there were tallies, or damaged: what the yards would have paid, and
   // never less than what is in the frame.
   const tallies = typeof got.tallies === 'number' && Number.isInteger(got.tallies) && got.tallies >= 0
@@ -111,7 +114,7 @@ export function readCareer(text: string | null): Career {
   return { shifts, wins, furthest: count(got.furthest, LEGS.length * 5), yards, tallies, firsts, levers, ...(opened > 0 ? { opened } : {}) };
 }
 
-export const writeCareer = (career: Career): string => JSON.stringify({ v: VERSION, ...career });
+export const writeCareer = (career: Career): string => JSON.stringify({ v: VERSION, notches: true, ...career });
 
 /** A shift that can be carried on with, or null. A half-believable one is worse than
  *  none, so anything that does not add up drops the whole of it. */
@@ -125,7 +128,7 @@ export function readShift(text: string | null): Shift | null {
   const learnedIn = got.learned && typeof got.learned === 'object' ? (got.learned as Loose) : {};
   const amount = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(v, 1e5) : 0);
   const shift: Shift = {
-    seed: got.seed, levers: trueLevers(words(got.levers), Infinity), grade: asGrade(got.grade), order, leg, stage: got.stage,
+    seed: got.seed, levers: trueLevers(leversIn(got), Infinity), grade: asGrade(got.grade), order, leg, stage: got.stage,
     picks: words(got.picks).filter((k) => known(UPGRADES, k)),
     learned: { shoe: amount(learnedIn.shoe), crane: amount(learnedIn.crane), brake: amount(learnedIn.brake), caps: amount(learnedIn.caps) },
     habits: words(got.habits).filter((k) => known(CREW_HABITS, k)),
@@ -140,4 +143,4 @@ export function readShift(text: string | null): Shift | null {
   return shift.picks.length > shift.leg ? null : shift;
 }
 
-export const writeShift = (shift: Shift): string => JSON.stringify({ v: VERSION, ...shift });
+export const writeShift = (shift: Shift): string => JSON.stringify({ v: VERSION, notches: true, ...shift });

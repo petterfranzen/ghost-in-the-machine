@@ -93,7 +93,7 @@ yard, a different roll of it. The simulator uses the same seeds.
 | **Sound** | The yard's sounds, made in the browser: each machine, each thing that happens. Off until you turn it on, and then remembered. |
 | **Arrow keys on the yard** | Move from square to square; Enter builds the machine in hand, Shift+Enter keeps it. |
 | **Depot** | Start a shift or carry on with one, or pick any of the six yards by itself, with a map and your best in each. Once a shift is won, choose here how hard the next one is. |
-| **The lever frame** | In the Depot, after every yard, and at the end of a shift. Tap a lever to read it, then throw it for the tallies it costs. Between shifts it can be put back for nothing. A phone shows one line at a time: tap its name, or swipe. Arrow keys go from lever to lever. |
+| **The lever frame** | In the Depot, after every yard, and at the end of a shift. Tap a picture to read it, then throw it, a notch at a time, for the tallies it costs. Between shifts it can be put back for nothing. A phone shows one line at a time: tap its name, or swipe. Arrow keys go from lever to lever. |
 | **A ticket** | One tap picks it, the red button (or Enter, or a second tap) takes it. Arrow keys go from one to the next. **Deal again** gives three others, once for each yard. |
 | **Ledger** | What this shift has changed, every machine, what it becomes, and every wagon. |
 
@@ -157,6 +157,20 @@ from before there were turns is a day turn, and if it has a win in it the late t
 What lasts from one shift to the next, and the one thing you choose for yourself: a tree of 32
 levers in six lines. Every yard pays **tallies**, and tallies buy levers.
 
+A lever is a picture first: the machine, the rail and what changes. Its name and price stand on
+it, and the words for the one you touch stand large below. Most levers go over in three
+**notches**, each a third of the whole and each 1 to 3 tallies, so a yard nearly always ends with
+something you can throw or with something one tally away. The first notch already opens the lever
+after it. The page after a yard shows up to three of them. The rail between the levers is laid as you throw them.
+
+| How a lever looks | What it means |
+| --- | --- |
+| Cream plate, a tick | Thrown, all of it |
+| Cream plate, squares partly filled | Some notches thrown, more to have |
+| Brass edge, the price in brass | You can throw it now |
+| Dashed edge, the price in white on dark | Open, but you are short of tallies |
+| Dim, dashed edge, a padlock | Something before it must be thrown first |
+
 ```mermaid
 flowchart LR
   A[Play a yard] --> B{Held?}
@@ -172,7 +186,7 @@ flowchart LR
 ```
 
 The first shift won on each turn pays 2 more. Yards pay 24 in all, and the four turns 8, so a
-frame is 32 tallies at most, and all the levers together cost far more: you choose a line and go
+frame is 32 tallies at most, and all the levers together cost 180: you choose a line and go
 deep, or two and stay shallow, and you can always move. That limit is one place in the code,
 `FRAME` in `src/levers.ts`. Only one line can be thrown to its end. A yard played by itself knows
 nothing of levers.
@@ -197,18 +211,18 @@ Shifts won, 60 careers a row, `node tools/shifts.ts 60 career 0` to `3`:
 
 | Turn, player | 1 | 2 | 3 | 4 | 5 | 6 | 8 | 10 | 12 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Day, beginner | 25% | 28% | 40% | 43% | 50% | 60% | 53% | 57% | 62% |
-| Late, beginner | 8% | 8% | 12% | 23% | 28% | 45% | 33% | 40% | 43% |
-| Night, beginner | 0% | 2% | 5% | 5% | 7% | 23% | 18% | 17% | 23% |
-| Frost, beginner | 0% | 2% | 3% | 3% | 7% | 12% | 5% | 12% | 13% |
-| Day, average | 62% | 78% | 93% | 97% | 88% | 93% | 88% | 82% | 82% |
-| Late, average | 47% | 45% | 85% | 78% | 77% | 78% | 77% | 73% | 67% |
-| Night, average | 50% | 43% | 67% | 80% | 72% | 63% | 65% | 67% | 67% |
-| Frost, average | 23% | 22% | 50% | 67% | 57% | 50% | 50% | 52% | 57% |
-| Day, strong | 92% | 93% | 92% | 100% | 97% | 98% | 98% | 97% | 95% |
-| Late, strong | 78% | 92% | 90% | 98% | 97% | 95% | 98% | 97% | 95% |
-| Night, strong | 67% | 83% | 90% | 95% | 95% | 88% | 92% | 95% | 93% |
-| Frost, strong | 45% | 58% | 78% | 90% | 85% | 87% | 85% | 88% | 92% |
+| Day, beginner | 25% | 30% | 40% | 60% | 65% | 73% | 62% | 62% | 80% |
+| Late, beginner | 10% | 13% | 18% | 33% | 45% | 58% | 38% | 42% | 60% |
+| Night, beginner | 2% | 3% | 10% | 18% | 17% | 33% | 33% | 27% | 35% |
+| Frost, beginner | 0% | 2% | 0% | 2% | 8% | 10% | 12% | 10% | 28% |
+| Day, average | 68% | 80% | 92% | 95% | 88% | 92% | 90% | 85% | 78% |
+| Late, average | 55% | 52% | 78% | 78% | 75% | 82% | 78% | 80% | 67% |
+| Night, average | 53% | 42% | 68% | 82% | 73% | 65% | 65% | 68% | 72% |
+| Frost, average | 33% | 22% | 50% | 65% | 58% | 55% | 50% | 60% | 53% |
+| Day, strong | 93% | 93% | 95% | 100% | 97% | 98% | 98% | 97% | 95% |
+| Late, strong | 83% | 93% | 92% | 98% | 97% | 95% | 98% | 97% | 95% |
+| Night, strong | 68% | 88% | 93% | 95% | 95% | 88% | 92% | 95% | 93% |
+| Frost, strong | 52% | 78% | 87% | 90% | 85% | 87% | 85% | 88% | 92% |
 
 With 60 a row, up to 13 points either way is chance.
 
@@ -234,7 +248,7 @@ which stops the pay for cleared waves, leaves Express its pay for sending early.
 does not move its levers between turns; you can. The first shifts of a career are the hard ones,
 and from about the third the average player should look to the harder turns.
 
-A save from before there were tallies keeps every lever it had, and gets one tally for each yard
+A save from before there were tallies keeps every lever it had, all its notches, and gets one tally for each yard
 it held (24 at most), or what its levers cost if that is more.
 
 The design this was built from, and where it was left, is in [docs/tree.md](docs/tree.md).
@@ -495,6 +509,10 @@ Someone who had never seen it then played it blind. They wanted one more go, but
 too many at once and their words like homework. So the first yard now offers three plain levers,
 also on a phone; a tap in the frame only reads, and the button throws; no ticket looks chosen
 before you choose; and the bonus for sending early stands on the button also between waves.
+
+That first version still had two faults. A lever cost one tally and then five, so after most yards
+there was nothing to buy; and the frame was a page of text boxes. So the prices became 1 to 3 and
+the levers got notches, and every lever got a plate drawn from the game's own art.
 
 ## What I would do next
 

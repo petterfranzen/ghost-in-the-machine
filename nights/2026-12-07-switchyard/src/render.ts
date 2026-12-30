@@ -12,6 +12,7 @@ import {
   drawBadge, drawBeams, drawCap, drawCrane, drawHealth, drawLamp, drawLoad, drawMachineBase, drawMachineTop, drawPop, drawSand, drawShot, drawWagon, halfLength, JIB, PIVOT,
 } from './sprites.ts';
 import { Patches, onStamp } from './stamps.ts';
+import { drawLink, drawStripe } from './sprites.ts';
 import { linksAt, reachOf, standing } from './pairs.ts';
 import { VETERAN } from './rules.ts';
 import { costOf, dealFor, dealSeed, lampBearer, machineAt, machineById, nextWave, statsOf } from './state.ts';
@@ -412,43 +413,6 @@ function paintReach(c: CanvasRenderingContext2D, state: GameState, cell: Cell, r
     c.stroke();
   }
   c.globalAlpha = 1;
-}
-
-/** A coupling between two machines that help each other: brass where a lever names the pair. */
-function drawLink(c: CanvasRenderingContext2D, a: Vec, b: Vec, strong: boolean): void {
-  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-  const ang = Math.atan2(b.y - a.y, b.x - a.x);
-  const half = strong ? 11 : 7;
-  c.save();
-  c.translate(mid.x, mid.y);
-  c.rotate(ang);
-  c.lineCap = 'round';
-  for (const [colour, more] of [['#0b161b', 4], [strong ? C.brass : C.cream, 0]] as const) {
-    c.strokeStyle = colour;
-    c.fillStyle = colour;
-    c.lineWidth = (strong ? 5 : 3) + more;
-    c.beginPath();
-    c.moveTo(-half, 0);
-    c.lineTo(half, 0);
-    c.stroke();
-    if (strong) for (const x of [-half, half]) {
-      c.beginPath();
-      c.arc(x, 0, 4 + more / 2, 0, Math.PI * 2);
-      c.fill();
-    }
-  }
-  c.restore();
-}
-
-/** The stripe of a machine that Old hands has made better. */
-function drawStripe(c: CanvasRenderingContext2D, p: Vec): void {
-  for (const [colour, width] of [['#0b161b', 8], [C.brass, 4]] as const) {
-    c.strokeStyle = colour;
-    c.lineWidth = width;
-    c.beginPath();
-    c.arc(p.x, p.y, 23, Math.PI * 0.22, Math.PI * 0.78);
-    c.stroke();
-  }
 }
 
 /** The armed machine on the square under the mouse, or on the one picked. */

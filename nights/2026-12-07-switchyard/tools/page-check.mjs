@@ -134,7 +134,7 @@ async function check(width, height) {
       await tab.keyboard.press(key);
       const [name, under] = await tab.evaluate(() => {
         const a = document.activeElement;
-        if (!a?.matches('.lever')) return ['', false];
+        if (!a?.matches('#frame .lever')) return ['', false];
         const [box, side] = [a.getBoundingClientRect(), document.querySelector('.frame__side').getBoundingClientRect()];
         return [a.dataset.key, side.left < box.right && box.bottom > side.top + 1];
       });
@@ -143,7 +143,7 @@ async function check(width, height) {
       if (under) hid.push(name);
     }
   }
-  const all = await tab.locator('.lever').count();
+  const all = await tab.locator('#frame .lever').count();
   pass(met.size === all && hid.length === 0, `${at}every lever can be reached with the arrows and is in sight: ${met.size} of ${all}${hid.length ? `, but not ${hid.join()}` : ''}`);
   pass(errors.length === 0, `${at}no errors${errors.length ? `: ${errors[0]}` : ''}`);
   await context.close();

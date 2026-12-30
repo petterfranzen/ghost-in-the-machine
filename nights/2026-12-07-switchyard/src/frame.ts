@@ -2,8 +2,13 @@
 // On a phone one line fills the page; where there is room all six stand side by side.
 // And the few words about tallies that the pages between yards show. What may be thrown
 // is settled in levers.ts and shift.ts; every throw is handed back to main.ts.
+//
+// Every lever is a picture first. What it does in words is told below, for the one
+// that is looked at. Bought, can be bought and later differ in form, not only in colour:
+// a tick, a filled tally with the price, and a hollow one or a padlock.
 
-import { FRAME, LEVERS, LEVER_ORDER, LINES, PAYS, leversOf, putBack, spent } from './levers.ts';
+import { FRAME, LEVERS, LINES, PAYS, WHOLE, leversOf, met, nextNotch, notchesOf, putBack, spent } from './levers.ts';
+import { platePicture } from './pictures.ts';
 import { el, node, svg } from './screens.ts';
 import { heldBack } from './shift.ts';
 import { UPGRADES } from './upgrades.ts';
@@ -21,17 +26,37 @@ export function leverPicture(thrown: boolean): SVGElement {
 
 const wordsOn = (l: Lever): string => (l.but ? `${l.text} ${l.but}` : l.text);
 
-/** The levers a shift is played with. Notches of one lever are told once. */
+/** The levers a shift is played with, each told as it is with the notches it has. */
 export function leverList(keys: string[]): HTMLElement {
-  const one = keys.filter((k) => (LEVERS[k].notch ?? 1) === 1);
-  return node('ul', 'levers', '', ...one.map((k) => {
-    const n = group(LEVERS[k]).filter((l) => keys.includes(l.key)).length;
-    return node('li', '', '', leverPicture(true), node('b', '', `${LEVERS[k].name}${LEVERS[k].notch ? `, ${plural(n, 'notch').replace('notchs', 'notches')}` : ''}`), node('span', '', wordsOn(LEVERS[k])));
+  return node('ul', 'levers', '', ...WHOLE.filter((l) => keys.includes(l.key)).map((l) => {
+    const all = notchesOf(l.key);
+    const on = all.filter((o) => keys.includes(o.key));
+    return node('li', '', '', leverPicture(true), node('b', '', `${l.name}${all.length > 1 ? `, ${on.length} of ${all.length}` : ''}`), node('span', '', wordsOn(on[on.length - 1])));
   }));
 }
 
-/** Every notch of a lever, or the lever alone. */
-const group = (l: Lever): Lever[] => (l.notch ? leversOf(l.line).filter((o) => o.name === l.name) : [l]);
+const shape = (cls: string, ...d: string[]): SVGElement => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: cls }, ...d.map((path) => svg('path', { d: path })));
+
+type State = 'thrown' | 'free' | 'short' | 'locked';
+
+/** A lever as a plate: its picture, its notches, its name, and a tally with the price. */
+function plate(l: Lever, levers: string[], state: State, css: number): HTMLButtonElement {
+  const all = notchesOf(l.key);
+  const n = all.filter((o) => levers.includes(o.key)).length;
+  const next = nextNotch(levers, l.key);
+  const mark = n === all.length ? shape('lever__mark lever__mark--tick', 'M5 12.5l5 5L19.5 7')
+    : state === 'locked' ? shape('lever__mark lever__mark--lock', 'M8 11V8a4 4 0 0 1 8 0v3', 'M6 11h12v8H6z')
+      : node('span', `lever__mark lever__mark--${state === 'free' ? 'free' : 'short'}`, String(next.cost));
+  const b = node('button', `lever is-${state}${n > 0 ? ' has-notch' : ''}${l.but ? ' lever--end' : ''}`, '',
+    node('span', 'lever__art', '', platePicture(l.key, css)), ...(all.length > 1 ? [pips(n, all.length)] : []), mark, node('span', 'lever__name', l.name));
+  b.type = 'button';
+  b.dataset.key = l.key;
+  const how = state === 'free' ? 'can be thrown' : state === 'short' ? 'not enough tallies yet' : state === 'locked' ? 'locked' : 'thrown';
+  b.setAttribute('aria-label', `${l.name}, ${all.length > 1 && n > 0 ? `${n} of ${all.length} notches thrown${n < all.length ? `, the next ${how}` : ''}` : how}${n < all.length ? `, costs ${next.cost}` : ''}`);
+  return b;
+}
+
+const pips = (n: number, of: number): HTMLElement => node('span', 'pips', '', ...Array.from({ length: of }, (_, i) => node('i', i < n ? 'is-on' : '')));
 
 // ---- what a yard paid
 
@@ -54,41 +79,61 @@ export interface Paid {
 /** What someone with no lever yet is offered: three that anyone understands after one yard. */
 const FIRST = ['tools', 'spares', 'sandbags'];
 
+const inHand = ({ levers, purse }: Purse): number => purse - spent(levers);
+
+/** Lines already begun first, the office after those begun as far. */
+const byLine = (levers: string[]): LineKey[] => {
+  const begun = (key: LineKey): number => levers.filter((k) => LEVERS[k].line === key).length + (key === 'office' ? -0.5 : 0);
+  return [...LINES].sort((a, b) => begun(b.key) - begun(a.key)).map((l) => l.key);
+};
+
 /** Levers that could be thrown now: one from a line, the lines already begun first. */
 export function suggested({ levers, purse, going }: Purse, most = 3): Lever[] {
   if (levers.length === 0) return FIRST.map((k) => LEVERS[k]).filter((l) => !heldBack(going, levers, l.key, purse)).slice(0, most);
-  const begun = (key: LineKey): number => levers.filter((k) => LEVERS[k].line === key).length + (key === 'office' ? -0.5 : 0);
-  const lines = [...LINES].sort((a, b) => begun(b.key) - begun(a.key));
-  return lines.flatMap((line) => leversOf(line.key).filter((l) => !levers.includes(l.key) && !heldBack(going, levers, l.key, purse)).sort((a, b) => b.cost - a.cost).slice(0, 1)).slice(0, most);
+  return byLine(levers).flatMap((line) => leversOf(line).filter((l) => !levers.includes(l.key) && !heldBack(going, levers, l.key, purse)).sort((a, b) => b.cost - a.cost).slice(0, 1)).slice(0, most);
 }
+
+/** The lever that only a tally or two keeps back: the nearest one, in the lines already begun first. */
+export function saveFor(page: Purse): Lever | null {
+  const { levers, purse, going } = page;
+  if (purse === 0) return null;
+  const short = byLine(levers).flatMap((line) => leversOf(line)).filter((l) => !levers.includes(l.key) && heldBack(going, levers, l.key, purse) && !heldBack(going, levers, l.key, Infinity));
+  return short.sort((a, b) => a.cost - b.cost)[0] ?? null;
+}
+
+/** Tallies as they are kept: a row of discs, and hollow ones for what is still to earn. */
+const discs = (n: number, more = 0): HTMLElement => {
+  const row = node('span', 'discs', '', ...Array.from({ length: Math.min(n, 12) + more }, (_, i) => node('i', i < Math.min(n, 12) ? 'is-on' : '')));
+  row.setAttribute('aria-hidden', 'true');
+  return row;
+};
 
 /** The block about tallies on the page after a yard, and on the last page of a shift. */
 export function paintPaid(box: HTMLElement, page: Purse, paid: Paid | null, open: (key?: string) => void): void {
   const { levers, purse, tallies } = page;
-  const free = purse - spent(levers);
+  const free = inHand(page);
   const got = paid ? paid.held + paid.lost + paid.win : 0;
   const parts = paid ? [paid.held && `${paid.held} for holding the yard`, paid.lost && `${paid.lost} for the waves you cleared`, paid.win && `${paid.win} for your first win on this turn`].filter(Boolean) : [];
   const full = tallies >= FRAME.yards;
-  const list = suggested(page);
+  const short = levers.length === 0 ? null : saveFor(page);
+  const list = suggested(page, short ? 2 : 3);
   const why = got > 0 ? `${parts.join(', ')}.` : paid ? full ? 'Yards have paid all the tallies they can.' : `Clear ${PAYS.lostAfter} waves in a yard and it pays a tally, held or not.` : '';
-  box.classList.toggle('paid--first', levers.length === 0);
-  const say = levers.length === 0 && free > 0 ? 'Tallies buy levers. A lever changes how your yards work, and you keep it for every shift after this one.'
-    : list.length > 0 ? `You have ${free} to spend on levers.` : free > 0 ? `You have ${free}, and the next lever costs more.` : purse > 0 ? 'All your tallies are spent.' : '';
-  const head = node('div', 'paid__head', '',
-    node('b', 'paid__sum', got > 0 ? `+${plural(got, 'tally')}` : plural(free, 'tally')),
-    node('p', 'paid__why', [why && why[0].toUpperCase() + why.slice(1), say].filter(Boolean).join(' ')));
+  const say = levers.length === 0 && free > 0 ? 'Tallies buy levers, and a lever is yours for every shift after this one.' : free > 0 ? '' : purse > 0 ? 'All your tallies are spent.' : '';
   const all = node('button', `act paid__all${list.length > 0 ? ' has-free' : ''}`, 'All levers');
   all.type = 'button';
   all.addEventListener('click', () => open());
-  head.append(all);
-  const row = node('div', 'paid__list', '', ...list.map((l) => {
-    const b = node('button', 'paid__one', '', leverPicture(false), node('span', '', '', node('b', '', l.name), node('i', '', plural(l.cost, 'tally')), node('small', '', l.text)));
-    b.type = 'button';
-    b.dataset.key = l.key;
+  const words = [why && why[0].toUpperCase() + why.slice(1), say].filter(Boolean).join(' ');
+  const head = node('div', 'paid__head', '',
+    node('p', 'paid__got', '', node('b', 'paid__sum', got > 0 ? `+${plural(got, 'tally')}` : `${plural(free, 'tally')} to spend`), ...(free > 0 ? [node('span', 'paid__have', '', discs(free), ...(got > 0 ? [`${free} to spend`] : []))] : [])),
+    all, ...(words ? [node('p', 'paid__why', words)] : []));
+  const one = (l: Lever, state: State): HTMLElement => {
+    const b = plate(LEVERS[l.base], levers, state, 124);
+    if (state === 'short') b.append(node('span', 'lever__short', '', discs(free, l.cost - free), `${l.cost - free} more`));
     b.addEventListener('click', () => open(l.key));
     return b;
-  }));
-  row.hidden = list.length === 0;
+  };
+  const row = node('div', 'paid__list', '', ...list.map((l) => one(l, 'free')), ...(short ? [one(short, 'short')] : []));
+  row.hidden = row.childElementCount === 0;
   box.replaceChildren(head, row);
 }
 
@@ -96,7 +141,7 @@ export function paintPaid(box: HTMLElement, page: Purse, paid: Paid | null, open
 export const purseSay = ({ levers, purse, going }: Purse): { text: string; free: boolean } => {
   const free = purse - spent(levers);
   const can = suggested({ levers, purse, tallies: 0, going }).length > 0;
-  return { free: can, text: can ? `${plural(free, 'tally')} to spend` : levers.length > 0 ? `${levers.length} thrown` : 'Grows after every yard you hold' };
+  return { free: can, text: can ? `${plural(free, 'tally')} to spend` : levers.length > 0 ? `${WHOLE.filter((l) => levers.includes(l.key)).length} thrown` : 'Grows after every yard you hold' };
 };
 
 // ---- the page
@@ -106,26 +151,79 @@ let line: LineKey = 'express';
 
 /** Which lever the page opens on. */
 export function lookAt(key: string): void {
-  looking = key;
+  looking = LEVERS[key].base;
   line = LEVERS[key].line;
 }
 
-function noteFor({ levers, purse, tallies, going }: Purse): string {
-  const free = purse - spent(levers);
-  if (purse === 0) return 'Hold a yard to earn your first tallies. Tallies buy levers, and a lever changes how your yards work for every shift after.';
-  const pay = tallies >= FRAME.yards ? ' The frame is full: yards have paid all the tallies they can. You can still move levers between shifts.' : ` Every yard held pays ${PAYS.held}. So does a lost one, once you have cleared ${PAYS.lostAfter} of its waves.`;
-  return `${free > 0 ? `${plural(free, 'tally')} to spend.` : 'All your tallies are spent.'}${pay}${going && levers.length > 0 ? ' Between shifts you can put levers back and spend their tallies again.' : ''}`;
+function noteFor(page: Purse): string {
+  const { levers, purse, tallies, going } = page;
+  if (purse === 0) return 'Hold a yard to earn your first tallies.';
+  const free = inHand(page);
+  const pay = tallies >= FRAME.yards ? going ? 'Yards pay no more.' : 'Yards pay no more, but you can move levers.' : `Every yard held pays ${PAYS.held}.`;
+  return `${free > 0 ? `${free} to spend.` : levers.length > 0 ? 'All spent.' : ''} ${pay}`.trim();
 }
+
+/** The sign each line goes by. */
+const SIGN: Record<LineKey, string[]> = {
+  office: ['M4 20V10l8-6 8 6v10z', 'M9 20v-6h6v6'],
+  express: ['M3 8h11v8H3z', 'M16 7l5 5-5 5'],
+  skeleton: ['M7 7h10v10H7z'],
+  gang: ['M3 3h8v8H3z', 'M13 3h8v8h-8z', 'M8 13h8v8H8z'],
+  signals: ['M8 2h8v11H8z', 'M12 13v9', 'M11 7h2'],
+  couplings: ['M2 8h7v8H2z', 'M15 8h7v8h-7z', 'M9 12h6'],
+};
+
+/** Where the plates of a row stand, in hundredths of the line's width. */
+const across = (row: Lever[], l: Lever): number => (row.length > 1 ? (row.indexOf(l) === 0 ? 25 : 75) : 50);
+
+/** One stretch of track: sleepers only, then rails, then a train's brass line down the middle. */
+function stretch(d: string, how: 'bed' | 'laid' | 'run', fresh: boolean): SVGElement {
+  const g = svg('g', { class: `track track--${how}${fresh ? ' is-fresh' : ''}` });
+  for (const part of how === 'bed' ? ['sleepers'] : how === 'laid' ? ['sleepers', 'rails', 'between'] : ['sleepers', 'rails', 'between', 'brass']) {
+    g.append(svg('path', { d, class: `track__${part}`, 'vector-effect': 'non-scaling-stroke', pathLength: 100 }));
+  }
+  return g;
+}
+
+/** The track of one line, laid in the gaps between its rows. */
+function tracks(shown: Lever[], levers: string[], fresh: string | null): HTMLElement[] {
+  const rows = [...new Set(shown.map((l) => l.at))].map((at) => shown.filter((l) => l.at === at));
+  const box = (from: number, to: number, ...of: SVGElement[]): HTMLElement => {
+    const pic = svg('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, ...of);
+    const cell = node('span', 'frame__track', '', pic);
+    cell.style.gridRow = `${from} / ${to}`;
+    return cell;
+  };
+  const how = (from: Lever, to: Lever): 'bed' | 'laid' | 'run' => (!levers.includes(from.key) ? 'bed' : levers.includes(to.key) ? 'run' : 'laid');
+  const order = ['bed', 'laid', 'run'];
+  return shown.flatMap((to) => (to.needs ?? []).map((k) => LEVERS[k]).filter((from) => from.at < to.at).map((from) => ({ from, to, on: how(from, to) })))
+    .sort((a, b) => order.indexOf(a.on) - order.indexOf(b.on))
+    .flatMap(({ from, to, on }) => {
+      const [x0, x1] = [across(rows[from.at], from), across(rows[to.at], to)];
+      const last = 2 * to.at + 1;
+      const isNew = from.key === fresh || to.key === fresh;
+      const bend = (a: number, b: number): string => `M${a} 0C${a} 55 ${b} 45 ${b} 100`;
+      // Past a row it runs straight down between the two plates there.
+      if (to.at - from.at === 1) return [box(last - 1, last, stretch(bend(x0, x1), on, isNew))];
+      // From the side it has to come in under its own row; the last bend is drawn from below that row only.
+      if (x0 !== 50) return [];
+      return [box(2 * from.at + 2, last - 1, stretch('M50 0V100', on, isNew)), box(last - 1, last, stretch(bend(50, x1), on, isNew))];
+    });
+}
+
+let fresh: string | null = null;
 
 /** `change` gets the lever that was thrown, or the whole list after something was put back. */
 export function paintLines(page: Purse, change: { add: (key: string) => void; back: (levers: string[]) => void }): void {
   const { levers, purse, going } = page;
   el('#frame-note').textContent = noteFor(page);
-  const how = el('#frame-how');
-  how.hidden = levers.length > 0;
+  el('#frame-how').hidden = levers.length > 0 || purse > 0;
   const lockOf = (l: Lever): string | null => heldBack(going, levers, l.key, purse);
-  /** The notch that would be next, or the last one when all are thrown. */
-  const facing = (l: Lever): Lever => group(l).find((o) => !levers.includes(o.key)) ?? group(l)[group(l).length - 1];
+  const facing = (l: Lever): Lever => nextNotch(levers, l.key);
+  const stateOf = (l: Lever): State => {
+    const next = facing(l);
+    return levers.includes(next.key) ? 'thrown' : !lockOf(next) ? 'free' : met(next, levers) && !heldBack(going, levers, next.key, Infinity) ? 'short' : 'locked';
+  };
   const cells: HTMLButtonElement[] = [];
   const chips: HTMLButtonElement[] = [];
   const sections: HTMLElement[] = [];
@@ -136,72 +234,69 @@ export function paintLines(page: Purse, change: { add: (key: string) => void; ba
 
   const paintWords = (): void => {
     const l = facing(LEVERS[looking]);
-    const all = group(l);
+    const all = notchesOf(l.key);
     const on = levers.includes(l.key);
     const lock = on ? null : lockOf(l);
     const top = [...all].reverse().find((o) => levers.includes(o.key));
     for (const c of cells) {
-      const here = c.dataset.key === all[0].key;
+      const here = c.dataset.key === l.base;
       c.toggleAttribute('data-looking', here);
       c.tabIndex = here ? 0 : -1;
     }
     for (const c of chips) c.setAttribute('aria-pressed', String(c.dataset.line === line));
     for (const s of sections) s.classList.toggle('is-open', s.dataset.line === line);
     const words = el('#frame-words');
-    words.replaceChildren(node('b', '', l.name), node('span', 'frame__text', l.text));
-    if (l.but) words.append(node('span', 'frame__but', l.but));
+    const sum = node('span', 'frame__sum', '', ...(top && top !== l ? [node('s', '', top.sum), shape('frame__to', 'M3 12h16', 'M13 6l6 6-6 6')] : []), l.sum);
+    words.replaceChildren(node('span', 'frame__name', '', node('b', '', l.name), ...(all.length > 1 ? [pips(all.filter((o) => levers.includes(o.key)).length, all.length)] : []), sum),
+      node('span', 'frame__text', l.text));
+    if (l.but) words.append(node('span', 'frame__but', '', node('i', '', 'But'), ` ${l.but}`));
     if (l.bars) words.append(node('span', 'frame__lock', `Not dealt beside it: ${l.bars.map((k) => UPGRADES[k].name).join(', ')}.`));
     if (lock) words.append(node('span', 'frame__lock', lock));
-    else if (!on && going) words.append(node('span', 'frame__lock', 'It works from the next yard. Once this shift is over you can put it back.'));
+    else if (!on && going) words.append(node('span', 'frame__lock', 'It works from the next yard.'));
     const back = el<HTMLButtonElement>('#frame-back');
     back.hidden = !top || going !== null;
     if (top) {
       const after = putBack(levers, top.key);
-      const along = levers.filter((k) => k !== top.key && !after.includes(k)).map((k) => LEVERS[k].name);
-      if (!back.hidden && along.length > 0) words.append(node('span', 'frame__lock', `Put back, it takes ${along.join(' and ')} with it.`));
-      back.textContent = all.length > 1 ? 'Put a notch back' : 'Put it back';
+      const along = [...new Set(levers.filter((k) => k !== top.key && !after.includes(k)).map((k) => LEVERS[k].name))];
+      if (!back.hidden && along.length > 0) words.append(node('span', 'frame__lock', `Put back, it takes ${along.length > 1 ? `${along.slice(0, -1).join(', ')} and ` : ''}${along[along.length - 1]} with it.`));
+      back.textContent = 'Put back';
+      back.setAttribute('aria-label', all.length > 1 ? 'Put a notch back' : 'Put it back');
       back.onclick = () => change.back(after);
     }
     const button = el<HTMLButtonElement>('#frame-throw');
-    button.textContent = on ? 'Thrown' : `Throw ${all.length > 1 ? 'a notch' : 'it'} \u00b7 ${plural(l.cost, 'tally')}`;
+    button.textContent = on ? 'Thrown' : `Throw \u00b7 ${plural(l.cost, 'tally')}`;
     button.disabled = on || lock !== null;
     button.onclick = add;
   };
-  const look = (key: string): void => { lookAt(key); paintWords(); };
+  const look = (key: string): void => {
+    lookAt(LEVERS[key].base);
+    paintWords();
+    // The words may have grown over the lever they are about.
+    cells.find((c) => c.dataset.key === looking)?.scrollIntoView({ block: 'nearest' });
+  };
 
   el('#frame-chips').replaceChildren(...LINES.map((l) => {
-    const n = levers.filter((k) => LEVERS[k].line === l.key).length;
-    const can = leversOf(l.key).some((o) => !levers.includes(o.key) && !lockOf(o));
-    const chip = node('button', `chip${can ? ' has-free' : ''}`, l.short, ...(n > 0 ? [node('b', '', String(n))] : []));
+    const whole = WHOLE.filter((o) => o.line === l.key);
+    const n = whole.filter((o) => levers.includes(o.key)).length;
+    const can = whole.some((o) => stateOf(o) === 'free');
+    const chip = node('button', `chip${can ? ' has-free' : ''}`, '', shape('chip__sign', ...SIGN[l.key]), pips(n, whole.length));
     chip.type = 'button';
     chip.dataset.line = l.key;
-    chip.setAttribute('aria-label', `${l.name}, ${n} thrown${can ? ', something to throw' : ''}`);
-    chip.addEventListener('click', () => look(leversOf(l.key)[0].key));
+    chip.setAttribute('aria-label', `${l.name}, ${n} of ${whole.length} thrown${can ? ', something to throw' : ''}`);
+    // It opens on something to throw, if the line has it.
+    chip.addEventListener('click', () => look((whole.find((o) => stateOf(o) === 'free') ?? whole[0]).key));
     chips.push(chip);
     return chip;
   }));
 
   el('#frame-lines').replaceChildren(...LINES.map((of) => {
-    const grid = node('div', 'frame__grid');
-    const shown = leversOf(of.key).filter((l) => (l.notch ?? 1) === 1);
-    grid.append(...shown.map((l) => {
-      const all = group(l);
-      const n = all.filter((o) => levers.includes(o.key)).length;
-      const next = facing(l);
-      const lock = levers.includes(next.key) ? null : lockOf(next);
-      const beside = shown.filter((o) => o.at === l.at).length > 1;
-      // The track runs on from the row above only where that row is what the lever needs.
-      const fed = l.needs?.some((k) => LEVERS[k].at === l.at - 1);
-      const state = n > 0 ? 'is-thrown' : lock ? 'is-locked' : 'is-free';
-      const cell = node('button', `lever ${state}${beside ? ' lever--half' : ''}${fed ? ' is-fed' : ''}${l.but ? ' lever--end' : ''}`, '',
-        leverPicture(n > 0),
-        node('span', 'lever__name', l.name, ...(all.length > 1 ? [node('i', 'lever__notches', '', ...all.map((_, i) => node('i', i < n ? 'is-on' : '')))] : [])),
-        node('span', 'lever__cost', n === all.length ? '' : String(next.cost)),
-        node('span', 'lever__text', '', l.text, ...(l.but ? [node('em', '', ` ${l.but}`)] : [])));
-      cell.type = 'button';
-      cell.dataset.key = l.key;
-      cell.style.gridRow = String(l.at + 1);
-      cell.setAttribute('aria-label', `${l.name}, ${all.length > 1 ? `${n} of ${all.length} notches thrown` : n > 0 ? 'thrown' : lock ? 'locked' : 'can be thrown'}${n < all.length ? `, costs ${next.cost}` : ''}`);
+    const shown = WHOLE.filter((l) => l.line === of.key);
+    const grid = node('div', 'frame__grid', '', ...tracks(shown, levers, fresh && nextNotch(levers, fresh).notch <= 2 ? fresh : null), ...shown.map((l) => {
+      const cell = plate(l, levers, stateOf(l), 168);
+      const row = shown.filter((o) => o.at === l.at);
+      if (row.length > 1) cell.classList.add('lever--half', row[0] === l ? 'lever--left' : 'lever--right');
+      if (l.key === fresh) cell.classList.add('is-swung');
+      cell.style.gridRow = String(2 * l.at + 1);
       // A tap only reads it. The button below throws it.
       cell.addEventListener('click', () => look(l.key));
       cells.push(cell);
@@ -212,6 +307,7 @@ export function paintLines(page: Purse, change: { add: (key: string) => void; ba
     sections.push(box);
     return box;
   }));
+  fresh = null;
   el('#frame-lines').onkeydown = (event) => {
     const by = ({ ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] } as Record<string, [number, number]>)[event.key];
     if (!by) return;
@@ -228,8 +324,8 @@ export function paintLines(page: Purse, change: { add: (key: string) => void; ba
 
 /** The next lever that way: along a fork and on to the next line, or down the line. */
 function step(from: string, dx: number, dy: number): string {
-  const here = group(LEVERS[from])[0];
-  const row = (key: LineKey, at: number): Lever[] => leversOf(key).filter((l) => l.at === at && (l.notch ?? 1) === 1);
+  const here = LEVERS[LEVERS[from].base];
+  const row = (key: LineKey, at: number): Lever[] => WHOLE.filter((l) => l.line === key && l.at === at);
   if (dy !== 0) return row(here.line, here.at + dy)[0]?.key ?? here.key;
   const mates = row(here.line, here.at);
   const mate = mates[mates.indexOf(here) + dx];
@@ -255,8 +351,7 @@ export function swipeLines(box: HTMLElement, narrow: () => boolean): void {
   }, { passive: true });
 }
 
-/** A lever that was thrown just now swings over. */
+/** The next painting shows this lever thrown just now: it lands, and its track is laid. */
 export function swing(key: string): void {
-  const first = LEVER_ORDER.find((k) => LEVERS[k].name === LEVERS[key].name && LEVERS[k].line === LEVERS[key].line);
-  el(`#frame-lines [data-key='${first}']`)?.classList.add('is-swung');
+  fresh = LEVERS[key].base;
 }
