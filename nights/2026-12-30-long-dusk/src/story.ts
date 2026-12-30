@@ -224,6 +224,7 @@ export const TOLD = {
   ladderDown: 'The rope ladder is down.',
   brambles: 'Thorns block the path.',
   open: 'The thorns open.',
+  star: 'You stand in still water with no light. A star comes up in it, and stays.',
 };
 export const carry = (n: number): string => `You carry ${['no lights', 'one light', 'two lights', 'three lights', 'four lights'][n]}.`;
 export const wide = (need: number, have: number): string => `That gap takes ${need} lights. You carry ${have}.`;

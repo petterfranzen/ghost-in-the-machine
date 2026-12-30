@@ -246,6 +246,15 @@
   };
   var PLACES = { clearing, mill, underroot, valley };
   var PLACE_ORDER = ["clearing", "mill", "underroot", "valley"];
+  var STARS = [
+    { place: "underroot", at: [12, 14] },
+    // right behind the snail, who asks the same of you
+    { place: "mill", at: [7, 28] },
+    // below the moths
+    { place: "valley", at: [10, 12] }
+    // where you only get with a light to leave behind
+  ];
+  var POND = [[8, 27], [7, 29], [9, 29]];
   var START = { place: "clearing", at: [11, 32] };
   var SNAIL = [13, 14];
   var MOTH_HOME = [7, 27];
@@ -356,7 +365,8 @@
     flags: {},
     copy: HALL.light,
     bales: BALES,
-    carvings: []
+    carvings: [],
+    stars: []
   });
   var same = (a, b) => a[0] === b[0] && a[1] === b[1];
   var far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -529,6 +539,7 @@
     const to = { ...s2, lantern: s2.lantern - 1, lit: [...s2.lit, id], flags };
     return s2.place === "valley" ? { ...to, bales: follow(to, id) } : to;
   }
+  var starHere = (s2) => s2.lantern === 0 && !s2.stars.includes(s2.place) && STARS.some((t) => t.place === s2.place && same(t.at, s2.at)) ? s2.place : null;
   function shadow(id) {
     const cup2 = PLACES.valley.cups.find((c) => c.id === id);
     if (!cup2) return [];
@@ -1506,6 +1517,36 @@
   function flatStone(g2, x, y) {
     lump(g2, x, y - 7, 8, 6, STONE.slice(1), 8, 0.1);
   }
+  function puddle(g2, x, y) {
+    for (let j = -5; j <= 5; j++) {
+      const w = Math.round(7.5 * Math.sqrt(1 - (j / 5.6) ** 2)) + (hash(x, y + j, 3) > 0.6 ? 1 : 0);
+      g2.fillStyle = j < -3 ? "#1b1a2c" : j > 3 ? "#4b4a68" : "#2b2a45";
+      g2.fillRect(x - w, y + j, w * 2, 1);
+    }
+  }
+  function star(g2, x, y, see, big = false) {
+    g2.globalAlpha = see;
+    if (big) {
+      g2.globalCompositeOperation = "lighter";
+      g2.drawImage(glow(13, STAR, 0.45), x - 13, y - 13);
+      g2.globalCompositeOperation = "source-over";
+      g2.fillStyle = "#a9c4ee";
+      g2.fillRect(x - 3, y, 7, 1);
+      g2.fillRect(x, y - 3, 1, 7);
+      g2.fillStyle = "#d5e4ff";
+      g2.fillRect(x - 1, y - 1, 3, 3);
+    }
+    g2.fillStyle = "#f4f8ff";
+    g2.fillRect(x, y, 1, 1);
+    if (!big) {
+      g2.globalAlpha = see * 0.45;
+      g2.fillStyle = "#a9c4ee";
+      g2.fillRect(x - 1, y, 3, 1);
+      g2.fillRect(x, y - 1, 1, 3);
+    }
+    g2.globalAlpha = 1;
+  }
+  var STAR = [150, 190, 255];
   function spark(g2, x, y, r = 14) {
     g2.globalCompositeOperation = "lighter";
     g2.drawImage(glow(r, WARM, 0.5), x - r, y - r);
@@ -2137,6 +2178,7 @@
       let state = { ...base2.state, ...s2, flags: { ...s2.flags } };
       const dry = (b) => xy(b) && ".~".includes(PLACES.valley.rows[b[1]]?.[b[0]] ?? "#");
       if (!Array.isArray(state.bales) || state.bales.length !== BALES.length || !state.bales.every(dry)) state.bales = BALES;
+      state.stars = STARS.map((t) => t.place).filter((p) => Array.isArray(s2.stars) && s2.stars.includes(p));
       if (isLit(state, "Z") && (state.place !== "clearing" || state.at[1] > 3 || state.flags.ladder)) state = sceneOver(state);
       if (tile(state, state.at[0], state.at[1]) !== "walk") {
         const way = PLACES[state.place].ways[0];
@@ -2315,6 +2357,8 @@
       note(110, 0.35, 0.3, 0.03);
       note(82.4, 0.8, 0.9, 0.045);
     },
+    /** A star that stays: high, and a long time going. */
+    star: (n) => [1, 1.5, 2].slice(0, n).forEach((k, i) => note(880 * k, i * 0.32, 2.6, 0.02)),
     no: () => note(165, 0, 0.22, 0.03),
     great: () => run([0, 2, 3, 5, 7, 8], 0.14, 2.2)
   };
@@ -2501,7 +2545,8 @@
     ladder: "A rope ladder, rolled up at the top.",
     ladderDown: "The rope ladder is down.",
     brambles: "Thorns block the path.",
-    open: "The thorns open."
+    open: "The thorns open.",
+    star: "You stand in still water with no light. A star comes up in it, and stays."
   };
   var carry = (n) => `You carry ${["no lights", "one light", "two lights", "three lights", "four lights"][n]}.`;
   var wide = (need, have) => `That gap takes ${need} lights. You carry ${have}.`;
@@ -2593,6 +2638,7 @@
   var givenAt = -99;
   var bumped = -9;
   var gone = null;
+  var empty = s.lantern ? 0 : 1;
   var sway = 0;
   var swayV = 0;
   var looked = 0;
@@ -2695,6 +2741,16 @@
     if (time - keptAt > 1 || !me.path.length && !follow2) keep();
     if (!me.path.length && !follow2) arrive();
   }
+  function starStays() {
+    const p = starHere(s);
+    if (!p) return;
+    s = { ...s, stars: [...s.stars, p] };
+    risen = calm.matches ? -99 : time;
+    told(TOLD.star);
+    blip.star(s.stars.length);
+    keep();
+  }
+  var risen = -99;
   function meet() {
     if (!hallOn() || !ringsMet(s)) return false;
     gone = { x: s.copy[0], y: s.copy[1], t: 0 };
@@ -3333,6 +3389,7 @@
     const there = flies.filter((f) => f.t >= 1);
     flies = flies.filter((f) => f.t < 1);
     for (const f of there) f.then?.();
+    empty = calm.matches ? s.lantern ? 0 : 1 : Math.max(0, Math.min(1, empty + (s.lantern ? -dt * 1.6 : dt * 0.8)));
     if (thought && (thought.t += dt) > 3) thought = null;
     if (gone && (gone.t += dt) > 1.4) gone = null;
     if (look2 && (look2.left -= dt) <= 0) look2 = null;
@@ -3355,6 +3412,7 @@
       if (!me.step && follow2) lead();
       if (!me.step && me.path.length) beginStep();
       if (!me.step && !me.path.length && want && !follow2) arrive();
+      if (!me.step) starStays();
       if (me.step) {
         me.t += dt / me.len;
         me.phase = (me.phase + dt * 2.6) % 1;
@@ -3524,6 +3582,7 @@
       for (const c of p.cups) if (isLit(s, c.id)) shadeOf(c.id, grown(c.id), 1);
       for (const f of fading) shadeOf(f.id, f.far, 1 - f.t);
     }
+    starlight(x0, y0, x1, y1, mid);
     for (const q of pads) {
       if (q.t < 0) continue;
       const r = q.t < 0.15 ? 4 : q.t > 1.1 ? 3 : 7;
@@ -3880,6 +3939,37 @@
         g.globalAlpha = 1;
       }
     }
+  }
+  function starlight(x0, y0, x1, y1, mid) {
+    const p = PLACES[s.place];
+    const wink = (x, y) => calm.matches ? 0.85 : 0.75 + Math.sin(time * (0.7 + hash(x, y, 21)) + x * 3 + y) * 0.25;
+    if (empty > 0 && s.place !== "mill") {
+      for (let y = Math.max(0, y0); y < Math.min(p.rows.length, y1); y++) for (let x = Math.max(0, x0); x < Math.min(p.rows[0].length, x1); x++) {
+        if (ground(s, x, y) !== "~" || hash(x, y, 20) > 0.3 || s.place === "clearing" && y >= 20 && y <= 22) continue;
+        star(g, x * T + 3 + Math.floor(hash(x, y, 22) * 10), y * T + 3 + Math.floor(hash(x, y, 23) * 10), empty * wink(x, y));
+      }
+    }
+    for (const { place, at } of STARS) {
+      if (place !== s.place) continue;
+      const y = at[1] * T + 9;
+      puddle(g, mid(at[0]), y);
+      const see = s.stars.includes(place) ? 1 : empty;
+      if (see > 0) star(g, mid(at[0]), y, see * wink(at[0], at[1]), true);
+      const k = (time - risen) / 2.2;
+      if (k < 1 && same(at, s.at)) {
+        g.fillStyle = "#d5e4ff";
+        for (const lag of [0, 0.25]) {
+          const r = (k - lag) * 34;
+          if (r <= 0) continue;
+          g.globalAlpha = 0.8 * (1 - k);
+          for (let a = 0; a < 6.283; a += 0.14) g.fillRect(Math.round(mid(at[0]) + Math.cos(a) * r), Math.round(y + Math.sin(a) * r * 0.55), 1, 1);
+        }
+        g.globalAlpha = 1;
+      }
+    }
+    if (s.place === "clearing") POND.forEach((at, i) => {
+      if (s.stars.includes(STARS[i].place)) star(g, mid(at[0]), at[1] * T + 8, wink(at[0], at[1]), true);
+    });
   }
   function glint(x, y) {
     for (let i = 0; i < 2; i++) {

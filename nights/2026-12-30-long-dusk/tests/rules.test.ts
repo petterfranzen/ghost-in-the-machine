@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { HALL, PLACES, PLACE_ORDER, MOTH_HOME, VALLEY_STEPS } from '../src/places.ts';
-import { across, blockedBy, copyStep, fresh, ground, inHall, key, lamplit, mothsAt, pathTo, ringsMet, same, sceneOver, shadow, steps, through, tile, useCup, walkFrom } from '../src/rules.ts';
+import { HALL, PLACES, PLACE_ORDER, MOTH_HOME, POND, STARS, VALLEY_STEPS } from '../src/places.ts';
+import { across, blockedBy, copyStep, fresh, ground, inHall, key, lamplit, mothsAt, pathTo, ringsMet, same, sceneOver, shadow, starHere, steps, through, tile, useCup, walkFrom } from '../src/rules.ts';
 import type { XY } from '../src/places.ts';
 import { glimmer, next } from '../src/lead.ts';
 import { goal, lightsOut, talk } from '../src/story.ts';
@@ -351,4 +351,25 @@ test('a light in any stone does not send the hint back to a crossing that is beh
     const said = goal(inValley(at, { bales, lantern: 2, lit: ['R', id] }), PLACE_ORDER).join(' ');
     assert.doesNotMatch(said, /gap|brook/, id);
   }
+});
+
+test('no star can ever get out of reach, whatever you have done', () => assert.deepEqual(r.dimmed, []));
+
+test('a star only stays for somebody without a light, and once', () => {
+  for (const { place, at } of STARS) {
+    const s: State = { ...fresh(), place, at };
+    assert.equal(starHere(s), place);
+    assert.equal(starHere({ ...s, lantern: 1 }), null);
+    assert.equal(starHere({ ...s, stars: [place] }), null);
+    assert.equal(starHere({ ...s, at: [at[0], at[1] - 1] }), null);
+    assert.match(PLACES[place].rows[at[1]]![at[0]]!, /\./, 'a puddle lies on ground you can walk on');
+  }
+  for (const [x, y] of POND) assert.equal(PLACES.clearing.rows[y]![x], '~');
+  assert.equal(POND.length, STARS.length);
+});
+
+test('the valley star asks for your last light: nobody walks there without one', () => {
+  const star = STARS.find((t) => t.place === 'valley')!.at;
+  for (const lit of [['V', 'D', 'G'], ['D', 'J', 'B']]) assert.ok(!flood(inValley([12, 17], { lantern: 0, lit: ['R', ...lit] })).has(key(star)));
+  assert.ok(flood(inValley([8, 12], { lantern: 1, lit: ['R', 'V', 'D'] })).has(key(star)));
 });

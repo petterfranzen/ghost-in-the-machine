@@ -2,7 +2,7 @@
 // whether it can be finished, how many moves that takes, and whether there is
 // anywhere you could get stuck for good or lose a carving.   node tools/solve.ts
 
-import { HALL, PLACES, PLACE_ORDER } from '../src/places.ts';
+import { HALL, PLACES, PLACE_ORDER, STARS } from '../src/places.ts';
 import type { XY } from '../src/places.ts';
 import { next, step } from '../src/lead.ts';
 import { flood, moves as can, nameOf } from '../src/plan.ts';
@@ -47,7 +47,7 @@ export function hallTap(t: State, goal: XY): State {
 /** What can be done, with the copycat only caught if there really are taps that do it. */
 const moves = (s: State): Move[] => can(s).filter((m) => m.kind !== 'carving' && (m.id !== 'copy' || hallTaps(s, HALL.enter)));
 
-export interface Report { states: number; valley: number; stuck: string[]; best: Record<string, string[]>; first: Record<string, number>; lost: string[]; misled: string[]; asked: number }
+export interface Report { states: number; valley: number; stuck: string[]; best: Record<string, string[]>; first: Record<string, number>; lost: string[]; dimmed: string[]; misled: string[]; asked: number }
 
 /**
  * Does what the trail says from every one of these states, by the game's own
@@ -87,6 +87,8 @@ export function solve(): Report {
   const back = new Map<string, string[]>();
   const queue = [id0];
   const beside: string[][] = PLACE_ORDER.flatMap((p) => PLACES[p].carvings).map(() => []);
+  /** Where you can stand in each star's puddle with an empty lantern. */
+  const under: string[][] = STARS.map(() => []);
   const ends: string[] = [];
   const best: Record<string, string[]> = {};
   const first: Record<string, number> = {};
@@ -100,6 +102,7 @@ export function solve(): Report {
     const { s, n } = seen.get(id)!;
     for (const f of Object.keys(s.flags)) first[f] ??= n;
     for (const c of PLACES[s.place].carvings) if (closest(walkFrom(s), c.at).off <= 1.01) { first[`carving ${c.id}`] ??= n; beside[c.id]!.push(id); }
+    STARS.forEach((t, i) => { if (t.place === s.place && s.lantern === 0 && flood(s).has(key(t.at))) { first[`star in ${t.place}`] ??= n; under[i]!.push(id); } });
     const gift = s.flags.wheel ? 'wheel' : s.flags.root ? 'root' : 'neither';
     if (s.flags.seen) best[gift] ??= story(id);
     if (s.flags.end) { ends.push(id); best[`${gift}, to the top of the valley`] ??= story(id); }
@@ -118,9 +121,10 @@ export function solve(): Report {
   };
   // The walk goes on after the last scene, so this looks past it too.
   const lost = beside.flatMap((these, n) => never(these).map((k) => `carving ${n}: ${k}`));
+  const dimmed = under.flatMap((these, n) => never(these).map((k) => `star in ${STARS[n]!.place}: ${k}`));
   const trail = follow([...seen.values()].map((v) => v.s));
   const valley = [...seen.values()].filter((v) => v.s.place === 'valley').length;
-  return { ...trail, states: seen.size, valley, stuck: never(ends), best, first, lost };
+  return { ...trail, states: seen.size, valley, stuck: never(ends), best, first, lost, dimmed };
 }
 
 if (process.argv[1]?.endsWith('solve.ts')) {
@@ -129,9 +133,11 @@ if (process.argv[1]?.endsWith('solve.ts')) {
   for (const s of r.stuck.slice(0, 8)) console.log('  stuck:', s);
   console.log(`${r.lost.length} from which a carving can no longer be reached`);
   for (const s of r.lost.slice(0, 8)) console.log('  lost:', s);
+  console.log(`${r.dimmed.length} from which a star can no longer be reached`);
+  for (const s of r.dimmed.slice(0, 8)) console.log('  dimmed:', s);
   console.log(`${r.misled.length} of ${r.asked} from which the trail leads to something that can't be done yet`);
   for (const s of r.misled.slice(0, 8)) console.log('  misled:', s);
-  if (r.stuck.length || r.lost.length || r.misled.length) process.exitCode = 1;
+  if (r.stuck.length || r.lost.length || r.dimmed.length || r.misled.length) process.exitCode = 1;
   for (const [k, v] of Object.entries(r.best)) console.log(`\nshortest with the ${k} (${v.length} moves):\n  ${v.join('\n  ')}`);
   console.log('\nfirst possible after this many moves:', r.first);
   const s: State = { ...fresh(), place: 'underroot' };

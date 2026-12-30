@@ -1,4 +1,4 @@
-import { BALES, HALL, PLACES } from './places.ts';
+import { BALES, HALL, PLACES, STARS } from './places.ts';
 import type { PlaceId } from './places.ts';
 import { across, closest, fresh, inHall, isLit, sceneOver, tile, walkFrom } from './rules.ts';
 import type { State } from './rules.ts';
@@ -38,6 +38,8 @@ export function read(text: string | null): Save | null {
     // A save from before the valley has no Bales in it.
     const dry = (b: unknown): boolean => xy(b) && '.~'.includes(PLACES.valley.rows[(b as number[])[1]!]?.[(b as number[])[0]!] ?? '#');
     if (!Array.isArray(state.bales) || state.bales.length !== BALES.length || !state.bales.every(dry)) state.bales = BALES;
+    // Nor are there any stars in an older one.
+    state.stars = STARS.map((t) => t.place).filter((p) => Array.isArray(s.stars) && s.stars.includes(p));
     // The ledge stone used to keep its light for good, and that put a carving out
     // of reach. Whoever has walked on since the last scene gets the light back.
     if (isLit(state, 'Z') && (state.place !== 'clearing' || state.at[1] > 3 || state.flags.ladder)) state = sceneOver(state);

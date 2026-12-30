@@ -1,7 +1,7 @@
 // Everything that decides what you can do. No drawing and no clock, so the
 // solver in tools/solve.ts walks the same world as the player.
 
-import { BALES, HALL, LAMP_REACH, MOTH_HOME, MOTH_PERCH, MOTH_SIGHT, NEAR_STONE, PLACES, SNAIL, START } from './places.ts';
+import { BALES, HALL, LAMP_REACH, MOTH_HOME, MOTH_PERCH, MOTH_SIGHT, NEAR_STONE, PLACES, SNAIL, STARS, START } from './places.ts';
 import type { Cup, Ground, PlaceId, Way, XY } from './places.ts';
 
 export type Flag =
@@ -19,10 +19,12 @@ export interface State {
   /** Where the Bales in the valley lie. */
   bales: XY[];
   carvings: number[];
+  /** The places whose star has come to stay. */
+  stars: PlaceId[];
 }
 
 export const fresh = (): State => ({
-  place: START.place, at: START.at, lantern: 0, lit: [], flags: {}, copy: HALL.light, bales: BALES, carvings: [],
+  place: START.place, at: START.at, lantern: 0, lit: [], flags: {}, copy: HALL.light, bales: BALES, carvings: [], stars: [],
 });
 
 export const same = (a: XY, b: XY): boolean => a[0] === b[0] && a[1] === b[1];
@@ -211,6 +213,10 @@ export function useCup(s: State, id: string): State | null {
   const to = { ...s, lantern: s.lantern - 1, lit: [...s.lit, id], flags };
   return s.place === 'valley' ? { ...to, bales: follow(to, id) } : to;
 }
+
+/** The star in the puddle you stand in, if you have no light to outshine it and it isn't there to stay yet. */
+export const starHere = (s: State): PlaceId | null =>
+  s.lantern === 0 && !s.stars.includes(s.place) && STARS.some((t) => t.place === s.place && same(t.at, s.at)) ? s.place : null;
 
 // ------------------------------------------------------------ the valley
 

@@ -300,6 +300,18 @@ const valley: Place = {
 export const PLACES: Record<PlaceId, Place> = { clearing, mill, underroot, valley };
 export const PLACE_ORDER: PlaceId[] = ['clearing', 'mill', 'underroot', 'valley'];
 
+/**
+ * Still water shows the stars, but only to somebody whose lantern is empty. In
+ * three places one lies in a puddle you can stand in, and then it stays.
+ */
+export const STARS: { place: PlaceId; at: XY }[] = [
+  { place: 'underroot', at: [12, 14] }, // right behind the snail, who asks the same of you
+  { place: 'mill', at: [7, 28] }, // below the moths
+  { place: 'valley', at: [10, 12] }, // where you only get with a light to leave behind
+];
+/** Where those that stay shine in the pond beside the start, in the same order. */
+export const POND: XY[] = [[8, 27], [7, 29], [9, 29]];
+
 /** Where the walker comes in. */
 export const START: { place: PlaceId; at: XY } = { place: 'clearing', at: [11, 32] };
 

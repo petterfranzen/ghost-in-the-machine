@@ -1,16 +1,16 @@
 import {
   T, WARM, PALE, boulder, brambles, carving, cup, doorway, either, flatStone, ladder, lampRoot, millHouse, moths, mushrooms,
-  paint, person, ring, shoes, slab, smallDoor, snail, snore, thoughts, spark, valley, walker, wheel, handAt,
+  paint, person, ring, shoes, slab, smallDoor, snail, snore, star, puddle, thoughts, spark, valley, walker, wheel, handAt,
 } from './art.ts';
 import type { Facing, Thought } from './art.ts';
 import { glimmer, next as onward } from './lead.ts';
 import { drawMap, TALL, WIDE } from './map.ts';
 import { glow, hash, sheet } from './pixels.ts';
-import { BALES, HALL, PLACES, PLACE_ORDER, SNAIL } from './places.ts';
+import { BALES, HALL, PLACES, PLACE_ORDER, POND, SNAIL, STARS } from './places.ts';
 import type { Way, XY } from './places.ts';
 import {
   BAITED, WEIR, beside, blockedBy, canGive, catchLight, closest, copyStep, findCup, ground, inHall, isLit, key, lamplit,
-  mothsAt, pathTo, ringsMet, same, sceneOver, shadow, steps as hops, strideFor, through, tile, useCup, walkFrom, widthAt,
+  mothsAt, pathTo, ringsMet, same, sceneOver, shadow, starHere, steps as hops, strideFor, through, tile, useCup, walkFrom, widthAt,
 } from './rules.ts';
 import type { LooseLight, State, Step } from './rules.ts';
 import { forget, keepSound, load, newSave, soundChosen, soundWanted, store } from './save.ts';
@@ -117,6 +117,7 @@ const late: Record<string, number> = {}; // when a light that is still in the ai
 let givenAt = -99; // when the wheel or the root got its light
 let bumped = -9;
 let gone: { x: number; y: number; t: number } | null = null; // the copycat, on its way out
+let empty = s.lantern ? 0 : 1; // how far your eyes have got used to having no light of your own
 let sway = 0;
 let swayV = 0;
 let looked = 0; // seconds spent looking for the carvings that are left here
@@ -199,6 +200,18 @@ function landed(): void {
   if (time - keptAt > 1 || (!me.path.length && !follow)) keep();
   if (!me.path.length && !follow) arrive();
 }
+
+/** Standing in a star's puddle without a light: from now on it is there for good. */
+function starStays(): void {
+  const p = starHere(s);
+  if (!p) return;
+  s = { ...s, stars: [...s.stars, p] };
+  risen = calm.matches ? -99 : time;
+  told(TOLD.star);
+  blip.star(s.stars.length);
+  keep();
+}
+let risen = -99;
 
 /** Both on a ring, and both standing still: that is the whole trick. */
 function meet(): boolean {
@@ -708,6 +721,7 @@ function update(dt: number): void {
   const there = flies.filter((f) => f.t >= 1);
   flies = flies.filter((f) => f.t < 1);
   for (const f of there) f.then?.();
+  empty = calm.matches ? (s.lantern ? 0 : 1) : Math.max(0, Math.min(1, empty + (s.lantern ? -dt * 1.6 : dt * 0.8)));
   if (thought && (thought.t += dt) > 3) thought = null;
   if (gone && (gone.t += dt) > 1.4) gone = null;
   if (look2 && (look2.left -= dt) <= 0) look2 = null;
@@ -728,6 +742,7 @@ function update(dt: number): void {
     if (!me.step && follow) lead();
     if (!me.step && me.path.length) beginStep();
     if (!me.step && !me.path.length && want && !follow) arrive();
+    if (!me.step) starStays(); // also when the last light goes into a stone while you stand there
     if (me.step) {
       me.t += dt / me.len;
       me.phase = (me.phase + dt * 2.6) % 1;
@@ -912,6 +927,7 @@ function render(): void {
     for (const c of p.cups) if (isLit(s, c.id)) shadeOf(c.id, grown(c.id), 1);
     for (const f of fading) shadeOf(f.id, f.far, 1 - f.t);
   }
+  starlight(x0, y0, x1, y1, mid);
   for (const q of pads) {
     if (q.t < 0) continue;
     const r = q.t < 0.15 ? 4 : q.t > 1.1 ? 3 : 7;
@@ -1202,6 +1218,39 @@ function glimmers(): void {
       g.globalAlpha = 1;
     }
   }
+}
+
+/** The stars in still water. Any light of your own drowns them, except the ones that have come to stay. */
+function starlight(x0: number, y0: number, x1: number, y1: number, mid: (x: number) => number): void {
+  const p = PLACES[s.place];
+  const wink = (x: number, y: number): number => (calm.matches ? 0.85 : 0.75 + Math.sin(time * (0.7 + hash(x, y, 21)) + x * 3 + y) * 0.25);
+  if (empty > 0 && s.place !== 'mill') {
+    for (let y = Math.max(0, y0); y < Math.min(p.rows.length, y1); y++) for (let x = Math.max(0, x0); x < Math.min(p.rows[0]!.length, x1); x++) {
+      // The brook in the clearing runs, and running water shows nothing.
+      if (ground(s, x, y) !== '~' || hash(x, y, 20) > 0.3 || (s.place === 'clearing' && y >= 20 && y <= 22)) continue;
+      star(g, x * T + 3 + Math.floor(hash(x, y, 22) * 10), y * T + 3 + Math.floor(hash(x, y, 23) * 10), empty * wink(x, y));
+    }
+  }
+  for (const { place, at } of STARS) {
+    if (place !== s.place) continue;
+    const y = at[1] * T + 9;
+    puddle(g, mid(at[0]), y);
+    const see = s.stars.includes(place) ? 1 : empty;
+    if (see > 0) star(g, mid(at[0]), y, see * wink(at[0], at[1]), true);
+    const k = (time - risen) / 2.2;
+    if (k < 1 && same(at, s.at)) {
+      // Rings on the water, going out from where you stand.
+      g.fillStyle = '#d5e4ff';
+      for (const lag of [0, 0.25]) {
+        const r = (k - lag) * 34;
+        if (r <= 0) continue;
+        g.globalAlpha = 0.8 * (1 - k);
+        for (let a = 0; a < 6.283; a += 0.14) g.fillRect(Math.round(mid(at[0]) + Math.cos(a) * r), Math.round(y + Math.sin(a) * r * 0.55), 1, 1);
+      }
+      g.globalAlpha = 1;
+    }
+  }
+  if (s.place === 'clearing') POND.forEach((at, i) => { if (s.stars.includes(STARS[i]!.place)) star(g, mid(at[0]), at[1] * T + 8, wink(at[0], at[1]), true); });
 }
 
 function glint(x: number, y: number): void {

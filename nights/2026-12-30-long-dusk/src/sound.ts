@@ -101,6 +101,8 @@ export const blip = {
   little: (n: number) => note(740 * [1, 1.125, 1.25, 1.5, 1.25, 1.667, 2][n % 7]!, 0, 0.12, 0.018),
   /** A Bale getting up, step by step, and settling down again. */
   bale: () => { note(92.5, 0, 0.5, 0.05); note(110, 0.35, 0.3, 0.03); note(82.4, 0.8, 0.9, 0.045); },
+  /** A star that stays: high, and a long time going. */
+  star: (n: number) => [1, 1.5, 2].slice(0, n).forEach((k, i) => note(880 * k, i * 0.32, 2.6, 0.02)),
   no: () => note(165, 0, 0.22, 0.03),
   great: () => run([0, 2, 3, 5, 7, 8], 0.14, 2.2),
 };

@@ -109,3 +109,13 @@ test('Bales in odd places go back to where they began, and good ones stay put', 
   for (const odd of [null, 3, [], [[1, 1]], [[12, 33], [12, 25], [0, 0]], [[12, 33], [12, 25], [99, 99]]]) assert.deepEqual(at(odd), BALES);
   assert.deepEqual(at([[19, 33], [16, 22], [13, 11]]), [[19, 33], [16, 22], [13, 11]]);
 });
+
+test('a walk from before the stars has none, and only real ones are kept', () => {
+  const s = newSave() as { state: { stars?: unknown } };
+  delete s.state.stars;
+  assert.deepEqual(read(JSON.stringify(s))!.state.stars, []);
+  s.state.stars = ['mill', 'moon', 'mill', 3];
+  assert.deepEqual(read(JSON.stringify(s))!.state.stars, ['mill']);
+  s.state.stars = 'mill!';
+  assert.deepEqual(read(JSON.stringify(s))!.state.stars, []);
+});

@@ -519,6 +519,31 @@ export function flatStone(g: Ctx, x: number, y: number): void {
   lump(g, x, y - 7, 8, 6, STONE.slice(1), 8, 0.1);
 }
 
+/** A shallow puddle, small enough to stand in. */
+export function puddle(g: Ctx, x: number, y: number): void {
+  for (let j = -5; j <= 5; j++) {
+    const w = Math.round(7.5 * Math.sqrt(1 - (j / 5.6) ** 2)) + (hash(x, y + j, 3) > 0.6 ? 1 : 0);
+    g.fillStyle = j < -3 ? '#1b1a2c' : j > 3 ? '#4b4a68' : '#2b2a45';
+    g.fillRect(x - w, y + j, w * 2, 1);
+  }
+}
+
+/** A star in still water. `see` is how much of it there is, `big` for one that can stay. */
+export function star(g: Ctx, x: number, y: number, see: number, big = false): void {
+  g.globalAlpha = see;
+  if (big) {
+    g.globalCompositeOperation = 'lighter';
+    g.drawImage(glow(13, STAR, 0.45), x - 13, y - 13);
+    g.globalCompositeOperation = 'source-over';
+    g.fillStyle = '#a9c4ee'; g.fillRect(x - 3, y, 7, 1); g.fillRect(x, y - 3, 1, 7);
+    g.fillStyle = '#d5e4ff'; g.fillRect(x - 1, y - 1, 3, 3);
+  }
+  g.fillStyle = '#f4f8ff'; g.fillRect(x, y, 1, 1);
+  if (!big) { g.globalAlpha = see * 0.45; g.fillStyle = '#a9c4ee'; g.fillRect(x - 1, y, 3, 1); g.fillRect(x, y - 1, 1, 3); }
+  g.globalAlpha = 1;
+}
+const STAR = [150, 190, 255] as const;
+
 export function spark(g: Ctx, x: number, y: number, r = 14): void {
   g.globalCompositeOperation = 'lighter';
   g.drawImage(glow(r, WARM, 0.5), x - r, y - r);

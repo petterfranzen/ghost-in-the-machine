@@ -331,5 +331,38 @@ for (const size of [[844, 390], [667, 375], [568, 320], [390, 844], [360, 640], 
   }
   await t.done();
 }
+// The stars: only with an empty lantern, also when it goes empty where you stand,
+// kept over a reload, and nothing else in the walk changes.
+{
+  const stars = (t) => t.now().then((s) => s.stars);
+  for (const calm of [false, true]) {
+    const t = await open({ place: 'mill', at: [7, 26], lantern: 1, lit: ['R', 'F'], flags: { ...flags, seen: true } }, { calm });
+    await t.tap(7, 28); await t.settle();
+    assert.deepEqual((await t.now()).at, [7, 28]);
+    assert.deepEqual(await stars(t), [], 'a light of your own outshines it');
+    await t.done();
+    const u = await open({ place: 'mill', at: [7, 26], lantern: 0, lit: ['R', 'C', 'F'], flags: { ...flags, seen: true } }, { calm });
+    assert.equal((await u.now()).stars.length, 0);
+    await u.tap(7, 28); await u.settle();
+    assert.deepEqual(await stars(u), ['mill']);
+    assert.match(await u.told(), /A star/);
+    assert.equal(await u.note(), '', 'nothing explains it');
+    const was = await u.now();
+    assert.deepEqual([was.lantern, was.lit, was.carvings], [0, ['R', 'C', 'F'], []]);
+    await u.page.reload(); await u.page.locator('#begin').click(); await u.page.waitForTimeout(200);
+    assert.deepEqual(await stars(u), ['mill']);
+    await u.look(`star-${calm ? 'calm' : 'mill'}`);
+    await u.done();
+  }
+  // The last light goes into the stone in the middle of the pond.
+  const v = await open({ place: 'valley', at: [10, 12], lantern: 1, lit: ['R', 'V', 'D'], bales: [[19, 33], [16, 22], [13, 11]], flags: { ...flags, seen: true, ladder: true } }, { been: ['clearing', 'mill', 'underroot', 'valley'], met: ['ahead', 'top', 'hop'] });
+  assert.deepEqual(await stars(v), []);
+  await v.tap(9, 11); await v.settle();
+  assert.equal((await v.now()).lantern, 0);
+  if ((await v.now()).at.join() !== '10,12') { await v.tap(10, 12); await v.settle(); }
+  assert.deepEqual(await stars(v), ['valley']);
+  await v.look('star-valley');
+  await v.done();
+}
 await browser.close();
-console.log('coming back, old saves, hints, boxes and the map: fine');
+console.log('coming back, stars, old saves, hints, boxes and the map: fine');

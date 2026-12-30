@@ -36,6 +36,24 @@ out on the weir, and from the top of the valley the sun itself. Eight carvings, 
 which place still holds one, and moths and glimmering moss lead there if you wait, one
 step that can be done at a time.
 
+**What only a few find (a trial).** There are three layers: the way through is for
+everybody, the carvings are for the curious, and under them lies one secret that runs
+through all the places. *Still water shows the stars, but only to somebody without a
+light.* The first screen shows it before you can know what it is: the pond beside the start
+is full of stars until you catch your first light. They come back whenever your lantern is
+empty. In Underroot, at the mill and in the valley there is a puddle small enough to stand
+in. Stand there without a light and its star stays. From then on it also shines in the first
+pond, whatever you carry.
+
+- The game says nothing about it: no hint, no moth, no mark on the map, no button.
+- It turns the one rule around. Everywhere else a light you carry is your reach. Here you
+  have to be without one.
+- Underroot's puddle lies on the way through, behind the snail who only lets you pass in the
+  dark, so everybody gets that star and has something to wonder about. The mill's is below
+  the moths. The valley's asks you to hop out on your last light and leave it there.
+- The stars open nothing yet, so nobody misses out. What they do where the sun is tied is
+  open.
+
 **Who you meet.** Orrel, a boulder who rests loudly and knows more than they say.
 Mirren, a heron and baker who has been about to open for a hundred years. Tansy,
 an acorn-hatted minder of small doors, whose charges have almost been asleep
@@ -64,7 +82,8 @@ as you walk, on the device, and you come back to where you stood.
 **What it will never do.** Chase you, count down, end the walk, let you get
 stuck, or put something out of reach for good. The solver in `tools/solve.ts` walks
 every state the game can be in, after the last scene too, and checks that the ending
-and all eight carvings can be reached from each one, by following the moths too.
+and all eight carvings can be reached from each one, by following the moths too. The three
+stars can be reached from each one as well, without any help from the moths.
 
 **How the rest grows (planned, not built).** The strongest idea so far is that where you
 leave a light changes the place, so the rest leans on that and on little else:
