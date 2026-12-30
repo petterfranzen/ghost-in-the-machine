@@ -280,7 +280,7 @@ const valley: Place = {
     { id: 'V', at: [6, 13], name: 'left bank stone' },
     { id: 'D', at: [13, 16], name: 'near bank stone' },
     { id: 'J', at: [16, 16], name: 'corner stone' },
-    { id: 'N', at: [9, 11], name: 'islet stone' },
+    { id: 'N', at: [9, 11], name: 'middle stone' },
     { id: 'G', at: [18, 11], name: 'right bank stone' },
     { id: 'B', at: [18, 7], name: 'far bank stone' },
   ],
@@ -323,3 +323,5 @@ export const BALES: XY[] = [[12, 33], [12, 25], [10, 13]];
 export const NEAR_STONE = 2;
 /** The far side of each thing in the valley that has to be crossed, from the way in to the top. */
 export const VALLEY_STEPS: XY[] = [[12, 28], [16, 17], [10, 3]];
+/** The rows you have to be past to have each of them behind you: above the brook, the first pond, the big pond. */
+export const VALLEY_BANKS = [31, 17, 4];

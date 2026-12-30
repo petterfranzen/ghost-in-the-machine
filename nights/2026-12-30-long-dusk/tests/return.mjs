@@ -202,7 +202,7 @@ for (const calm of [false, true]) {
   assert.equal(await t.note(), 'A stone gives back what you put in.');
   await t.look(`empty-hint${calm ? '-calm' : ''}`);
   await t.page.locator('#goal').click();
-  assert.match(await t.note(), /river stone/);
+  assert.match(await t.note(), /river/);
   assert.equal(await t.page.locator('#note .is-found').count(), 3);
   await t.page.locator('#goal').click();
   assert.match(await t.note(), /Fetch a light/, 'and round again');

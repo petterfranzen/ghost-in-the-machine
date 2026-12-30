@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { HALL, PLACES, PLACE_ORDER, MOTH_HOME } from '../src/places.ts';
-import { across, blockedBy, copyStep, fresh, ground, inHall, lamplit, mothsAt, pathTo, ringsMet, same, sceneOver, shadow, steps, through, tile, useCup, walkFrom } from '../src/rules.ts';
+import { HALL, PLACES, PLACE_ORDER, MOTH_HOME, VALLEY_STEPS } from '../src/places.ts';
+import { across, blockedBy, copyStep, fresh, ground, inHall, key, lamplit, mothsAt, pathTo, ringsMet, same, sceneOver, shadow, steps, through, tile, useCup, walkFrom } from '../src/rules.ts';
 import type { XY } from '../src/places.ts';
 import { glimmer, next } from '../src/lead.ts';
 import { goal, lightsOut, talk } from '../src/story.ts';
+import { flood, moves, nameOf } from '../src/plan.ts';
 import type { State } from '../src/rules.ts';
 import { hallTap, hallTaps, solve } from '../tools/solve.ts';
 
@@ -64,7 +65,7 @@ test('an empty lantern at the door of Underroot sends you for a light, and says 
   const s: State = { ...fresh(), place: 'underroot', at: [19, 1], lit: ['A', 'C', 'F'], flags: { shy: true, bait: true, orrel: true, weir: true } };
   const g = goal(s, ['clearing', 'mill', 'underroot']);
   assert.match(g[0]!, /Fetch a light/);
-  assert.match(g[2]!, /river stone at the mill/);
+  assert.match(g[2]!, /river .*at the mill/);
   assert.match(goal({ ...s, lantern: 1 }, ['underroot'])[0]!, /snail/);
 });
 
@@ -297,5 +298,37 @@ test('each crossing in the valley has three hints, and none of them names more t
     assert.equal(said.length, 3);
     for (const line of said) assert.ok((line.match(/ stone/g) ?? []).length <= 2, line);
     assert.ok(next(s));
+  }
+});
+
+test('every hint in the valley fits the bank you stand on, what is done and where the lights are', () => {
+  const first = inValley([12, 36]);
+  const seen = new Map([[nameOf(first, flood(first)), first]]);
+  for (const s of seen.values()) for (const m of moves(s)) {
+    const id = nameOf(m.to, flood(m.to));
+    if (m.to.place === 'valley' && m.kind !== 'carving' && m.id !== 'other' && !seen.has(id)) seen.set(id, m.to);
+  }
+  assert.ok(seen.size > 400);
+  const about = [/gap/, /Bale.*pond|Bale lies at the left|Bale\u2019s back/, /way up/, /top/];
+  for (const s of seen.values()) {
+    const part = s.at[1] > 31 ? 0 : s.at[1] > 17 ? 1 : s.at[1] > 4 ? 2 : 3;
+    const said = goal(s, PLACE_ORDER);
+    const all = said.join(' ');
+    const where = `${s.at} [${s.lit}] ${s.bales.join(' ')}: ${all}`;
+    assert.ok(said.length >= 2 && said.length <= 3, where);
+    assert.match(said[0]!, about[part]!, where);
+    // Never told to fetch a light that isn't out, to look for one shadow more when the way is open, or that you can hop when you can't.
+    const out = s.lit.filter((id) => id !== 'R');
+    if (/come out|take one out|empty/.test(all)) assert.ok(out.length > 0, where);
+    if (/hop that far now|you can hop to|hop on from/.test(all)) assert.ok(flood(s).has(key(VALLEY_STEPS[part]!)), where);
+    if (part < 3 && /[Ww]hich shadow|One more shadow|can hold a light/.test(said[2] ?? '')) assert.ok(s.lantern > 0 && !flood(s).has(key(VALLEY_STEPS[part]!)), where);
+  }
+});
+
+test('a light in any stone does not send the hint back to a crossing that is behind you', () => {
+  const bales: XY[] = [[19, 33], [16, 22], [10, 13]];
+  for (const [at, ids] of [[[12, 28], ['S', 'P', 'Q']], [[12, 17], ['V', 'D', 'J', 'N', 'G', 'B']]] as [XY, string[]][]) for (const id of ids) {
+    const said = goal(inValley(at, { bales, lantern: 2, lit: ['R', id] }), PLACE_ORDER).join(' ');
+    assert.doesNotMatch(said, /gap|brook/, id);
   }
 });

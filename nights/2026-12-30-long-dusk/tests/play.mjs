@@ -4,6 +4,7 @@
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
+const { PLACES } = await import('../src/places.ts');
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [, , gift = 'root', out = '', w = '390', h = '844', calm = '', sharp = '1'] = process.argv;
 const browser = await chromium.launch();
@@ -47,7 +48,13 @@ async function tap(x, y, wait = true) {
     // straight at it if nothing is in front, else well clear of the buttons
     const free = await page.evaluate(([a, b]) => document.elementFromPoint(a, b)?.id === 'stage', [sx, sy]);
     const cx = free ? sx : Math.max(12, Math.min(+w - 12, sx));
-    const cy = free ? sy : Math.max(+h < 500 ? 62 : 100, Math.min(+h - 80, sy));
+    let cy = free ? sy : Math.max(+h < 500 ? 62 : 100, Math.min(+h - 80, sy));
+    // As near as the screen allows may be on top of a small stone, and that would light it.
+    if (!free) for (const c of PLACES[(await state()).place].cups) {
+      if (c.at[0] === x && c.at[1] === y) continue;
+      const [px, py] = await page.evaluate(([a, b]) => window.longDusk.screen(a, b), c.at);
+      if (Math.abs(px - cx) < 50 && Math.abs(py - cy) < 50) cy = py - 50 > 110 ? py - 50 : py + 50;
+    }
     await page.touchscreen.tap(cx, cy);
     if (!wait) return;
     await rest();
@@ -143,8 +150,8 @@ await send('D', 13, 16, '13,11', 'big-two');
 const mid = (await state()).bales.join('|');
 await page.reload(); await page.locator('#begin').tap(); await rest();
 if ((await state()).bales.join('|') !== mid) throw new Error('the Bales moved while you were away');
-await tap(9, 12); await must('the islet', (s) => s.at[0] < 12 && s.at[1] === 12);
-await tap(9, 11); await must('a light on the islet', (s) => s.lit.includes('N')); await page.waitForTimeout(700); await look('big-islet');
+await tap(9, 12); await must('the middle stone', (s) => s.at[0] < 12 && s.at[1] === 12);
+await tap(9, 11); await must('a light in the middle stone', (s) => s.lit.includes('N')); await page.waitForTimeout(700); await look('big-middle');
 await must('a Bale at the right', (s) => s.bales.some((q) => q.join() === '16,11')); await page.waitForTimeout(1500);
 await tap(16, 17); await tap(16, 16); await must('the corner', (s) => s.lit.includes('J')); await must('a Bale far up', (s) => s.bales.some((q) => q.join() === '16,7'));
 await page.waitForTimeout(1500); await look('big-corner'); await tap(16, 16); await must('the corner light', (s) => s.lantern === 2);

@@ -122,10 +122,11 @@ Ori." So it is told almost without words, and nothing is copied from Ori.
 
 **Next, in order:**
 
-1. Petter plays the first part again: fewer words, a new puzzle in Underroot, and
-   a trail to the carvings.
-2. The second part, the valley, where the other Lantern is a day ahead of you.
-   The choice made in the first part has to matter there.
+1. Petter plays the first four places: fewer words, a new puzzle in Underroot, a
+   trail to the carvings, and the valley.
+2. The choice between the wheel and the root has to matter in the valley too.
+3. The last place, where the sun is tied, and the choice of whether to let it go
+   down.
 
 **To hold:** every new ability opens something in a place you have already seen,
 no state of the game is a dead end (the solver checks all of them), and nothing

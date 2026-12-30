@@ -1514,8 +1514,8 @@ $('goal').addEventListener('click', () => {
   closeScene();
   if (mode !== 'play' || performance.now() < deaf) return;
   const steps = goal(s, save.been);
-  hinted = nudged === steps[0] ? (hinted + 1) % steps.length : 0;
-  nudged = steps[0]!;
+  hinted = nudged === steps.join() ? (hinted + 1) % steps.length : 0;
+  nudged = steps.join();
   note(steps[hinted]!, hinted + 1, steps.length);
 });
 

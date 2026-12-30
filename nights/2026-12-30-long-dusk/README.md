@@ -52,8 +52,8 @@ In the valley, tall stones stand next to some of the small ones. Leave a light i
 small stone and the tall one throws a long shadow. The Bales, big shy grass-eaters,
 like the shade. One that stands in it walks to its far end, and stays there when you take
 the light back. On land a Bale is in the way. In still water its back is a step. The first
-one stands in a gap and shows you this, one pond needs one Bale moved around a corner,
-and the big pond needs two. If you finished the game before the valley was there, your walk
+one stands in a gap and shows you this, one pond needs its Bale moved around a corner,
+and the big pond needs one Bale moved five times, each from where the last shadow left it. If you finished the game before the valley was there, your walk
 carries on: go up to the ledge and over the edge.
 
 For the carvings, the map shows how many each place holds and how many you've seen.

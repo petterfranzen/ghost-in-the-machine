@@ -230,7 +230,7 @@
       { id: "V", at: [6, 13], name: "left bank stone" },
       { id: "D", at: [13, 16], name: "near bank stone" },
       { id: "J", at: [16, 16], name: "corner stone" },
-      { id: "N", at: [9, 11], name: "islet stone" },
+      { id: "N", at: [9, 11], name: "middle stone" },
       { id: "G", at: [18, 11], name: "right bank stone" },
       { id: "B", at: [18, 7], name: "far bank stone" }
     ],
@@ -260,6 +260,7 @@
   var BALES = [[12, 33], [12, 25], [10, 13]];
   var NEAR_STONE = 2;
   var VALLEY_STEPS = [[12, 28], [16, 17], [10, 3]];
+  var VALLEY_BANKS = [31, 17, 4];
 
   // src/pixels.ts
   var rgb = (hex) => {
@@ -2314,11 +2315,19 @@
 
   // src/story.ts
   var IN = { clearing: "in the clearing", mill: "at the mill", underroot: "in Underroot", valley: "in the valley" };
+  var and = (list) => list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}` : list[0] ?? "";
   function lightsOut(s2) {
     const out2 = [];
-    for (const id of PLACE_ORDER) for (const c of PLACES[id].cups) if (s2.lit.includes(c.id) && !c.gift && c.id !== "Z") out2.push(`the ${c.name} ${id === s2.place ? "here" : IN[id]}`);
+    let many = false;
+    for (const id of PLACE_ORDER) {
+      const names = PLACES[id].cups.filter((c) => s2.lit.includes(c.id) && !c.gift && c.id !== "Z").map((c) => c.name);
+      if (!names.length) continue;
+      many || (many = names.length > 1);
+      const short = names.length > 1 && names.every((n) => n.endsWith(" stone"));
+      out2.push(`the ${and(short ? names.map((n) => n.slice(0, -6)) : names)}${short ? " stones" : ""} ${id === s2.place ? "here" : IN[id]}`);
+    }
     if (!out2.length) return "";
-    return `You left ${out2.length === 1 ? "one" : "lights"} in ${out2.length > 1 ? `${out2.slice(0, -1).join(", ")} and ${out2[out2.length - 1]}` : out2[0]}.`;
+    return `You left ${many || out2.length > 1 ? "lights" : "one"} in ${and(out2)}.`;
   }
   function carvingsLeft(s2) {
     const out2 = PLACE_ORDER.map((id) => [PLACES[id].carvings.filter((c) => !s2.carvings.includes(c.id)).length, IN[id]]).filter(([n]) => n > 0);
@@ -2378,17 +2387,26 @@
     if (s2.place !== "valley") {
       return been.includes("valley") ? ["Go back to the valley.", "The way down starts on the ledge above the clearing."] : ["Somebody is out there. Go after them.", "There is a way down behind the ledge, at the left end."];
     }
-    const over2 = (at) => flood(s2).has(key(at));
-    if (!over2(VALLEY_STEPS[0])) {
-      if (same(s2.bales[0], BALES[0])) return ["Somebody big sleeps in the gap.", "Bales don\u2019t like light. They walk where it is dark.", "A lit stone gives the tall stone beside it a long shadow."];
-      return ["The gap is free, and the brook is three wide.", "Your light can come out of the stone again."];
+    const part = s2.at[1] > VALLEY_BANKS[0] ? 0 : s2.at[1] > VALLEY_BANKS[1] ? 1 : s2.at[1] > VALLEY_BANKS[2] ? 2 : 3;
+    if (part === 3) return ["They are waiting at the top.", "Go and sit with them."];
+    const far2 = key(VALLEY_STEPS[part]);
+    const kept2 = s2.lit.filter((id) => findCup(id).gift);
+    const open = flood({ ...s2, lantern: s2.lantern + s2.lit.length - kept2.length, lit: kept2 }).has(far2);
+    if (open) {
+      const first = ["The gap is free, and the brook is three wide.", "You can land on a Bale\u2019s back.", "The Bale lies below the way up. Its back is dry."][part];
+      if (!flood(s2).has(far2)) return [first, "Your lights can come out of the stones again.", lightsOut(s2)].filter(Boolean);
+      return [first, ["You can hop that far now.", "From there you can hop to the far side.", "Land on it, and hop on from there."][part]];
     }
-    if (!over2(VALLEY_STEPS[1])) {
-      if (same(s2.bales[1], BALES[1])) return ["There is a Bale in the pond. Its back is dry.", "It lies too near this side to help you over.", "Which shadow would fall on it?"];
-      return ["You can land on a Bale\u2019s back.", "It has come up the pond. The two stones there throw shadows sideways.", "Look where each shadow ends, and what you could hop to from there."];
+    const lies = s2.bales[part];
+    const last2 = (stone2, line3) => isLit(s2, stone2) ? "A Bale sets off when a light goes in. You can take one out and put it back." : s2.lantern === 0 ? `Your lantern is empty. ${lightsOut(s2)}` : line3;
+    if (part === 0) return ["Somebody big sleeps in the gap.", "Bales don\u2019t like light. They walk where it is dark.", last2("K", "A lit stone gives the tall stone beside it a long shadow.")];
+    if (part === 1) {
+      if (same(lies, BALES[1])) return ["There is a Bale in the pond. Its back is dry.", "It lies too near this side to help you over.", last2("S", "Which shadow would fall on it?")];
+      if (lies[0] < BALES[1][0]) return ["The Bale lies at the left now. The way over is at the right.", "It goes to the far end of a shadow.", last2("P", "Which shadow would send it back?")];
+      return ["The Bale has come up the pond.", "The two stones there throw shadows sideways.", last2("P", "Look where each shadow ends, and what you could hop to from there.")];
     }
-    if (!over2(VALLEY_STEPS[2])) return ["The way up is at the top left. The Bale could be your last step there.", "It goes to the end of a shadow, and the next shadow has to find it there.", "You can light the stone on the islet too, and come back."];
-    return ["They are waiting at the top.", "Go and sit with them."];
+    const [stone, line2] = lies[0] >= 16 ? lies[1] < 9 ? ["B", "One more shadow, across the top."] : ["J", "Which shadow goes up the right side?"] : lies[1] < 13 ? ["N", "The middle stone, out in the pond, can hold a light too."] : lies[0] > 10 ? ["D", "Which shadow goes up the middle?"] : ["V", "Which shadow would fall on it where it lies now?"];
+    return ["The way up is at the top left. The Bale could be your last step there.", "It goes to the end of a shadow, and the next shadow has to find it there.", last2(stone, line2)];
   }
   function talk(who, s2, met) {
     const f = s2.flags;
@@ -4238,8 +4256,8 @@
     closeScene();
     if (mode !== "play" || performance.now() < deaf) return;
     const steps3 = goal(s, save.been);
-    hinted = nudged === steps3[0] ? (hinted + 1) % steps3.length : 0;
-    nudged = steps3[0];
+    hinted = nudged === steps3.join() ? (hinted + 1) % steps3.length : 0;
+    nudged = steps3.join();
     note2(steps3[hinted], hinted + 1, steps3.length);
   });
   var opener = null;

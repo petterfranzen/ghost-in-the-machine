@@ -3,7 +3,7 @@
 import { step } from './lead.ts';
 import { flood } from './plan.ts';
 import { closest, findCup, inHall, isLit, key, same, walkFrom } from './rules.ts';
-import { BALES, HALL, PLACES, PLACE_ORDER, SNAIL, VALLEY_STEPS } from './places.ts';
+import { BALES, HALL, PLACES, PLACE_ORDER, SNAIL, VALLEY_BANKS, VALLEY_STEPS } from './places.ts';
 import type { PlaceId, XY } from './places.ts';
 import type { State } from './rules.ts';
 
@@ -13,12 +13,22 @@ export type Who = 'orrel' | 'mirren' | 'tansy' | 'other';
 
 const IN: Record<PlaceId, string> = { clearing: 'in the clearing', mill: 'at the mill', underroot: 'in Underroot', valley: 'in the valley' };
 
+const and = (list: string[]): string => list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0] ?? '';
+
 /** Where the lights you have put down are waiting. */
 export function lightsOut(s: State): string {
   const out: string[] = [];
-  for (const id of PLACE_ORDER) for (const c of PLACES[id].cups) if (s.lit.includes(c.id) && !c.gift && c.id !== 'Z') out.push(`the ${c.name} ${id === s.place ? 'here' : IN[id]}`);
+  let many = false;
+  for (const id of PLACE_ORDER) {
+    const names = PLACES[id].cups.filter((c) => s.lit.includes(c.id) && !c.gift && c.id !== 'Z').map((c) => c.name);
+    if (!names.length) continue;
+    many ||= names.length > 1;
+    // "the near bank, corner and middle stones", not the word stone three times
+    const short = names.length > 1 && names.every((n) => n.endsWith(' stone'));
+    out.push(`the ${and(short ? names.map((n) => n.slice(0, -6)) : names)}${short ? ' stones' : ''} ${id === s.place ? 'here' : IN[id]}`);
+  }
   if (!out.length) return '';
-  return `You left ${out.length === 1 ? 'one' : 'lights'} in ${out.length > 1 ? `${out.slice(0, -1).join(', ')} and ${out[out.length - 1]}` : out[0]}.`;
+  return `You left ${many || out.length > 1 ? 'lights' : 'one'} in ${and(out)}.`;
 }
 
 /** Which places still have a carving you haven't seen. */
@@ -86,17 +96,31 @@ function valleyHints(s: State, been: readonly string[]): string[] {
     return been.includes('valley') ? ['Go back to the valley.', 'The way down starts on the ledge above the clearing.']
       : ['Somebody is out there. Go after them.', 'There is a way down behind the ledge, at the left end.'];
   }
-  const over = (at: XY): boolean => flood(s).has(key(at));
-  if (!over(VALLEY_STEPS[0]!)) {
-    if (same(s.bales[0]!, BALES[0]!)) return ['Somebody big sleeps in the gap.', 'Bales don\u2019t like light. They walk where it is dark.', 'A lit stone gives the tall stone beside it a long shadow.'];
-    return ['The gap is free, and the brook is three wide.', 'Your light can come out of the stone again.'];
+  // Which crossing it is about follows from the bank you stand on, never from the lights you
+  // happen to carry: with one in a stone no crossing is in reach, not even the ones behind you.
+  const part = s.at[1] > VALLEY_BANKS[0]! ? 0 : s.at[1] > VALLEY_BANKS[1]! ? 1 : s.at[1] > VALLEY_BANKS[2]! ? 2 : 3;
+  if (part === 3) return ['They are waiting at the top.', 'Go and sit with them.'];
+  const far = key(VALLEY_STEPS[part]!);
+  const kept = s.lit.filter((id) => findCup(id).gift);
+  const open = flood({ ...s, lantern: s.lantern + s.lit.length - kept.length, lit: kept }).has(far);
+  if (open) {
+    const first = ['The gap is free, and the brook is three wide.', 'You can land on a Bale\u2019s back.', 'The Bale lies below the way up. Its back is dry.'][part]!;
+    if (!flood(s).has(far)) return [first, 'Your lights can come out of the stones again.', lightsOut(s)].filter(Boolean);
+    return [first, ['You can hop that far now.', 'From there you can hop to the far side.', 'Land on it, and hop on from there.'][part]!];
   }
-  if (!over(VALLEY_STEPS[1]!)) {
-    if (same(s.bales[1]!, BALES[1]!)) return ['There is a Bale in the pond. Its back is dry.', 'It lies too near this side to help you over.', 'Which shadow would fall on it?'];
-    return ['You can land on a Bale\u2019s back.', 'It has come up the pond. The two stones there throw shadows sideways.', 'Look where each shadow ends, and what you could hop to from there.'];
+  const lies = s.bales[part]!;
+  // A Bale sets off when a light goes in. One that was there already does nothing more.
+  const last = (stone: string, line: string): string => isLit(s, stone) ? 'A Bale sets off when a light goes in. You can take one out and put it back.'
+    : s.lantern === 0 ? `Your lantern is empty. ${lightsOut(s)}` : line;
+  if (part === 0) return ['Somebody big sleeps in the gap.', 'Bales don\u2019t like light. They walk where it is dark.', last('K', 'A lit stone gives the tall stone beside it a long shadow.')];
+  if (part === 1) {
+    if (same(lies, BALES[1]!)) return ['There is a Bale in the pond. Its back is dry.', 'It lies too near this side to help you over.', last('S', 'Which shadow would fall on it?')];
+    if (lies[0] < BALES[1]![0]) return ['The Bale lies at the left now. The way over is at the right.', 'It goes to the far end of a shadow.', last('P', 'Which shadow would send it back?')];
+    return ['The Bale has come up the pond.', 'The two stones there throw shadows sideways.', last('P', 'Look where each shadow ends, and what you could hop to from there.')];
   }
-  if (!over(VALLEY_STEPS[2]!)) return ['The way up is at the top left. The Bale could be your last step there.', 'It goes to the end of a shadow, and the next shadow has to find it there.', 'You can light the stone on the islet too, and come back.'];
-  return ['They are waiting at the top.', 'Go and sit with them.'];
+  const [stone, line] = lies[0] >= 16 ? lies[1] < 9 ? ['B', 'One more shadow, across the top.'] : ['J', 'Which shadow goes up the right side?']
+    : lies[1] < 13 ? ['N', 'The middle stone, out in the pond, can hold a light too.'] : lies[0] > 10 ? ['D', 'Which shadow goes up the middle?'] : ['V', 'Which shadow would fall on it where it lies now?'];
+  return ['The way up is at the top left. The Bale could be your last step there.', 'It goes to the end of a shadow, and the next shadow has to find it there.', last(stone!, line!)];
 }
 
 // -------------------------------------------------------------- the people
