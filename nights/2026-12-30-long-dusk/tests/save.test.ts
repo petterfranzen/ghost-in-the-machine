@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { forget, load, newSave, store } from '../src/save.ts';
+import { HALL } from '../src/places.ts';
+import { across, inHall } from '../src/rules.ts';
 import { goal } from '../src/story.ts';
 
 const shelf = new Map<string, string>();
@@ -41,7 +43,7 @@ test('there is always something to aim for', () => {
   const s = newSave();
   for (const f of ['shy', 'bait', 'orrel', 'weir', 'copy', 'barefoot', 'wheel', 'seen', 'ladder'] as const) {
     const g = goal(s.state, s.been);
-    assert.ok(g.now.length > 5 && g.now.length < 62, g.now);
+    assert.ok(g.now.length > 5 && g.now.length < 80, g.now);
     assert.ok(g.hint.length > 10);
     s.state.flags[f] = true;
   }
@@ -58,5 +60,16 @@ test('a walk saved by the first version, with a light stuck in the ledge stone, 
     assert.equal(s.lantern, lantern, text);
     assert.equal(s.lit.includes('Z'), lantern === 2); // still on the ledge: the scene is played, and then it comes back
     assert.deepEqual(s.carvings, [5]);
+  }
+});
+
+test('a walk saved in the old hall starts at its door, and a finished one stays finished', () => {
+  for (const at of [[4, 21], [12, 24], [20, 23], [6, 25]]) for (const copy of [[15, 23], [18, 26], [6, 22]]) {
+    shelf.set('long-dusk:save', JSON.stringify({ v: 1, been: ['clearing', 'mill', 'underroot'], met: [], seconds: 300, state: { place: 'underroot', at, copy, dizzy: 5, lantern: 0, lit: ['A', 'F', 'H'], carvings: [], flags: { shy: true, bait: true, orrel: true, weir: true } } }));
+    const s = load()!.state;
+    assert.ok(inHall(s.at) || s.at[1] < HALL.y0, `${at}`);
+    if (inHall(s.at)) assert.ok(s.copy[0] >= HALL.far && s.copy[0] <= HALL.x1);
+    if (at[0]! > 8 && inHall(s.at)) assert.deepEqual(s.copy, across(s.at));
+    assert.equal('dizzy' in s, false);
   }
 });

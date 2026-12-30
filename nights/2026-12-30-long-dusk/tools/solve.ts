@@ -5,7 +5,7 @@
 import { HALL, PLACES } from '../src/places.ts';
 import type { XY } from '../src/places.ts';
 import {
-  BAITED, WEIR, catchLight, closest, cupsHere, fresh, copyStep, inHall, isLit, key, steps, sceneOver, useCup, walkFrom,
+  BAITED, WEIR, across, catchLight, closest, copyStep, cupsHere, fresh, isLit, key, pathTo, ringsMet, sceneOver, useCup, walkFrom,
 } from '../src/rules.ts';
 import type { State } from '../src/rules.ts';
 
@@ -17,24 +17,31 @@ const sorted = (s: State): string => {
   return [s.place, room, s.lantern, [...s.lit].sort().join(''), Object.keys(s.flags).sort().join(','), [...s.carvings].sort().join('')].join('|');
 };
 
-/** Fewest single steps to catch the copycat, or null if it can't be done. */
-export function hallSteps(s: State, start: XY): XY[] | null {
-  let front: { t: State; way: XY[] }[] = [{ t: { ...s, at: start }, way: [] }];
+/** Fewest taps that bring the copycat over from one way in, or null if it can't be done. */
+export function hallTaps(s: State, start: XY): XY[] | null {
+  const from: State = { ...s, at: start, copy: across(start) };
+  let front: { t: State; way: XY[] }[] = [{ t: from, way: [] }];
   const seen = new Set<string>();
   while (front.length) {
     const next: typeof front = [];
     for (const { t, way } of front) {
-      for (const st of steps(t, t.at)) {
-        if (!inHall(st.at)) continue;
-        const { s: u, did } = copyStep(t, st.at);
-        if (did === 'caught') return [...way, st.at];
-        const k = `${key(u.at)},${key(u.copy)},${u.dizzy ?? 0}`;
-        if (!seen.has(k)) { seen.add(k); next.push({ t: u, way: [...way, st.at] }); }
+      for (let y = HALL.y0; y <= HALL.y1; y++) for (let x = HALL.x0; x < HALL.pool; x++) {
+        const u = hallTap(t, [x, y]);
+        if (ringsMet(u)) return [...way, [x, y]];
+        const k = `${key(u.at)},${key(u.copy)}`;
+        if (!seen.has(k)) { seen.add(k); next.push({ t: u, way: [...way, [x, y]] }); }
       }
     }
     front = next;
   }
   return null;
+}
+
+/** Where the two of you are after one tap, walked the way the game walks it. */
+export function hallTap(t: State, goal: XY): State {
+  let u = t;
+  for (const st of pathTo(walkFrom(t), goal)) u = copyStep(u, st.at).s;
+  return u;
 }
 
 export function moves(s: State, carvings = false): Move[] {
@@ -65,7 +72,7 @@ export function moves(s: State, carvings = false): Move[] {
   }
   if (s.place === 'mill' && !s.flags.weir) add('take the weir light', WEIR, (t) => catchLight(t, 'weir'));
   if (s.place === 'underroot') {
-    if (!s.flags.copy && w.cost.has(key([6, 21])) && hallSteps(s, HALL.enter)) {
+    if (!s.flags.copy && w.cost.has(key([6, 21])) && hallTaps(s, HALL.enter)) {
       out.push({ name: 'catch the copycat', to: catchLight({ ...s, at: [6, 21] }, 'copy') });
     }
     if (s.flags.copy && !s.flags.barefoot) add('talk to Tansy', [7, 14], (t) => ({ ...t, flags: { ...t.flags, barefoot: true } }));
@@ -129,5 +136,5 @@ if (process.argv[1]?.endsWith('solve.ts')) {
   for (const [k, v] of Object.entries(r.best)) console.log(`\nshortest with the ${k} (${v.length} moves):\n  ${v.join('\n  ')}`);
   console.log('\nfirst possible after this many moves:', r.first);
   const s: State = { ...fresh(), place: 'underroot' };
-  console.log('steps to catch the copycat:', hallSteps(s, HALL.enter)?.length);
+  for (const x of [5, 6, 7]) console.log(`taps to bring the copycat over, coming in at ${x}:`, hallTaps(s, [x, HALL.y0])?.map(String).join(' / '));
 }

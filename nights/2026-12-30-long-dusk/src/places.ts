@@ -196,12 +196,12 @@ const underroot: Place = {
     '#####...####....________##',
     '#####...####....___..___##',
     '#####...##########______##',
-    '####m..............m######',
-    '####..._..._.......o######',
-    '####................######',
-    '####..................####',
-    '####..........o.....######',
-    '####m..............m######',
+    '####.....~~.....##########',
+    '####.....~~.....##########',
+    '####.....~~..o..##########',
+    '####.....~~.....##########',
+    '####.....~~.....##########',
+    '####.....~~.....##########',
     '##########################',
   ],
   shifts: {
@@ -220,7 +220,7 @@ const underroot: Place = {
   carvings: [{ id: 3, at: [9, 6] }, { id: 4, at: [20, 19] }],
   glows: [
     { at: [18, 3], r: 6 }, { at: [10, 13], r: 5 }, { at: [5, 14], r: 6 }, { at: [6, 18], r: 5 },
-    { at: [6, 23], r: 8 }, { at: [17, 23], r: 9 },
+    { at: [6, 23], r: 8 }, { at: [13, 23], r: 8 },
   ],
 };
 
@@ -235,5 +235,14 @@ export const MOTH_HOME: XY = [7, 27];
 /** Where the moths settle by each stone they can see. */
 export const MOTH_PERCH: Record<string, XY> = { E: [7, 26], F: [18, 23] };
 
-/** The copycat's hall in Underroot: it stays inside these rows and columns. */
-export const HALL = { x0: 4, x1: 21, y0: 21, y1: 26, light: [15, 23] as XY, other: [6, 24] as XY, enter: [6, 21] as XY };
+/**
+ * The copycat's hall in Underroot: two halves with a pool between them. You
+ * have the left one, it has the right one, and it does what you do as if the
+ * pool were a mirror. `mirror` is what your column and its column add up to.
+ * There is a ring to stand on in each half, but not in mirrored places.
+ */
+export const HALL = {
+  x0: 4, x1: 15, y0: 21, y1: 26, pool: 9, far: 11, mirror: 19,
+  enter: [6, 21] as XY, light: [13, 21] as XY,
+  rings: { you: [6, 25] as XY, it: [11, 25] as XY },
+};

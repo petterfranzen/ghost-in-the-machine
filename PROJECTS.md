@@ -117,13 +117,16 @@ time (60% over 200 runs today), and standing still loses.
 **Petter's direction** (30 Dec): "Expand on lantern moss, make it into an rpg
 exploration." Keep the pixel art. It grew out of `nights/2026-11-01-lantern-moss/`,
 which stays as it is. The game's `DESIGN.md` holds the whole plan on one page.
+After playing it (30 Dec): "The story goes on a bit too much, less is more. Think
+Ori." So it is told almost without words, and nothing is copied from Ori.
 
 **Next, in order:**
 
-1. Petter plays the first part: three places, one ability, one choice.
+1. Petter plays the first part again: fewer words, a new puzzle in Underroot, and
+   a trail to the carvings.
 2. The second part, the valley, where the other Lantern is a day ahead of you.
    The choice made in the first part has to matter there.
 
 **To hold:** every new ability opens something in a place you have already seen,
 no state of the game is a dead end (the solver checks all of them), and nothing
-chases you or counts down.
+chases you or counts down. No puzzle solves itself.

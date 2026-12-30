@@ -144,12 +144,12 @@
       "#####...####....________##",
       "#####...####....___..___##",
       "#####...##########______##",
-      "####m..............m######",
-      "####..._..._.......o######",
-      "####................######",
-      "####..................####",
-      "####..........o.....######",
-      "####m..............m######",
+      "####.....~~.....##########",
+      "####.....~~.....##########",
+      "####.....~~..o..##########",
+      "####.....~~.....##########",
+      "####.....~~.....##########",
+      "####.....~~.....##########",
       "##########################"
     ],
     shifts: {
@@ -172,7 +172,7 @@
       { at: [5, 14], r: 6 },
       { at: [6, 18], r: 5 },
       { at: [6, 23], r: 8 },
-      { at: [17, 23], r: 9 }
+      { at: [13, 23], r: 8 }
     ]
   };
   var PLACES = { clearing, mill, underroot };
@@ -181,7 +181,18 @@
   var SNAIL = [13, 14];
   var MOTH_HOME = [7, 27];
   var MOTH_PERCH = { E: [7, 26], F: [18, 23] };
-  var HALL = { x0: 4, x1: 21, y0: 21, y1: 26, light: [15, 23], other: [6, 24], enter: [6, 21] };
+  var HALL = {
+    x0: 4,
+    x1: 15,
+    y0: 21,
+    y1: 26,
+    pool: 9,
+    far: 11,
+    mirror: 19,
+    enter: [6, 21],
+    light: [13, 21],
+    rings: { you: [6, 25], it: [11, 25] }
+  };
 
   // src/pixels.ts
   var rgb = (hex) => {
@@ -397,6 +408,23 @@
     }
     return { at: best, off };
   }
+  function widthAt(s2, at) {
+    let best = null;
+    for (const [dx, dy] of [[1, 0], [0, 1]]) {
+      let n = 1;
+      let land = true;
+      for (const d of [1, -1]) {
+        let k = 1;
+        while (tile(s2, at[0] + dx * d * k, at[1] + dy * d * k) === "gap") {
+          k++;
+          n++;
+        }
+        if (tile(s2, at[0] + dx * d * k, at[1] + dy * d * k) !== "walk") land = false;
+      }
+      if (land && (best === null || n < best)) best = n;
+    }
+    return best;
+  }
   function strideFor(s2, goal2) {
     for (let n = 1; n <= 6; n++) if (closest(walkFrom(s2, n), goal2).off <= 1.01) return n;
     return null;
@@ -426,34 +454,27 @@
   var WEIR = [11, 4];
   var BAITED = [16, 24];
   var catchLight = (s2, id) => ({ ...s2, lantern: s2.lantern + 1, flags: { ...s2.flags, [id]: true } });
-  var DIZZY = 8;
+  var inHall = (at) => at[1] >= HALL.y0 && at[1] <= HALL.y1 && at[0] >= HALL.x0 && at[0] < HALL.pool;
+  var across = (at) => [HALL.mirror - at[0], at[1]];
   function copyStep(s2, to) {
-    const t = { ...s2, at: to };
-    let did2 = "step";
-    if (s2.dizzy) t.dizzy = s2.dizzy - 1;
-    else {
-      let [x, y] = s2.copy;
-      const pillar = (a, b) => ground(s2, a, b) === "o";
-      const free = (a, b) => a >= HALL.x0 && a <= HALL.x1 && b >= HALL.y0 && b <= HALL.y1 && tile(t, a, b) === "walk" && !same([a, b], to);
-      const dx = Math.sign(to[0] - s2.at[0]);
-      const dy = Math.sign(to[1] - s2.at[1]);
-      if (dx) {
-        if (free(x - dx, y)) x -= dx;
-        else if (pillar(x - dx, y)) did2 = "bump";
-      }
-      if (dy) {
-        if (free(x, y + dy)) y += dy;
-        else if (pillar(x, y + dy)) did2 = "bump";
-      }
-      t.copy = [x, y];
-      if (did2 === "bump") t.dizzy = DIZZY;
+    if (!inHall(to)) return { s: { ...s2, at: to, copy: HALL.light }, bump: false };
+    if (!inHall(s2.at)) return { s: { ...s2, at: to, copy: across(to) }, bump: false };
+    let [x, y] = s2.copy;
+    let bump = false;
+    const free = (a, b) => a >= HALL.far && a <= HALL.x1 && b >= HALL.y0 && b <= HALL.y1 && ground(s2, a, b) !== "o";
+    const dx = Math.sign(to[0] - s2.at[0]);
+    const dy = Math.sign(to[1] - s2.at[1]);
+    if (dx) {
+      if (free(x - dx, y)) x -= dx;
+      else bump = true;
     }
-    if (!beside(to, t.copy)) return { s: t, did: did2 };
-    if (t.dizzy || s2.dizzy) return { s: t, did: "caught" };
-    t.copy = far(HALL.light, to) > far(HALL.other, to) ? HALL.light : HALL.other;
-    return { s: t, did: "slip" };
+    if (dy) {
+      if (free(x, y + dy)) y += dy;
+      else bump = true;
+    }
+    return { s: { ...s2, at: to, copy: [x, y] }, bump };
   }
-  var inHall = (at) => at[1] >= HALL.y0 && at[0] >= HALL.x0 && at[0] <= HALL.x1;
+  var ringsMet = (s2) => same(s2.at, HALL.rings.you) && same(s2.copy, HALL.rings.it);
 
   // src/art.ts
   var T = 16;
@@ -512,7 +533,7 @@
   };
   function paint(s2) {
     const p = PLACES[s2.place];
-    const look2 = LOOK[s2.place];
+    const look3 = LOOK[s2.place];
     const W = p.rows[0].length;
     const H = p.rows.length;
     const w = W * T;
@@ -539,14 +560,14 @@
     const wall = (k) => k === TREE || k === CLIFF;
     const ramp = (cols, v) => cols[Math.max(0, Math.min(cols.length - 1, Math.floor(v * cols.length)))];
     const C = {
-      floor: look2.floor.map(rgb),
-      path: look2.path.map(rgb),
-      water: look2.water.map(rgb),
-      leaf: look2.leaf.map(rgb),
-      rock: look2.rock.map(rgb),
-      bank: look2.bank.map(rgb),
+      floor: look3.floor.map(rgb),
+      path: look3.path.map(rgb),
+      water: look3.water.map(rgb),
+      leaf: look3.leaf.map(rgb),
+      rock: look3.rock.map(rgb),
+      bank: look3.bank.map(rgb),
       moss: MOSS.map(rgb),
-      deep: rgb(look2.deep),
+      deep: rgb(look3.deep),
       wood: ["#3b2f27", "#54432f", "#6b563b", "#80694a"].map(rgb),
       root: ["#3a2a22", "#523a2b", "#6b4d37", "#86654a"].map(rgb),
       bed: ["#2d3a3c", "#3c4a49", "#4d5b56", "#667067"].map(rgb)
@@ -581,8 +602,8 @@
             c = lip ? C.leaf[4] : face ? ramp(C.leaf.slice(1, 4), n * 0.7 + noise(x * 2, y, 5, 8) * 0.3) : ramp(C.leaf.slice(0, 2), n);
           } else c = C.deep;
         } else if (k === PLANK) {
-          const across = s2.place === "clearing" ? y % 5 === 0 : x % 5 === 0;
-          c = across ? C.wood[0] : ramp(C.wood.slice(1), n);
+          const across2 = s2.place === "clearing" ? y % 5 === 0 : x % 5 === 0;
+          c = across2 ? C.wood[0] : ramp(C.wood.slice(1), n);
         } else {
           const cols = k === PATH ? C.path : k === GROWN ? C.moss : k === BED ? C.bed : k === ROOT ? C.root : C.floor;
           let v = n;
@@ -610,7 +631,7 @@
           for (let i = 0; i < plants; i++) {
             const fx = px + 2 + Math.floor(hash(x, y, 21 + i) * 12);
             const fy = py + 4 + Math.floor(hash(x, y, 31 + i) * 11);
-            g2.fillStyle = look2.floor[hash(x, y, 41 + i) > 0.5 ? 4 : 3];
+            g2.fillStyle = look3.floor[hash(x, y, 41 + i) > 0.5 ? 4 : 3];
             if (under) {
               g2.fillRect(fx, fy, 2, 1);
               continue;
@@ -619,7 +640,7 @@
             g2.fillRect(fx + 2, fy - 3, 1, 3);
             g2.fillRect(fx + 4, fy - 1, 1, 1);
             if (hash(x, y, 51 + i) > 0.86) {
-              g2.fillStyle = look2.flowers[i % 2];
+              g2.fillStyle = look3.flowers[i % 2];
               g2.fillRect(fx + 2, fy - 4, 1, 1);
               g2.fillRect(fx + 1, fy - 3, 1, 1);
             }
@@ -644,11 +665,11 @@
           const cx = x * T + 8 + Math.round((hash(x, y, 80) - 0.5) * 5);
           const cy = y * T + (at(x, y + 1) === TREE ? 8 : 3) + Math.round((hash(x, y, 81) - 0.5) * 4);
           const r = edge ? 10 + hash(x, y, 82) * 2.5 : 9;
-          const cols = edge ? look2.leaf : look2.leaf.slice(0, 3);
+          const cols = edge ? look3.leaf : look3.leaf.slice(0, 3);
           if (at(x, y + 1) !== TREE) {
-            g2.fillStyle = look2.bank[0];
+            g2.fillStyle = look3.bank[0];
             g2.fillRect(cx - 2, cy + 6, 4, 9);
-            g2.fillStyle = look2.bank[1];
+            g2.fillStyle = look3.bank[1];
             g2.fillRect(cx - 2, cy + 6, 1, 8);
           }
           const openTop = !wall(at(x, y - 1));
@@ -671,6 +692,7 @@
     return { base: base2, over: over2 };
   }
   var SKIN = "#eddcb2";
+  var OTHER = { h: "#3b4a6b", H: "#50638c", f: "#cfd6ea", e: "#2b2a2e", c: "#6f86b4", C: "#8ea4cf", d: "#546795" };
   var CLOAK = { h: "#4c5c44", H: "#5f7054", f: SKIN, e: "#2b2a2e", c: "#86996b", C: "#9bae7d", d: "#66774f" };
   var WALK = {
     down: ["....hhhh....", "...hHHhhh...", "..hHHhhhhh..", "..hhffffhh..", "..hfeffefh..", "..hffffffh..", "...hffffh...", "..cchhhhcc..", ".cccCccccdc.", ".ccCccccccd.", ".ccCccccdcd.", ".cccccccdcd.", ".cdccccccdd.", "..dccccdcd..", "..dddddddd.."],
@@ -691,9 +713,9 @@
     f(g2);
     return c;
   });
-  function walker(g2, x, y, face, phase, moving, lift, bare) {
+  function walker(g2, x, y, face, phase, moving, lift, bare, other = false) {
     const key2 = face === "left" || face === "right" ? "side" : face;
-    const body = once(`walk-${key2}`, () => sprite(WALK[key2], CLOAK));
+    const body = once(`walk-${key2}${other ? "-other" : ""}`, () => sprite(WALK[key2], other ? OTHER : CLOAK));
     const step = moving ? Math.sin(phase * Math.PI * 2) : 0;
     const bob = moving ? Math.round(Math.abs(step)) : 0;
     g2.fillStyle = "rgba(8,10,16,0.35)";
@@ -883,8 +905,8 @@
       g2.fillRect(mx, my, 1, 2);
     }
   }
-  function millHouse(g2, x, y, warm) {
-    const c = drawn(`mill${warm}`, 108, 92, (k) => {
+  function millHouse(g2, x, y, panes2) {
+    const c = drawn(`mill${panes2}`, 108, 92, (k) => {
       k.fillStyle = "#5f5348";
       k.fillRect(6, 44, 96, 46);
       for (let i = 0; i < 90; i++) {
@@ -913,11 +935,16 @@
       k.fillRect(51, 68, 10, 22);
       k.fillStyle = "#d9a35b";
       k.fillRect(58, 79, 2, 2);
-      for (const wx of [18, 80]) {
+      for (const [wx, warm] of [[18, panes2 > 1], [80, panes2 > 0]]) {
         k.fillStyle = "#2b2320";
         k.fillRect(wx, 50, 14, 12);
-        k.fillStyle = warm ? "#ffd996" : "#e0944c";
+        k.fillStyle = warm ? "#ffd996" : "#22263a";
         k.fillRect(wx + 1, 51, 12, 10);
+        if (!warm) {
+          k.fillStyle = "#39405a";
+          k.fillRect(wx + 2, 52, 3, 1);
+          k.fillRect(wx + 8, 57, 3, 1);
+        }
         k.fillStyle = "#2b2320";
         k.fillRect(wx + 6, 50, 1, 12);
         k.fillRect(wx, 55, 14, 1);
@@ -1002,15 +1029,31 @@
     g2.fillStyle = "#86654a";
     g2.fillRect(x - 3, y - 34, 7, 1);
   }
-  function smallDoor(g2, x, y, lit) {
+  function smallDoor(g2, x, y, up, t, drowsy = false) {
     g2.fillStyle = "#86654a";
     g2.fillRect(x - 5, y - 11, 10, 11);
     g2.fillRect(x - 4, y - 13, 8, 2);
     g2.fillStyle = "#4f3530";
     g2.fillRect(x - 3, y - 10, 6, 10);
     g2.fillRect(x - 2, y - 11, 4, 1);
-    g2.fillStyle = lit ? "#ffd996" : "#2b2024";
-    g2.fillRect(x - 1, y - 8, 2, 2);
+    if (!up) {
+      g2.fillStyle = "#ffd996";
+      g2.fillRect(x - 1, y - 8, 2, 2);
+      return;
+    }
+    g2.fillStyle = "#2b2024";
+    g2.fillRect(x - 3, y - 8, 6, 4);
+    if (drowsy) {
+      g2.fillStyle = "#e8dcb8";
+      g2.fillRect(x - 3, y - 6, 2, 1);
+      g2.fillRect(x + 1, y - 6, 2, 1);
+      return;
+    }
+    if (t % 4.7 > 4.5) return;
+    const look3 = t % 9 > 6 ? 1 : 0;
+    g2.fillStyle = "#e8dcb8";
+    g2.fillRect(x - 2 + look3, y - 7, 1, 2);
+    g2.fillRect(x + 1 + look3, y - 7, 1, 2);
   }
   function flatStone(g2, x, y) {
     lump(g2, x, y - 7, 8, 6, STONE.slice(1), 8, 0.1);
@@ -1025,7 +1068,181 @@
     g2.fillStyle = "#fff6dc";
     g2.fillRect(x - 1, y - 1, 2, 2);
   }
-  function valley(g2, w, h, t, look2) {
+  function ring(g2, x, y, lit, strength, t) {
+    if (lit) {
+      g2.globalAlpha = strength;
+      g2.drawImage(glow(20, WARM, 0.55), x - 20, y - 23);
+      g2.globalAlpha = 1;
+    }
+    for (let i = 0; i < 10; i++) {
+      const a = i / 10 * 6.283;
+      const mx = Math.round(x + Math.cos(a) * 11);
+      const my = Math.round(y - 3 + Math.sin(a) * 6);
+      const up = lit && Math.sin(t * 5 + i) > 0.4 ? 1 : 0;
+      g2.fillStyle = "#b9c7cf";
+      g2.fillRect(mx, my - 2, 1, 3);
+      g2.fillStyle = lit ? "#ffd996" : "#7fb3d4";
+      g2.fillRect(mx - 1, my - 3 - up, 3, 2);
+      g2.fillStyle = lit ? "#fff6dc" : "#b9e2f2";
+      g2.fillRect(mx, my - 3 - up, 1, 1);
+    }
+  }
+  function shoes(g2, x, y) {
+    for (const dx of [-4, 1]) {
+      g2.fillStyle = "#2b3628";
+      g2.fillRect(x + dx, y - 4, 3, 4);
+      g2.fillStyle = "#46573f";
+      g2.fillRect(x + dx, y - 4, 3, 1);
+    }
+  }
+  function snore(g2, x, y, t) {
+    for (let i = 0; i < 3; i++) {
+      const k = (t / 4 + i / 3) % 1;
+      const n = 3 + Math.floor(k * 3);
+      const zx = x + Math.round(k * 12 + Math.sin(k * 7) * 2);
+      const zy = y - Math.round(k * 20);
+      g2.globalAlpha = Math.min(1, k * 6, (1 - k) * 2) * 0.85;
+      g2.fillStyle = "#e6dff0";
+      g2.fillRect(zx, zy, n, 1);
+      g2.fillRect(zx, zy + n - 1, n, 1);
+      for (let j = 1; j < n - 1; j++) g2.fillRect(zx + n - 1 - j, zy + j, 1, 1);
+      g2.globalAlpha = 1;
+    }
+  }
+  var flame = (g2, x, y, lit) => {
+    if (lit) {
+      g2.fillStyle = "#c9762f";
+      g2.fillRect(x - 3, y - 2, 6, 5);
+      g2.fillRect(x - 2, y - 4, 4, 8);
+      g2.fillStyle = "#ffe9a8";
+      g2.fillRect(x - 1, y - 2, 2, 4);
+      return;
+    }
+    g2.fillStyle = "#7d7488";
+    g2.fillRect(x - 2, y - 4, 4, 1);
+    g2.fillRect(x - 2, y + 3, 4, 1);
+    g2.fillRect(x - 3, y - 3, 1, 6);
+    g2.fillRect(x + 2, y - 3, 1, 6);
+  };
+  var lamp = (g2, x, y, lit) => {
+    g2.fillStyle = "#3a3328";
+    g2.fillRect(x - 3, y - 7, 6, 1);
+    g2.fillRect(x - 4, y - 6, 1, 2);
+    g2.fillRect(x + 3, y - 6, 1, 2);
+    g2.fillRect(x - 5, y - 4, 10, 10);
+    g2.fillStyle = lit ? "#ffd996" : "#8d8598";
+    g2.fillRect(x - 3, y - 2, 6, 6);
+    if (lit) {
+      g2.fillStyle = "#fff6dc";
+      g2.fillRect(x - 1, y - 1, 2, 4);
+    }
+  };
+  function small(g2, what, x, m, lit) {
+    g2.save();
+    g2.translate(x, what === "wheel" ? m : m + 9);
+    g2.scale(0.45, 0.45);
+    if (what === "wheel") wheel(g2, 0, 0, 0.2, lit);
+    else lampRoot(g2, 0, 0, lit);
+    g2.restore();
+  }
+  function either(g2, here2) {
+    const { width: w, height: h } = g2.canvas;
+    g2.imageSmoothingEnabled = false;
+    g2.fillStyle = "#2a2340";
+    g2.fillRect(0, 0, w, h);
+    for (const [what, x] of [["wheel", 13], ["root", w - 13]]) {
+      if (what === here2) {
+        g2.fillStyle = "#463a63";
+        g2.fillRect(x - 12, 3, 24, h - 6);
+      }
+      g2.save();
+      g2.globalAlpha = what === here2 ? 1 : 0.6;
+      g2.translate(x, what === "wheel" ? h / 2 : h / 2 + 13);
+      g2.scale(0.58, 0.58);
+      if (what === "wheel") wheel(g2, 0, 0, 0.2, false);
+      else lampRoot(g2, 0, 0, false);
+      g2.restore();
+    }
+    flame(g2, w / 2, h / 2, true);
+  }
+  function thoughts(g2, x, y, what, need, have, t) {
+    const w = what === "wide" ? 12 + need * 11 : what === "snail" || what === "moths" ? 46 : 28;
+    const h = 22;
+    const top = y - h - 4 + (t > 0 && t < 0.12 ? 2 : 0);
+    const l = x - (w >> 1);
+    g2.fillStyle = "#17142a";
+    g2.fillRect(l + 1, top - 1, w - 2, h + 2);
+    g2.fillRect(l - 1, top + 1, w + 2, h - 2);
+    g2.fillRect(x - 3, top + h, 6, 3);
+    g2.fillRect(x - 2, top + h + 3, 4, 2);
+    g2.fillStyle = "#efe4cb";
+    g2.fillRect(l + 1, top, w - 2, h);
+    g2.fillRect(l, top + 1, w, h - 2);
+    g2.fillRect(x - 2, top + h, 4, 2);
+    g2.fillRect(x - 1, top + h + 2, 2, 1);
+    const m = top + 11;
+    const cross = (cx) => {
+      g2.fillStyle = "#a63d3d";
+      for (let i = -6; i <= 6; i++) g2.fillRect(cx + i - 1, m + i, 3, 1);
+    };
+    if (what === "wide") {
+      for (let i = 0; i < need; i++) flame(g2, l + 12 + i * 11, m, i < have);
+      return;
+    }
+    if (what === "empty") {
+      lamp(g2, x, m, false);
+      return;
+    }
+    if (what === "later") {
+      g2.fillStyle = "#4b4659";
+      for (const dx of [-7, -1, 5]) g2.fillRect(x + dx, m, 3, 3);
+      return;
+    }
+    if (what === "wheel" || what === "root") {
+      small(g2, what, x, m, true);
+      return;
+    }
+    if (what === "water") {
+      for (let r = 0; r < 3; r++) for (let i = 0; i < 18; i++) {
+        g2.fillStyle = r === 1 ? "#3f6f8f" : "#5f93b0";
+        g2.fillRect(x - 9 + i, m - 5 + r * 4 + Math.round(Math.sin(i * 0.9 + r * 2)), 1, 2);
+      }
+      return;
+    }
+    if (what === "stone") {
+      g2.fillStyle = "#4b5158";
+      g2.fillRect(x - 7, m - 6, 14, 14);
+      g2.fillRect(x - 5, m - 8, 10, 2);
+      g2.fillStyle = "#6a7178";
+      g2.fillRect(x - 5, m - 7, 8, 1);
+      g2.fillRect(x - 7, m - 5, 1, 10);
+      flame(g2, x, m, true);
+      return;
+    }
+    if (what === "snail") {
+      g2.save();
+      g2.translate(x - 11, m + 8);
+      g2.scale(0.5, 0.5);
+      snail(g2, 0, 0, false);
+      g2.restore();
+      lamp(g2, x + 12, m, true);
+      cross(x + 12);
+      return;
+    }
+    g2.fillStyle = "#4b5158";
+    g2.fillRect(x + 6, m - 6, 13, 14);
+    g2.fillRect(x + 8, m - 8, 9, 2);
+    flame(g2, x + 12, m, true);
+    for (const [i, dx, dy] of [[0, -16, -4], [1, -10, 2], [2, -4, -2], [3, -15, 5]]) {
+      const up = Math.sin(t * 16 + i) > 0 ? 1 : 0;
+      g2.fillStyle = "#6d6078";
+      g2.fillRect(x + dx - 2, m + dy - up, 2, 2);
+      g2.fillRect(x + dx + 1, m + dy - up, 2, 2);
+      g2.fillStyle = "#2f2838";
+      g2.fillRect(x + dx, m + dy, 1, 2);
+    }
+  }
+  function valley(g2, w, h, t, look3) {
     const sky = ["#171a2e", "#1f1d37", "#2a2340", "#38294a", "#463450", "#5a4058", "#74505c"];
     const hz = Math.floor(h * 0.52);
     for (let y2 = 0; y2 < hz; y2++) {
@@ -1066,32 +1283,50 @@
     g2.fillStyle = "#2b3a33";
     g2.fillRect(x - 24, y, 48, 3);
     g2.fillRect(x - 19, y - 1, 38, 1);
-    if (look2 < 1) {
+    if (look3 < 1) {
       cup(g2, x + 12, y + 1, 1, false);
       return;
     }
-    cup(g2, x + 12, y + 1, 1, look2 < 2);
-    if (look2 < 2) {
+    cup(g2, x + 12, y + 1, 1, look3 < 2);
+    if (look3 < 2) {
       g2.globalCompositeOperation = "lighter";
       g2.drawImage(glow(20, WARM, 0.5), x - 8, y - 32);
       g2.globalCompositeOperation = "source-over";
     }
-    walker(g2, x - 4, y + 1, look2 < 3 ? "right" : "down", 0, false, 0, true);
+    walker(g2, x - 4, y + 1, look3 < 3 ? "right" : "down", 0, false, 0, true, true);
     g2.globalCompositeOperation = "lighter";
     g2.drawImage(glow(34, WARM, 0.6), x + 1 - 34, y - 6 - 34);
     g2.globalCompositeOperation = "source-over";
-    const n = look2 < 2 ? 5 : 6;
+    const n = look3 < 2 ? 5 : 6;
     for (let i = 0; i < n; i++) {
       const a = t * 0.8 + i * 6.283 / n;
       g2.fillStyle = "#fff6dc";
       g2.fillRect(Math.round(x + 1 + Math.cos(a) * 9), Math.round(y - 7 + Math.sin(a) * 5), 2, 2);
     }
-    if (look2 >= 3) {
+    if (look3 >= 3) {
       g2.fillStyle = SKIN;
       g2.fillRect(x - 11, y - 14, 2, 2);
-      g2.fillStyle = "#86996b";
+      g2.fillStyle = "#6f86b4";
       g2.fillRect(x - 10, y - 12, 2, 4);
     }
+    const ex = Math.floor(w * 0.34);
+    g2.fillStyle = "#0d1416";
+    for (let i = 0; i < w; i++) {
+      const e = h - 30 - Math.floor(noise(i, 0, 24, 9) * 7);
+      g2.fillRect(i, e, 1, h - e);
+    }
+    g2.save();
+    g2.translate(ex, h - 32);
+    g2.scale(2, 2);
+    walker(g2, 0, 0, "up", 0, false, 0, true);
+    if (look3 >= 3.4) {
+      const up = Math.sin(t * 7) > 0 ? 1 : 0;
+      g2.fillStyle = "#86996b";
+      g2.fillRect(5, -13, 2, 6);
+      g2.fillStyle = SKIN;
+      g2.fillRect(5 + up, -16, 2, 3);
+    }
+    g2.restore();
   }
   function carving(g2, id) {
     const { width: w, height: h } = g2.canvas;
@@ -1180,6 +1415,60 @@
       g2.fillRect(38, by - 9, 5, 7);
     }
   }
+
+  // src/lead.ts
+  function wayTo(s2, to) {
+    const ways = PLACES[s2.place].ways;
+    const straight = ways.find((v) => v.to === to);
+    const w = walkFrom(s2);
+    if (w.cost.has(key(straight.at))) return straight.at;
+    return (ways.find((v) => w.cost.has(key(v.at))) ?? straight).at;
+  }
+  function lightsBack(s2) {
+    for (const id of [s2.place, ...PLACE_ORDER.filter((k) => k !== s2.place)]) {
+      const c = PLACES[id].cups.find((k) => isLit(s2, k.id) && !k.gift && k.id !== "Z");
+      if (c) return [id === s2.place ? c.at : wayTo(s2, id)];
+    }
+    return [];
+  }
+  function next(s2, shy2 = [11, 28]) {
+    const f = s2.flags;
+    const at = (id, xy2) => s2.place === id ? xy2 : wayTo(s2, id);
+    if (!f.shy) return [at("clearing", shy2)];
+    if (!f.bait) return [at("clearing", isLit(s2, "A") ? BAITED : [15, 24])];
+    if (!f.orrel) return s2.lantern ? [at("clearing", [11, 14])] : lightsBack(s2);
+    if (!f.weir) {
+      if (s2.place !== "mill") return s2.lantern ? [wayTo(s2, "mill")] : lightsBack(s2);
+      if (closest(walkFrom(s2), WEIR).off <= 1.01) return [WEIR];
+      return s2.lantern || isLit(s2, "C") ? [[11, 11]] : lightsBack(s2);
+    }
+    if (!f.copy) {
+      if (s2.place === "mill") {
+        if (closest(walkFrom(s2), [7, 30]).off < 0.1) return [[7, 30]];
+        if (!s2.lantern) return lightsBack(s2);
+        return closest(walkFrom(s2), [17, 24]).off <= 1.01 ? [[17, 24]] : [[11, 11]];
+      }
+      if (s2.place !== "underroot") return s2.lantern ? [wayTo(s2, "mill")] : lightsBack(s2);
+      if (closest(walkFrom(s2), HALL.enter).off <= 1.01) return [HALL.rings.you];
+      if (s2.lantern) return [[18, 14]];
+      return isLit(s2, "I") ? [[13, 14]] : lightsBack(s2);
+    }
+    if (!f.barefoot) return [at("underroot", [7, 14])];
+    if (!f.wheel && !f.root) return s2.lantern ? [at("mill", [9, 8]), at("underroot", [5, 13])] : lightsBack(s2);
+    if (!f.seen) return s2.lantern < 3 && lightsBack(s2).length ? lightsBack(s2) : [at("clearing", [9, 2])];
+    if (!f.ladder) return [at("clearing", [18, 3])];
+    return carving2(s2);
+  }
+  function carving2(s2) {
+    const left = PLACES[s2.place].carvings.filter((c) => !s2.carvings.includes(c.id));
+    if (left.length) {
+      const far2 = (a) => Math.hypot(a[0] - s2.at[0], a[1] - s2.at[1]);
+      return [left.map((c) => c.at).sort((a, b) => far2(a) - far2(b))[0]];
+    }
+    const id = PLACE_ORDER.find((k) => PLACES[k].carvings.some((c) => !s2.carvings.includes(c.id)));
+    return id ? [wayTo(s2, id)] : [];
+  }
+  var glimmer = (seconds) => Math.max(3, 10 - seconds * 0.08);
 
   // src/map.ts
   var Q = 3;
@@ -1275,6 +1564,14 @@
         const door = PLACES[way.to].ways.find((w) => w.to === state.place);
         state.at = closest(walkFrom({ ...state, at: door.land }), state.at).at;
       }
+      delete state.dizzy;
+      if (!state.flags.copy) {
+        const [x, y] = state.at;
+        if (state.place === "underroot" && y >= HALL.y0) {
+          if (!inHall([x, y])) state.at = HALL.enter;
+          if (!inHall([x, y]) || state.copy[0] < HALL.far || state.copy[0] > HALL.x1) state.copy = across(state.at);
+        } else state.copy = HALL.light;
+      }
       const seen = { ...base2.seen };
       for (const id of Object.keys(seen)) if (got2.seen?.[id]?.length === seen[id].length) seen[id] = got2.seen[id];
       return {
@@ -1315,6 +1612,13 @@
       return false;
     }
   };
+  var soundChosen = () => {
+    try {
+      return localStorage.getItem(SOUND) !== null;
+    } catch {
+      return false;
+    }
+  };
   var keepSound = (on2) => {
     try {
       localStorage.setItem(SOUND, on2 ? "on" : "off");
@@ -1326,9 +1630,16 @@
   var ac = null;
   var out = null;
   var drone = [];
+  var held = 0;
+  var air = "walk";
+  var here = "clearing";
   var on = false;
   var SCALE = [220, 246.9, 277.2, 329.6, 370, 440, 493.9, 554.4, 659.3];
-  var HUM = { clearing: [110, 165.4], mill: [123.5, 185.6], underroot: [82.4, 123.9] };
+  var HUM = {
+    clearing: [110, 165.4, 220, 277.2, 329.6, 440],
+    mill: [123.5, 185.6, 246.9, 293.7, 370, 493.9],
+    underroot: [82.4, 123.9, 164.8, 207.7, 246.9, 329.6]
+  };
   function sound(want2, place) {
     on = want2;
     if (!on) {
@@ -1344,11 +1655,11 @@
       low.type = "lowpass";
       low.frequency.value = 480;
       low.connect(out);
-      drone = [0, 1].map(() => {
+      drone = [0, 1, 2, 3, 4, 5].map((i) => {
         const o = ac.createOscillator();
         const g2 = ac.createGain();
-        o.type = "triangle";
-        g2.gain.value = 0.035;
+        o.type = i < 2 ? "triangle" : "sine";
+        g2.gain.value = i < 2 ? 0.035 : 0;
         o.connect(g2).connect(low);
         o.start();
         return { o, g: g2 };
@@ -1357,10 +1668,29 @@
     void ac.resume();
     out.gain.setTargetAtTime(1, ac.currentTime, 0.3);
     hum(place);
+    mix();
   }
   function hum(place) {
+    here = place;
     if (!ac) return;
     drone.forEach((d, i) => d.o.frequency.setTargetAtTime(HUM[place][i], ac.currentTime, 0.6));
+  }
+  function mix() {
+    if (!ac) return;
+    drone.forEach((d, i) => {
+      const low = i < 2;
+      const v = air === "hush" ? low ? 0.012 : 0 : air === "wide" ? 0.03 : low ? 0.035 : i - 2 < held ? 0.022 : 0;
+      d.g.gain.setTargetAtTime(v, ac.currentTime, air === "hush" ? 0.25 : 0.9);
+    });
+  }
+  function layers(n) {
+    held = n;
+    mix();
+  }
+  function mood(to) {
+    air = to;
+    hum(here);
+    mix();
   }
   var rest = (hidden) => {
     if (ac) void (hidden ? ac.suspend() : on ? ac.resume() : void 0);
@@ -1379,191 +1709,139 @@
     o.stop(t + len + 0.05);
   }
   var run = (ix, gap, len, vol = 0.055) => ix.forEach((i, k) => note(SCALE[i], k * gap, len, vol));
+  var LIGHTS = [2, 5, 7, 8];
   var blip = {
     tap: () => note(SCALE[4], 0, 0.18, 0.02),
     step: (n) => note(SCALE[n % 5] / 2, 0, 0.09, 0.012),
     hop: (n) => note(SCALE[(n + 3) % 9], 0, 0.3, 0.035),
-    place: () => run([0, 2, 5], 0.09, 1.4),
+    // Every light has its own note, so four of them make the chord.
+    place: (n = 1) => run([LIGHTS[(n - 1) % 4] - 2, LIGHTS[(n - 1) % 4]].map((i) => Math.max(0, i)), 0.09, 1.6),
     take: () => run([5, 2, 0], 0.07, 0.7, 0.045),
-    caught: () => run([2, 5, 7, 8], 0.1, 1.2),
+    caught: (n = 1) => run(LIGHTS.slice(0, Math.max(1, n)), 0.1, 1.5),
+    bump: () => {
+      note(98, 0, 0.16, 0.05);
+      note(147, 0.03, 0.1, 0.02);
+    },
     talk: (who) => note(who === "orrel" ? 110 : who === "tansy" ? 554.4 : 293.7, 0, 0.14, 0.03),
-    carving: () => run([4, 3], 0.14, 1),
+    carving: (n = 1) => run([4, 3, ...LIGHTS.slice(0, Math.max(0, n - 2))], 0.14, 1),
     no: () => note(165, 0, 0.22, 0.03),
     great: () => run([0, 2, 3, 5, 7, 8], 0.14, 2.2)
   };
 
   // src/story.ts
-  var NAMES = { orrel: "Orrel", mirren: "Mirren", tansy: "Tansy", carving: "A carving", "": "" };
-  var say = (who, ...t) => t.map((text) => ({ who, text }));
+  var IN = { clearing: "in the clearing", mill: "at the mill", underroot: "in Underroot" };
   function lightsOut(s2) {
     const out2 = [];
     for (const id of PLACE_ORDER) for (const c of PLACES[id].cups) if (s2.lit.includes(c.id) && !c.gift && c.id !== "Z") out2.push(`the ${c.name} ${id === s2.place ? "here" : IN[id]}`);
     if (!out2.length) return "";
     return `You left ${out2.length === 1 ? "one" : "lights"} in ${out2.length > 1 ? `${out2.slice(0, -1).join(", ")} and ${out2[out2.length - 1]}` : out2[0]}.`;
   }
-  var IN = { clearing: "in the clearing", mill: "at the mill", underroot: "in Underroot" };
   function carvingsLeft(s2) {
     const out2 = PLACE_ORDER.map((id) => [PLACES[id].carvings.filter((c) => !s2.carvings.includes(c.id)).length, IN[id]]).filter(([n]) => n > 0);
     return `Still to find: ${out2.map(([n, where]) => `${n === 1 ? "one" : "two"} ${where}`).join(", ")}.`;
   }
   function goal(s2, been) {
     const f = s2.flags;
-    if (!f.shy) return { now: "Find a light for your empty lantern", hint: "The light by the pond is shy. It backs away when you walk at it, and gets curious when you stand still." };
-    if (!f.bait && !s2.lit.includes("A")) return { now: "Find out what the stone by the brook is for", hint: "The stone has a hollow the size of a light. Tap it to put yours in." };
-    if (!f.bait) return { now: "Another light has come to look", hint: "It settled beside the lit stone. Tap it." };
-    if (!f.orrel) return { now: "Cross the brook and wake the old stone", hint: "One light stays behind and holds the bridge. Carry the other to the biggest stone in the clearing." };
+    if (!f.shy) return { now: "The light by the pond is shy.", hint: "Walk close, then stand still and wait." };
+    if (!f.bait && !s2.lit.includes("A")) return { now: "The stone by the brook is hollow.", hint: "Tap the stone to put your light in it." };
+    if (!f.bait) return { now: "Somebody came to look.", hint: "Tap the light beside the stone." };
+    if (!f.orrel) return { now: "The biggest stone is asleep.", hint: "Leave one light by the brook. Bring the other to the big stone." };
     if (!f.weir) {
-      if (!been.includes("mill")) return { now: "Take the path to the mill", hint: "The brambles east of Orrel have opened." };
-      return { now: "Reach the light in the middle of the mill race", hint: "The sluice stone dries the ford but floods the weir. It can be reached from both banks, so you can take your light back on the other side." };
+      if (!been.includes("mill")) return { now: "The brambles have opened.", hint: "Take the path east of the big stone." };
+      return { now: "The stone in the river moves the water.", hint: "Lit, you can cross below it. Dark, you can cross above it. You can reach it from both sides." };
     }
     if (!f.copy) {
-      if (!been.includes("underroot")) return { now: "Find the way down to Underroot", hint: "Moths cover the lane south of the mill. They sit by the nearest lit stone they can see, and there is one on each bank." };
+      if (!been.includes("underroot")) return { now: "Moths love a lit stone.", hint: "Light the stone on the far bank. Then go down the lane they left." };
       if (s2.place === "underroot" && s2.lantern === 0 && closest(walkFrom(s2), HALL.enter).off > 1.01) {
-        return { now: "Fetch a light to carry through the dark", hint: `Any stone gives back the light you put in it. ${lightsOut(s2)}` };
+        return { now: "Too dark. Fetch a light.", hint: `A stone gives back what you put in. ${lightsOut(s2)}` };
       }
-      return { now: "Find the light that does what you do", hint: s2.lantern > 0 ? "The snail in the doorway lets nobody by with a light. Leave yours in a stone." : "It steps left when you step right. It never lets you touch it, but it doesn\u2019t look where it is going. Get it to walk into a pillar, then go to it while it sees stars." };
+      if (s2.lantern > 0) return { now: "The snail won\u2019t move for a light.", hint: "Leave your light in a stone, then walk past the snail." };
+      return { now: "It does what you do. There are two rings.", hint: "Its ring is not straight across from yours. Let the pillar hold it back while you walk on, then go to your ring." };
     }
-    if (!f.barefoot) return { now: "Tell Tansy you have the copycat", hint: "She is by the big root, on the west side of Underroot." };
-    if (!f.wheel && !f.root) return { now: "Give one light away: to the mill wheel, or to Tansy\u2019s root", hint: s2.lantern < 1 && s2.lit.length ? `Your lantern is empty, and either of them needs a light. ${lightsOut(s2)}` : `You only get to do one of them. The hollow tree, the way out at the far left of Underroot, is one hop from the clearing.${s2.lit.length ? ` ${lightsOut(s2)}` : ""}` };
+    if (!f.barefoot) return { now: "Go and tell Tansy.", hint: "Tansy sits by the big root, west in Underroot." };
+    if (!f.wheel && !f.root) return { now: "Only one can have a light: the wheel, or the root.", hint: s2.lantern < 1 && s2.lit.length ? `Your lantern is empty. ${lightsOut(s2)}` : "Mirren\u2019s wheel is at the mill. Tansy\u2019s root is in Underroot. You can only wake one." };
     if (!f.seen) {
-      if (s2.lantern < 3 && s2.lit.length > 1) return { now: "Reach the stone on the ledge above the clearing", hint: `The way up takes three lights, and you carry ${["none", "one", "two"][s2.lantern]}. ${lightsOut(s2)}` };
-      return {
-        now: "Reach the stone on the ledge above the clearing",
-        hint: f.wheel ? "The wheel runs again and the pond has dropped. One flat stone is showing below the cliff." : "The root has grown up into the pond, below the cliff. Three lights carry you across three tiles of water."
-      };
+      if (s2.lantern < 3 && s2.lit.length > 1) return { now: "The ledge above the clearing. Bring three lights.", hint: `You carry ${["none", "one", "two"][s2.lantern]}. ${lightsOut(s2)}` };
+      return { now: "There is a stone on the ledge, above the clearing.", hint: f.wheel ? "A flat stone shows in the pond now, below the cliff. Hop from there." : "The root has grown into the pond, below the cliff. Hop from there." };
     }
-    if (!f.ladder) return { now: "Let the rope ladder down", hint: "It is rolled up at the east end of the ledge." };
-    if (s2.carvings.length < 6) return { now: `Carvings found: ${s2.carvings.length} of 6`, hint: `${carvingsLeft(s2)} Islands and corners you could not reach before are worth another look.` };
-    return { now: "All six carvings found", hint: "The way on is still being written." };
+    if (!f.ladder) return { now: "The ledge has a rope ladder.", hint: "It is rolled up at the east end of the ledge." };
+    if (s2.carvings.length < 6) return { now: `Carvings: ${s2.carvings.length} of 6. Stand still, and see where the moths go.`, hint: carvingsLeft(s2) };
+    return { now: "You found them all.", hint: "The way on is still being written." };
   }
   function talk(who, s2, met) {
     const f = s2.flags;
     if (who === "orrel") {
-      if (!f.orrel) {
-        return say("", s2.lantern > 0 ? "A very old stone, fast asleep." : "A very old stone, fast asleep. There is a hollow in its brow, just the size of a light.");
-      }
-      if (f.seen) return say("orrel", "You saw someone out there. With a full lantern.", "I won\u2019t say who. I\u2019ll say I\u2019m glad you met them from a distance.", "Go gently, Lantern. I\u2019d like one more evening. I always would.");
-      if (f.wheel) return say("orrel", "I can hear the wheel. I\u2019d forgotten that it squeaks.", "Bread in the air, and still no morning. Well. Mirren never did wait for permission.", "There\u2019s a stone on the ledge above me. We haven\u2019t spoken for a hundred years. Wake it, would you? Don\u2019t say it was my idea.");
-      if (f.root) return say("orrel", "They\u2019ve gone quiet below. Properly quiet.", "So that is what sleeping sounds like. I had been picturing something worse.", "There\u2019s a stone on the ledge above me. We haven\u2019t spoken for a hundred years. Wake it, would you? Don\u2019t say it was my idea.");
-      if (f.barefoot) return say("orrel", "Where are your shoes?", "Hm. The last one went barefoot too, by the end.");
-      if (s2.lit.includes("A") && s2.lantern < 2) return say("orrel", "The brambles east of me have let go. They only held on because I asked them to.", "Mind the moss, it\u2019s older than manners.");
-      return say("orrel", "I\u2019m not sleeping. I\u2019m resting loudly.", "Bring them home, if you must. Slowly.");
+      if (!f.orrel) return [];
+      if (f.seen) return ["You saw them too."];
+      if (f.wheel) return ["It squeaks. Good."];
+      if (f.root) return ["So that is quiet."];
+      if (f.barefoot) return ["No shoes. Good."];
+      return ["Mm. Slowly."];
     }
     if (who === "mirren") {
-      if (f.wheel) return say("mirren", "Listen to that! Round and round, like it never sulked.", met ? "Your bun. It\u2019s a hundred years late, so it had time to rise." : "You\u2019ll have a bun. Everybody will have a bun.", "The pond up your way will be dropping, now the water has somewhere to go.");
-      if (f.root) return say("mirren", "You gave it to the little ones. I heard them stop.", "No, no. I\u2019d have done it too, if I were nicer. Bread can wait. Bread is good at it.");
-      if (f.barefoot) return say("mirren", "Barefoot! In my mill!", "Put a light in my wheel and it will turn, night or no night. You won\u2019t get it back. I would like to be honest about that.");
-      if (f.weir) return say("mirren", "You got the one on the weir. I\u2019ve been looking at that for years. My legs are long, but my nerve is short.", "More of them below, in Underroot. The lane goes down behind the mill, if the moths will have you.");
-      if (met) return say("mirren", "The stone in the race works the sluice. Lit, the ford runs dry and the weir floods. Unlit, the other way about.", "I\u2019ve been about to open for a hundred years.");
-      return say("mirren", "Closed! No night, no morning. No morning, no bread.", "The sun stopped halfway down and my wheel stopped with it. I\u2019ve been about to open for a hundred years.", "If it\u2019s lights you want, there is one out on the weir. The stone in the race works the sluice.");
+      if (f.wheel) return met ? ["Here. Still warm."] : ["Listen to it!"];
+      if (f.root) return ["Bread can wait."];
+      if (f.barefoot) return ["My wheel is cold."];
+      if (f.weir) return ["There are more below."];
+      return ["No morning, no bread."];
     }
-    if (f.root) return say("tansy", "Shh.", "They\u2019re asleep. Really asleep. Pip is snoring and it\u2019s the best thing I ever heard.", "You can go up through the hollow tree. The root has grown all the way into your pond, I think it wanted to see out.");
-    if (f.wheel) return say("tansy", "I heard the wheel start.", "It\u2019s all right. It goes round and round, and it\u2019s a bit like a song. Pip is nearly asleep. Pip is always nearly asleep.");
-    if (f.barefoot) return say("tansy", "The root wants a light and it keeps it. So does Mirren\u2019s wheel.", "You\u2019ve got one to spare. Not two. I counted.");
-    if (f.copy) {
-      return say(
-        "tansy",
-        "You caught it! It never lets me. It did everything I did, but smug.",
-        "You should take your shoes off. No, really. That\u2019s how the one in the carving did it. The moss can\u2019t feel you through shoes.",
-        "Now it grows under you, one step for every light you carry. If you leave them all in stones, you\u2019ll just get wet feet.",
-        "And if you have a light to spare... the big root here used to be our night-light. It would keep it, though. For always. Mirren\u2019s wheel is the same."
-      );
-    }
-    if (met) return say("tansy", "It\u2019s in the hall below. When you go left it goes right. When you go up it goes up.", "I got it to bump into a pillar once. It saw stars, and it stood still for ages. But I was laughing too much to catch it.");
-    return say(
-      "tansy",
-      "Shh. They\u2019re almost asleep. They\u2019ve been almost asleep forever.",
-      "Are you the one from the carving? You\u2019re shorter.",
-      "There\u2019s a light in the hall below us that does everything I do, the wrong way round. If you catch it, come and tell me how."
-    );
+    if (f.root) return ["Shh\u2026"];
+    if (f.wheel) return ["Shh. It hums them to sleep."];
+    if (f.barefoot) return ["They miss their night-light."];
+    if (f.copy) return ["Shoes off. The moss likes it.", "They miss their night-light."];
+    return met ? ["It does what I do!"] : ["Shh. They can\u2019t sleep."];
   }
-  var ORREL_WAKES = say(
-    "orrel",
-    "Mm. Is it morning?",
-    "No. No, it wouldn\u2019t be. We saw to that.",
-    "Oh. You\u2019re bringing them back. Was that wise?",
-    "Keep it, dear, I only wanted a look at you. There are more at the mill. I\u2019ll have a word with the brambles."
-  );
+  var ORREL_WAKES = ["Is it morning?", "No? Then keep it, little one."];
   var GIFT = {
-    wheel: {
-      ask: "The hub has a hollow the size of a light. If you give it one, the wheel turns again, and the light stays here for good. You need the other three to cross the wide water, so Tansy\u2019s root would go without.",
-      yes: "Give it to the wheel",
-      no: "Not yet",
-      done: [
-        { who: "", text: "The wheel shudders, thinks it over, and turns. Somewhere behind the wall an oven sighs." },
-        { who: "mirren", text: "Oh. Oh, I\u2019ll have to find my apron. I\u2019m wearing my apron. I\u2019ll have to find some flour!" }
-      ]
-    },
-    root: {
-      ask: "The root is cold, with a hollow in it the size of a light. If you give it one, it glows again, and the light stays here for good. You need the other three to cross the wide water, so Mirren\u2019s wheel would go without.",
-      yes: "Give it to the root",
-      no: "Not yet",
-      done: [
-        { who: "", text: "The glow goes down into the root, and along it, and round every small door. One by one, the voices behind them stop." },
-        { who: "tansy", text: "...Pip? Pip!" },
-        { who: "tansy", text: "They\u2019re asleep. You did it. Now go away, please. Quietly. Thank you. Go away." }
-      ]
-    }
+    ask: "Only one of them can have a light. This one?",
+    yes: "Give",
+    no: "Not yet",
+    wheel: { who: "mirren", text: "Oh!" },
+    root: { who: "tansy", text: "Goodnight." }
   };
-  var HOME = {
-    away: "The lights you had left in stones saw it from where they were, and have come home to the lantern. You carry three.",
-    moths: " Over at the mill, the moths have nothing left to look at. They will be back across the lane.",
-    here: "The other three lean out of the lantern to look. Then they settle down again, closer together."
-  };
-  var AGAIN = {
-    "Where are your shoes?": say("orrel", "Still no shoes.", "The moss doesn\u2019t mind. It would have said.")
-  };
-  var ENOUGH = "It would take another light, and keep it. With fewer than three you could never cross the wide water. You leave it be.";
-  var NOT_YET = "It has a hollow the size of a light, but something tells you it wouldn\u2019t give it back. Better to ask somebody first.";
-  var EMPTY = "A hollow the size of a light. Your lantern is empty.";
-  var LIGHTS = {
-    shy: "It climbs into the lantern as if it had been its own idea. You carry one light.",
-    bait: "It only wanted company.",
-    weir: "It smells of river. It holds on tight.",
-    copy: "It holds up a lantern of its own, sees yours, and gives in."
-  };
+  var FIRST = "Tap where you want to go.";
   var CARVINGS = [
-    "A hooded figure with a lantern. They are not putting a light into the stone. They are taking it out.",
-    "Somebody in a hood, tucking a light in behind a weir, the way you would hide a present.",
-    "A ring of people round one big stone, holding on to each other. Everyone is awake. Nobody looks tired yet.",
-    "Somebody in a hood sits by a small bed. The lantern is shut, so as not to wake anyone. It didn\u2019t help.",
-    "The sun, halfway down, with a rope round it. A great many hands are on the rope.",
-    "Two hooded figures, facing each other. One lantern is full and one is empty. Someone has worn the empty one smooth, by touching it."
+    "A hooded figure with a lantern, taking a light out of a stone.",
+    "Somebody in a hood, tucking a light in behind a weir.",
+    "A ring of people round one big stone, holding on to each other.",
+    "Somebody in a hood sits by a small bed. The lantern is shut.",
+    "The sun, halfway down, with a rope round it and many hands on the rope.",
+    "Two hooded figures, facing each other. One lantern is full and one is empty."
   ];
   var VALLEY = [
-    { who: "", text: "From up here you can see over the trees. The stones go on and on, all of them dark." },
-    { who: "", text: "No. Not all of them. Far off, one is lit, and somebody is standing by it. A hood. A lantern." },
-    { who: "", text: "They reach in and take the light out. Their lantern is very bright. It must be nearly full." },
-    { who: "", text: "Then they look up, straight at you, and lift a hand." }
+    "From the ledge you can see over the trees. All the stones out there are dark.",
+    "All but one. Somebody in a hood stands beside it, with a lantern.",
+    "They take the light out of the stone.",
+    "Then they look up at you, and lift a hand. You wave back."
   ];
-  var mothLine = (s2) => s2.place === "mill" && s2.at[1] > 27 ? REMARKS.mothsBehind : mothsAt(s2) && s2.lit.some((k) => k === "E" || k === "F") ? "They have settled in the glow, wing to wing. They always choose the lit stone nearest the lane." : "Moths, hundreds of them, asleep across the lane. A few lean towards your lantern, but it won\u2019t hold still for them.";
-  var REMARKS = {
-    after: "Your light climbs back into the lantern. The stone stays awake. At the east end of the ledge there is a rope ladder, rolled up.",
-    afterAgain: "Your light climbs back into the lantern.",
-    taken: "It took its light back out of the stone, and the moss went with it.",
-    takenEmpty: "It took its light back out of the stone, and the moss went with it. Yours is empty, and it is too dark in there to follow.",
-    mothsBehind: "With no stone lit at the mill, the moths have settled across the lane again. The other way out is the hollow tree, on the far left of Underroot.",
-    snail: "A snail the size of a door, in the door. It draws in its eyes at your lantern. It isn\u2019t moving for anything that bright.",
-    dark: "It is too dark to walk there with an empty lantern.",
-    ladder: "A rope ladder, rolled up at the top. Of course it is.",
-    ladderDown: "You kick it over the edge. It unrolls all the way down, with a very satisfying clatter.",
-    brambles: "Brambles, wound so tight that they must be doing it on purpose.",
+  var TOLD = {
+    asleep: "A very old stone, fast asleep, with a hollow in its brow.",
+    empty: "It has a hollow for a light. Your lantern is empty.",
+    dark: "It is too dark there with an empty lantern.",
+    snail: "The snail in the doorway does not move for anyone who carries a light.",
+    moths: "Moths fill the lane. They like lit stones better.",
+    mothsGone: "The moths have flown to the lit stone.",
     water: "Too wide to step over.",
-    bump: "It walked straight into a pillar! It is seeing stars. Quick, before it has its wits back.",
-    slip: "You almost had it. It ducks under your arm and is off to the other end of the hall.",
-    slipAgain: "Gone again, and quite pleased with itself. It would have to walk into something first.",
-    turned: "You went one way, so it went the other. It never looks where it is going, though.",
-    back: "That is the way you came in. You aren\u2019t done here yet.",
-    mothsLane: "The moths lift, all at once, and settle by the lane stone. That puts them right in the gap.",
-    mothsFar: "The moths lift, all at once, and pour across the water to the lit stone. The lane is clear.",
-    mothsBack: "With no lit stone to look at, the moths drift back to the lane.",
-    over: "It hovers over the water, watching you. It looks as if it would like company.",
-    weir: "It has settled out on the weir."
+    keeps: "It does not take a light now.",
+    either: "A picture: one light, between the mill wheel and the lamp-root. Whichever you give it to will keep it.",
+    gaveWheel: "You gave your light to the mill wheel.",
+    gaveRoot: "You gave your light to the lamp-root.",
+    all: "You have found all six. Six small lights circle your lantern.",
+    over: "It hovers over the water.",
+    bump: "It walked into the pillar and stayed behind.",
+    ring: "You stand on your ring.",
+    rings: "You both stand on a ring. Its light comes over to you.",
+    taken: "Someone like you takes a light out of the stone, and runs.",
+    barefoot: "Your shoes are off. Moss grows under your feet: you can cross gaps as wide as the lights you carry.",
+    wheel: "The wheel turns, and the windows of the mill light up. Its hum goes down through the roots, and behind the small doors they fall asleep.",
+    root: "The root glows, and behind the small doors they fall asleep.",
+    ladder: "A rope ladder, rolled up at the top.",
+    ladderDown: "The rope ladder is down.",
+    brambles: "Brambles block the path.",
+    open: "The brambles open."
   };
-  var wide = (need, have) => {
-    const n = ["no lights", "one light", "two lights", "three lights", "four lights", "five lights", "six lights"];
-    return `That gap takes ${n[need]}. You carry ${n[have]}.`;
-  };
+  var carry = (n) => `You carry ${["no lights", "one light", "two lights", "three lights", "four lights"][n]}.`;
+  var wide = (need, have) => `That gap takes ${need} lights. You carry ${have}.`;
 
   // src/main.ts
   var $ = (id) => document.getElementById(id);
@@ -1612,12 +1890,18 @@
     const w = p.rows[0].length * T;
     const h = p.rows.length * T;
     const fit = (at, view, size, a, b) => size + a + b <= view ? (size - view) / 2 : Math.max(-a, Math.min(size + b - view, at - view / 2));
-    const [ex, ey] = scene ? SCENE.eye : [me.x, me.y];
+    const [ex, ey] = scene ? SCENE.eye : look2 ? look2.at : hallOn() && inHall(s.at) ? HALL_EYE : [me.x, me.y];
     const tx = fit(ex * T + 8, VW, w, 0, 0);
     let ty = fit(ey * T + 4, VH, h, Math.ceil(104 / scale), Math.ceil(68 / scale));
     if (cover) ty = Math.max(ty, me.y * T + 26 - cover / scale);
     cam.x += (tx - cam.x) * k;
     cam.y += (ty - cam.y) * k;
+  }
+  var HALL_EYE = [9.5, 23];
+  var hallOn = () => s.place === "underroot" && !s.flags.copy;
+  var look2 = null;
+  function glance(at, left = 1.7) {
+    look2 = { at, left };
   }
   var me = {
     x: s.at[0],
@@ -1629,13 +1913,25 @@
     step: null,
     t: 0,
     len: 1,
-    path: []
+    path: [],
+    first: true,
+    last: true
   };
   var still = 0;
   var want = null;
   var pads = [];
   var ripples = [];
   var bursts = [];
+  var flies = [];
+  var bits = [];
+  var thought = null;
+  var late = {};
+  var givenAt = -99;
+  var bumped = -9;
+  var gone = null;
+  var sway = 0;
+  var swayV = 0;
+  var looked = 0;
   var time = 0;
   var turn = 0;
   var quiet = 0;
@@ -1660,37 +1956,50 @@
     const w = walkFrom(s);
     if (t.kind === "cup" || t.kind === "person") {
       let best = null;
+      let cheap = Infinity;
       for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
         const a = [t.at[0] + dx, t.at[1] + dy];
-        if (w.cost.has(key(a)) && (!best || w.cost.get(key(a)) < w.cost.get(key(best)))) best = a;
+        const c = (w.cost.get(key(a)) ?? Infinity) + (dy < 0 ? 2.5 : 0);
+        if (c < cheap) {
+          best = a;
+          cheap = c;
+        }
       }
       me.path = pathTo(w, best ?? closest(w, t.at).at);
     } else me.path = pathTo(w, closest(w, t.at).at);
     if (!me.path.length && !me.step) arrive();
   }
   function beginStep() {
-    const next = me.path.shift();
-    if (!next) return;
-    const kind = tile(s, next.at[0], next.at[1]);
+    const next2 = me.path.shift();
+    if (!next2) return;
+    const kind = tile(s, next2.at[0], next2.at[1]);
     if (kind !== "walk") {
       me.path = [];
       return;
     }
+    me.first = still > 0.05;
+    me.last = !me.path.length && !follow && !down.size;
     me.from = s.at;
-    me.step = next;
+    me.step = next2;
     me.t = 0;
-    const dx = next.at[0] - s.at[0];
-    const dy = next.at[1] - s.at[1];
-    me.len = next.over.length ? 0.24 + next.over.length * 0.13 : Math.hypot(dx, dy) / PACE;
+    const dx = next2.at[0] - s.at[0];
+    const dy = next2.at[1] - s.at[1];
+    me.len = next2.over.length ? 0.24 + next2.over.length * 0.13 : Math.hypot(dx, dy) / PACE * (me.first || me.last ? 1.25 : 1);
     me.face = Math.abs(dx) >= Math.abs(dy) && dx ? dx > 0 ? "right" : "left" : dy > 0 ? "down" : "up";
-    did = "step";
-    if (s.place === "underroot" && !s.flags.copy && inHall(next.at) && inHall(s.at)) ({ s, did } = copyStep(s, next.at));
-    s.at = next.at;
+    if (hallOn()) {
+      const c = copyStep(s, next2.at);
+      s = c.s;
+      if (c.bump) {
+        bumped = time + me.len * 0.6;
+        puff(s.copy, 5, "spark", 0.6);
+        blip.bump();
+        told(TOLD.bump);
+      }
+    }
+    s.at = next2.at;
     still = 0;
   }
   var steps2 = 0;
-  var did = "step";
-  var dodged = 0;
   function landed() {
     const st = me.step;
     me.step = null;
@@ -1699,36 +2008,14 @@
     if (st.over.length) blip.hop(st.over.length);
     else if (steps2 % 2) blip.step(steps2 >> 1);
     look();
-    if (s.place === "underroot" && !s.flags.copy) {
-      if (!inHall(s.at)) {
-        s.copy = HALL.light;
-        s.dizzy = 0;
-      }
-      if (did === "caught") {
-        got("copy");
-        return;
-      }
-      if (did === "bump") {
-        stop();
-        bursts.push({ x: s.copy[0], y: s.copy[1] - 0.6, t: 0 });
-        blip.no();
-        note2(REMARKS.bump);
-        return;
-      }
-      if (did === "slip") {
-        stop();
-        blip.no();
-        note2(dodged++ ? REMARKS.slipAgain : REMARKS.slip);
-        return;
-      }
-    }
+    if (s.flags.barefoot && !st.over.length && !calm.matches) puff([s.at[0], s.at[1] + 0.35], 2, "moss", 0.25);
+    if (!me.path.length && !follow && !down.size && meet()) return;
     if (s.place === "clearing" && s.at[1] === 33) {
       stop();
-      note2(REMARKS.back);
       return;
     }
     if (s.place === "mill" && !s.flags.weir && beside(s.at, WEIR)) {
-      got("weir");
+      got("weir", WEIR);
       return;
     }
     const way = PLACES[s.place].ways.find((v) => same(v.at, s.at));
@@ -1737,6 +2024,12 @@
       return;
     }
     if (!me.path.length && !follow) arrive();
+  }
+  function meet() {
+    if (!hallOn() || !ringsMet(s)) return false;
+    gone = { x: s.copy[0], y: s.copy[1], t: 0 };
+    got("copy", [s.copy[0], s.copy[1] - 0.5]);
+    return true;
   }
   function arrive() {
     const t = want;
@@ -1749,36 +2042,39 @@
       me.face = Math.abs(dx) > Math.abs(dy) ? dx > 0 ? "right" : "left" : dy > 0 ? "down" : "up";
     }
     if (t.kind === "moths") {
-      note2(mothLine(s));
+      think("moths", TOLD.moths);
       return;
     }
     if (t.kind === "snail") {
-      note2(REMARKS.snail);
+      think("snail", TOLD.snail);
       return;
     }
     if (t.kind === "brambles") {
-      note2(REMARKS.brambles);
+      told(TOLD.brambles);
+      blip.no();
+      puff([t.at[0], t.at[1]], 8, "spark", 0.6);
+      glance([11, 13]);
       return;
     }
     if (t.kind === "light") {
-      if (t.id === "bait" && !isLit(s, "A")) note2(REMARKS.over);
-      else if (t.id === "copy" && inHall(s.at)) note2(REMARKS.turned);
-      else if (t.id === "weir" && !near) note2(REMARKS.weir);
+      if (t.id === "bait" && !isLit(s, "A")) think("stone", TOLD.over);
+      else if (t.id === "weir" && !near) think("water", TOLD.water);
       return;
     }
     if (t.kind === "ladder") {
       if (s.at[1] > 3 || !near) {
-        note2(REMARKS.ladder);
+        think("later", TOLD.ladder);
         return;
       }
       s.flags.ladder = true;
-      note2(REMARKS.ladderDown);
+      told(TOLD.ladderDown);
       blip.place();
       changed([18, 3]);
+      glance([18, 5], 1.2);
       return;
     }
     if (!near) {
-      note2(why(t.at));
+      why(t.at);
       return;
     }
     if (t.kind === "cup") useStone(t.id);
@@ -1786,32 +2082,74 @@
     if (t.kind === "carving") readCarving(t.id);
   }
   function why(at) {
+    if (s.flags.barefoot && tile(s, at[0], at[1]) === "gap") {
+      const n = widthAt(s, at);
+      if (n && n <= 4) {
+        reach(at);
+        think("wide", wide(n, s.lantern), n, s.lantern);
+      } else think("water", TOLD.water);
+      return;
+    }
     const by = blockedBy(s, at);
-    if (by === "moths") return mothLine(s);
-    if (by === "snail") return REMARKS.snail;
-    if (by === "dark" || s.lantern === 0 && !lamplit(s, at[0], at[1])) return `${REMARKS.dark} ${lightsOut(s)}`;
+    if (by === "moths") {
+      think("moths", TOLD.moths);
+      return;
+    }
+    if (by === "snail") {
+      think("snail", TOLD.snail);
+      return;
+    }
+    if (by === "dark" || s.lantern === 0 && !lamplit(s, at[0], at[1])) {
+      think("empty", TOLD.dark);
+      return;
+    }
     if (s.flags.barefoot) {
       const need = strideFor(s, at);
-      if (need !== null && need > s.lantern) return wide(need, s.lantern);
+      if (need !== null && need > 4) {
+        think("later", TOLD.water);
+        return;
+      }
+      if (need !== null && need > s.lantern) {
+        reach(at);
+        think("wide", wide(need, s.lantern), need, s.lantern);
+        return;
+      }
     }
     const k = ground(s, at[0], at[1]);
-    return k === "~" || k === "water" || k === "_" || k === "hollow" || strideFor(s, at) !== null ? REMARKS.water : "";
+    if (k === "~" || k === "water" || k === "_" || k === "hollow" || strideFor(s, at) !== null) think("water", TOLD.water);
+  }
+  function showHop() {
+    for (const wait of [2200, 3100, 4e3]) setTimeout(() => {
+      if (s.place !== "underroot" || mode !== "play" || me.path.length || me.step) return;
+      if (wait === 2200) glance([HOP[0] + 1.5, HOP[1]], 2.8);
+      pads.push({ x: HOP[0], y: HOP[1], t: 0 });
+      puff([HOP[0], HOP[1] + 0.3], 8, "moss", 1.4);
+      blip.hop(1);
+    }, wait);
+  }
+  var HOP = [3, 14];
+  function reach(at) {
+    const dx = at[0] - s.at[0];
+    const dy = at[1] - s.at[1];
+    const way = Math.abs(dx) > Math.abs(dy) ? [[Math.sign(dx), 0], [0, Math.sign(dy)]] : [[0, Math.sign(dy)], [Math.sign(dx), 0]];
+    for (const [ax, ay] of way) {
+      if (!ax && !ay || tile(s, s.at[0] + ax, s.at[1] + ay) !== "gap") continue;
+      for (let i = 1; i <= s.lantern && tile(s, s.at[0] + ax * i, s.at[1] + ay * i) === "gap"; i++) pads.push({ x: s.at[0] + ax * i, y: s.at[1] + ay * i, t: -0.12 * i });
+      return;
+    }
   }
   function travel(to, land) {
     const veil = $("veil");
     veil.classList.add("is-on");
     stop();
-    const held = mode;
+    const held2 = mode;
     mode = "panel";
     setTimeout(() => {
       s.place = to;
       s.copy = HALL.light;
-      s.dizzy = 0;
       put(land);
-      if (!save.been.includes(to)) {
-        save.been.push(to);
-        quiet = 0;
-      }
+      quiet = 0;
+      if (!save.been.includes(to)) save.been.push(to);
       repaint();
       look();
       aim(1);
@@ -1820,8 +2158,9 @@
       hud();
       $("place").textContent = PLACES[to].name;
       veil.classList.remove("is-on");
-      mode = held;
-      if (!openScene() && to === "mill" && s.at[1] > 27 && blockedBy(s, [7, 25]) === "moths") note2(REMARKS.mothsBehind);
+      mode = held2;
+      told(PLACES[to].name);
+      openScene();
     }, calm.matches ? 0 : 260);
   }
   function put(at) {
@@ -1831,6 +2170,13 @@
     me.step = null;
     me.path = [];
     still = 0;
+    look2 = null;
+    thought = null;
+    flies = [];
+    bits = [];
+    gone = null;
+    looked = 0;
+    silence();
     const m = mothsAt(s);
     if (m) [swarm.x, swarm.y] = m;
     [slug.x, slug.y] = snailHome();
@@ -1839,119 +2185,271 @@
     else [bait.x, bait.y] = OVER_BROOK;
   }
   var snailHome = () => s.lantern > 0 ? SNAIL : [11.4, 12.6];
-  function changed(from) {
+  function changed(from, wait = 0) {
     quiet = 0;
     save.state = s;
     repaint(from);
+    if (before) before.r = -260 * wait;
     keep();
     hud();
   }
   function keep() {
+    if (away) return;
     save.state = s;
     store(save);
   }
-  function got(id) {
+  function fly(a, b, home, then, len = 0.42, wait = 0) {
+    if (calm.matches) {
+      then?.();
+      return;
+    }
+    flies.push({ a, b, t: -wait / len, len, high: 1 + Math.hypot(a[0] - b[0], a[1] - b[1]) * 0.22, home, then });
+  }
+  function puff(at, n, kind, wide2 = 1) {
+    if (calm.matches) return;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.283;
+      const v = kind === "spark" ? 0.8 + Math.random() * 1.6 : 0.1;
+      bits.push({ x: at[0] + Math.cos(a) * 0.2 * wide2, y: at[1] + Math.sin(a) * 0.15 * wide2, vx: Math.cos(a) * v * wide2, vy: Math.sin(a) * v * 0.7 * wide2 - (kind === "spark" ? 0.5 : 0), t: 0, life: kind === "moss" ? 1.6 : 0.7 + Math.random() * 0.5, kind });
+    }
+  }
+  function bloom(at) {
+    bursts.push({ x: at[0], y: at[1], t: 0 });
+    puff(at, 14, "spark");
+  }
+  function got(id, from) {
     s = catchLight(s, id);
     me.path = [];
     want = null;
     follow = null;
-    bursts.push({ x: me.x, y: me.y - 0.5, t: 0 });
-    blip.caught();
     changed();
-    note2(id === "shy" || s.lantern === 1 ? LIGHTS[id] : `${LIGHTS[id]} You carry ${["no", "one", "two", "three", "four"][s.lantern]}.`);
+    told(carry(s.lantern));
+    if (id === "copy") {
+      blip.great();
+      told(`${TOLD.rings} ${carry(s.lantern)}`);
+      bursts.push({ x: from[0], y: from[1], t: 0 });
+    }
+    fly(from, [me.x, me.y - 0.4], true, () => {
+      bloom([me.x, me.y - 0.5]);
+      blip.caught(s.lantern);
+    }, id === "copy" ? 1.1 : 0.4);
   }
   var usedAt = -1;
   function useStone(id) {
     const c = findCup(id);
     if (c.gift) {
-      if (isLit(s, id)) return;
-      if (s.flags.wheel || s.flags.root) {
-        note2(ENOUGH);
+      if (isLit(s, id)) {
+        bloom([c.at[0], c.at[1] - 0.7]);
+        blip.caught(1);
+        return;
+      }
+      if (s.flags.wheel) {
+        think("wheel", TOLD.gaveWheel);
+        return;
+      }
+      if (s.flags.root) {
+        think("root", TOLD.gaveRoot);
         return;
       }
       if (!canGive(s)) {
-        note2(NOT_YET);
+        think("later", TOLD.keeps);
         return;
       }
       if (!s.lantern) {
-        note2(EMPTY);
+        think("empty", TOLD.empty);
+        blip.no();
         return;
       }
-      const q = GIFT[c.gift];
-      const away = s.lit.length > 0;
-      const moths2 = c.gift === "root" && (isLit(s, "E") || isLit(s, "F"));
-      ask(q.ask, q.yes, q.no, () => {
-        s = useCup(s, id);
-        bursts.push({ x: c.at[0], y: c.at[1], t: 0 });
-        blip.great();
-        changed(c.at);
-        speak([...q.done, { who: "", text: away ? HOME.away + (moths2 ? HOME.moths : "") : HOME.here }]);
-      });
+      ask(c.gift, () => give(id));
       return;
     }
     if (time - usedAt < 0.4) return;
     usedAt = time;
     const lit = isLit(s, id);
-    const next = useCup(s, id);
+    const next2 = useCup(s, id);
     const swarmed = mothsAt(s);
-    if (!next) {
+    if (!next2) {
       if (!lit) {
-        note2(EMPTY);
+        think("empty", TOLD.empty);
         blip.no();
       }
       return;
     }
-    s = next;
-    bursts.push({ x: c.at[0], y: c.at[1] - 0.4, t: 0 });
-    if (lit) blip.take();
-    else blip.place();
-    changed(c.at);
+    s = next2;
+    const bowl = [c.at[0], c.at[1] - 0.5];
+    const hand = [me.x, me.y - 0.3];
+    if (lit) {
+      blip.take();
+      puff(bowl, 5, "spark", 0.6);
+      fly(bowl, hand, true, void 0, 0.32);
+    } else {
+      late[id] = calm.matches ? 0 : time + 0.42;
+      fly(hand, bowl, false, () => {
+        bloom(bowl);
+        blip.place(s.lit.length);
+      });
+      if (calm.matches) {
+        bloom(bowl);
+        blip.place(s.lit.length);
+      }
+    }
+    changed(c.at, lit ? 0 : 0.42);
+    told(carry(s.lantern));
     if (s.place === "mill") {
       const to = mothsAt(s);
-      if (to && swarmed && !same(to, swarmed)) note2(isLit(s, "E") ? REMARKS.mothsLane : isLit(s, "F") ? REMARKS.mothsFar : REMARKS.mothsBack);
+      if (to && swarmed && !same(to, swarmed)) {
+        glance([(to[0] + swarmed[0]) / 2, to[1]], 2.2);
+        told(TOLD.mothsGone);
+      }
     }
     if (id === "Z") {
-      setTimeout(openValley, calm.matches ? 0 : 1100);
+      setTimeout(openValley, calm.matches ? 0 : 1700);
       mode = "panel";
     }
   }
-  var heard = /* @__PURE__ */ new Set();
-  function chat(id) {
-    if (id === "orrel" && !s.flags.orrel && s.lantern > 0) {
-      s = useCup(s, "O");
-      bursts.push({ x: 11, y: 13, t: 0 });
+  function give(id) {
+    const c = findCup(id);
+    const gift = GIFT[c.gift];
+    const away2 = s.lit.length;
+    const at = c.gift === "wheel" ? [9.3, 8] : [c.at[0], c.at[1] - 0.7];
+    s = useCup(s, id);
+    me.face = at[1] < me.y ? "up" : at[0] < me.x ? "left" : "right";
+    late[id] = calm.matches ? 0 : time + 1.1;
+    givenAt = calm.matches ? -99 : time + 1.1;
+    const landed2 = () => {
+      bloom(at);
       blip.great();
-      changed([20, 15]);
-      speak(ORREL_WAKES);
+    };
+    fly([me.x, me.y - 0.3], at, false, landed2, 1.1);
+    if (calm.matches) landed2();
+    changed(c.at, 1.1);
+    glance([(at[0] + me.x) / 2 - (c.gift === "wheel" ? 1.5 : -1), at[1] - 1], 4.2);
+    for (let i = 0; i < away2; i++) fly([me.x + (i % 2 ? 9 : -8), me.y - 7 - i], [me.x, me.y - 0.4], true, () => {
+      puff([me.x, me.y - 0.4], 6, "spark");
+      blip.caught(i + 1);
+    }, 1.3, 2.6 + i * 0.5);
+    told(`${TOLD[c.gift]} ${carry(s.lantern)}`);
+    const where = s.place;
+    setTimeout(() => {
+      if (s.place === where) say(gift.who, [gift.text]);
+    }, calm.matches ? 0 : 2300);
+    setTimeout(() => {
+      if (s.place === where) lakeAnswers(c.gift);
+    }, calm.matches ? 2600 : 5600);
+  }
+  var away = false;
+  function lakeAnswers(gift) {
+    if (mode !== "play" || me.step || me.path.length) {
+      setTimeout(() => {
+        if (s.place !== "clearing") lakeAnswers(gift);
+      }, 600);
       return;
     }
-    let lines2 = talk(id, s, save.met.includes(id));
-    const first = lines2[0].text;
-    if (heard.has(first) && AGAIN[first]) lines2 = AGAIN[first];
-    heard.add(first);
-    if (id !== "orrel" || s.flags.orrel) {
-      if (!save.met.includes(id)) save.met.push(id);
-    }
-    speak(lines2, () => {
-      if (id === "tansy" && s.flags.copy && !s.flags.barefoot) {
-        s.flags.barefoot = true;
-        bursts.push({ x: me.x, y: me.y, t: 0 });
-        blip.great();
-        changed();
-        note2("You take your shoes off. The moss is warm. Now you can cross gaps as wide as the lights you carry.");
-      } else keep();
+    const real = s;
+    const stood = [me.x, me.y];
+    const veil = $("veil");
+    const cut = calm.matches ? 0 : 260;
+    const after = (ms, then) => {
+      setTimeout(then, ms);
+    };
+    mode = "panel";
+    stop();
+    veil.classList.add("is-on");
+    after(cut, () => {
+      away = true;
+      silence();
+      thought = null;
+      flies = [];
+      s = { ...real, place: "clearing", flags: { ...real.flags, [gift]: false } };
+      [me.x, me.y] = [-60, -60];
+      look2 = { at: LAKE, left: 99 };
+      $("place").textContent = PLACES.clearing.name;
+      repaint();
+      aim(1);
+      veil.classList.remove("is-on");
+    });
+    after(cut + 900, () => {
+      s = { ...s, flags: real.flags };
+      repaint(LAKE_FROM[gift]);
+      puff(LAKE_FROM[gift], 16, "moss", 5);
+      blip.great();
+    });
+    after(cut + 3300, () => veil.classList.add("is-on"));
+    after(cut * 2 + 3300, () => {
+      s = real;
+      away = false;
+      $("place").textContent = PLACES[s.place].name;
+      put(s.at);
+      [me.x, me.y] = stood;
+      repaint();
+      aim(1);
+      veil.classList.remove("is-on");
+      mode = "play";
     });
   }
+  var LAKE = [7, 7];
+  var LAKE_FROM = { wheel: [7, 7], root: [4, 9.5] };
+  function chat(id) {
+    if (id === "orrel" && !s.flags.orrel) {
+      if (!s.lantern) {
+        think("empty", TOLD.asleep);
+        blip.no();
+        return;
+      }
+      s = useCup(s, "O");
+      late["O"] = calm.matches ? 0 : time + 0.5;
+      const brow = [11, 12.4];
+      fly([me.x, me.y - 0.3], brow, true, () => {
+        bloom(brow);
+        blip.great();
+        fly(brow, [me.x, me.y - 0.4], true, () => blip.caught(1), 0.6, 1.4);
+      }, 0.5);
+      if (calm.matches) {
+        bloom(brow);
+        blip.great();
+      }
+      changed();
+      say(id, ORREL_WAKES, 0.9);
+      setTimeout(() => {
+        if (s.place === "clearing") {
+          glance([19, 15], 2);
+          told(TOLD.open);
+          repaint([20, 15]);
+          blip.place(2);
+        }
+      }, calm.matches ? 0 : 5200);
+      return;
+    }
+    const lines = talk(id, s, save.met.includes(id));
+    if (!save.met.includes(id)) save.met.push(id);
+    if (id === "tansy" && s.flags.copy && !s.flags.barefoot) {
+      s.flags.barefoot = true;
+      bloom([me.x, me.y]);
+      puff([me.x, me.y + 0.3], 12, "moss", 4);
+      blip.great();
+      changed();
+      told(TOLD.barefoot);
+      showHop();
+    } else keep();
+    say(id, lines);
+  }
+  var justFound = false;
   function readCarving(id) {
     const first = !s.carvings.includes(id);
-    if (first) s.carvings = [...s.carvings, id];
-    blip.carving();
-    speak([{ who: "carving", text: CARVINGS[id] }], () => {
-      if (first) {
-        changed();
-        note2(`Carvings found: ${s.carvings.length} of 6.`);
-      }
-    }, id);
+    justFound = first;
+    if (first) {
+      s.carvings = [...s.carvings, id];
+      looked = 0;
+      changed();
+    }
+    blip.carving(s.carvings.length);
+    openTalk("pic");
+    const c = $("talk-pic");
+    carving(c.getContext("2d"), id);
+    c.setAttribute("aria-label", CARVINGS[id]);
+    $("talk-count").replaceChildren(...pips(6, s.carvings.length));
+    $("talk-count").setAttribute("aria-label", `Carvings found: ${s.carvings.length} of 6`);
+    $("talk-close").focus({ preventScroll: true });
   }
   function look() {
     const p = PLACES[s.place];
@@ -1972,18 +2470,30 @@
     pads = pads.filter((p) => p.t < 1.4);
     ripples = ripples.filter((p) => p.t < 0.6);
     bursts = bursts.filter((p) => p.t < 1.1);
+    for (const b of bits) {
+      b.t += dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+    }
+    bits = bits.filter((b) => b.t < b.life);
+    for (const f of flies) f.t += dt / f.len;
+    const there = flies.filter((f) => f.t >= 1);
+    flies = flies.filter((f) => f.t < 1);
+    for (const f of there) f.then?.();
+    if (thought && (thought.t += dt) > 3) thought = null;
+    if (gone && (gone.t += dt) > 1.4) gone = null;
+    if (look2 && (look2.left -= dt) <= 0) look2 = null;
+    speech(dt);
     if (before) {
       before.r += dt * 260;
       if (before.r > 520) before = null;
     }
     if (scene) playScene(dt);
+    if (mode === "valley") playValley(dt);
     if (mode === "play") {
       save.seconds += dt;
       quiet += dt;
-      if (quiet > 100) {
-        quiet = -200;
-        note2(goal(s, save.been).hint);
-      }
+      drift(dt);
       still += dt;
       if (!me.step && follow) lead();
       if (!me.step && me.path.length) beginStep();
@@ -1992,8 +2502,9 @@
         me.t += dt / me.len;
         me.phase = (me.phase + dt * 2.6) % 1;
         const k = Math.min(1, me.t);
-        me.x = me.from[0] + (s.at[0] - me.from[0]) * k;
-        me.y = me.from[1] + (s.at[1] - me.from[1]) * k;
+        const soft = me.step.over.length || me.first === me.last ? k : me.first ? k * (0.75 + 0.25 * k) : 1 - (1 - k) * (0.75 + 0.25 * (1 - k));
+        me.x = me.from[0] + (s.at[0] - me.from[0]) * soft;
+        me.y = me.from[1] + (s.at[1] - me.from[1]) * soft;
         const gap = me.step.over;
         if (gap.length) {
           me.lift = Math.round(Math.sin(k * Math.PI) * (3 + gap.length * 2));
@@ -2004,6 +2515,9 @@
       }
       lights(dt);
     }
+    const pull = me.step ? (s.at[0] - me.from[0]) * -2.4 + Math.sin(me.phase * 6.283) * 1.2 : 0;
+    swayV += ((pull - sway) * 90 - swayV * 7) * dt;
+    sway = calm.matches ? 0 : Math.max(-4, Math.min(4, sway + swayV * dt));
     const ease = (o, to, v) => {
       const d = Math.hypot(to[0] - o.x, to[1] - o.y);
       const k = d <= v * dt ? 1 : v * dt / d;
@@ -2030,8 +2544,29 @@
       };
       if (still < 0.25 && d < 4) go(dx / d * PACE * 0.86, dy / d * PACE * 0.86);
       else if (still > 0.9 && d < 8) go(-dx / d * 1.7, -dy / d * 1.7);
-      if (d < 1.05) got("shy");
-    } else if (!s.flags.bait && isLit(s, "A") && Math.hypot(bait.x - BAITED[0], bait.y - BAITED[1]) < 0.2 && beside(s.at, BAITED) && !me.step) got("bait");
+      if (d < 1.05) got("shy", [shy.x, shy.y - 0.2]);
+    } else if (!s.flags.bait && isLit(s, "A") && Math.hypot(bait.x - BAITED[0], bait.y - BAITED[1]) < 0.2 && beside(s.at, BAITED) && !me.step) got("bait", [bait.x, bait.y - 0.2]);
+  }
+  var drifted = 0;
+  var heading = null;
+  var hunting = () => !!s.flags.ladder && s.carvings.length < 6;
+  function drift(dt) {
+    const here2 = PLACES[s.place].carvings.some((c) => !s.carvings.includes(c.id));
+    if (s.flags.seen && here2) looked += dt;
+    if (me.step || still < (hunting() ? 2.5 : 9) || !hunting() && quiet < 25) {
+      heading = null;
+      return;
+    }
+    if (!heading) heading = next(s, [shy.x, shy.y])[0] ?? null;
+    if (!heading) return;
+    drifted -= dt;
+    const dx = heading[0] - me.x;
+    const dy = heading[1] - me.y;
+    const d = Math.hypot(dx, dy);
+    if (d < 1.6 || drifted > 0 || calm.matches) return;
+    drifted = hunting() ? 0.5 : 0.3;
+    const side = (Math.random() - 0.5) * 0.7;
+    bits.push({ x: me.x + dx / d * 0.7 + side, y: me.y + dy / d * 0.7 - 0.2 + side * 0.4, vx: dx / d * 1.5, vy: dy / d * 1.5, t: 0, life: 2.6, kind: hunting() ? "moth" : "spark" });
   }
   var SCENE = { eye: [18, 5], by: [17, 7], stone: [16, 7], take: 1.5, look: 2.3, run: 3, end: 4.6, off: [[17, 7], [17, 8], [18, 9], [18, 13]] };
   var scene = null;
@@ -2061,7 +2596,7 @@
     if (cut) repaint(SCENE.stone);
     save.met.push("stone");
     keep();
-    note2(s.lantern ? REMARKS.taken : REMARKS.takenEmpty);
+    told(TOLD.taken);
   }
   function sceneCopy() {
     const { t } = scene;
@@ -2073,10 +2608,10 @@
     const [a, b] = [SCENE.off[i], SCENE.off[i + 1]];
     return { x: a[0] + (b[0] - a[0]) * (at - i), y: a[1] + (b[1] - a[1]) * (at - i), face, walking: true, see: Math.min(1, (1 - k) * 3) };
   }
-  var glowing = (id) => isLit(s, id) || id === "Z" && !!s.flags.seen || id === "H" && !!scene && !scene.taken;
+  var glowing = (id) => isLit(s, id) && !(late[id] > time) || id === "H" && !!scene && !scene.taken;
   function render() {
-    if (mode === "valley") {
-      valley(g, VW, VH, time, talkAt);
+    if (mode === "valley" || !$("panel-end").hidden) {
+      valley(g, VW, VH, time - valleyAt, vista);
       return;
     }
     const cx = Math.round(cam.x);
@@ -2089,7 +2624,7 @@
       g.save();
       g.beginPath();
       g.rect(0, 0, VW, VH);
-      g.arc(before.x - cx, before.y - cy, before.r, 0, 7, true);
+      g.arc(before.x - cx, before.y - cy, Math.max(0, before.r), 0, 7, true);
       g.clip("evenodd");
       g.drawImage(before.base, -cx, -cy);
       g.restore();
@@ -2115,18 +2650,26 @@
       }
     }
     for (const q of pads) {
+      if (q.t < 0) continue;
       const r = q.t < 0.15 ? 4 : q.t > 1.1 ? 3 : 7;
       g.fillStyle = "#3f6045";
       g.fillRect(mid(q.x) - r, q.y * T + 8 - (r >> 1), r * 2, r + 2);
       g.fillStyle = "#8fb271";
       g.fillRect(mid(q.x) - r + 1, q.y * T + 8 - (r >> 1), r * 2 - 2, Math.max(2, r - 2));
     }
-    const hx = mid(me.x) + handAt(me.face);
+    if (s.place === "underroot") {
+      const on2 = hallOn();
+      for (const [at, who] of [[HALL.rings.you, me], [HALL.rings.it, copy]]) {
+        ring(g, mid(at[0]), foot(at[1]) - 1, !on2 || Math.hypot(who.x - at[0], who.y - at[1]) < 0.3, on2 ? 1 : 0.5, calm.matches ? 0 : time);
+      }
+    }
+    if (s.flags.barefoot && s.place === "underroot") shoes(g, mid(7) + 11, foot(14) + 1);
+    const hx = mid(me.x) + handAt(me.face) + Math.round(sway * 0.6);
     const hy = foot(me.y) - 9 - me.lift;
     const lampR = 26 + s.lantern * 14;
-    const shine = (lamp, stone) => {
+    const shine = (lamp2, stone) => {
       g.globalCompositeOperation = "lighter";
-      if (s.lantern) g.drawImage(glow(lampR, WARM, lamp), hx - lampR, hy - lampR);
+      if (s.lantern) g.drawImage(glow(lampR, WARM, lamp2), hx - lampR, hy - lampR);
       for (const c of p.cups) if (glowing(c.id)) g.drawImage(glow(58, WARM, stone), mid(c.at[0]) - 58, c.at[1] * T - 56);
       g.globalCompositeOperation = "source-over";
     };
@@ -2138,7 +2681,7 @@
       else if (c.gift === "root") things.push({ y: foot(c.at[1]), draw: () => lampRoot(g, mid(c.at[0]), foot(c.at[1]) + 2, lit) });
       else things.push({ y: foot(c.at[1]), draw: () => cup(g, mid(c.at[0]), foot(c.at[1]) + 2, c.id.charCodeAt(0), lit) });
     }
-    for (const n of p.people) things.push({ y: foot(n.at[1]), draw: () => person(g, n.id, mid(n.at[0]), foot(n.at[1]) + (n.id === "orrel" ? 2 : 0), time, !!s.flags.orrel) });
+    for (const n of p.people) things.push({ y: foot(n.at[1]), draw: () => person(g, n.id, mid(n.at[0]), foot(n.at[1]) + (n.id === "orrel" ? 2 : 0), time, !!s.flags.orrel && !(late["O"] > time)) });
     for (const c of p.carvings) things.push({ y: foot(c.at[1]) - 2, draw: () => slab(g, mid(c.at[0]), foot(c.at[1]) - 1, s.carvings.includes(c.id), time + c.id) });
     if (s.place === "clearing") {
       if (!s.flags.orrel) for (const y of [15.4]) things.push({ y: foot(y), draw: () => {
@@ -2148,9 +2691,9 @@
       things.push({ y: 6 * T, draw: () => ladder(g, mid(18), 4 * T, 6 * T, !!s.flags.ladder) });
     }
     if (s.place === "mill") {
-      things.push({ y: 9 * T, draw: () => millHouse(g, 3 * T, 9 * T, !!s.flags.wheel) });
+      things.push({ y: 9 * T, draw: () => millHouse(g, 3 * T, 9 * T, panes()) });
       if (mothsAt(s)) things.push({ y: foot(swarm.y) + 1, draw: () => moths(g, mid(swarm.x), foot(swarm.y), time, calm.matches) });
-      if (s.flags.wheel && !calm.matches) {
+      if (panes() > 1 && !calm.matches) {
         for (let i = 0; i < 6; i++) {
           const k = (time * 0.12 + i / 6) % 1;
           things.push({ y: 9 * T + 1, draw: () => {
@@ -2163,22 +2706,41 @@
     }
     if (s.place === "underroot") {
       things.push({ y: foot(slug.y) - 4, draw: () => snail(g, mid(slug.x), foot(slug.y) + 3, s.lantern > 0) });
-      for (const [x, y] of [[4, 13], [6, 13], [8, 13], [10, 13]]) things.push({ y: 0, draw: () => smallDoor(g, mid(x), y * T, !!s.flags.root) });
+      if (s.flags.wheel) for (let i = 0; i < 3; i++) {
+        const k = calm.matches ? (i + 1) / 4 : (time * 0.28 + i / 3) % 1;
+        things.push({ y: foot(13) + 1, draw: () => {
+          g.globalAlpha = 0.5 * (1 - k);
+          g.fillStyle = "#9fd0e6";
+          const r = 8 + k * 40;
+          for (let a = 0; a < 6.283; a += 0.1) g.fillRect(Math.round(mid(5) + Math.cos(a) * r), Math.round(foot(13) - 14 + Math.sin(a) * r * 0.5), 2, 1);
+          g.globalAlpha = 1;
+        } });
+      }
+      [4, 6, 8, 10].forEach((x, i) => things.push({ y: 0, draw: () => smallDoor(g, mid(x), 13 * T, !(s.flags.root && time > givenAt + 0.7 + i * 0.45), calm.matches ? 0 : time + i * 1.7, !!s.flags.wheel) }));
     }
     const feet = foot(me.y);
     things.push({ y: feet, draw: () => walker(g, mid(me.x), feet, me.face, me.phase, !!me.step, me.lift, !!s.flags.barefoot) });
     if (s.place === "underroot" && !s.flags.copy) {
       const other = { left: "right", right: "left", up: "up", down: "down" };
       things.push({ y: foot(copy.y), draw: () => {
-        g.globalAlpha = 0.45;
-        walker(g, mid(copy.x), foot(copy.y), other[me.face], me.phase, !!me.step, 0, false);
+        g.globalAlpha = 0.6;
+        const shake = !calm.matches && time > bumped && time < bumped + 0.3 ? Math.round(Math.sin(time * 60) * 1.4) : 0;
+        walker(g, mid(copy.x) + shake, foot(copy.y), inHall(s.at) ? other[me.face] : "up", me.phase, !!me.step && inHall(s.at), 0, false, true);
+        g.globalAlpha = 1;
+      } });
+    }
+    if (gone) {
+      const q = gone;
+      things.push({ y: foot(q.y), draw: () => {
+        g.globalAlpha = 0.6 * Math.max(0, 1 - q.t / 1.4);
+        walker(g, mid(q.x), foot(q.y), "left", 0, false, 0, false, true);
         g.globalAlpha = 1;
       } });
     }
     const imp = scene ? sceneCopy() : null;
     if (imp) things.push({ y: foot(imp.y), draw: () => {
       g.globalAlpha = 0.6 * imp.see;
-      walker(g, mid(imp.x), foot(imp.y), imp.face, scene.t * 2.6 % 1, imp.walking, 0, false);
+      walker(g, mid(imp.x), foot(imp.y), imp.face, scene.t * 2.6 % 1, imp.walking, 0, false, true);
       g.globalAlpha = 1;
     } });
     things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
@@ -2191,14 +2753,21 @@
       g.drawImage(glow(r, WARM, 0.6), mid(b.x) - r, b.y * T + 8 - r);
       g.globalAlpha = 1;
     }
-    if (s.place === "mill") for (const x of [3 * T + 19, 3 * T + 81]) g.drawImage(glow(26, [240, 150, 80], s.flags.wheel ? 0.5 : 0.3), x - 26, 9 * T - 34 - 26);
+    if (s.place === "mill") [3 * T + 81, 3 * T + 19].forEach((x, i) => {
+      if (panes() > i) g.drawImage(glow(26, [240, 150, 80], 0.5), x - 26, 9 * T - 34 - 26);
+    });
+    if (s.place === "clearing" && !s.flags.orrel && s.lantern && Math.hypot(me.x - 11, me.y - 14) < 7) {
+      g.globalAlpha = calm.matches ? 0.7 : 0.5 + Math.sin(time * 2.4) * 0.35;
+      g.drawImage(glow(16, WARM, 0.6), mid(11) - 16, foot(14) + 2 - 27 - 16);
+      g.globalAlpha = 1;
+    }
     g.globalCompositeOperation = "source-over";
     g.restore();
     if (p.dark) {
       const d = dark.g;
       d.globalCompositeOperation = "source-over";
       d.clearRect(0, 0, VW, VH);
-      d.fillStyle = s.flags.root ? "rgba(12,8,14,0.38)" : "rgba(9,6,12,0.8)";
+      d.fillStyle = s.flags.root ? "rgba(12,8,14,0.38)" : "rgba(9,6,12,0.66)";
       d.fillRect(0, 0, VW, VH);
       d.globalCompositeOperation = "destination-out";
       const hole = (x, y, r, k = 1) => {
@@ -2236,21 +2805,64 @@
     if (imp && scene.taken && imp.see > 0.3) spark(g, mid(imp.x) + handAt(imp.face), foot(imp.y) - 8, 20);
     if (s.place === "underroot" && !s.flags.copy) {
       spark(g, mid(copy.x), foot(copy.y) - 8, 20);
-      const n = Math.ceil((s.dizzy ?? 0) / 2);
-      for (let i = 0; i < n; i++) {
-        const a = (calm.matches ? 0.6 : time * 3) + i * 6.283 / n;
-        const x = mid(copy.x) + Math.round(Math.cos(a) * 9);
-        const y = foot(copy.y) - 22 + Math.round(Math.sin(a) * 3);
-        g.fillStyle = "#ffe9a8";
-        g.fillRect(x - 1, y, 3, 1);
-        g.fillRect(x, y - 1, 1, 3);
-      }
     }
-    for (let i = 0; i < s.lantern; i++) {
-      const a = (calm.matches ? 0 : time * 1.5) + i * 6.283 / Math.max(1, s.lantern);
+    const held2 = Math.max(0, s.lantern - flies.filter((f) => f.home).length);
+    for (let i = 0; i < held2; i++) {
+      const a = (calm.matches ? 0 : time * 1.5) + i * 6.283 / Math.max(1, held2);
       const r = i === 0 ? 0 : 6;
       spark(g, Math.round(hx + Math.cos(a) * r), Math.round(hy + 3 + Math.sin(a) * r * 0.6), 9);
     }
+    if (s.carvings.length === 6) {
+      for (let i = 0; i < 6; i++) {
+        const a = (calm.matches ? 0 : time * 0.8) + i * 6.283 / 6;
+        g.fillStyle = "#d9c8f2";
+        g.fillRect(Math.round(mid(me.x) + Math.cos(a) * 15), Math.round(foot(me.y) - 9 - me.lift + Math.sin(a) * 8), 2, 2);
+      }
+    }
+    for (const f of flies) {
+      if (f.t < 0) continue;
+      const to = f.home && f.b[1] !== 12.4 ? [me.x, me.y - 0.4] : f.b;
+      for (const [lag, r] of [[0.12, 7], [0.06, 9], [0, 15]]) {
+        const k = Math.max(0, f.t - lag);
+        const e = k * k * (3 - 2 * k);
+        spark(g, mid(f.a[0] + (to[0] - f.a[0]) * e), Math.round((f.a[1] + (to[1] - f.a[1]) * e - Math.sin(e * Math.PI) * f.high) * T) + 8, r);
+      }
+    }
+    for (const b of bits) {
+      const k = b.t / b.life;
+      const x = mid(b.x);
+      const y = Math.round(b.y * T) + 8;
+      g.globalAlpha = Math.min(1, (1 - k) * 2);
+      if (b.kind === "moss") {
+        const w = k < 0.12 || k > 0.8 ? 2 : 4;
+        g.fillStyle = "#5f8a58";
+        g.fillRect(x - (w >> 1), y, w, 2);
+        g.fillStyle = "#a5c47f";
+        g.fillRect(x, y, 1, 1);
+      } else if (b.kind === "moth") {
+        const wob = Math.round(Math.sin(b.t * 5 + b.vx) * 3);
+        g.fillStyle = "#d9c8f2";
+        if (Math.sin(b.t * 22) > 0) {
+          g.fillRect(x - 2, y + wob, 2, 2);
+          g.fillRect(x + 1, y + wob, 2, 2);
+        } else {
+          g.fillRect(x - 1, y + wob - 1, 1, 3);
+          g.fillRect(x + 1, y + wob - 1, 1, 3);
+        }
+      } else {
+        g.fillStyle = k < 0.4 ? "#fff0cc" : "#ffd996";
+        g.fillRect(x, y, k < 0.5 ? 2 : 1, k < 0.5 ? 2 : 1);
+      }
+      g.globalAlpha = 1;
+    }
+    if (heading && calm.matches) {
+      const d = Math.hypot(heading[0] - me.x, heading[1] - me.y) || 1;
+      g.fillStyle = hunting() ? "#d9c8f2" : "#ffd996";
+      if (d > 1.6) for (const n of [1.3, 1.9, 2.5]) g.fillRect(mid(me.x + (heading[0] - me.x) / d * n) - 1, Math.round((me.y + (heading[1] - me.y) / d * n) * T) + 6, 3, 3);
+    }
+    if (s.flags.seen) glimmers();
+    if (s.place === "clearing" && !s.flags.orrel) snore(g, mid(11) + 18, foot(14) - 38, calm.matches ? 1.2 : time);
+    if (thought) thoughts(g, Math.max(cx + 34, Math.min(cx + VW - 34, mid(me.x))), foot(me.y) - 24, thought.what, thought.need, thought.have, calm.matches ? 0 : thought.t);
     if (me.path.length > 2 && want && !follow) {
       g.fillStyle = "rgba(241,223,174,0.45)";
       me.path.forEach((st, i) => {
@@ -2273,6 +2885,32 @@
       }
     }
     g.restore();
+  }
+  var panes = () => !s.flags.wheel ? 0 : time > givenAt + 1.5 ? 2 : time > givenAt + 0.8 ? 1 : 0;
+  function glimmers() {
+    for (const c of PLACES[s.place].carvings) {
+      if (s.carvings.includes(c.id)) continue;
+      const wide2 = glimmer(looked);
+      const n = Math.min(34, 14 + Math.floor(looked / 4));
+      for (let i = 0; i < n; i++) {
+        const k = calm.matches ? 0.5 : (time * 0.3 + hash(i, c.id, 3)) % 1;
+        const turn2 = calm.matches ? 0 : Math.floor(time * 0.3 + hash(i, c.id, 3));
+        const a = hash(i, turn2, 5 + c.id) * 6.283;
+        const r = Math.sqrt(hash(i, turn2, 6 + c.id)) * wide2;
+        const x = Math.round((c.at[0] + Math.cos(a) * r) * T) + 8;
+        const y = Math.round((c.at[1] + Math.sin(a) * r) * T) + 8;
+        const t = ground(s, Math.floor(x / T), Math.floor(y / T));
+        if (t === "#" || t === "H" || t === "X") continue;
+        g.globalAlpha = Math.sin(k * Math.PI);
+        g.fillStyle = i % 3 ? "#d9c8f2" : "#f6ecff";
+        g.fillRect(x, y, 2, 2);
+        if (k > 0.35 && k < 0.65) {
+          g.fillRect(x - 1, y, 4, 1);
+          g.fillRect(x, y - 1, 1, 4);
+        }
+        g.globalAlpha = 1;
+      }
+    }
   }
   function glint(x, y) {
     for (let i = 0; i < 2; i++) {
@@ -2319,7 +2957,7 @@
     const add = (want2, r = 1.15, dy = -0.25) => {
       out2.push({ want: want2, x: want2.at[0], y: want2.at[1] + dy, r });
     };
-    for (const c of p.cups) if (c.id !== "O") add({ kind: "cup", id: c.id, at: c.at }, c.gift ? 1.3 : 0.98);
+    for (const c of p.cups) if (c.id !== "O") add({ kind: "cup", id: c.id, at: c.at }, c.gift ? 1.3 : 1.1, c.gift ? -0.25 : -0.45);
     for (const n of p.people) add({ kind: "person", id: n.id, at: n.at }, n.id === "orrel" ? 1.9 : 1.2, n.id === "orrel" ? -0.8 : -0.4);
     for (const c of p.carvings) add({ kind: "carving", id: c.id, at: c.at });
     for (const v of p.ways) if (tile(s, v.at[0], v.at[1]) === "walk") add({ kind: "way", at: v.at }, 1.2, 0);
@@ -2359,7 +2997,24 @@
       return;
     }
     want = { kind: "ground", at };
-    if (walkTo(at) <= 1.5) want = me.path.length ? { kind: "ground", at: me.path[me.path.length - 1].at } : null;
+    const hop = me.step ? null : steps(s, s.at).find((st) => st.over.some((o) => same(o, at)));
+    if (hop) {
+      walkTo(hop.at);
+      return;
+    }
+    if (s.flags.barefoot && !me.step && beside(s.at, at) && tile(s, at[0], at[1]) === "gap") {
+      want = null;
+      me.path = [];
+      why(at);
+      return;
+    }
+    const off = walkTo(at);
+    if (off > 0.5 && !me.path.length && !me.step) {
+      want = null;
+      why(at);
+      return;
+    }
+    if (off <= 1.5) want = me.path.length ? { kind: "ground", at: me.path[me.path.length - 1].at } : null;
   }
   function lead() {
     const [x, y] = world(follow.sx, follow.sy);
@@ -2373,8 +3028,12 @@
   stage.addEventListener("contextmenu", (e) => e.preventDefault());
   stage.addEventListener("pointerdown", (e) => {
     if (press) return;
-    if (mode === "talk" || mode === "valley") {
-      advance();
+    if (mode === "talk") {
+      if (!$("talk-close").hidden) closeTalk();
+      return;
+    }
+    if (mode === "valley") {
+      hurryOn();
       return;
     }
     if (mode === "scene") {
@@ -2390,6 +3049,7 @@
     press = { id: e.pointerId, sx: e.clientX, sy: e.clientY, t: performance.now() };
     follow = null;
     hush();
+    look2 = null;
     tap(e.clientX, e.clientY);
   });
   stage.addEventListener("pointermove", (e) => {
@@ -2409,6 +3069,7 @@
     if (follow) {
       follow = null;
       me.path = [];
+      if (!me.step) meet();
     }
   };
   stage.addEventListener("pointerup", release);
@@ -2433,6 +3094,15 @@
     if (mode === "scene" && (e.key === "Escape" || e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
       closeScene();
+      return;
+    }
+    if (mode === "valley" && (e.key === "Escape" || e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      hurryOn();
+      return;
+    }
+    if (e.key === "Escape" && mode === "talk") {
+      closeTalk();
       return;
     }
     if (e.key === "Escape" && mode === "panel" && !$("panel").hidden) {
@@ -2461,7 +3131,10 @@
     e.preventDefault();
     all[i < 0 ? 0 : (i + (e.shiftKey ? all.length - 1 : 1)) % all.length].focus();
   }
-  addEventListener("keyup", (e) => down.delete(e.key));
+  addEventListener("keyup", (e) => {
+    down.delete(e.key);
+    if (!down.size && !me.step && mode === "play") meet();
+  });
   addEventListener("blur", () => {
     down.clear();
     press = null;
@@ -2499,74 +3172,104 @@
     $("note").classList.remove("is-on");
     if ($("talk").hidden) covered(null);
   }
-  var lines = [];
-  var talkAt = 0;
-  var after;
-  function speak(what, then, pic) {
-    stop();
-    hush();
-    lines = what;
-    talkAt = 0;
-    after = then;
-    if (mode !== "valley") mode = "talk";
-    const c = $("talk-pic");
-    c.hidden = pic === void 0;
-    if (pic !== void 0) carving(c.getContext("2d"), pic);
-    $("talk-choice").hidden = true;
-    $("talk-next").hidden = false;
-    document.body.classList.add("is-talking");
-    $("talk").hidden = false;
-    showLine();
+  function told(text) {
+    $("told").textContent = text;
   }
-  function showLine() {
-    const l = lines[talkAt];
-    $("talk").dataset.who = l.who || "none";
-    $("talk-who").textContent = NAMES[l.who];
-    $("talk-who").hidden = !l.who;
-    $("talk-text").textContent = l.text;
-    $("talk-next").textContent = talkAt < lines.length - 1 ? "Go on" : "Done";
-    covered($("talk"));
-    blip.talk(l.who);
-    $("talk-next").focus({ preventScroll: true });
+  function think(what, text, need = 0, have = 0) {
+    silence();
+    thought = { what, need, have, t: 0 };
+    told(text);
   }
-  function advance() {
-    if ($("talk").hidden || !$("talk-choice").hidden) return;
-    if (++talkAt < lines.length) {
-      showLine();
+  var saying = null;
+  var HEAD = { orrel: 48, mirren: 27, tansy: 17 };
+  function say(who, lines, wait = 0) {
+    if (!lines.length) return;
+    saying = { who, at: PLACES[s.place].people.find((q) => q.id === who).at, lines, i: -1, t: calm.matches ? 0 : -wait };
+  }
+  function silence() {
+    saying = null;
+    $("say").hidden = true;
+  }
+  function speech(dt) {
+    if (!saying) return;
+    saying.t += dt;
+    const q = saying;
+    const over2 = q.i >= 0 && q.t > (q.i < q.lines.length - 1 ? 2.6 : 5);
+    if (q.i < 0 && q.t >= 0 || over2 && q.i < q.lines.length - 1) {
+      q.i++;
+      q.t = 0;
+      $("say").textContent = q.lines[q.i];
+      $("say").hidden = false;
+      blip.talk(q.who);
+    } else if (over2 || q.i === q.lines.length - 1 && Math.hypot(me.x - q.at[0], me.y - q.at[1]) > 2.4) {
+      silence();
       return;
     }
-    closeTalk();
-    const f = after;
-    after = void 0;
-    f?.();
+    if (q.i < 0) return;
+    const el = $("say");
+    const half = el.offsetWidth / 2 + 8;
+    const x = ((q.at[0] + 0.5) * T - cam.x) * scale;
+    const under = q.who !== "orrel" && me.y < q.at[1] + 0.6;
+    const y = ((q.at[1] + 1) * T - (under ? 0 : HEAD[q.who]) - cam.y) * scale;
+    el.classList.toggle("is-under", under);
+    const left = Math.max(half, Math.min(innerWidth - half, x));
+    el.style.left = `${left}px`;
+    el.style.top = `${Math.max(118, y)}px`;
+    el.style.setProperty("--tip", `${x - left}px`);
+  }
+  function openTalk(which) {
+    stop();
+    hush();
+    silence();
+    mode = "talk";
+    $("talk-pic").hidden = false;
+    for (const id of ["talk-count", "talk-close"]) $(id).hidden = which !== "pic";
+    for (const id of ["talk-text", "talk-choice"]) $(id).hidden = which !== "choice";
+    document.body.classList.add("is-talking");
+    $("talk").hidden = false;
+    $("talk").setAttribute("aria-label", which === "pic" ? "A carving" : "A choice");
+    covered($("talk"));
   }
   function closeTalk() {
+    if (justFound && s.carvings.length === 6) {
+      bloom([me.x, me.y - 0.5]);
+      blip.great();
+      told(TOLD.all);
+    }
+    justFound = false;
     $("talk").hidden = true;
     covered(null);
     deaf = performance.now() + 350;
     document.body.classList.remove("is-talking");
-    if (mode === "talk") mode = "play";
+    mode = "play";
+    mood("walk");
     stage.focus({ preventScroll: true });
   }
-  function ask(text, yes, no, then) {
-    speak([{ who: "", text }]);
-    $("talk-next").hidden = true;
-    $("talk-choice").hidden = false;
-    $("talk-yes").textContent = yes;
-    $("talk-no").textContent = no;
+  function ask(here2, then) {
+    openTalk("choice");
+    const c = $("talk-pic");
+    either(c.getContext("2d"), here2);
+    c.setAttribute("aria-label", TOLD.either);
+    mood("hush");
+    $("talk-text").textContent = GIFT.ask;
+    $("talk-yes").textContent = GIFT.yes;
+    $("talk-no").textContent = GIFT.no;
     covered($("talk"));
     $("talk-no").focus({ preventScroll: true });
     $("talk-yes").onclick = () => {
       closeTalk();
       then();
     };
-    $("talk-no").onclick = () => {
-      closeTalk();
-    };
+    $("talk-no").onclick = closeTalk;
   }
-  $("talk-next").addEventListener("click", advance);
+  $("talk-close").addEventListener("click", closeTalk);
+  var pips = (of, n) => Array.from({ length: of }, (_, i) => {
+    const e = document.createElement("i");
+    e.className = i < n ? "mark is-found" : "mark";
+    return e;
+  });
   function hud() {
-    $("goal-text").textContent = goal(s, save.been).now;
+    layers(s.lantern);
     $("lantern").replaceChildren(...[0, 1, 2, 3].map((i) => {
       const e = document.createElement("i");
       e.className = i < s.lantern ? "pip is-lit" : "pip";
@@ -2574,9 +3277,13 @@
     }));
     $("lantern").setAttribute("aria-label", `Lights in the lantern: ${s.lantern}`);
   }
+  var nudged = "";
   $("goal").addEventListener("click", () => {
     closeScene();
-    if (mode === "play" && performance.now() > deaf) note2(goal(s, save.been).hint);
+    if (mode !== "play" || performance.now() < deaf) return;
+    const { now, hint } = goal(s, save.been);
+    note2(nudged === now ? hint : now);
+    nudged = nudged === now ? "" : now;
   });
   var opener = null;
   function openPanel(which) {
@@ -2601,9 +3308,11 @@
     $("panel-end").hidden = true;
     document.body.classList.remove("is-valley");
     s = sceneOver(s);
-    bursts.push({ x: me.x, y: me.y - 0.5, t: 0 });
+    mood("walk");
+    fly([9, 1.5], [me.x, me.y - 0.4], true, () => bloom([me.x, me.y - 0.5]), 0.6);
     changed();
-    note2(s.flags.ladder ? REMARKS.afterAgain : REMARKS.after);
+    quiet = 60;
+    told(TOLD.ladder);
   }
   function openMap() {
     closeScene();
@@ -2614,13 +3323,20 @@
     $("map-names").replaceChildren(...PLACE_ORDER.map((id) => {
       const e = document.createElement("span");
       e.textContent = save.been.includes(id) ? PLACES[id].name : "?";
+      if (save.been.includes(id) && (s.carvings.length || s.flags.seen)) {
+        const all = PLACES[id].carvings;
+        const m = document.createElement("b");
+        m.append(...pips(all.length, all.filter((c2) => s.carvings.includes(c2.id)).length));
+        m.setAttribute("role", "img");
+        m.setAttribute("aria-label", `, carvings found: ${all.filter((c2) => s.carvings.includes(c2.id)).length} of ${all.length}`);
+        e.append(m);
+      }
       e.className = save.been.includes(id) ? "" : "is-far";
       const [x, y, w] = MAP_AT[id];
       e.style.left = `${(x + w / 2) / MAP_SIZE[0] * 100}%`;
       e.style.top = `${y / MAP_SIZE[1] * 100}%`;
       return e;
     }));
-    $("map-count").textContent = `Carvings found: ${s.carvings.length} of 6`;
     openPanel("map");
   }
   $("open-map").addEventListener("click", openMap);
@@ -2630,23 +3346,22 @@
   });
   for (const k of ["map", "menu", "end"]) $(`${k}-close`).addEventListener("click", closePanel);
   $("panel").addEventListener("pointerdown", (e) => {
-    if (e.target === $("panel")) closePanel();
+    if (e.target === $("panel") && performance.now() > deaf) closePanel();
   });
-  var SOUND2 = ["sound", "title-sound"];
   function showSound(on2) {
-    for (const id of SOUND2) {
-      $(id).setAttribute("aria-pressed", String(on2));
-      $(id).textContent = on2 ? "Sound: on" : "Sound: off";
-    }
+    $("sound").setAttribute("aria-pressed", String(on2));
+    $("sound").textContent = on2 ? "Sound: on" : "Sound: off";
   }
   var loud = soundWanted();
   showSound(loud);
-  for (const id of SOUND2) $(id).addEventListener("click", () => {
-    loud = !loud;
-    sound(loud, s.place);
-    keepSound(loud);
-    showSound(loud);
-  });
+  function setSound(on2) {
+    loud = on2;
+    sound(on2, s.place);
+    keepSound(on2);
+    showSound(on2);
+    layers(s.lantern);
+  }
+  $("sound").addEventListener("click", () => setSound(!loud));
   $("again").addEventListener("click", () => {
     $("again").hidden = true;
     $("sure").hidden = false;
@@ -2678,16 +3393,13 @@
     $("place").textContent = PLACES[s.place].name;
   }
   function intro() {
-    speak([
-      { who: "", text: "It has been dusk for as long as anyone can remember." },
-      { who: "", text: "Your lantern is empty. You are almost sure that it didn\u2019t use to be." }
-    ], () => note2("Tap where you want to go, or hold your finger down and lead."));
+    note2(FIRST);
+    stage.focus({ preventScroll: true });
   }
-  $("begin").addEventListener("click", () => {
+  function begin() {
     document.body.classList.remove("is-title");
     $("title").hidden = true;
     mode = "play";
-    if (loud) sound(true, s.place);
     const isNew = save.seconds < 1;
     keep();
     if (isNew) {
@@ -2697,17 +3409,51 @@
     stage.focus({ preventScroll: true });
     if (isLit(s, "Z")) openValley();
     else openScene();
+  }
+  $("begin").addEventListener("click", () => {
+    if (loud) sound(true, s.place);
+    else keepSound(false);
+    layers(s.lantern);
+    begin();
   });
+  $("begin-loud").addEventListener("click", () => {
+    setSound(true);
+    begin();
+  });
+  var vista = 0;
+  var valleyAt = 0;
+  var vistaTold = -1;
+  var VISTA = 3.6;
   function openValley() {
     document.body.classList.add("is-valley");
+    hush();
+    silence();
     mode = "valley";
-    time = 0;
-    speak(VALLEY, () => {
-      const min = Math.max(1, Math.round(save.seconds / 60));
-      const left = 6 - s.carvings.length;
-      $("end-text").textContent = `That was the first part, in ${min} ${min === 1 ? "minute" : "minutes"}. Who that is, and what they want with the lights, is still being written. ${left ? `Your walk isn\u2019t over, though: ${left === 1 ? "one carving is" : `${left} carvings are`} still out there, and you have three lights to go looking with.` : "You found all six carvings, too."}`;
+    mood("wide");
+    valleyAt = time;
+    vista = 0;
+    vistaTold = -1;
+  }
+  function hurryOn() {
+    if (vista < VALLEY.length - 1 && vista % 1 * VISTA > 1.2) vista = Math.floor(vista) + 1;
+  }
+  function playValley(dt) {
+    vista += dt / VISTA;
+    const n = Math.floor(vista);
+    if (n >= VALLEY.length) {
+      vista = VALLEY.length - 0.01;
+      $("end-count").replaceChildren(...pips(6, s.carvings.length));
+      $("end-count").setAttribute("aria-label", `Carvings found: ${s.carvings.length} of 6`);
       openPanel("end");
-    });
+      deaf = performance.now() + 700;
+      return;
+    }
+    if (n === vistaTold) return;
+    vistaTold = n;
+    told(VALLEY[n]);
+    if (n === 1) blip.caught(1);
+    if (n === 2) blip.take();
+    if (n === 3) blip.great();
   }
   var last = 0;
   function frame(now) {
@@ -2727,13 +3473,17 @@
     rest(document.hidden);
     if (document.hidden && mode !== "title") keep();
   });
-  if (save.seconds >= 1) $("begin").textContent = "Carry on";
+  if (save.seconds >= 1) {
+    $("begin").textContent = "Carry on";
+    $("begin-loud").textContent = "Carry on with sound";
+  }
+  if (soundChosen()) $("begin-loud").hidden = true;
   resize();
   start();
   requestAnimationFrame(frame);
   Object.assign(window, {
     longDusk: {
-      state: () => ({ ...s, mode, busy: !!me.step || me.path.length > 0, shy: [shy.x, shy.y], me: [me.x, me.y] }),
+      state: () => ({ ...s, mode, busy: !!me.step || me.path.length > 0, shy: [shy.x, shy.y], me: [me.x, me.y], heading, looked }),
       ways: () => PLACES[s.place].ways.map((v) => v.at),
       screen: (x, y) => [((x + 0.5) * T - Math.round(cam.x)) * scale, ((y + 0.5) * T - Math.round(cam.y)) * scale]
     }

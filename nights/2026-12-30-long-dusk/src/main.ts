@@ -1,24 +1,23 @@
 import {
-  T, WARM, PALE, boulder, brambles, carving, cup, doorway, flatStone, ladder, lampRoot, millHouse, moths, mushrooms,
-  paint, person, slab, smallDoor, snail, spark, valley, walker, wheel, handAt,
+  T, WARM, PALE, boulder, brambles, carving, cup, doorway, either, flatStone, ladder, lampRoot, millHouse, moths, mushrooms,
+  paint, person, ring, shoes, slab, smallDoor, snail, snore, thoughts, spark, valley, walker, wheel, handAt,
 } from './art.ts';
-import type { Facing } from './art.ts';
+import type { Facing, Thought } from './art.ts';
+import { glimmer, next as onward } from './lead.ts';
 import { drawMap, MAP_AT, MAP_SIZE } from './map.ts';
 import { glow, hash, sheet } from './pixels.ts';
 import { HALL, PLACES, PLACE_ORDER, SNAIL } from './places.ts';
 import type { PlaceId, XY } from './places.ts';
 import {
   BAITED, WEIR, beside, blockedBy, canGive, catchLight, closest, copyStep, findCup, ground, inHall, isLit, key, lamplit,
-  mothsAt, pathTo, same, sceneOver, strideFor, tile, useCup, walkFrom,
+  mothsAt, pathTo, ringsMet, same, sceneOver, steps as hops, strideFor, tile, useCup, walkFrom, widthAt,
 } from './rules.ts';
-import type { Did, LooseLight, State, Step } from './rules.ts';
-import { forget, keepSound, load, newSave, soundWanted, store } from './save.ts';
+import type { LooseLight, State, Step } from './rules.ts';
+import { forget, keepSound, load, newSave, soundChosen, soundWanted, store } from './save.ts';
 import type { Save } from './save.ts';
-import { blip, hum, rest, sound } from './sound.ts';
-import {
-  AGAIN, CARVINGS, EMPTY, ENOUGH, GIFT, HOME, LIGHTS, NAMES, NOT_YET, ORREL_WAKES, REMARKS, VALLEY, goal, lightsOut, mothLine, talk, wide,
-} from './story.ts';
-import type { Line } from './story.ts';
+import { blip, hum, layers, mood, rest, sound } from './sound.ts';
+import { CARVINGS, FIRST, GIFT, ORREL_WAKES, TOLD, VALLEY, carry, goal, talk, wide } from './story.ts';
+import type { Who } from './story.ts';
 
 const $ = <E extends HTMLElement = HTMLElement>(id: string): E => document.getElementById(id) as E;
 const stage = $<HTMLCanvasElement>('stage');
@@ -77,7 +76,8 @@ function aim(k: number): void {
   const h = p.rows.length * T;
   const fit = (at: number, view: number, size: number, a: number, b: number): number =>
     size + a + b <= view ? (size - view) / 2 : Math.max(-a, Math.min(size + b - view, at - view / 2));
-  const [ex, ey] = scene ? SCENE.eye : [me.x, me.y];
+  // In the hall both of you have to be in the picture, so there it holds still.
+  const [ex, ey] = scene ? SCENE.eye : look2 ? look2.at : hallOn() && inHall(s.at) ? HALL_EYE : [me.x, me.y];
   const tx = fit(ex * T + 8, VW, w, 0, 0);
   let ty = fit(ey * T + 4, VH, h, Math.ceil(104 / scale), Math.ceil(68 / scale));
   // Never let the words hide the walker.
@@ -86,11 +86,17 @@ function aim(k: number): void {
   cam.y += (ty - cam.y) * k;
 }
 
+const HALL_EYE: XY = [9.5, 23];
+const hallOn = (): boolean => s.place === 'underroot' && !s.flags.copy;
+/** For a moment the camera goes to see what you have changed. A tap brings it back. */
+let look2: { at: XY; left: number } | null = null;
+function glance(at: XY, left = 1.7): void { look2 = { at, left }; }
+
 // ---------------------------------------------------------------- the walker
 
 const me = {
   x: s.at[0] as number, y: s.at[1] as number, face: 'down' as Facing, phase: 0, lift: 0,
-  from: s.at, step: null as Step | null, t: 0, len: 1, path: [] as Step[],
+  from: s.at, step: null as Step | null, t: 0, len: 1, path: [] as Step[], first: true, last: true,
 };
 let still = 0;
 type Want =
@@ -101,6 +107,17 @@ let want: Want | null = null;
 let pads: { x: number; y: number; t: number }[] = [];
 let ripples: { x: number; y: number; t: number; hit: boolean }[] = [];
 let bursts: { x: number; y: number; t: number }[] = [];
+/** Lights on their way through the air. `home` ones land in the lantern. */
+let flies: { a: XY; b: XY; t: number; len: number; high: number; home: boolean; then?: () => void }[] = [];
+let bits: { x: number; y: number; vx: number; vy: number; t: number; life: number; kind: 'spark' | 'moth' | 'moss' }[] = [];
+let thought: { what: Thought; need: number; have: number; t: number } | null = null;
+const late: Record<string, number> = {}; // when a light that is still in the air reaches its stone
+let givenAt = -99; // when the wheel or the root got its light
+let bumped = -9;
+let gone: { x: number; y: number; t: number } | null = null; // the copycat, on its way out
+let sway = 0;
+let swayV = 0;
+let looked = 0; // seconds spent looking for the carvings that are left here
 let time = 0;
 let turn = 0;
 let quiet = 0; // seconds since something last got further
@@ -125,9 +142,12 @@ function goFor(t: Want): void {
   const w = walkFrom(s);
   if (t.kind === 'cup' || t.kind === 'person') {
     let best: XY | null = null;
+    let cheap = Infinity;
     for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]] as const) {
       const a: XY = [t.at[0] + dx, t.at[1] + dy];
-      if (w.cost.has(key(a)) && (!best || w.cost.get(key(a))! < w.cost.get(key(best))!)) best = a;
+      // Not behind it, if there is another side: that hides both of you.
+      const c = (w.cost.get(key(a)) ?? Infinity) + (dy < 0 ? 2.5 : 0);
+      if (c < cheap) { best = a; cheap = c; }
     }
     me.path = pathTo(w, best ?? closest(w, t.at).at);
   } else me.path = pathTo(w, closest(w, t.at).at);
@@ -139,22 +159,25 @@ function beginStep(): void {
   if (!next) return;
   const kind = tile(s, next.at[0], next.at[1]);
   if (kind !== 'walk') { me.path = []; return; }
+  me.first = still > 0.05;
+  me.last = !me.path.length && !follow && !down.size;
   me.from = s.at;
   me.step = next;
   me.t = 0;
   const dx = next.at[0] - s.at[0];
   const dy = next.at[1] - s.at[1];
-  me.len = next.over.length ? 0.24 + next.over.length * 0.13 : Math.hypot(dx, dy) / PACE;
+  me.len = next.over.length ? 0.24 + next.over.length * 0.13 : Math.hypot(dx, dy) / PACE * (me.first || me.last ? 1.25 : 1);
   me.face = Math.abs(dx) >= Math.abs(dy) && dx ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
-  did = 'step';
-  if (s.place === 'underroot' && !s.flags.copy && inHall(next.at) && inHall(s.at)) ({ s, did } = copyStep(s, next.at));
+  if (hallOn()) {
+    const c = copyStep(s, next.at);
+    s = c.s;
+    if (c.bump) { bumped = time + me.len * 0.6; puff(s.copy, 5, 'spark', 0.6); blip.bump(); told(TOLD.bump); }
+  }
   s.at = next.at;
   still = 0;
 }
 
 let steps = 0;
-let did: Did = 'step';
-let dodged = 0;
 function landed(): void {
   const st = me.step!;
   me.step = null;
@@ -162,23 +185,21 @@ function landed(): void {
   steps++;
   if (st.over.length) blip.hop(st.over.length); else if (steps % 2) blip.step(steps >> 1);
   look();
-  if (s.place === 'underroot' && !s.flags.copy) {
-    if (!inHall(s.at)) { s.copy = HALL.light; s.dizzy = 0; }
-    if (did === 'caught') { got('copy'); return; }
-    if (did === 'bump') {
-      stop();
-      bursts.push({ x: s.copy[0], y: s.copy[1] - 0.6, t: 0 });
-      blip.no();
-      note(REMARKS.bump);
-      return;
-    }
-    if (did === 'slip') { stop(); blip.no(); note(dodged++ ? REMARKS.slipAgain : REMARKS.slip); return; }
-  }
-  if (s.place === 'clearing' && s.at[1] === 33) { stop(); note(REMARKS.back); return; }
-  if (s.place === 'mill' && !s.flags.weir && beside(s.at, WEIR)) { got('weir'); return; }
+  if (s.flags.barefoot && !st.over.length && !calm.matches) puff([s.at[0], s.at[1] + 0.35], 2, 'moss', 0.25);
+  if (!me.path.length && !follow && !down.size && meet()) return;
+  if (s.place === 'clearing' && s.at[1] === 33) { stop(); return; }
+  if (s.place === 'mill' && !s.flags.weir && beside(s.at, WEIR)) { got('weir', WEIR); return; }
   const way = PLACES[s.place].ways.find((v) => same(v.at, s.at));
   if (way) { travel(way.to, way.land); return; }
   if (!me.path.length && !follow) arrive();
+}
+
+/** Both on a ring, and both standing still: that is the whole trick. */
+function meet(): boolean {
+  if (!hallOn() || !ringsMet(s)) return false;
+  gone = { x: s.copy[0], y: s.copy[1], t: 0 };
+  got('copy', [s.copy[0], s.copy[1] - 0.5]);
+  return true;
 }
 
 /** The walk is over. Do what it was for, or say why it stopped short. */
@@ -192,35 +213,66 @@ function arrive(): void {
     const dy = t.at[1] - me.y;
     me.face = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
   }
-  if (t.kind === 'moths') { note(mothLine(s)); return; }
-  if (t.kind === 'snail') { note(REMARKS.snail); return; }
-  if (t.kind === 'brambles') { note(REMARKS.brambles); return; }
-  if (t.kind === 'light') { if (t.id === 'bait' && !isLit(s, 'A')) note(REMARKS.over); else if (t.id === 'copy' && inHall(s.at)) note(REMARKS.turned); else if (t.id === 'weir' && !near) note(REMARKS.weir); return; }
+  if (t.kind === 'moths') { think('moths', TOLD.moths); return; }
+  if (t.kind === 'snail') { think('snail', TOLD.snail); return; }
+  if (t.kind === 'brambles') { told(TOLD.brambles); blip.no(); puff([t.at[0], t.at[1]], 8, 'spark', 0.6); glance([11, 13]); return; }
+  if (t.kind === 'light') { if (t.id === 'bait' && !isLit(s, 'A')) think('stone', TOLD.over); else if (t.id === 'weir' && !near) think('water', TOLD.water); return; }
   if (t.kind === 'ladder') {
-    if (s.at[1] > 3 || !near) { note(REMARKS.ladder); return; }
+    if (s.at[1] > 3 || !near) { think('later', TOLD.ladder); return; }
     s.flags.ladder = true;
-    note(REMARKS.ladderDown);
+    told(TOLD.ladderDown);
     blip.place();
     changed([18, 3]);
+    glance([18, 5], 1.2);
     return;
   }
-  if (!near) { note(why(t.at)); return; }
+  if (!near) { why(t.at); return; }
   if (t.kind === 'cup') useStone(t.id);
   if (t.kind === 'person') chat(t.id as 'orrel' | 'mirren' | 'tansy');
   if (t.kind === 'carving') readCarving(t.id);
 }
 
-function why(at: XY): string {
+/** Shows, in a picture, what it was that stopped you. */
+function why(at: XY): void {
+  if (s.flags.barefoot && tile(s, at[0], at[1]) === 'gap') {
+    const n = widthAt(s, at);
+    if (n && n <= 4) { reach(at); think('wide', wide(n, s.lantern), n, s.lantern); } else think('water', TOLD.water);
+    return;
+  }
   const by = blockedBy(s, at);
-  if (by === 'moths') return mothLine(s);
-  if (by === 'snail') return REMARKS.snail;
-  if (by === 'dark' || (s.lantern === 0 && !lamplit(s, at[0], at[1]))) return `${REMARKS.dark} ${lightsOut(s)}`;
+  if (by === 'moths') { think('moths', TOLD.moths); return; }
+  if (by === 'snail') { think('snail', TOLD.snail); return; }
+  if (by === 'dark' || (s.lantern === 0 && !lamplit(s, at[0], at[1]))) { think('empty', TOLD.dark); return; }
   if (s.flags.barefoot) {
     const need = strideFor(s, at);
-    if (need !== null && need > s.lantern) return wide(need, s.lantern);
+    if (need !== null && need > 4) { think('later', TOLD.water); return; }
+    if (need !== null && need > s.lantern) { reach(at); think('wide', wide(need, s.lantern), need, s.lantern); return; }
   }
   const k = ground(s, at[0], at[1]);
-  return k === '~' || k === 'water' || k === '_' || k === 'hollow' || strideFor(s, at) !== null ? REMARKS.water : '';
+  if (k === '~' || k === 'water' || k === '_' || k === 'hollow' || strideFor(s, at) !== null) think('water', TOLD.water);
+}
+/** What bare feet are for: the moss comes up through the water next door, again and again. */
+function showHop(): void {
+  for (const wait of [2200, 3100, 4000]) setTimeout(() => {
+    if (s.place !== 'underroot' || mode !== 'play' || me.path.length || me.step) return;
+    if (wait === 2200) glance([HOP[0] + 1.5, HOP[1]], 2.8);
+    pads.push({ x: HOP[0], y: HOP[1], t: 0 });
+    puff([HOP[0], HOP[1] + 0.3], 8, 'moss', 1.4);
+    blip.hop(1);
+  }, wait);
+}
+const HOP: XY = [3, 14];
+
+/** The moss grows out as far as your lights can carry it, and no further. */
+function reach(at: XY): void {
+  const dx = at[0] - s.at[0];
+  const dy = at[1] - s.at[1];
+  const way = Math.abs(dx) > Math.abs(dy) ? [[Math.sign(dx), 0], [0, Math.sign(dy)]] : [[0, Math.sign(dy)], [Math.sign(dx), 0]];
+  for (const [ax, ay] of way) {
+    if ((!ax && !ay) || tile(s, s.at[0] + ax!, s.at[1] + ay!) !== 'gap') continue;
+    for (let i = 1; i <= s.lantern && tile(s, s.at[0] + ax! * i, s.at[1] + ay! * i) === 'gap'; i++) pads.push({ x: s.at[0] + ax! * i, y: s.at[1] + ay! * i, t: -0.12 * i });
+    return;
+  }
 }
 
 function travel(to: PlaceId, land: XY): void {
@@ -232,9 +284,9 @@ function travel(to: PlaceId, land: XY): void {
   setTimeout(() => {
     s.place = to;
     s.copy = HALL.light;
-    s.dizzy = 0;
     put(land);
-    if (!save.been.includes(to)) { save.been.push(to); quiet = 0; }
+    quiet = 0;
+    if (!save.been.includes(to)) save.been.push(to);
     repaint();
     look();
     aim(1);
@@ -244,7 +296,8 @@ function travel(to: PlaceId, land: XY): void {
     $('place').textContent = PLACES[to].name;
     veil.classList.remove('is-on');
     mode = held;
-    if (!openScene() && to === 'mill' && s.at[1] > 27 && blockedBy(s, [7, 25]) === 'moths') note(REMARKS.mothsBehind);
+    told(PLACES[to].name);
+    openScene();
   }, calm.matches ? 0 : 260);
 }
 
@@ -255,6 +308,13 @@ function put(at: XY): void {
   me.step = null;
   me.path = [];
   still = 0;
+  look2 = null;
+  thought = null;
+  flies = [];
+  bits = [];
+  gone = null;
+  looked = 0;
+  silence();
   const m = mothsAt(s);
   if (m) [swarm.x, swarm.y] = m;
   [slug.x, slug.y] = snailHome();
@@ -265,44 +325,53 @@ const snailHome = (): XY => (s.lantern > 0 ? SNAIL : [11.4, 12.6]);
 
 // --------------------------------------------------------- what things do
 
-function changed(from?: XY): void {
+function changed(from?: XY, wait = 0): void {
   quiet = 0;
   save.state = s;
   repaint(from);
+  if (before) before.r = -260 * wait;
   keep();
   hud();
 }
-function keep(): void { save.state = s; store(save); }
+function keep(): void { if (away) return; save.state = s; store(save); }
 
-function got(id: LooseLight): void {
+/** Sends a light through the air. With reduced motion it is simply there. */
+function fly(a: XY, b: XY, home: boolean, then?: () => void, len = 0.42, wait = 0): void {
+  if (calm.matches) { then?.(); return; }
+  flies.push({ a, b, t: -wait / len, len, high: 1 + Math.hypot(a[0] - b[0], a[1] - b[1]) * 0.22, home, then });
+}
+function puff(at: XY, n: number, kind: 'spark' | 'moth' | 'moss', wide = 1): void {
+  if (calm.matches) return;
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 6.283;
+    const v = kind === 'spark' ? 0.8 + Math.random() * 1.6 : 0.1;
+    bits.push({ x: at[0] + Math.cos(a) * 0.2 * wide, y: at[1] + Math.sin(a) * 0.15 * wide, vx: Math.cos(a) * v * wide, vy: Math.sin(a) * v * 0.7 * wide - (kind === 'spark' ? 0.5 : 0), t: 0, life: kind === 'moss' ? 1.6 : 0.7 + Math.random() * 0.5, kind });
+  }
+}
+function bloom(at: XY): void { bursts.push({ x: at[0], y: at[1], t: 0 }); puff(at, 14, 'spark'); }
+
+function got(id: LooseLight, from: XY): void {
   s = catchLight(s, id);
   me.path = [];
   want = null;
   follow = null;
-  bursts.push({ x: me.x, y: me.y - 0.5, t: 0 });
-  blip.caught();
   changed();
-  note(id === 'shy' || s.lantern === 1 ? LIGHTS[id] : `${LIGHTS[id]} You carry ${['no', 'one', 'two', 'three', 'four'][s.lantern]}.`);
+  told(carry(s.lantern));
+  if (id === 'copy') { blip.great(); told(`${TOLD.rings} ${carry(s.lantern)}`); bursts.push({ x: from[0], y: from[1], t: 0 }); }
+  fly(from, [me.x, me.y - 0.4], true, () => { bloom([me.x, me.y - 0.5]); blip.caught(s.lantern); }, id === 'copy' ? 1.1 : 0.4);
 }
 
 let usedAt = -1;
 function useStone(id: string): void {
   const c = findCup(id);
   if (c.gift) {
-    if (isLit(s, id)) return;
-    if (s.flags.wheel || s.flags.root) { note(ENOUGH); return; }
-    if (!canGive(s)) { note(NOT_YET); return; }
-    if (!s.lantern) { note(EMPTY); return; }
-    const q = GIFT[c.gift];
-    const away = s.lit.length > 0;
-    const moths = c.gift === 'root' && (isLit(s, 'E') || isLit(s, 'F'));
-    ask(q.ask, q.yes, q.no, () => {
-      s = useCup(s, id)!;
-      bursts.push({ x: c.at[0], y: c.at[1], t: 0 });
-      blip.great();
-      changed(c.at);
-      speak([...q.done, { who: '', text: away ? HOME.away + (moths ? HOME.moths : '') : HOME.here }]);
-    });
+    if (isLit(s, id)) { bloom([c.at[0], c.at[1] - 0.7]); blip.caught(1); return; }
+    // The other one has the light: say so, in a picture.
+    if (s.flags.wheel) { think('wheel', TOLD.gaveWheel); return; }
+    if (s.flags.root) { think('root', TOLD.gaveRoot); return; }
+    if (!canGive(s)) { think('later', TOLD.keeps); return; }
+    if (!s.lantern) { think('empty', TOLD.empty); blip.no(); return; }
+    ask(c.gift, () => give(id));
     return;
   }
   if (time - usedAt < 0.4) return; // a double tap is one tap
@@ -310,49 +379,135 @@ function useStone(id: string): void {
   const lit = isLit(s, id);
   const next = useCup(s, id);
   const swarmed = mothsAt(s);
-  if (!next) { if (!lit) { note(EMPTY); blip.no(); } return; }
+  if (!next) { if (!lit) { think('empty', TOLD.empty); blip.no(); } return; }
   s = next;
-  bursts.push({ x: c.at[0], y: c.at[1] - 0.4, t: 0 });
-  if (lit) blip.take(); else blip.place();
-  changed(c.at);
+  const bowl: XY = [c.at[0], c.at[1] - 0.5];
+  const hand: XY = [me.x, me.y - 0.3];
+  if (lit) { blip.take(); puff(bowl, 5, 'spark', 0.6); fly(bowl, hand, true, undefined, 0.32); } else {
+    late[id] = calm.matches ? 0 : time + 0.42;
+    fly(hand, bowl, false, () => { bloom(bowl); blip.place(s.lit.length); });
+    if (calm.matches) { bloom(bowl); blip.place(s.lit.length); }
+  }
+  changed(c.at, lit ? 0 : 0.42);
+  told(carry(s.lantern));
   if (s.place === 'mill') {
     const to = mothsAt(s);
-    if (to && swarmed && !same(to, swarmed)) note(isLit(s, 'E') ? REMARKS.mothsLane : isLit(s, 'F') ? REMARKS.mothsFar : REMARKS.mothsBack);
+    if (to && swarmed && !same(to, swarmed)) { glance([(to[0] + swarmed[0]) / 2, to[1]], 2.2); told(TOLD.mothsGone); }
   }
-  if (id === 'Z') { setTimeout(openValley, calm.matches ? 0 : 1100); mode = 'panel'; }
+  if (id === 'Z') { setTimeout(openValley, calm.matches ? 0 : 1700); mode = 'panel'; }
 }
 
-const heard = new Set<string>();
-function chat(id: 'orrel' | 'mirren' | 'tansy'): void {
-  if (id === 'orrel' && !s.flags.orrel && s.lantern > 0) {
-    s = useCup(s, 'O')!;
-    bursts.push({ x: 11, y: 13, t: 0 });
+/** The one light you give away. The others come home by themselves. */
+function give(id: string): void {
+  const c = findCup(id);
+  const gift = GIFT[c.gift!];
+  const away = s.lit.length;
+  const at: XY = c.gift === 'wheel' ? [9.3, 8] : [c.at[0], c.at[1] - 0.7];
+  s = useCup(s, id)!;
+  me.face = at[1] < me.y ? 'up' : at[0] < me.x ? 'left' : 'right';
+  late[id] = calm.matches ? 0 : time + 1.1;
+  givenAt = calm.matches ? -99 : time + 1.1;
+  const landed = (): void => { bloom(at); blip.great(); };
+  fly([me.x, me.y - 0.3], at, false, landed, 1.1);
+  if (calm.matches) landed();
+  changed(c.at, 1.1);
+  glance([(at[0] + me.x) / 2 - (c.gift === 'wheel' ? 1.5 : -1), at[1] - 1], 4.2);
+  for (let i = 0; i < away; i++) fly([me.x + (i % 2 ? 9 : -8), me.y - 7 - i], [me.x, me.y - 0.4], true, () => { puff([me.x, me.y - 0.4], 6, 'spark'); blip.caught(i + 1); }, 1.3, 2.6 + i * 0.5);
+  told(`${TOLD[c.gift!]} ${carry(s.lantern)}`);
+  const where = s.place;
+  setTimeout(() => { if (s.place === where) say(gift.who as Who, [gift.text]); }, calm.matches ? 0 : 2300);
+  setTimeout(() => { if (s.place === where) lakeAnswers(c.gift!); }, calm.matches ? 2600 : 5600);
+}
+
+/** The lake in the clearing changes with it. You are not there, so the picture goes and looks. */
+let away = false;
+function lakeAnswers(gift: 'wheel' | 'root'): void {
+  if (mode !== 'play' || me.step || me.path.length) { setTimeout(() => { if (s.place !== 'clearing') lakeAnswers(gift); }, 600); return; }
+  const real = s;
+  const stood: XY = [me.x, me.y];
+  const veil = $('veil');
+  const cut = calm.matches ? 0 : 260;
+  const after = (ms: number, then: () => void): void => { setTimeout(then, ms); };
+  mode = 'panel';
+  stop();
+  veil.classList.add('is-on');
+  after(cut, () => {
+    away = true;
+    silence();
+    thought = null;
+    flies = [];
+    s = { ...real, place: 'clearing', flags: { ...real.flags, [gift]: false } };
+    [me.x, me.y] = [-60, -60];
+    look2 = { at: LAKE, left: 99 };
+    $('place').textContent = PLACES.clearing.name;
+    repaint();
+    aim(1);
+    veil.classList.remove('is-on');
+  });
+  after(cut + 900, () => {
+    s = { ...s, flags: real.flags };
+    repaint(LAKE_FROM[gift]);
+    puff(LAKE_FROM[gift], 16, 'moss', 5);
     blip.great();
-    changed([20, 15]);
-    speak(ORREL_WAKES);
-    return;
-  }
-  let lines = talk(id, s, save.met.includes(id));
-  const first = lines[0]!.text;
-  if (heard.has(first) && AGAIN[first]) lines = AGAIN[first];
-  heard.add(first);
-  if (id !== 'orrel' || s.flags.orrel) if (!save.met.includes(id)) save.met.push(id);
-  speak(lines, () => {
-    if (id === 'tansy' && s.flags.copy && !s.flags.barefoot) {
-      s.flags.barefoot = true;
-      bursts.push({ x: me.x, y: me.y, t: 0 });
-      blip.great();
-      changed();
-      note('You take your shoes off. The moss is warm. Now you can cross gaps as wide as the lights you carry.');
-    } else keep();
+  });
+  after(cut + 3300, () => veil.classList.add('is-on'));
+  after(cut * 2 + 3300, () => {
+    s = real;
+    away = false;
+    $('place').textContent = PLACES[s.place].name;
+    put(s.at);
+    [me.x, me.y] = stood;
+    repaint();
+    aim(1);
+    veil.classList.remove('is-on');
+    mode = 'play';
   });
 }
+const LAKE: XY = [7, 7];
+const LAKE_FROM: Record<'wheel' | 'root', XY> = { wheel: [7, 7], root: [4, 9.5] };
 
+function chat(id: Who): void {
+  if (id === 'orrel' && !s.flags.orrel) {
+    if (!s.lantern) { think('empty', TOLD.asleep); blip.no(); return; }
+    s = useCup(s, 'O')!;
+    // It opens its eyes when the light arrives, and gives it back.
+    late['O'] = calm.matches ? 0 : time + 0.5;
+    const brow: XY = [11, 12.4];
+    fly([me.x, me.y - 0.3], brow, true, () => { bloom(brow); blip.great(); fly(brow, [me.x, me.y - 0.4], true, () => blip.caught(1), 0.6, 1.4); }, 0.5);
+    if (calm.matches) { bloom(brow); blip.great(); }
+    changed();
+    say(id, ORREL_WAKES, 0.9);
+    setTimeout(() => { if (s.place === 'clearing') { glance([19, 15], 2); told(TOLD.open); repaint([20, 15]); blip.place(2); } }, calm.matches ? 0 : 5200);
+    return;
+  }
+  const lines = talk(id, s, save.met.includes(id));
+  if (!save.met.includes(id)) save.met.push(id);
+  if (id === 'tansy' && s.flags.copy && !s.flags.barefoot) {
+    s.flags.barefoot = true;
+    bloom([me.x, me.y]);
+    puff([me.x, me.y + 0.3], 12, 'moss', 4);
+    blip.great();
+    changed();
+    told(TOLD.barefoot);
+    showHop();
+  } else keep();
+  say(id, lines);
+}
+
+/** The picture on a slab, and how many you have. No words: only a screen reader gets those. */
+let justFound = false;
 function readCarving(id: number): void {
   const first = !s.carvings.includes(id);
-  if (first) s.carvings = [...s.carvings, id];
-  blip.carving();
-  speak([{ who: 'carving', text: CARVINGS[id]! }], () => { if (first) { changed(); note(`Carvings found: ${s.carvings.length} of 6.`); } }, id);
+  justFound = first;
+  if (first) { s.carvings = [...s.carvings, id]; looked = 0; changed(); }
+  blip.carving(s.carvings.length);
+  openTalk('pic');
+  const c = $<HTMLCanvasElement>('talk-pic');
+  carving(c.getContext('2d')!, id);
+  c.setAttribute('aria-label', CARVINGS[id]!);
+  $('talk-count').replaceChildren(...pips(6, s.carvings.length));
+  $('talk-count').setAttribute('aria-label', `Carvings found: ${s.carvings.length} of 6`);
+  $('talk-close').focus({ preventScroll: true });
 }
 
 /** Lifts the fog from the map around the walker. */
@@ -378,13 +533,24 @@ function update(dt: number): void {
   pads = pads.filter((p) => p.t < 1.4);
   ripples = ripples.filter((p) => p.t < 0.6);
   bursts = bursts.filter((p) => p.t < 1.1);
+  for (const b of bits) { b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt; }
+  bits = bits.filter((b) => b.t < b.life);
+  for (const f of flies) f.t += dt / f.len;
+  const there = flies.filter((f) => f.t >= 1);
+  flies = flies.filter((f) => f.t < 1);
+  for (const f of there) f.then?.();
+  if (thought && (thought.t += dt) > 3) thought = null;
+  if (gone && (gone.t += dt) > 1.4) gone = null;
+  if (look2 && (look2.left -= dt) <= 0) look2 = null;
+  speech(dt);
   if (before) { before.r += dt * 260; if (before.r > 520) before = null; }
 
   if (scene) playScene(dt);
+  if (mode === 'valley') playValley(dt);
   if (mode === 'play') {
     save.seconds += dt;
     quiet += dt;
-    if (quiet > 100) { quiet = -200; note(goal(s, save.been).hint); }
+    drift(dt);
     still += dt;
     if (!me.step && follow) lead();
     if (!me.step && me.path.length) beginStep();
@@ -393,8 +559,10 @@ function update(dt: number): void {
       me.t += dt / me.len;
       me.phase = (me.phase + dt * 2.6) % 1;
       const k = Math.min(1, me.t);
-      me.x = me.from[0] + (s.at[0] - me.from[0]) * k;
-      me.y = me.from[1] + (s.at[1] - me.from[1]) * k;
+      // A little slower on the first step and the last one.
+      const soft = me.step.over.length || me.first === me.last ? k : me.first ? k * (0.75 + 0.25 * k) : 1 - (1 - k) * (0.75 + 0.25 * (1 - k));
+      me.x = me.from[0] + (s.at[0] - me.from[0]) * soft;
+      me.y = me.from[1] + (s.at[1] - me.from[1]) * soft;
       const gap = me.step.over;
       if (gap.length) {
         me.lift = Math.round(Math.sin(k * Math.PI) * (3 + gap.length * 2));
@@ -405,6 +573,10 @@ function update(dt: number): void {
     }
     lights(dt);
   }
+  // The lantern swings after the hand, and settles when you stop.
+  const pull = me.step ? (s.at[0] - me.from[0]) * -2.4 + Math.sin(me.phase * 6.283) * 1.2 : 0;
+  swayV += ((pull - sway) * 90 - swayV * 7) * dt;
+  sway = calm.matches ? 0 : Math.max(-4, Math.min(4, sway + swayV * dt));
   const ease = (o: { x: number; y: number }, to: XY, v: number): void => {
     const d = Math.hypot(to[0] - o.x, to[1] - o.y);
     const k = d <= v * dt ? 1 : (v * dt) / d;
@@ -433,8 +605,29 @@ function lights(dt: number): void {
     };
     if (still < 0.25 && d < 4) go((dx / d) * PACE * 0.86, (dy / d) * PACE * 0.86);
     else if (still > 0.9 && d < 8) go((-dx / d) * 1.7, (-dy / d) * 1.7);
-    if (d < 1.05) got('shy');
-  } else if (!s.flags.bait && isLit(s, 'A') && Math.hypot(bait.x - BAITED[0], bait.y - BAITED[1]) < 0.2 && beside(s.at, BAITED) && !me.step) got('bait');
+    if (d < 1.05) got('shy', [shy.x, shy.y - 0.2]);
+  } else if (!s.flags.bait && isLit(s, 'A') && Math.hypot(bait.x - BAITED[0], bait.y - BAITED[1]) < 0.2 && beside(s.at, BAITED) && !me.step) got('bait', [bait.x, bait.y - 0.2]);
+}
+
+// Whoever stands still for a while sees motes set off towards what there is to do
+// next. Once the ledge has been seen they are moths, on their way to a carving.
+let drifted = 0;
+let heading: XY | null = null;
+const hunting = (): boolean => !!s.flags.ladder && s.carvings.length < 6;
+function drift(dt: number): void {
+  const here = PLACES[s.place].carvings.some((c) => !s.carvings.includes(c.id));
+  if (s.flags.seen && here) looked += dt;
+  if (me.step || still < (hunting() ? 2.5 : 9) || (!hunting() && quiet < 25)) { heading = null; return; }
+  if (!heading) heading = onward(s, [shy.x, shy.y])[0] ?? null;
+  if (!heading) return;
+  drifted -= dt;
+  const dx = heading[0] - me.x;
+  const dy = heading[1] - me.y;
+  const d = Math.hypot(dx, dy);
+  if (d < 1.6 || drifted > 0 || calm.matches) return;
+  drifted = hunting() ? 0.5 : 0.3;
+  const side = (Math.random() - 0.5) * 0.7;
+  bits.push({ x: me.x + (dx / d) * 0.7 + side, y: me.y + (dy / d) * 0.7 - 0.2 + side * 0.4, vx: (dx / d) * 1.5, vy: (dy / d) * 1.5, t: 0, life: 2.6, kind: hunting() ? 'moth' : 'spark' });
 }
 
 // The first time you come down into Underroot, the copycat is there before you.
@@ -469,7 +662,7 @@ function closeScene(): void {
   if (cut) repaint(SCENE.stone);
   save.met.push('stone');
   keep();
-  note(s.lantern ? REMARKS.taken : REMARKS.takenEmpty);
+  told(TOLD.taken);
 }
 /** Where the copycat is in that scene, and how much of it is left to see. */
 function sceneCopy(): { x: number; y: number; face: Facing; walking: boolean; see: number } {
@@ -483,15 +676,15 @@ function sceneCopy(): { x: number; y: number; face: Facing; walking: boolean; se
   return { x: a[0] + (b[0] - a[0]) * (at - i), y: a[1] + (b[1] - a[1]) * (at - i), face, walking: true, see: Math.min(1, (1 - k) * 3) };
 }
 
-/** Is this stone drawn alight? The ledge stone stays awake, once it is. */
-const glowing = (id: string): boolean => isLit(s, id) || (id === 'Z' && !!s.flags.seen) || (id === 'H' && !!scene && !scene.taken);
+/** Is this stone drawn alight? */
+const glowing = (id: string): boolean => (isLit(s, id) && !(late[id]! > time)) || (id === 'H' && !!scene && !scene.taken);
 
 // -------------------------------------------------------------------- drawing
 
 type Thing = { y: number; draw: () => void };
 
 function render(): void {
-  if (mode === 'valley') { valley(g, VW, VH, time, talkAt); return; }
+  if (mode === 'valley' || !$('panel-end').hidden) { valley(g, VW, VH, time - valleyAt, vista); return; }
   const cx = Math.round(cam.x);
   const cy = Math.round(cam.y);
   const p = PLACES[s.place];
@@ -503,7 +696,7 @@ function render(): void {
     g.save();
     g.beginPath();
     g.rect(0, 0, VW, VH);
-    g.arc(before.x - cx, before.y - cy, before.r, 0, 7, true);
+    g.arc(before.x - cx, before.y - cy, Math.max(0, before.r), 0, 7, true);
     g.clip('evenodd');
     g.drawImage(before.base, -cx, -cy);
     g.restore();
@@ -530,13 +723,21 @@ function render(): void {
     }
   }
   for (const q of pads) {
+    if (q.t < 0) continue;
     const r = q.t < 0.15 ? 4 : q.t > 1.1 ? 3 : 7;
     g.fillStyle = '#3f6045'; g.fillRect(mid(q.x) - r, q.y * T + 8 - (r >> 1), r * 2, r + 2);
     g.fillStyle = '#8fb271'; g.fillRect(mid(q.x) - r + 1, q.y * T + 8 - (r >> 1), r * 2 - 2, Math.max(2, r - 2));
   }
+  if (s.place === 'underroot') {
+    const on = hallOn();
+    for (const [at, who] of [[HALL.rings.you, me], [HALL.rings.it, copy]] as const) {
+      ring(g, mid(at[0]), foot(at[1]) - 1, !on || Math.hypot(who.x - at[0], who.y - at[1]) < 0.3, on ? 1 : 0.5, calm.matches ? 0 : time);
+    }
+  }
+  if (s.flags.barefoot && s.place === 'underroot') shoes(g, mid(7) + 11, foot(14) + 1);
   // The light falls on the ground first. Only a little of it goes over the things that stand there,
   // so that the walker keeps their colours in the middle of it.
-  const hx = mid(me.x) + handAt(me.face);
+  const hx = mid(me.x) + handAt(me.face) + Math.round(sway * 0.6);
   const hy = foot(me.y) - 9 - me.lift;
   const lampR = 26 + s.lantern * 14;
   const shine = (lamp: number, stone: number): void => {
@@ -553,16 +754,16 @@ function render(): void {
     else if (c.gift === 'root') things.push({ y: foot(c.at[1]), draw: () => lampRoot(g, mid(c.at[0]), foot(c.at[1]) + 2, lit) });
     else things.push({ y: foot(c.at[1]), draw: () => cup(g, mid(c.at[0]), foot(c.at[1]) + 2, c.id.charCodeAt(0), lit) });
   }
-  for (const n of p.people) things.push({ y: foot(n.at[1]), draw: () => person(g, n.id, mid(n.at[0]), foot(n.at[1]) + (n.id === 'orrel' ? 2 : 0), time, !!s.flags.orrel) });
+  for (const n of p.people) things.push({ y: foot(n.at[1]), draw: () => person(g, n.id, mid(n.at[0]), foot(n.at[1]) + (n.id === 'orrel' ? 2 : 0), time, !!s.flags.orrel && !(late['O']! > time)) });
   for (const c of p.carvings) things.push({ y: foot(c.at[1]) - 2, draw: () => slab(g, mid(c.at[0]), foot(c.at[1]) - 1, s.carvings.includes(c.id), time + c.id) });
   if (s.place === 'clearing') {
     if (!s.flags.orrel) for (const y of [15.4]) things.push({ y: foot(y), draw: () => { brambles(g, mid(20.6), foot(y)); brambles(g, mid(21.8), foot(y) - 2); } });
     things.push({ y: 6 * T, draw: () => ladder(g, mid(18), 4 * T, 6 * T, !!s.flags.ladder) });
   }
   if (s.place === 'mill') {
-    things.push({ y: 9 * T, draw: () => millHouse(g, 3 * T, 9 * T, !!s.flags.wheel) });
+    things.push({ y: 9 * T, draw: () => millHouse(g, 3 * T, 9 * T, panes()) });
     if (mothsAt(s)) things.push({ y: foot(swarm.y) + 1, draw: () => moths(g, mid(swarm.x), foot(swarm.y), time, calm.matches) });
-    if (s.flags.wheel && !calm.matches) {
+    if (panes() > 1 && !calm.matches) {
       for (let i = 0; i < 6; i++) {
         const k = (time * 0.12 + i / 6) % 1;
         things.push({ y: 9 * T + 1, draw: () => { g.fillStyle = `rgba(222,214,214,${(0.4 * (1 - k)).toFixed(2)})`; const r = 2 + Math.floor(k * 5); g.fillRect(3 * T + 76 + Math.round(Math.sin(k * 5 + i) * 5), 9 * T - 92 - Math.round(k * 46), r, r); } });
@@ -571,16 +772,27 @@ function render(): void {
   }
   if (s.place === 'underroot') {
     things.push({ y: foot(slug.y) - 4, draw: () => snail(g, mid(slug.x), foot(slug.y) + 3, s.lantern > 0) });
-    for (const [x, y] of [[4, 13], [6, 13], [8, 13], [10, 13]] as const) things.push({ y: 0, draw: () => smallDoor(g, mid(x), y * T, !!s.flags.root) });
+    if (s.flags.wheel) for (let i = 0; i < 3; i++) {
+      // The hum of the wheel, coming down through the lamp-root.
+      const k = calm.matches ? (i + 1) / 4 : (time * 0.28 + i / 3) % 1;
+      things.push({ y: foot(13) + 1, draw: () => { g.globalAlpha = 0.5 * (1 - k); g.fillStyle = '#9fd0e6'; const r = 8 + k * 40; for (let a = 0; a < 6.283; a += 0.1) g.fillRect(Math.round(mid(5) + Math.cos(a) * r), Math.round(foot(13) - 14 + Math.sin(a) * r * 0.5), 2, 1); g.globalAlpha = 1; } });
+    }
+    [4, 6, 8, 10].forEach((x, i) => things.push({ y: 0, draw: () => smallDoor(g, mid(x), 13 * T, !(s.flags.root && time > givenAt + 0.7 + i * 0.45), calm.matches ? 0 : time + i * 1.7, !!s.flags.wheel) }));
   }
   const feet = foot(me.y);
   things.push({ y: feet, draw: () => walker(g, mid(me.x), feet, me.face, me.phase, !!me.step, me.lift, !!s.flags.barefoot) });
   if (s.place === 'underroot' && !s.flags.copy) {
     const other: Record<Facing, Facing> = { left: 'right', right: 'left', up: 'up', down: 'down' };
-    things.push({ y: foot(copy.y), draw: () => { g.globalAlpha = 0.45; walker(g, mid(copy.x), foot(copy.y), other[me.face], me.phase, !!me.step, 0, false); g.globalAlpha = 1; } });
+    things.push({ y: foot(copy.y), draw: () => {
+      g.globalAlpha = 0.6;
+      const shake = !calm.matches && time > bumped && time < bumped + 0.3 ? Math.round(Math.sin(time * 60) * 1.4) : 0;
+      walker(g, mid(copy.x) + shake, foot(copy.y), inHall(s.at) ? other[me.face] : 'up', me.phase, !!me.step && inHall(s.at), 0, false, true);
+      g.globalAlpha = 1;
+    } });
   }
+  if (gone) { const q = gone; things.push({ y: foot(q.y), draw: () => { g.globalAlpha = 0.6 * Math.max(0, 1 - q.t / 1.4); walker(g, mid(q.x), foot(q.y), 'left', 0, false, 0, false, true); g.globalAlpha = 1; } }); }
   const imp = scene ? sceneCopy() : null;
-  if (imp) things.push({ y: foot(imp.y), draw: () => { g.globalAlpha = 0.6 * imp.see; walker(g, mid(imp.x), foot(imp.y), imp.face, scene!.t * 2.6 % 1, imp.walking, 0, false); g.globalAlpha = 1; } });
+  if (imp) things.push({ y: foot(imp.y), draw: () => { g.globalAlpha = 0.6 * imp.see; walker(g, mid(imp.x), foot(imp.y), imp.face, scene!.t * 2.6 % 1, imp.walking, 0, false, true); g.globalAlpha = 1; } });
   things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
   g.drawImage(over, 0, 0);
 
@@ -588,7 +800,9 @@ function render(): void {
   shine(0.07, 0.1);
   g.globalCompositeOperation = 'lighter';
   for (const b of bursts) { const r = 20 + Math.floor(b.t * 7) * 10; g.globalAlpha = Math.max(0, 1 - b.t); g.drawImage(glow(r, WARM, 0.6), mid(b.x) - r, b.y * T + 8 - r); g.globalAlpha = 1; }
-  if (s.place === 'mill') for (const x of [3 * T + 19, 3 * T + 81]) g.drawImage(glow(26, [240, 150, 80], s.flags.wheel ? 0.5 : 0.3), x - 26, 9 * T - 34 - 26);
+  if (s.place === 'mill') [3 * T + 81, 3 * T + 19].forEach((x, i) => { if (panes() > i) g.drawImage(glow(26, [240, 150, 80], 0.5), x - 26, 9 * T - 34 - 26); });
+  // A sleeping stone with a hollow in its brow, and somebody with a light.
+  if (s.place === 'clearing' && !s.flags.orrel && s.lantern && Math.hypot(me.x - 11, me.y - 14) < 7) { g.globalAlpha = calm.matches ? 0.7 : 0.5 + Math.sin(time * 2.4) * 0.35; g.drawImage(glow(16, WARM, 0.6), mid(11) - 16, foot(14) + 2 - 27 - 16); g.globalAlpha = 1; }
   g.globalCompositeOperation = 'source-over';
   g.restore();
 
@@ -596,7 +810,7 @@ function render(): void {
     const d = dark.g;
     d.globalCompositeOperation = 'source-over';
     d.clearRect(0, 0, VW, VH);
-    d.fillStyle = s.flags.root ? 'rgba(12,8,14,0.38)' : 'rgba(9,6,12,0.8)';
+    d.fillStyle = s.flags.root ? 'rgba(12,8,14,0.38)' : 'rgba(9,6,12,0.66)';
     d.fillRect(0, 0, VW, VH);
     d.globalCompositeOperation = 'destination-out';
     const hole = (x: number, y: number, r: number, k = 1): void => { d.drawImage(glow(r, [0, 0, 0], k, 9), Math.round(x - cx - r), Math.round(y - cy - r)); };
@@ -624,22 +838,50 @@ function render(): void {
   if (imp && scene!.taken && imp.see > 0.3) spark(g, mid(imp.x) + handAt(imp.face), foot(imp.y) - 8, 20);
   if (s.place === 'underroot' && !s.flags.copy) {
     spark(g, mid(copy.x), foot(copy.y) - 8, 20);
-    // One star for every two steps before it has its wits back.
-    const n = Math.ceil((s.dizzy ?? 0) / 2);
-    for (let i = 0; i < n; i++) {
-      const a = (calm.matches ? 0.6 : time * 3) + (i * 6.283) / n;
-      const x = mid(copy.x) + Math.round(Math.cos(a) * 9);
-      const y = foot(copy.y) - 22 + Math.round(Math.sin(a) * 3);
-      g.fillStyle = '#ffe9a8';
-      g.fillRect(x - 1, y, 3, 1);
-      g.fillRect(x, y - 1, 1, 3);
-    }
   }
-  for (let i = 0; i < s.lantern; i++) {
-    const a = (calm.matches ? 0 : time * 1.5) + (i * 6.283) / Math.max(1, s.lantern);
+  const held = Math.max(0, s.lantern - flies.filter((f) => f.home).length);
+  for (let i = 0; i < held; i++) {
+    const a = (calm.matches ? 0 : time * 1.5) + (i * 6.283) / Math.max(1, held);
     const r = i === 0 ? 0 : 6;
     spark(g, Math.round(hx + Math.cos(a) * r), Math.round(hy + 3 + Math.sin(a) * r * 0.6), 9);
   }
+  // Whoever has found all six carvings has six small lights for company.
+  if (s.carvings.length === 6) {
+    for (let i = 0; i < 6; i++) {
+      const a = (calm.matches ? 0 : time * 0.8) + (i * 6.283) / 6;
+      g.fillStyle = '#d9c8f2';
+      g.fillRect(Math.round(mid(me.x) + Math.cos(a) * 15), Math.round(foot(me.y) - 9 - me.lift + Math.sin(a) * 8), 2, 2);
+    }
+  }
+  for (const f of flies) {
+    if (f.t < 0) continue;
+    const to: XY = f.home && f.b[1] !== 12.4 ? [me.x, me.y - 0.4] : f.b;
+    for (const [lag, r] of [[0.12, 7], [0.06, 9], [0, 15]] as const) {
+      const k = Math.max(0, f.t - lag);
+      const e = k * k * (3 - 2 * k);
+      spark(g, mid(f.a[0] + (to[0] - f.a[0]) * e), Math.round((f.a[1] + (to[1] - f.a[1]) * e - Math.sin(e * Math.PI) * f.high) * T) + 8, r);
+    }
+  }
+  for (const b of bits) {
+    const k = b.t / b.life;
+    const x = mid(b.x);
+    const y = Math.round(b.y * T) + 8;
+    g.globalAlpha = Math.min(1, (1 - k) * 2);
+    if (b.kind === 'moss') { const w = k < 0.12 || k > 0.8 ? 2 : 4; g.fillStyle = '#5f8a58'; g.fillRect(x - (w >> 1), y, w, 2); g.fillStyle = '#a5c47f'; g.fillRect(x, y, 1, 1); } else if (b.kind === 'moth') {
+      const wob = Math.round(Math.sin(b.t * 5 + b.vx) * 3);
+      g.fillStyle = '#d9c8f2';
+      if (Math.sin(b.t * 22) > 0) { g.fillRect(x - 2, y + wob, 2, 2); g.fillRect(x + 1, y + wob, 2, 2); } else { g.fillRect(x - 1, y + wob - 1, 1, 3); g.fillRect(x + 1, y + wob - 1, 1, 3); }
+    } else { g.fillStyle = k < 0.4 ? '#fff0cc' : '#ffd996'; g.fillRect(x, y, k < 0.5 ? 2 : 1, k < 0.5 ? 2 : 1); }
+    g.globalAlpha = 1;
+  }
+  if (heading && calm.matches) {
+    const d = Math.hypot(heading[0] - me.x, heading[1] - me.y) || 1;
+    g.fillStyle = hunting() ? '#d9c8f2' : '#ffd996';
+    if (d > 1.6) for (const n of [1.3, 1.9, 2.5]) g.fillRect(mid(me.x + ((heading[0] - me.x) / d) * n) - 1, Math.round((me.y + ((heading[1] - me.y) / d) * n) * T) + 6, 3, 3);
+  }
+  if (s.flags.seen) glimmers();
+  if (s.place === 'clearing' && !s.flags.orrel) snore(g, mid(11) + 18, foot(14) - 38, calm.matches ? 1.2 : time);
+  if (thought) thoughts(g, Math.max(cx + 34, Math.min(cx + VW - 34, mid(me.x))), foot(me.y) - 24, thought.what, thought.need, thought.have, calm.matches ? 0 : thought.t);
   if (me.path.length > 2 && want && !follow) {
     g.fillStyle = 'rgba(241,223,174,0.45)';
     me.path.forEach((st, i) => { if (i % 2) g.fillRect(mid(st.at[0]) - 1, st.at[1] * T + 9, 2, 2); });
@@ -660,6 +902,33 @@ function render(): void {
     }
   }
   g.restore();
+}
+
+/** How many windows of the mill are lit. */
+const panes = (): number => (!s.flags.wheel ? 0 : time > givenAt + 1.5 ? 2 : time > givenAt + 0.8 ? 1 : 0);
+
+/** The moss glimmers around a carving that is still to be found: over a wide patch at first, a small one later. */
+function glimmers(): void {
+  for (const c of PLACES[s.place].carvings) {
+    if (s.carvings.includes(c.id)) continue;
+    const wide = glimmer(looked);
+    const n = Math.min(34, 14 + Math.floor(looked / 4));
+    for (let i = 0; i < n; i++) {
+      const k = calm.matches ? 0.5 : (time * 0.3 + hash(i, c.id, 3)) % 1;
+      const turn = calm.matches ? 0 : Math.floor(time * 0.3 + hash(i, c.id, 3));
+      const a = hash(i, turn, 5 + c.id) * 6.283;
+      const r = Math.sqrt(hash(i, turn, 6 + c.id)) * wide;
+      const x = Math.round((c.at[0] + Math.cos(a) * r) * T) + 8;
+      const y = Math.round((c.at[1] + Math.sin(a) * r) * T) + 8;
+      const t = ground(s, Math.floor(x / T), Math.floor(y / T));
+      if (t === '#' || t === 'H' || t === 'X') continue;
+      g.globalAlpha = Math.sin(k * Math.PI);
+      g.fillStyle = i % 3 ? '#d9c8f2' : '#f6ecff';
+      g.fillRect(x, y, 2, 2);
+      if (k > 0.35 && k < 0.65) { g.fillRect(x - 1, y, 4, 1); g.fillRect(x, y - 1, 1, 4); }
+      g.globalAlpha = 1;
+    }
+  }
 }
 
 function glint(x: number, y: number): void {
@@ -707,7 +976,7 @@ function thingsHere(): { want: Want; x: number; y: number; r: number }[] {
   const p = PLACES[s.place];
   const out: { want: Want; x: number; y: number; r: number }[] = [];
   const add = (want: Want, r = 1.15, dy = -0.25): void => { out.push({ want, x: want.at[0], y: want.at[1] + dy, r }); };
-  for (const c of p.cups) if (c.id !== 'O') add({ kind: 'cup', id: c.id, at: c.at }, c.gift ? 1.3 : 0.98);
+  for (const c of p.cups) if (c.id !== 'O') add({ kind: 'cup', id: c.id, at: c.at }, c.gift ? 1.3 : 1.1, c.gift ? -0.25 : -0.45);
   for (const n of p.people) add({ kind: 'person', id: n.id, at: n.at }, n.id === 'orrel' ? 1.9 : 1.2, n.id === 'orrel' ? -0.8 : -0.4);
   for (const c of p.carvings) add({ kind: 'carving', id: c.id, at: c.at });
   for (const v of p.ways) if (tile(s, v.at[0], v.at[1]) === 'walk') add({ kind: 'way', at: v.at }, 1.2, 0);
@@ -742,7 +1011,15 @@ function tap(sx: number, sy: number): void {
   blip.tap();
   if (best) { goFor(best); return; }
   want = { kind: 'ground', at };
-  if (walkTo(at) <= 1.5) want = me.path.length ? { kind: 'ground', at: me.path[me.path.length - 1]!.at } : null;
+  // Water you can hop is a way over, not a place to stand.
+  const hop = me.step ? null : hops(s, s.at).find((st) => st.over.some((o) => same(o, at)));
+  if (hop) { walkTo(hop.at); return; }
+  // Water right in front of you answers for itself, wherever else the way might lead.
+  if (s.flags.barefoot && !me.step && beside(s.at, at) && tile(s, at[0], at[1]) === 'gap') { want = null; me.path = []; why(at); return; }
+  const off = walkTo(at);
+  // Nowhere closer to go: the walker says why, rather than nothing at all.
+  if (off > 0.5 && !me.path.length && !me.step) { want = null; why(at); return; }
+  if (off <= 1.5) want = me.path.length ? { kind: 'ground', at: me.path[me.path.length - 1]!.at } : null;
 }
 
 /** While a finger is held down, keep walking towards it. */
@@ -756,7 +1033,8 @@ stage.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false
 stage.addEventListener('contextmenu', (e) => e.preventDefault());
 stage.addEventListener('pointerdown', (e) => {
   if (press) return;
-  if (mode === 'talk' || mode === 'valley') { advance(); return; }
+  if (mode === 'talk') { if (!$('talk-close').hidden) closeTalk(); return; }
+  if (mode === 'valley') { hurryOn(); return; }
   if (mode === 'scene') { closeScene(); return; }
   if (mode !== 'play') return;
   if (performance.now() < deaf) return;
@@ -764,6 +1042,7 @@ stage.addEventListener('pointerdown', (e) => {
   press = { id: e.pointerId, sx: e.clientX, sy: e.clientY, t: performance.now() };
   follow = null;
   hush();
+  look2 = null;
   tap(e.clientX, e.clientY);
 });
 stage.addEventListener('pointermove', (e) => {
@@ -774,7 +1053,7 @@ stage.addEventListener('pointermove', (e) => {
 const release = (e: PointerEvent): void => {
   if (!press || e.pointerId !== press.id) return;
   press = null;
-  if (follow) { follow = null; me.path = []; }
+  if (follow) { follow = null; me.path = []; if (!me.step) meet(); }
 };
 stage.addEventListener('pointerup', release);
 stage.addEventListener('pointercancel', release);
@@ -787,6 +1066,8 @@ addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Tab') { trap(e); return; }
   if (mode === 'scene' && (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); closeScene(); return; }
+  if (mode === 'valley' && (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); hurryOn(); return; }
+  if (e.key === 'Escape' && mode === 'talk') { closeTalk(); return; }
   if (e.key === 'Escape' && mode === 'panel' && !$('panel').hidden) { closePanel(); return; }
   if (mode !== 'play') return;
   const onButton = document.activeElement instanceof HTMLButtonElement;
@@ -807,7 +1088,7 @@ function trap(e: KeyboardEvent): void {
   e.preventDefault();
   all[i < 0 ? 0 : (i + (e.shiftKey ? all.length - 1 : 1)) % all.length]!.focus();
 }
-addEventListener('keyup', (e) => down.delete(e.key));
+addEventListener('keyup', (e) => { down.delete(e.key); if (!down.size && !me.step && mode === 'play') meet(); });
 addEventListener('blur', () => { down.clear(); press = null; follow = null; });
 
 function keysLead(): void {
@@ -842,68 +1123,99 @@ function note(text: string): void {
 }
 function hush(): void { $('note').classList.remove('is-on'); if ($('talk').hidden) covered(null); }
 
-let lines: Line[] = [];
-let talkAt = 0;
-let after: (() => void) | undefined;
+/** What a picture shows, for those who have it read to them. */
+function told(text: string): void { $('told').textContent = text; }
 
-function speak(what: Line[], then?: () => void, pic?: number): void {
+/** A picture over the walker's head: what is missing, or what is in the way. */
+function think(what: Thought, text: string, need = 0, have = 0): void {
+  silence(); // one bubble at a time
+  thought = { what, need, have, t: 0 };
+  told(text);
+}
+
+// People speak in the forest, not in a box: a line or two over their heads, and
+// you can walk off whenever you like.
+let saying: { who: Who; at: XY; lines: string[]; i: number; t: number } | null = null;
+const HEAD: Record<Who, number> = { orrel: 48, mirren: 27, tansy: 17 };
+function say(who: Who, lines: string[], wait = 0): void {
+  if (!lines.length) return;
+  saying = { who, at: PLACES[s.place].people.find((q) => q.id === who)!.at, lines, i: -1, t: calm.matches ? 0 : -wait };
+}
+function silence(): void { saying = null; $('say').hidden = true; }
+function speech(dt: number): void {
+  if (!saying) return;
+  saying.t += dt;
+  const q = saying;
+  const over = q.i >= 0 && q.t > (q.i < q.lines.length - 1 ? 2.6 : 5);
+  if ((q.i < 0 && q.t >= 0) || (over && q.i < q.lines.length - 1)) {
+    q.i++;
+    q.t = 0;
+    $('say').textContent = q.lines[q.i]!;
+    $('say').hidden = false;
+    blip.talk(q.who);
+  } else if (over || (q.i === q.lines.length - 1 && Math.hypot(me.x - q.at[0], me.y - q.at[1]) > 2.4)) { silence(); return; }
+  if (q.i < 0) return;
+  const el = $('say');
+  const half = el.offsetWidth / 2 + 8;
+  const x = ((q.at[0] + 0.5) * T - cam.x) * scale;
+  // Under their feet when you don't stand there, so that doors and houses stay in sight.
+  const under = q.who !== 'orrel' && me.y < q.at[1] + 0.6;
+  const y = ((q.at[1] + 1) * T - (under ? 0 : HEAD[q.who]) - cam.y) * scale;
+  el.classList.toggle('is-under', under);
+  const left = Math.max(half, Math.min(innerWidth - half, x));
+  el.style.left = `${left}px`;
+  el.style.top = `${Math.max(118, y)}px`;
+  el.style.setProperty('--tip', `${x - left}px`);
+}
+
+function openTalk(which: 'pic' | 'choice'): void {
   stop();
   hush();
-  lines = what;
-  talkAt = 0;
-  after = then;
-  if (mode !== 'valley') mode = 'talk';
-  const c = $<HTMLCanvasElement>('talk-pic');
-  c.hidden = pic === undefined;
-  if (pic !== undefined) carving(c.getContext('2d')!, pic);
-  $('talk-choice').hidden = true;
-  $('talk-next').hidden = false;
+  silence();
+  mode = 'talk';
+  $('talk-pic').hidden = false;
+  for (const id of ['talk-count', 'talk-close']) $(id).hidden = which !== 'pic';
+  for (const id of ['talk-text', 'talk-choice']) $(id).hidden = which !== 'choice';
   document.body.classList.add('is-talking');
   $('talk').hidden = false;
-  showLine();
-}
-function showLine(): void {
-  const l = lines[talkAt]!;
-  $('talk').dataset.who = l.who || 'none';
-  $('talk-who').textContent = NAMES[l.who];
-  $('talk-who').hidden = !l.who;
-  $('talk-text').textContent = l.text;
-  $('talk-next').textContent = talkAt < lines.length - 1 ? 'Go on' : 'Done';
+  $('talk').setAttribute('aria-label', which === 'pic' ? 'A carving' : 'A choice');
   covered($('talk'));
-  blip.talk(l.who);
-  $('talk-next').focus({ preventScroll: true });
-}
-function advance(): void {
-  if ($('talk').hidden || !$('talk-choice').hidden) return;
-  if (++talkAt < lines.length) { showLine(); return; }
-  closeTalk();
-  const f = after;
-  after = undefined;
-  f?.();
 }
 function closeTalk(): void {
+  if (justFound && s.carvings.length === 6) { bloom([me.x, me.y - 0.5]); blip.great(); told(TOLD.all); }
+  justFound = false;
   $('talk').hidden = true;
   covered(null);
   deaf = performance.now() + 350;
   document.body.classList.remove('is-talking');
-  if (mode === 'talk') mode = 'play';
+  mode = 'play';
+  mood('walk');
   stage.focus({ preventScroll: true });
 }
-function ask(text: string, yes: string, no: string, then: () => void): void {
-  speak([{ who: '', text }]);
-  $('talk-next').hidden = true;
-  $('talk-choice').hidden = false;
-  $('talk-yes').textContent = yes;
-  $('talk-no').textContent = no;
+/** The one question in the game. Everything goes quiet for it. */
+function ask(here: 'wheel' | 'root', then: () => void): void {
+  openTalk('choice');
+  const c = $<HTMLCanvasElement>('talk-pic');
+  either(c.getContext('2d')!, here);
+  c.setAttribute('aria-label', TOLD.either);
+  mood('hush');
+  $('talk-text').textContent = GIFT.ask;
+  $('talk-yes').textContent = GIFT.yes;
+  $('talk-no').textContent = GIFT.no;
   covered($('talk'));
   $('talk-no').focus({ preventScroll: true });
   $('talk-yes').onclick = () => { closeTalk(); then(); };
-  $('talk-no').onclick = () => { closeTalk(); };
+  $('talk-no').onclick = closeTalk;
 }
-$('talk-next').addEventListener('click', advance);
+$('talk-close').addEventListener('click', closeTalk);
 
+const pips = (of: number, n: number): HTMLElement[] => Array.from({ length: of }, (_, i) => {
+  const e = document.createElement('i');
+  e.className = i < n ? 'mark is-found' : 'mark';
+  return e;
+});
 function hud(): void {
-  $('goal-text').textContent = goal(s, save.been).now;
+  layers(s.lantern);
   $('lantern').replaceChildren(...[0, 1, 2, 3].map((i) => {
     const e = document.createElement('i');
     e.className = i < s.lantern ? 'pip is-lit' : 'pip';
@@ -911,7 +1223,15 @@ function hud(): void {
   }));
   $('lantern').setAttribute('aria-label', `Lights in the lantern: ${s.lantern}`);
 }
-$('goal').addEventListener('click', () => { closeScene(); if (mode === 'play' && performance.now() > deaf) note(goal(s, save.been).hint); });
+// The first tap is a nudge, the second says it plainly.
+let nudged = '';
+$('goal').addEventListener('click', () => {
+  closeScene();
+  if (mode !== 'play' || performance.now() < deaf) return;
+  const { now, hint } = goal(s, save.been);
+  note(nudged === now ? hint : now);
+  nudged = nudged === now ? '' : now;
+});
 
 let opener: HTMLElement | null = null;
 function openPanel(which: 'map' | 'menu' | 'end'): void {
@@ -937,9 +1257,11 @@ function closePanel(): void {
   $('panel-end').hidden = true;
   document.body.classList.remove('is-valley');
   s = sceneOver(s);
-  bursts.push({ x: me.x, y: me.y - 0.5, t: 0 });
+  mood('walk');
+  fly([9, 1.5], [me.x, me.y - 0.4], true, () => bloom([me.x, me.y - 0.5]), 0.6);
   changed();
-  note(s.flags.ladder ? REMARKS.afterAgain : REMARKS.after);
+  quiet = 60; // the motes don't wait to show where the ladder is
+  told(TOLD.ladder);
 }
 function openMap(): void {
   closeScene();
@@ -950,27 +1272,36 @@ function openMap(): void {
   $('map-names').replaceChildren(...PLACE_ORDER.map((id) => {
     const e = document.createElement('span');
     e.textContent = save.been.includes(id) ? PLACES[id].name : '?';
+    // Which places still have something to find, but not where in them.
+    if (save.been.includes(id) && (s.carvings.length || s.flags.seen)) {
+      const all = PLACES[id].carvings;
+      const m = document.createElement('b');
+      m.append(...pips(all.length, all.filter((c) => s.carvings.includes(c.id)).length));
+      m.setAttribute('role', 'img');
+      m.setAttribute('aria-label', `, carvings found: ${all.filter((c) => s.carvings.includes(c.id)).length} of ${all.length}`);
+      e.append(m);
+    }
     e.className = save.been.includes(id) ? '' : 'is-far';
     const [x, y, w] = MAP_AT[id];
     e.style.left = `${((x + w / 2) / MAP_SIZE[0]) * 100}%`;
     e.style.top = `${(y / MAP_SIZE[1]) * 100}%`;
     return e;
   }));
-  $('map-count').textContent = `Carvings found: ${s.carvings.length} of 6`;
   openPanel('map');
 }
 $('open-map').addEventListener('click', openMap);
 $('open-menu').addEventListener('click', () => { closeScene(); if (mode === 'play' && performance.now() > deaf) openPanel('menu'); });
 for (const k of ['map', 'menu', 'end']) $(`${k}-close`).addEventListener('click', closePanel);
-$('panel').addEventListener('pointerdown', (e) => { if (e.target === $('panel')) closePanel(); });
+$('panel').addEventListener('pointerdown', (e) => { if (e.target === $('panel') && performance.now() > deaf) closePanel(); });
 
-const SOUND = ['sound', 'title-sound'];
 function showSound(on: boolean): void {
-  for (const id of SOUND) { $(id).setAttribute('aria-pressed', String(on)); $(id).textContent = on ? 'Sound: on' : 'Sound: off'; }
+  $('sound').setAttribute('aria-pressed', String(on));
+  $('sound').textContent = on ? 'Sound: on' : 'Sound: off';
 }
 let loud = soundWanted();
 showSound(loud);
-for (const id of SOUND) $(id).addEventListener('click', () => { loud = !loud; sound(loud, s.place); keepSound(loud); showSound(loud); });
+function setSound(on: boolean): void { loud = on; sound(on, s.place); keepSound(on); showSound(on); layers(s.lantern); }
+$('sound').addEventListener('click', () => setSound(!loud));
 $('again').addEventListener('click', () => { $('again').hidden = true; $('sure').hidden = false; $('sure-no').focus(); });
 $('sure-no').addEventListener('click', () => { $('sure').hidden = true; $('again').hidden = false; $('again').focus(); });
 $('sure-yes').addEventListener('click', () => { forget(); save = newSave(); start(); closePanel(); intro(); });
@@ -990,35 +1321,57 @@ function start(): void {
   hum(s.place);
   $('place').textContent = PLACES[s.place].name;
 }
-function intro(): void {
-  speak([
-    { who: '', text: 'It has been dusk for as long as anyone can remember.' },
-    { who: '', text: 'Your lantern is empty. You are almost sure that it didn\u2019t use to be.' },
-  ], () => note('Tap where you want to go, or hold your finger down and lead.'));
-}
-$('begin').addEventListener('click', () => {
+function intro(): void { note(FIRST); stage.focus({ preventScroll: true }); }
+function begin(): void {
   document.body.classList.remove('is-title');
   $('title').hidden = true;
   mode = 'play';
-  if (loud) sound(true, s.place);
   const isNew = save.seconds < 1;
   keep();
   if (isNew) { intro(); return; }
   stage.focus({ preventScroll: true });
   if (isLit(s, 'Z')) openValley(); // left in the middle of the last scene
   else openScene();
-});
+}
+$('begin').addEventListener('click', () => { if (loud) sound(true, s.place); else keepSound(false); layers(s.lantern); begin(); });
+$('begin-loud').addEventListener('click', () => { setSound(true); begin(); });
 
+/** Which of the four pictures from the ledge you are looking at. */
+let vista = 0;
+let valleyAt = 0; // the clock itself never goes back: everything else is timed by it
+let vistaTold = -1;
+const VISTA = 3.6; // seconds for each
 function openValley(): void {
   document.body.classList.add('is-valley');
+  hush();
+  silence();
   mode = 'valley';
-  time = 0;
-  speak(VALLEY, () => {
-    const min = Math.max(1, Math.round(save.seconds / 60));
-    const left = 6 - s.carvings.length;
-    $('end-text').textContent = `That was the first part, in ${min} ${min === 1 ? 'minute' : 'minutes'}. Who that is, and what they want with the lights, is still being written. ${left ? `Your walk isn\u2019t over, though: ${left === 1 ? 'one carving is' : `${left} carvings are`} still out there, and you have three lights to go looking with.` : 'You found all six carvings, too.'}`;
+  mood('wide');
+  valleyAt = time;
+  vista = 0;
+  vistaTold = -1;
+}
+/** A tap turns the page, once there has been time to see it. The last one is never cut short. */
+function hurryOn(): void {
+  if (vista < VALLEY.length - 1 && (vista % 1) * VISTA > 1.2) vista = Math.floor(vista) + 1;
+}
+function playValley(dt: number): void {
+  vista += dt / VISTA;
+  const n = Math.floor(vista);
+  if (n >= VALLEY.length) {
+    vista = VALLEY.length - 0.01;
+    $('end-count').replaceChildren(...pips(6, s.carvings.length));
+    $('end-count').setAttribute('aria-label', `Carvings found: ${s.carvings.length} of 6`);
     openPanel('end');
-  });
+    deaf = performance.now() + 700; // for those tapping their way through
+    return;
+  }
+  if (n === vistaTold) return;
+  vistaTold = n;
+  told(VALLEY[n]!);
+  if (n === 1) blip.caught(1);
+  if (n === 2) blip.take();
+  if (n === 3) blip.great();
 }
 
 let last = 0;
@@ -1034,7 +1387,8 @@ function frame(now: number): void {
 addEventListener('resize', resize);
 document.addEventListener('visibilitychange', () => { rest(document.hidden); if (document.hidden && mode !== 'title') keep(); });
 
-if (save.seconds >= 1) $('begin').textContent = 'Carry on';
+if (save.seconds >= 1) { $('begin').textContent = 'Carry on'; $('begin-loud').textContent = 'Carry on with sound'; }
+if (soundChosen()) $('begin-loud').hidden = true; // asked once, and then it is in the menu
 resize();
 start();
 requestAnimationFrame(frame);
@@ -1042,7 +1396,7 @@ requestAnimationFrame(frame);
 // For the browser checks in tests/: where a tile is on the screen, and how things stand.
 Object.assign(window, {
   longDusk: {
-    state: () => ({ ...s, mode, busy: !!me.step || me.path.length > 0, shy: [shy.x, shy.y], me: [me.x, me.y] }),
+    state: () => ({ ...s, mode, busy: !!me.step || me.path.length > 0, shy: [shy.x, shy.y], me: [me.x, me.y], heading, looked }),
     ways: () => PLACES[s.place].ways.map((v) => v.at),
     screen: (x: number, y: number) => [((x + 0.5) * T - Math.round(cam.x)) * scale, ((y + 0.5) * T - Math.round(cam.y)) * scale],
   },

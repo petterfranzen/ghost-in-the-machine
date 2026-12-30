@@ -11,6 +11,11 @@ const ctx = await browser.newContext({ viewport: { width: +w, height: +h }, hasT
 const page = await ctx.newPage();
 const wrong = [];
 page.on('pageerror', (e) => wrong.push(e.message));
+// Everything the walk puts on the screen in words, as it appears.
+await page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
+  window.said = [];
+  for (const id of ['say', 'note', 'talk-text']) new MutationObserver(() => { const t = document.getElementById(id).textContent; if (t) window.said.push(`${id}: ${t}`); }).observe(document.getElementById(id), { childList: true, characterData: true, subtree: true });
+}));
 await page.goto(`file://${fileURLToPath(new URL('../dist/index.html', import.meta.url))}`);
 
 const state = () => page.evaluate(() => window.longDusk.state());
@@ -18,15 +23,16 @@ const said = [];
 let shot = 0;
 const look = async (name) => { if (out) await page.screenshot({ path: `${out}/${gift}-${String(shot++).padStart(2, '0')}-${name}.png` }); };
 
-/** Reads every line of an open conversation. */
+/** Lets somebody finish, looks at a carving, or answers the one question. */
 async function read(pick = '') {
-  await page.waitForTimeout(80);
-  while (await page.locator('#talk').isVisible()) {
-    const who = await page.locator('#talk-who').textContent();
-    said.push(`${who || '-'}: ${await page.locator('#talk-text').textContent()}`);
-    if (await page.locator('#talk-choice').isVisible()) { await look('choice'); await page.locator(pick || '#talk-yes').tap(); } else await page.locator('#talk-next').tap();
-    await page.waitForTimeout(60);
-  }
+  await page.waitForTimeout(150);
+  const box = page.locator('#talk');
+  if (await box.isVisible()) {
+    const choice = await page.locator('#talk-choice').isVisible();
+    await look(choice ? 'choice' : 'carving');
+    await page.locator(choice ? pick || '#talk-yes' : '#talk-close').tap();
+    if (choice) { await page.waitForTimeout(1500); await look('given'); await page.waitForTimeout(3200); }
+  } else { await page.waitForTimeout(600); await look('say'); await page.waitForTimeout(1500); }
   await page.waitForTimeout(380); // the first moment after a box closes, taps go nowhere
 }
 async function rest() {
@@ -46,11 +52,10 @@ async function tap(x, y, wait = true) {
     if (await page.locator('#talk').isVisible() || (Math.abs(cx - sx) < 30 && Math.abs(cy - sy) < 30)) return;
   }
 }
-const note = async () => { const t = await page.locator('#note').textContent(); said.push(`(note) ${t}`); return t; };
 async function must(what, f) {
   for (let i = 0; i < 60; i++) { if (f(await state())) return; await page.waitForTimeout(100); }
   await look('failed');
-  throw new Error(`${what}: ${JSON.stringify(await state())} | note: ${await note()}`);
+  throw new Error(`${what}: ${JSON.stringify(await state())}`);
 }
 
 await page.locator('#begin').tap();
@@ -59,40 +64,38 @@ await look('start');
 await tap(12, 27);
 await page.waitForTimeout(6000);
 await must('the shy light comes', (s) => s.flags.shy);
-await note();
 await tap(15, 24); await must('brook', (s) => s.lit.includes('A'));
 await page.waitForTimeout(2300); await look('bridge');
-await tap(16, 24); await must('bait', (s) => s.lantern === 1); await note();
+await tap(16, 24); await must('bait', (s) => s.lantern === 1);
 await tap(11, 14); await read(); await must('orrel', (s) => s.flags.orrel);
 await tap(12, 14); await read(); await look('orrel');
 await tap(23, 15); await must('mill', (s) => s.place === 'mill'); await rest();
 await tap(6, 10); await read();
 await look('mill');
-await tap(9, 8); await read(); await note();
+await tap(9, 8); await read();
 await tap(11, 11); await must('sluice', (s) => s.lit.includes('C'));
 await tap(17, 15); await look('ford');
 await tap(11, 11); await must('sluice back', (s) => !s.lit.includes('C') && s.lantern === 1);
 await tap(17, 24); await must('far bank', (s) => s.lit.includes('F')); await page.waitForTimeout(1200); await look('moths');
-await tap(11, 4); await must('weir', (s) => s.flags.weir); await note(); await look('weir');
+await tap(11, 4); await must('weir', (s) => s.flags.weir); await look('weir');
 await tap(11, 11); await must('sluice', (s) => s.lit.includes('C'));
 await tap(8, 13); await tap(11, 11); await must('sluice back', (s) => s.lantern === 1);
-await tap(5, 21); await tap(7, 25); await tap(7, 30, false); await must('underroot', (s) => s.mode === 'scene'); await page.waitForTimeout(800); await look('copycat-before'); await page.waitForTimeout(1700); await look('copycat-took-it'); await rest(); await note(); await look('underroot');
+await tap(5, 21); await tap(7, 25); await tap(7, 30, false); await must('underroot', (s) => s.mode === 'scene'); await page.waitForTimeout(800); await look('copycat-before'); await page.waitForTimeout(1700); await look('copycat-took-it'); await rest(); await look('underroot');
 await tap(16, 7); await must('top stone', (s) => s.lantern === 0 && s.lit.includes('H')); await page.waitForTimeout(1500); await look('snail');
 await tap(7, 14); await read(); await look('tansy');
 await tap(6, 21);
-// The copycat: ask the solver for the shortest way, then tap it out.
-const { hallSteps } = await import('../tools/solve.ts');
+// The copycat: ask the solver for the fewest taps, then tap them out.
+const { hallTaps } = await import('../tools/solve.ts');
 const s0 = await state();
-const way = hallSteps(s0, s0.at);
 await look('copycat');
-for (const [i, at] of way.entries()) { await tap(...at); if (i === way.length - 2) await look('stars'); }
-await must('copycat', (s) => s.flags.copy); await note();
+for (const at of hallTaps(s0, s0.at)) { if ((await state()).flags.copy) throw new Error('caught too early'); await tap(...at); await look('hall'); }
+await must('copycat', (s) => s.flags.copy);
 await tap(7, 14); await read(); await must('barefoot', (s) => s.flags.barefoot); await look('barefoot');
-if (gift === 'root') { await tap(5, 13); await read(); await must('root', (s) => s.flags.root && s.lantern === 3); await page.waitForTimeout(1200); await look('root'); }
+if (gift === 'root') { await tap(5, 13); await read(); await must('root', (s) => s.flags.root && s.lantern === 3); await page.waitForTimeout(1200); await look('root'); await page.waitForTimeout(2600); await look('lake'); await page.waitForTimeout(2400); await rest(); }
 await tap(...(await page.evaluate(() => window.longDusk.ways()))[1]); await must('clearing', (s) => s.place === 'clearing'); await rest(); await look('back');
 if (gift === 'wheel') {
   await tap(17, 9); await tap(19, 16); await tap(23, 15); await must('mill', (s) => s.place === 'mill'); await rest();
-  await tap(9, 8); await read(); await must('wheel', (s) => s.flags.wheel && s.lantern === 3); await page.waitForTimeout(1200); await look('wheel');
+  await tap(9, 8); await read(); await must('wheel', (s) => s.flags.wheel && s.lantern === 3); await page.waitForTimeout(1200); await look('wheel'); await page.waitForTimeout(2600); await look('lake'); await page.waitForTimeout(2400); await rest();
   await tap(6, 10); await read();
   await tap(...(await page.evaluate(() => window.longDusk.ways()))[0]); await must('clearing', (s) => s.place === 'clearing'); await rest();
 }
@@ -101,21 +104,23 @@ await page.locator('#open-map').tap(); await page.waitForTimeout(100); await loo
 await page.locator('#open-menu').tap(); await page.waitForTimeout(100); await look('menu'); await page.locator('#menu-close').tap(); await page.waitForTimeout(400);
 await tap(9, 2); await must('the ledge', (s) => s.flags.seen);
 await page.waitForTimeout(1600); await look('valley');
+said.push(...await page.evaluate(() => window.said));
 // Left in the middle of the last scene: it has to come back.
 await page.reload(); await page.locator('#begin').tap(); await page.waitForTimeout(200);
 if ((await state()).mode !== 'valley') throw new Error('the last scene was lost');
-await page.locator('#talk-next').tap(); await page.waitForTimeout(2500); await look('valley2');
-await read(); await page.waitForTimeout(150); await look('end');
-said.push(await page.locator('#end-text').textContent());
-await page.locator('#end-close').tap(); await must('the light comes back', (s) => s.lantern === 3 && !s.lit.includes('Z')); await note(); await page.waitForTimeout(600); await look('after');
+for (let i = 0; i < 4; i++) { await page.waitForTimeout(700); await look(`valley${i}`); await page.touchscreen.tap(200, 400); }
+await page.locator('#end-close').waitFor(); await page.waitForTimeout(150); await look('end');
+await page.locator('#end-close').tap(); await must('the light comes back', (s) => s.lantern === 3 && !s.lit.includes('Z')); await page.waitForTimeout(600); await look('after');
 await tap(14, 2); await read(); await tap(18, 3); await must('ladder', (s) => s.flags.ladder); await look('ladder');
 // The carving that the first version put out of reach.
 await tap(18, 8); await tap(16, 12); await tap(13, 19); await tap(12, 23); await tap(5, 28); await must('the pond', (s) => s.at[0] === 5 || s.at[0] === 6);
-await read(); await note(); await must('the pond carving', (s) => s.carvings.includes(0)); await look('island');
+await read(); await must('the pond carving', (s) => s.carvings.includes(0)); await look('island');
 const kept = await state();
+said.push(...await page.evaluate(() => window.said.splice(0)));
 await page.reload(); await page.locator('#begin').tap();
 const again = await state();
 if (again.place !== kept.place || again.lantern !== kept.lantern || again.at.join() !== kept.at.join() || !again.flags.ladder) throw new Error('the save did not hold');
+said.push(...await page.evaluate(() => window.said));
 await browser.close();
 if (process.env.WORDS) console.log(said.join('\n'));
 if (wrong.length) throw new Error(wrong.join('\n'));

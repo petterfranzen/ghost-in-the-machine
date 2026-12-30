@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { HALL, PLACES, PLACE_ORDER, MOTH_HOME } from '../src/places.ts';
-import { DIZZY, beside, blockedBy, closest, copyStep, fresh, ground, inHall, lamplit, mothsAt, pathTo, sceneOver, steps, tile, useCup, walkFrom } from '../src/rules.ts';
+import { across, blockedBy, copyStep, fresh, ground, inHall, lamplit, mothsAt, ringsMet, same, sceneOver, steps, tile, useCup } from '../src/rules.ts';
 import type { XY } from '../src/places.ts';
-import { REMARKS, goal, lightsOut, mothLine } from '../src/story.ts';
+import { carving, glimmer, next } from '../src/lead.ts';
+import { goal, lightsOut, talk } from '../src/story.ts';
 import type { State } from '../src/rules.ts';
-import { hallSteps, solve } from '../tools/solve.ts';
+import { hallTap, hallTaps, solve } from '../tools/solve.ts';
 
 const r = solve();
 const late = (gift: 'wheel' | 'root'): State => ({
@@ -57,8 +58,6 @@ test('the game can say what is in the way', () => {
   const m: State = { ...late('root'), place: 'mill', at: [7, 29] };
   assert.equal(blockedBy(m, [7, 25]), 'moths');
   assert.equal(blockedBy({ ...m, at: [7, 20] }, [7, 28]), 'moths');
-  assert.equal(mothLine(m), REMARKS.mothsBehind);
-  assert.notEqual(mothLine({ ...m, at: [7, 20] }), REMARKS.mothsBehind);
 });
 
 test('an empty lantern at the door of Underroot sends you for a light, and says where they are', () => {
@@ -66,42 +65,92 @@ test('an empty lantern at the door of Underroot sends you for a light, and says 
   const g = goal(s, ['clearing', 'mill', 'underroot']);
   assert.match(g.now, /Fetch a light/);
   assert.match(g.hint, /sluice stone at the mill/);
-  assert.match(goal({ ...s, lantern: 1 }, ['underroot']).now, /does what you do/);
+  assert.match(goal({ ...s, lantern: 1 }, ['underroot']).now, /snail/);
 });
 
-const hall = (at: XY, copy: XY, dizzy = 0): State => ({ ...fresh(), place: 'underroot', at, copy, dizzy });
+const hall = (at: XY, copy: XY = across(at)): State => ({ ...fresh(), place: 'underroot', at, copy });
+const tiles: XY[] = [];
+for (let y = HALL.y0; y <= HALL.y1; y++) for (let x = HALL.x0; x < HALL.pool; x++) tiles.push([x, y]);
+const doors: XY[] = [5, 6, 7].map((x) => [x, HALL.y0]);
 
-test('the copycat can be caught, but it takes a plan', () => {
-  const way = hallSteps(hall(HALL.enter, HALL.light), HALL.enter);
-  assert.ok(way && way.length >= 8 && way.length <= 14, `${way?.length} steps`);
+test('the copycat does the same thing the other way round, and leaves when you do', () => {
+  const a = copyStep(hall([6, 21]), [7, 21]);
+  assert.deepEqual(a, { s: { ...hall([7, 21]), copy: [12, 21] }, bump: false });
+  assert.deepEqual(copyStep(a.s, [7, 22]).s.copy, [12, 22]);
+  assert.deepEqual(copyStep(hall([6, 21], [15, 21]), [6, 20]).s.copy, HALL.light);
+  assert.deepEqual(copyStep(hall([6, 20], [15, 25]), [6, 21]).s.copy, across([6, 21]));
 });
 
-test('the copycat slips away when you walk up to it with its wits about it', () => {
-  const r = copyStep(hall([10, 23], [13, 23]), [11, 23]);
-  assert.equal(r.did, 'slip');
-  assert.ok(!beside(r.s.at, r.s.copy));
+test('the pillar holds the copycat back, and nothing else puts the two of you out of step', () => {
+  const b = copyStep(hall([6, 22]), [6, 23]);
+  assert.equal(b.bump, true);
+  assert.deepEqual(b.s.copy, [13, 22]);
+  assert.notDeepEqual(across(HALL.rings.you), HALL.rings.it, 'in step, only one of you can be on a ring');
+  const stepped = (from: State, seen = new Set<string>()): boolean => {
+    const k = from.at.join();
+    if (seen.has(k)) return true;
+    seen.add(k);
+    return steps(from, from.at).filter((n) => inHall(n.at)).every((n) => {
+      const c = copyStep(from, n.at);
+      return c.bump || (same(c.s.copy, across(n.at)) && !ringsMet(c.s) && stepped(c.s, seen));
+    });
+  };
+  for (const d of doors) assert.ok(stepped(hall(d)));
 });
 
-test('a copycat that walks into a pillar stands still for a few steps, and can be caught', () => {
-  const bump = copyStep(hall([8, 23], [15, 25]), [9, 23]);
-  assert.equal(bump.did, 'bump');
-  assert.equal(bump.s.dizzy, DIZZY);
-  const next = copyStep(bump.s, [10, 23]);
-  assert.deepEqual(next.s.copy, [15, 25]);
-  assert.equal(next.s.dizzy, DIZZY - 1);
-  assert.equal(copyStep(hall([15, 23], [15, 25], 1), [15, 24]).did, 'caught');
-});
-
-test('running straight at the copycat does not work', () => {
-  let s = hall(HALL.enter, HALL.light);
-  for (let n = 0; n < 40; n++) {
-    const w = walkFrom(s);
-    const st = pathTo(w, closest(w, s.copy).at)[0];
-    if (!st || !inHall(st.at)) break;
-    const r = copyStep(s, st.at);
-    assert.notEqual(r.did, 'caught');
-    s = r.s;
+test('the rings are never met by one tap or two, from any way in', () => {
+  for (const d of doors) {
+    for (const a of tiles) {
+      const one = hallTap(hall(d), a);
+      assert.ok(!ringsMet(one), `${d} -> ${a}`);
+      for (const b of tiles) assert.ok(!ringsMet(hallTap(one, b)), `${d} -> ${a} -> ${b}`);
+    }
+    assert.equal(hallTaps(hall(d), d)?.length, 3);
   }
+});
+
+test('tapping about at random does not meet the rings', () => {
+  let seed = 7;
+  const rand = (n: number): number => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * n); };
+  let met = 0;
+  for (let run = 0; run < 400; run++) {
+    let s = hall(doors[run % 3]!);
+    for (let i = 0; i < 20 && !ringsMet(s); i++) s = hallTap(s, tiles[rand(tiles.length)]!);
+    if (ringsMet(s)) met++;
+  }
+  assert.ok(met <= 12, `${met} of 400 in twenty taps`);
+});
+
+test('the motes have somewhere to go at every step, and the moths lead to a carving', () => {
+  const s = fresh();
+  for (const f of ['shy', 'bait', 'orrel', 'weir', 'copy', 'barefoot', 'root', 'seen', 'ladder'] as const) {
+    for (const place of PLACE_ORDER) for (const lantern of [0, 1, 3]) for (const lit of [[], ['A', 'F']]) {
+      const t: State = { ...s, place, lantern, lit, at: PLACES[PLACES[place].ways[0]!.to].ways.find((w) => w.to === place)!.land };
+      if (lantern || lit.length) assert.ok(next(t).length, `${f} ${place} ${lantern} ${lit}`);
+    }
+    s.flags[f] = true;
+  }
+  const last: State = { ...late('root'), carvings: [0, 1, 2, 3, 5], place: 'underroot', at: [19, 16] };
+  assert.deepEqual(carving(last), [[20, 19]]);
+  assert.deepEqual(carving({ ...last, carvings: [0, 1, 2, 3, 4, 5] }), []);
+});
+
+test('the glimmer closes in on a carving, but never points at it', () => {
+  assert.equal(glimmer(0), 10);
+  assert.ok(glimmer(40) < glimmer(10));
+  assert.equal(glimmer(1000), 3);
+});
+
+test('nobody talks for longer than two short lines', () => {
+  const s = fresh();
+  for (const f of ['', 'orrel', 'weir', 'copy', 'barefoot', 'wheel', 'seen'] as const) {
+    if (f) s.flags[f] = true;
+    for (const who of ['orrel', 'mirren', 'tansy'] as const) for (const met of [false, true]) {
+      const lines = talk(who, s, met);
+      assert.ok(lines.length <= 2 && lines.every((l) => l.length <= 32), lines.join(' / '));
+    }
+  }
+  assert.deepEqual(talk('orrel', fresh(), false), []);
 });
 
 test('the hint says where the lights you put down are', () => {

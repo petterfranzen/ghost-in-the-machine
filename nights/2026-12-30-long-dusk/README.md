@@ -12,7 +12,8 @@ This is the first part of a small exploration RPG that grew out of
 
 Tap where you want to go, or hold your thumb down to lead. Tap a stone, a person
 or a light to walk up and use it. Arrow keys, Enter, M and Escape work on a
-keyboard. The line at the top says what you're after, and tapping it gives a hint.
+keyboard. The forest mostly tells you things without words. If you want them, Hint
+at the top says what you're after, and a second tap says how.
 
 One rule carries the whole game: **a light left in a stone changes the place
 around it, and a light you carry is your own reach.**
@@ -34,13 +35,17 @@ flowchart TD
 
 Three places, three people to talk to, four lights, six carvings and one choice
 that stays made. Nothing chases you and nothing counts down. The walk is saved on
-the device after every step. Sound is off until you turn it on, on the first page
-or in the menu, and reduced motion is respected.
+the device after every step. Sound is off until you turn it on. The first page asks
+once, and after that it's in the menu. Reduced motion is respected.
 
-The light in Underroot does what you do, but mirrored left to right, and slips
-away when you walk up to it. It doesn't look where it's going, though: get it to
-walk into a pillar and it sees stars and stands still for eight steps. That is
-the moment to go and get it.
+The light in Underroot stands across a pool and does what you do, mirrored. There
+are two rings on the floor, one on each side, and the light comes over when both of
+you stand on yours. The rings are not mirror images, so walking straight to your own
+never does it. The pillar on its side is what can put you out of step.
+
+For the carvings, the map shows how many each place holds and how many you've seen.
+Stand still for a while and moths gather and drift the way to go. Close to a carving
+the moss starts to glimmer, in a ring that gets smaller the longer you look.
 
 ## How it's made
 
@@ -53,6 +58,7 @@ Licence).
 | `src/places.ts` | The three maps as text, with stones, ways, people and carvings |
 | `src/rules.ts` | Every rule, with no screen or clock in it |
 | `src/story.ts` | Every word in the game |
+| `src/lead.ts` | Where the moths drift and the moss glimmers |
 | `src/main.ts` | Walking, camera, talking, menus |
 | `src/art.ts`, `src/pixels.ts`, `src/map.ts` | The drawing |
 | `src/save.ts`, `src/sound.ts` | Saving, sound |
@@ -66,9 +72,11 @@ node tools/solve.ts                   # walks every state, fails on a dead end o
 node tests/play.mjs root              # plays it through by touch, one choice
 node tests/play.mjs wheel out 1280 800  # the other, on a desktop, with pictures
 node tests/return.mjs                 # old saves, the last scene after a reload, hints, boxes, the map
+node tests/hall.mjs                   # the light that copies you: ordinary ways in, and tapping about
+node tests/luck.mjs                   # how far tapping at random gets you with each puzzle
 ```
 
-`play.mjs` and `return.mjs` need Playwright and a Chromium. Add `calm` last to play
+The `.mjs` tests need Playwright and a Chromium. Add `calm` last to play
 with reduced motion. The solver looks past the ending too. It finds 1,490 states, no
 dead end, and all six carvings within reach from every one of them. The shortest way
 through is 18 moves with the root and 20 with the wheel.

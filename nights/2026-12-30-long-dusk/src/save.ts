@@ -1,6 +1,6 @@
-import { PLACES } from './places.ts';
+import { HALL, PLACES } from './places.ts';
 import type { PlaceId } from './places.ts';
-import { closest, fresh, isLit, sceneOver, tile, walkFrom } from './rules.ts';
+import { across, closest, fresh, inHall, isLit, sceneOver, tile, walkFrom } from './rules.ts';
 import type { State } from './rules.ts';
 
 const KEY = 'long-dusk:save';
@@ -44,6 +44,16 @@ export function read(text: string | null): Save | null {
       const door = PLACES[way.to].ways.find((w) => w.to === state.place)!;
       state.at = closest(walkFrom({ ...state, at: door.land }), state.at).at;
     }
+    // The copycat's hall is rebuilt since the first version. Whoever is in there
+    // without having caught it starts again at the door.
+    delete (state as { dizzy?: number }).dizzy;
+    if (!state.flags.copy) {
+      const [x, y] = state.at;
+      if (state.place === 'underroot' && y >= HALL.y0) {
+        if (!inHall([x, y])) state.at = HALL.enter;
+        if (!inHall([x, y]) || state.copy[0] < HALL.far || state.copy[0] > HALL.x1) state.copy = across(state.at);
+      } else state.copy = HALL.light;
+    }
     const seen = { ...base.seen };
     for (const id of Object.keys(seen) as PlaceId[]) if (got.seen?.[id]?.length === seen[id].length) seen[id] = got.seen[id];
     return {
@@ -58,4 +68,6 @@ export const load = (): Save | null => { try { return read(localStorage.getItem(
 export const store = (s: Save): void => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* not kept */ } };
 export const forget = (): void => { try { localStorage.removeItem(KEY); } catch { /* nothing to do */ } };
 export const soundWanted = (): boolean => { try { return localStorage.getItem(SOUND) === 'on'; } catch { return false; } };
+/** Whether the player has ever said yes or no to sound. */
+export const soundChosen = (): boolean => { try { return localStorage.getItem(SOUND) !== null; } catch { return false; } };
 export const keepSound = (on: boolean): void => { try { localStorage.setItem(SOUND, on ? 'on' : 'off'); } catch { /* not kept */ } };

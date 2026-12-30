@@ -16,8 +16,6 @@ export interface State {
   flags: Partial<Record<Flag, boolean>>;
   /** Where the copycat stands in its hall. */
   copy: XY;
-  /** Steps left before it has its wits back after bumping into a pillar. */
-  dizzy?: number;
   carvings: number[];
 }
 
@@ -154,6 +152,22 @@ export function closest(w: Walk, goal: XY): { at: XY; off: number } {
   return { at: best, off };
 }
 
+/** How many lights it takes to hop the water at this tile, from bank to bank the short way; null if there is no far bank. */
+export function widthAt(s: State, at: XY): number | null {
+  let best: number | null = null;
+  for (const [dx, dy] of [[1, 0], [0, 1]] as const) {
+    let n = 1;
+    let land = true;
+    for (const d of [1, -1]) {
+      let k = 1;
+      while (tile(s, at[0] + dx * d * k, at[1] + dy * d * k) === 'gap') { k++; n++; }
+      if (tile(s, at[0] + dx * d * k, at[1] + dy * d * k) !== 'walk') land = false;
+    }
+    if (land && (best === null || n < best)) best = n;
+  }
+  return best;
+}
+
 /** How long a stride you would need to stand on or beside this tile; null if none would do. */
 export function strideFor(s: State, goal: XY): number | null {
   for (let n = 1; n <= 6; n++) if (closest(walkFrom(s, n), goal).off <= 1.01) return n;
@@ -209,35 +223,30 @@ export const BAITED: XY = [16, 24];
 export const catchLight = (s: State, id: LooseLight): State =>
   ({ ...s, lantern: s.lantern + 1, flags: { ...s.flags, [id]: true } });
 
-/** How many steps you get, once it has walked into a pillar. */
-export const DIZZY = 8;
+/** Are you in your half of the copycat's hall? */
+export const inHall = (at: XY): boolean => at[1] >= HALL.y0 && at[1] <= HALL.y1 && at[0] >= HALL.x0 && at[0] < HALL.pool;
 
-export type Did = 'step' | 'bump' | 'slip' | 'caught';
+/** Where the copycat stands when you come in: straight across the pool from you. */
+export const across = (at: XY): XY => [HALL.mirror - at[0], at[1]];
 
 /**
- * The copycat does what you do, the other way round. It never lets you touch
- * it, unless it has just walked into a pillar: then it sees stars, and stands
- * still for a few steps. `s.at` is where you were and `to` where you are now.
+ * The copycat does what you do, the other way round. It never looks where it is
+ * going, so the pillar in its half can hold it back while you walk on. That is
+ * the only way for the two of you to stop being each other's mirror image.
+ * `s.at` is where you were and `to` where you are now.
  */
-export function copyStep(s: State, to: XY): { s: State; did: Did } {
-  const t: State = { ...s, at: to };
-  let did: Did = 'step';
-  if (s.dizzy) t.dizzy = s.dizzy - 1;
-  else {
-    let [x, y] = s.copy;
-    const pillar = (a: number, b: number): boolean => ground(s, a, b) === 'o';
-    const free = (a: number, b: number): boolean =>
-      a >= HALL.x0 && a <= HALL.x1 && b >= HALL.y0 && b <= HALL.y1 && tile(t, a, b) === 'walk' && !same([a, b], to);
-    const dx = Math.sign(to[0] - s.at[0]);
-    const dy = Math.sign(to[1] - s.at[1]);
-    if (dx) { if (free(x - dx, y)) x -= dx; else if (pillar(x - dx, y)) did = 'bump'; }
-    if (dy) { if (free(x, y + dy)) y += dy; else if (pillar(x, y + dy)) did = 'bump'; }
-    t.copy = [x, y];
-    if (did === 'bump') t.dizzy = DIZZY;
-  }
-  if (!beside(to, t.copy)) return { s: t, did };
-  if (t.dizzy || s.dizzy) return { s: t, did: 'caught' };
-  t.copy = far(HALL.light, to) > far(HALL.other, to) ? HALL.light : HALL.other;
-  return { s: t, did: 'slip' };
+export function copyStep(s: State, to: XY): { s: State; bump: boolean } {
+  if (!inHall(to)) return { s: { ...s, at: to, copy: HALL.light }, bump: false };
+  if (!inHall(s.at)) return { s: { ...s, at: to, copy: across(to) }, bump: false };
+  let [x, y] = s.copy;
+  let bump = false;
+  const free = (a: number, b: number): boolean => a >= HALL.far && a <= HALL.x1 && b >= HALL.y0 && b <= HALL.y1 && ground(s, a, b) !== 'o';
+  const dx = Math.sign(to[0] - s.at[0]);
+  const dy = Math.sign(to[1] - s.at[1]);
+  if (dx) { if (free(x - dx, y)) x -= dx; else bump = true; }
+  if (dy) { if (free(x, y + dy)) y += dy; else bump = true; }
+  return { s: { ...s, at: to, copy: [x, y] }, bump };
 }
-export const inHall = (at: XY): boolean => at[1] >= HALL.y0 && at[0] >= HALL.x0 && at[0] <= HALL.x1;
+
+/** Both of you on a ring at once, and standing still: that is what brings it over. */
+export const ringsMet = (s: State): boolean => same(s.at, HALL.rings.you) && same(s.copy, HALL.rings.it);

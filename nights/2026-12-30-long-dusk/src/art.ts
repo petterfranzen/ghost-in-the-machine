@@ -204,6 +204,8 @@ export function paint(s: State): { base: HTMLCanvasElement; over: HTMLCanvasElem
 // ------------------------------------------------------------------- people
 
 const SKIN = '#eddcb2';
+/** The one who takes the lights: the same hood, in the colours of deep water. */
+const OTHER = { h: '#3b4a6b', H: '#50638c', f: '#cfd6ea', e: '#2b2a2e', c: '#6f86b4', C: '#8ea4cf', d: '#546795' };
 const CLOAK = { h: '#4c5c44', H: '#5f7054', f: SKIN, e: '#2b2a2e', c: '#86996b', C: '#9bae7d', d: '#66774f' };
 const WALK = {
   down: ['....hhhh....', '...hHHhhh...', '..hHHhhhhh..', '..hhffffhh..', '..hfeffefh..', '..hffffffh..', '...hffffh...', '..cchhhhcc..', '.cccCccccdc.', '.ccCccccccd.', '.ccCccccdcd.', '.cccccccdcd.', '.cdccccccdd.', '..dccccdcd..', '..dddddddd..'],
@@ -222,9 +224,9 @@ const drawn = (id: string, w: number, h: number, f: (g: Ctx) => void): HTMLCanva
 export type Facing = 'down' | 'up' | 'left' | 'right';
 
 /** x, y is the middle of the feet. `phase` runs 0..1 over two steps. */
-export function walker(g: Ctx, x: number, y: number, face: Facing, phase: number, moving: boolean, lift: number, bare: boolean): void {
+export function walker(g: Ctx, x: number, y: number, face: Facing, phase: number, moving: boolean, lift: number, bare: boolean, other = false): void {
   const key = face === 'left' || face === 'right' ? 'side' : face;
-  const body = once(`walk-${key}`, () => sprite(WALK[key], CLOAK));
+  const body = once(`walk-${key}${other ? '-other' : ''}`, () => sprite(WALK[key], other ? OTHER : CLOAK));
   const step = moving ? Math.sin(phase * Math.PI * 2) : 0;
   const bob = moving ? Math.round(Math.abs(step)) : 0;
   g.fillStyle = 'rgba(8,10,16,0.35)';
@@ -387,8 +389,9 @@ export function moths(g: Ctx, x: number, y: number, t: number, still: boolean): 
   }
 }
 
-export function millHouse(g: Ctx, x: number, y: number, warm: boolean): void {
-  const c = drawn(`mill${warm}`, 108, 92, (k) => {
+/** `panes` is how many of the two windows are lit. */
+export function millHouse(g: Ctx, x: number, y: number, panes: number): void {
+  const c = drawn(`mill${panes}`, 108, 92, (k) => {
     k.fillStyle = '#5f5348'; k.fillRect(6, 44, 96, 46);
     for (let i = 0; i < 90; i++) {
       k.fillStyle = hash(i, 1) > 0.5 ? '#6d6054' : '#52473e';
@@ -409,9 +412,10 @@ export function millHouse(g: Ctx, x: number, y: number, warm: boolean): void {
     k.fillStyle = '#52473e'; k.fillRect(78, 0, 10, 16); k.fillStyle = '#6d6054'; k.fillRect(77, 0, 12, 3);
     k.fillStyle = '#2b2320'; k.fillRect(49, 66, 14, 24); k.fillStyle = '#6b4a35'; k.fillRect(51, 68, 10, 22);
     k.fillStyle = '#d9a35b'; k.fillRect(58, 79, 2, 2);
-    for (const wx of [18, 80]) {
+    for (const [wx, warm] of [[18, panes > 1], [80, panes > 0]] as const) {
       k.fillStyle = '#2b2320'; k.fillRect(wx, 50, 14, 12);
-      k.fillStyle = warm ? '#ffd996' : '#e0944c'; k.fillRect(wx + 1, 51, 12, 10);
+      k.fillStyle = warm ? '#ffd996' : '#22263a'; k.fillRect(wx + 1, 51, 12, 10);
+      if (!warm) { k.fillStyle = '#39405a'; k.fillRect(wx + 2, 52, 3, 1); k.fillRect(wx + 8, 57, 3, 1); }
       k.fillStyle = '#2b2320'; k.fillRect(wx + 6, 50, 1, 12); k.fillRect(wx, 55, 14, 1);
     }
   });
@@ -476,10 +480,17 @@ export function doorway(g: Ctx, x: number, y: number): void {
   g.fillStyle = '#86654a'; g.fillRect(x - 3, y - 34, 7, 1);
 }
 
-export function smallDoor(g: Ctx, x: number, y: number, lit: boolean): void {
+/** Two small eyes look out of the door until somebody sleeps. */
+export function smallDoor(g: Ctx, x: number, y: number, up: boolean, t: number, drowsy = false): void {
   g.fillStyle = '#86654a'; g.fillRect(x - 5, y - 11, 10, 11); g.fillRect(x - 4, y - 13, 8, 2);
   g.fillStyle = '#4f3530'; g.fillRect(x - 3, y - 10, 6, 10); g.fillRect(x - 2, y - 11, 4, 1);
-  g.fillStyle = lit ? '#ffd996' : '#2b2024'; g.fillRect(x - 1, y - 8, 2, 2);
+  if (!up) { g.fillStyle = '#ffd996'; g.fillRect(x - 1, y - 8, 2, 2); return; }
+  g.fillStyle = '#2b2024'; g.fillRect(x - 3, y - 8, 6, 4);
+  // With the wheel humming in the roots they lie with their eyes shut, side by side.
+  if (drowsy) { g.fillStyle = '#e8dcb8'; g.fillRect(x - 3, y - 6, 2, 1); g.fillRect(x + 1, y - 6, 2, 1); return; }
+  if (t % 4.7 > 4.5) return;
+  const look = t % 9 > 6 ? 1 : 0;
+  g.fillStyle = '#e8dcb8'; g.fillRect(x - 2 + look, y - 7, 1, 2); g.fillRect(x + 1 + look, y - 7, 1, 2);
 }
 
 /** The flat stone that shows when the pond drops. */
@@ -493,6 +504,117 @@ export function spark(g: Ctx, x: number, y: number, r = 14): void {
   g.globalCompositeOperation = 'source-over';
   g.fillStyle = '#ffd996'; g.fillRect(x - 2, y - 1, 4, 2); g.fillRect(x - 1, y - 2, 2, 4);
   g.fillStyle = '#fff6dc'; g.fillRect(x - 1, y - 1, 2, 2);
+}
+
+/** A ring of small mushrooms on the floor. It lights when somebody stands in it. */
+export function ring(g: Ctx, x: number, y: number, lit: boolean, strength: number, t: number): void {
+  if (lit) { g.globalAlpha = strength; g.drawImage(glow(20, WARM, 0.55), x - 20, y - 23); g.globalAlpha = 1; }
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * 6.283;
+    const mx = Math.round(x + Math.cos(a) * 11);
+    const my = Math.round(y - 3 + Math.sin(a) * 6);
+    const up = lit && Math.sin(t * 5 + i) > 0.4 ? 1 : 0;
+    g.fillStyle = '#b9c7cf'; g.fillRect(mx, my - 2, 1, 3);
+    g.fillStyle = lit ? '#ffd996' : '#7fb3d4'; g.fillRect(mx - 1, my - 3 - up, 3, 2);
+    g.fillStyle = lit ? '#fff6dc' : '#b9e2f2'; g.fillRect(mx, my - 3 - up, 1, 1);
+  }
+}
+
+/** A pair of shoes, left side by side. */
+export function shoes(g: Ctx, x: number, y: number): void {
+  for (const dx of [-4, 1]) { g.fillStyle = '#2b3628'; g.fillRect(x + dx, y - 4, 3, 4); g.fillStyle = '#46573f'; g.fillRect(x + dx, y - 4, 3, 1); }
+}
+
+/** Somebody asleep. */
+export function snore(g: Ctx, x: number, y: number, t: number): void {
+  for (let i = 0; i < 3; i++) {
+    const k = (t / 4 + i / 3) % 1;
+    const n = 3 + Math.floor(k * 3);
+    const zx = x + Math.round(k * 12 + Math.sin(k * 7) * 2);
+    const zy = y - Math.round(k * 20);
+    g.globalAlpha = Math.min(1, k * 6, (1 - k) * 2) * 0.85;
+    g.fillStyle = '#e6dff0';
+    g.fillRect(zx, zy, n, 1); g.fillRect(zx, zy + n - 1, n, 1);
+    for (let j = 1; j < n - 1; j++) g.fillRect(zx + n - 1 - j, zy + j, 1, 1);
+    g.globalAlpha = 1;
+  }
+}
+
+export type Thought = 'moths' | 'snail' | 'later' | 'stone' | 'water' | 'empty' | 'wide' | 'wheel' | 'root';
+
+const flame = (g: Ctx, x: number, y: number, lit: boolean): void => {
+  if (lit) { g.fillStyle = '#c9762f'; g.fillRect(x - 3, y - 2, 6, 5); g.fillRect(x - 2, y - 4, 4, 8); g.fillStyle = '#ffe9a8'; g.fillRect(x - 1, y - 2, 2, 4); return; }
+  g.fillStyle = '#7d7488';
+  g.fillRect(x - 2, y - 4, 4, 1); g.fillRect(x - 2, y + 3, 4, 1); g.fillRect(x - 3, y - 3, 1, 6); g.fillRect(x + 2, y - 3, 1, 6);
+};
+const lamp = (g: Ctx, x: number, y: number, lit: boolean): void => {
+  g.fillStyle = '#3a3328'; g.fillRect(x - 3, y - 7, 6, 1); g.fillRect(x - 4, y - 6, 1, 2); g.fillRect(x + 3, y - 6, 1, 2);
+  g.fillRect(x - 5, y - 4, 10, 10);
+  g.fillStyle = lit ? '#ffd996' : '#8d8598'; g.fillRect(x - 3, y - 2, 6, 6);
+  if (lit) { g.fillStyle = '#fff6dc'; g.fillRect(x - 1, y - 1, 2, 4); }
+};
+
+/** A picture over the walker's head: what is in the way, or what is missing. */
+/** The wheel or the root, small enough for a bubble. */
+function small(g: Ctx, what: 'wheel' | 'root', x: number, m: number, lit: boolean): void {
+  g.save();
+  g.translate(x, what === 'wheel' ? m : m + 9);
+  g.scale(0.45, 0.45);
+  if (what === 'wheel') wheel(g, 0, 0, 0.2, lit); else lampRoot(g, 0, 0, lit);
+  g.restore();
+}
+
+/** One light between the two that could have it, and an arrow to the one you stand by. */
+export function either(g: Ctx, here: 'wheel' | 'root'): void {
+  const { width: w, height: h } = g.canvas;
+  g.imageSmoothingEnabled = false;
+  g.fillStyle = '#2a2340'; g.fillRect(0, 0, w, h);
+  for (const [what, x] of [['wheel', 13], ['root', w - 13]] as const) {
+    if (what === here) { g.fillStyle = '#463a63'; g.fillRect(x - 12, 3, 24, h - 6); }
+    g.save(); g.globalAlpha = what === here ? 1 : 0.6; g.translate(x, what === 'wheel' ? h / 2 : h / 2 + 13); g.scale(0.58, 0.58);
+    if (what === 'wheel') wheel(g, 0, 0, 0.2, false); else lampRoot(g, 0, 0, false);
+    g.restore();
+  }
+  flame(g, w / 2, h / 2, true);
+}
+
+export function thoughts(g: Ctx, x: number, y: number, what: Thought, need: number, have: number, t: number): void {
+  const w = what === 'wide' ? 12 + need * 11 : what === 'snail' || what === 'moths' ? 46 : 28;
+  const h = 22;
+  const top = y - h - 4 + (t > 0 && t < 0.12 ? 2 : 0);
+  const l = x - (w >> 1);
+  g.fillStyle = '#17142a';
+  g.fillRect(l + 1, top - 1, w - 2, h + 2); g.fillRect(l - 1, top + 1, w + 2, h - 2); g.fillRect(x - 3, top + h, 6, 3); g.fillRect(x - 2, top + h + 3, 4, 2);
+  g.fillStyle = '#efe4cb';
+  g.fillRect(l + 1, top, w - 2, h); g.fillRect(l, top + 1, w, h - 2); g.fillRect(x - 2, top + h, 4, 2); g.fillRect(x - 1, top + h + 2, 2, 1);
+  const m = top + 11;
+  const cross = (cx: number): void => { g.fillStyle = '#a63d3d'; for (let i = -6; i <= 6; i++) g.fillRect(cx + i - 1, m + i, 3, 1); };
+  if (what === 'wide') { for (let i = 0; i < need; i++) flame(g, l + 12 + i * 11, m, i < have); return; }
+  if (what === 'empty') { lamp(g, x, m, false); return; }
+  if (what === 'later') { g.fillStyle = '#4b4659'; for (const dx of [-7, -1, 5]) g.fillRect(x + dx, m, 3, 3); return; }
+  if (what === 'wheel' || what === 'root') { small(g, what, x, m, true); return; }
+  if (what === 'water') {
+    for (let r = 0; r < 3; r++) for (let i = 0; i < 18; i++) { g.fillStyle = r === 1 ? '#3f6f8f' : '#5f93b0'; g.fillRect(x - 9 + i, m - 5 + r * 4 + Math.round(Math.sin(i * 0.9 + r * 2)), 1, 2); }
+    return;
+  }
+  if (what === 'stone') {
+    g.fillStyle = '#4b5158'; g.fillRect(x - 7, m - 6, 14, 14); g.fillRect(x - 5, m - 8, 10, 2);
+    g.fillStyle = '#6a7178'; g.fillRect(x - 5, m - 7, 8, 1); g.fillRect(x - 7, m - 5, 1, 10);
+    flame(g, x, m, true);
+    return;
+  }
+  // Two pictures: the snail and a lantern it won't have, or a lit stone and the moths it draws.
+  if (what === 'snail') {
+    g.save(); g.translate(x - 11, m + 8); g.scale(0.5, 0.5); snail(g, 0, 0, false); g.restore();
+    lamp(g, x + 12, m, true); cross(x + 12);
+    return;
+  }
+  g.fillStyle = '#4b5158'; g.fillRect(x + 6, m - 6, 13, 14); g.fillRect(x + 8, m - 8, 9, 2);
+  flame(g, x + 12, m, true);
+  for (const [i, dx, dy] of [[0, -16, -4], [1, -10, 2], [2, -4, -2], [3, -15, 5]] as const) {
+    const up = Math.sin(t * 16 + i) > 0 ? 1 : 0;
+    g.fillStyle = '#6d6078'; g.fillRect(x + dx - 2, m + dy - up, 2, 2); g.fillRect(x + dx + 1, m + dy - up, 2, 2); g.fillStyle = '#2f2838'; g.fillRect(x + dx, m + dy, 1, 2);
+  }
 }
 
 /** What you see from the ledge. `t` runs from 0 when the picture opens. */
@@ -532,7 +654,7 @@ export function valley(g: Ctx, w: number, h: number, t: number, look: number): v
   if (look < 1) { cup(g, x + 12, y + 1, 1, false); return; }
   cup(g, x + 12, y + 1, 1, look < 2);
   if (look < 2) { g.globalCompositeOperation = 'lighter'; g.drawImage(glow(20, WARM, 0.5), x - 8, y - 32); g.globalCompositeOperation = 'source-over'; }
-  walker(g, x - 4, y + 1, look < 3 ? 'right' : 'down', 0, false, 0, true);
+  walker(g, x - 4, y + 1, look < 3 ? 'right' : 'down', 0, false, 0, true, true);
   g.globalCompositeOperation = 'lighter';
   g.drawImage(glow(34, WARM, 0.6), x + 1 - 34, y - 6 - 34);
   g.globalCompositeOperation = 'source-over';
@@ -542,7 +664,17 @@ export function valley(g: Ctx, w: number, h: number, t: number, look: number): v
     g.fillStyle = '#fff6dc';
     g.fillRect(Math.round(x + 1 + Math.cos(a) * 9), Math.round(y - 7 + Math.sin(a) * 5), 2, 2);
   }
-  if (look >= 3) { g.fillStyle = SKIN; g.fillRect(x - 11, y - 14, 2, 2); g.fillStyle = '#86996b'; g.fillRect(x - 10, y - 12, 2, 4); }
+  if (look >= 3) { g.fillStyle = SKIN; g.fillRect(x - 11, y - 14, 2, 2); g.fillStyle = '#6f86b4'; g.fillRect(x - 10, y - 12, 2, 4); }
+  // You, on the ledge, looking out. You wave back.
+  const ex = Math.floor(w * 0.34);
+  g.fillStyle = '#0d1416';
+  for (let i = 0; i < w; i++) { const e = h - 30 - Math.floor(noise(i, 0, 24, 9) * 7); g.fillRect(i, e, 1, h - e); }
+  g.save();
+  g.translate(ex, h - 32);
+  g.scale(2, 2);
+  walker(g, 0, 0, 'up', 0, false, 0, true);
+  if (look >= 3.4) { const up = Math.sin(t * 7) > 0 ? 1 : 0; g.fillStyle = '#86996b'; g.fillRect(5, -13, 2, 6); g.fillStyle = SKIN; g.fillRect(5 + up, -16, 2, 3); }
+  g.restore();
 }
 
 /** The six carvings, cut into a slab. */
