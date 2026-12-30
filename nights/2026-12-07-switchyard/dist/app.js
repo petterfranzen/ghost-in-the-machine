@@ -671,7 +671,7 @@
       text: said(lever.text, sums[i]),
       row: sums[i],
       sum: said(unit, sums[i]),
-      ...lever.but ? { but: said(lever.but, sums[i]) } : {},
+      ...lever.but ? { but: said(lever.but, sums[i]) + (lever.yet && i < sums.length - 1 ? ` ${lever.yet}` : "") } : {},
       ...i > 0 ? { needs: [i === 1 ? lever.key : `${lever.key}${i}`], ofThem: void 0 } : {},
       apply: (r) => apply(r, ...more)
     };
@@ -746,18 +746,18 @@
       line: "skeleton",
       at: 3,
       costs: END,
-      sums: [[10, 0.15, 8], [14, 0.2, 7], [17, 0.25, 6], [20, 0.3, 5]],
+      sums: [[10, 8], [12, 7], [16, 6], [20, 5]],
       unit: "+{0}%",
       needs: ["masterwork"],
       name: "Five and no more",
-      text: "Every machine hits {0}% harder and reaches {1} squares further.",
-      but: "No more than {2} machines may stand.",
+      text: "Every machine hits {0}% harder.",
+      but: "No more than {1} machines may stand.",
+      yet: "Each notch takes one away, down to 5.",
       bars: ["bigcrew", "racks", "trade"],
-      apply: (r, dmg, reach, most) => {
+      apply: (r, dmg, most) => {
         r.most = Number.isFinite(r.most) ? r.most + most : most;
         everyKind(r, (k) => {
           k.dmg += dmg / 100;
-          k.reach += reach;
         });
       }
     },
@@ -3971,7 +3971,7 @@
     longjib: { m: [["crane", 36]], w: [["box", 200]], go: [[62, 36, 192, 62]] },
     secondhook: { m: [["crane", 118, "grab", 3]], w: [["box", 54], ["box", 186]], go: [[96, 44, 62, 66], [144, 44, 178, 66]] },
     grinding: { m: [["brake", 118]], w: [["box", 118]], hit: [["spark", 92, 100], ["spark", 142, 100], ["spark", 118, 72]] },
-    squeal: { m: [["brake", 90], ["shoe", 170]], w: [["box", 92]], hit: [["spark", 98, 82]], say: [["+30%", 196, 96, 24]] },
+    squeal: { m: [["brake", 90], ["shoe", 200]], w: [["box", 92]], hit: [["spark", 98, 82]], say: [["+30%", 145, 40, 24]] },
     stacked: { m: [["brake", 88], ["brake", 150]], w: [["box", 118]] },
     bell: { m: [["brake", 66]], w: [["box", 128]], stop: [128], lamp: [196, "red"] },
     longbeams: { m: [["brake", 120]], w: [["skate", 52], ["skate", 188]], go: [[96, 44, 50, 60], [144, 44, 190, 60]] },
@@ -5717,7 +5717,7 @@
     const won = shift2.stage === "won";
     const here = YARDS[shift2.order[shift2.leg]].name;
     el("#end").classList.toggle("is-won", won);
-    el("#end-title").textContent = won ? "The whole line is held" : `The sheds are full at ${here}`;
+    el("#end-title").textContent = won ? "The whole line is held" : `Lost at ${here}`;
     const waves = `${shift2.waves} ${shift2.waves === 1 ? "wave" : "waves"} cleared`;
     const yards = won ? `All ${LEGS.length} yards held` : `${shift2.leg} of ${LEGS.length} yards held`;
     const { name: name2 } = GRADES[shift2.grade];

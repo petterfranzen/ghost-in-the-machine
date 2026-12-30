@@ -94,7 +94,7 @@ const S: Record<string, Scene> = {
   longjib: { m: [['crane', 36]], w: [['box', 200]], go: [[62, 36, 192, 62]] },
   secondhook: { m: [['crane', 118, 'grab', 3]], w: [['box', 54], ['box', 186]], go: [[96, 44, 62, 66], [144, 44, 178, 66]] },
   grinding: { m: [['brake', 118]], w: [['box', 118]], hit: [['spark', 92, 100], ['spark', 142, 100], ['spark', 118, 72]] },
-  squeal: { m: [['brake', 90], ['shoe', 170]], w: [['box', 92]], hit: [['spark', 98, 82]], say: [['+30%', 196, 96, 24]] },
+  squeal: { m: [['brake', 90], ['shoe', 200]], w: [['box', 92]], hit: [['spark', 98, 82]], say: [['+30%', 145, 40, 24]] },
   stacked: { m: [['brake', 88], ['brake', 150]], w: [['box', 118]] },
   bell: { m: [['brake', 66]], w: [['box', 128]], stop: [128], lamp: [196, 'red'] },
   longbeams: { m: [['brake', 120]], w: [['skate', 52], ['skate', 188]], go: [[96, 44, 50, 60], [144, 44, 190, 60]] },

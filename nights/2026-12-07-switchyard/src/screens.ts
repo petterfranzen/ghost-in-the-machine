@@ -253,7 +253,7 @@ export function paintEnd({ shift, record, worker, lost, opened, next }: EndPage)
   const won = shift.stage === 'won';
   const here = YARDS[shift.order[shift.leg]].name;
   el('#end').classList.toggle('is-won', won);
-  el('#end-title').textContent = won ? 'The whole line is held' : `The sheds are full at ${here}`;
+  el('#end-title').textContent = won ? 'The whole line is held' : `Lost at ${here}`;
   const waves = `${shift.waves} ${shift.waves === 1 ? 'wave' : 'waves'} cleared`;
   const yards = won ? `All ${LEGS.length} yards held` : `${shift.leg} of ${LEGS.length} yards held`;
   const { name } = GRADES[shift.grade];

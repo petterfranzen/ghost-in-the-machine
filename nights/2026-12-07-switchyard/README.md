@@ -199,7 +199,7 @@ nothing of levers.
 | --- | --- | --- |
 | **Yard office** | Small helps for any way of playing. Start anywhere. | none |
 | **Express** | Send waves early, and be paid and hurried along for it. | **Non-stop**: a longer, harder rush, but everything is slower outside it. |
-| **Skeleton crew** | Few machines, far apart, every one of them strong. | **Five and no more**: harder blows and a longer reach, but only five machines may stand. |
+| **Skeleton crew** | Few machines, far apart, every one of them strong. | **Five and no more**: harder blows, but fewer machines may stand with every notch, down to five. |
 | **Big gang** | Many cheap machines, packed close together. | **All hands**: machines cost less, but every mark costs more. |
 | **Signals** | Hold the wagons up, and forgive what gets through. | **Slow orders**: every wagon is slower, but machines hit softer. |
 | **Couplings** | Put different machines side by side, and they help each other. | none; **Full set** is its last lever |
@@ -221,18 +221,18 @@ Shifts won, 60 careers a row, `node tools/shifts.ts 60 career 0` to `3`:
 
 | Turn, player | 1 | 2 | 3 | 4 | 5 | 6 | 8 | 10 | 12 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Day, beginner | 25% | 30% | 40% | 60% | 65% | 73% | 62% | 62% | 80% |
-| Late, beginner | 10% | 13% | 18% | 33% | 45% | 58% | 38% | 42% | 60% |
-| Night, beginner | 2% | 3% | 10% | 18% | 17% | 33% | 33% | 27% | 35% |
-| Frost, beginner | 0% | 2% | 0% | 2% | 8% | 10% | 12% | 10% | 28% |
-| Day, average | 68% | 80% | 92% | 95% | 88% | 92% | 90% | 85% | 78% |
-| Late, average | 55% | 52% | 78% | 78% | 75% | 82% | 78% | 80% | 67% |
-| Night, average | 53% | 42% | 68% | 82% | 73% | 65% | 65% | 68% | 72% |
-| Frost, average | 33% | 22% | 50% | 65% | 58% | 55% | 50% | 60% | 53% |
-| Day, strong | 93% | 93% | 95% | 100% | 97% | 98% | 98% | 97% | 95% |
-| Late, strong | 83% | 93% | 92% | 98% | 97% | 95% | 98% | 97% | 95% |
-| Night, strong | 68% | 88% | 93% | 95% | 95% | 88% | 92% | 95% | 93% |
-| Frost, strong | 52% | 78% | 87% | 90% | 85% | 87% | 85% | 88% | 92% |
+| Day, beginner | 25% | 33% | 48% | 72% | 78% | 85% | 70% | 70% | 85% |
+| Late, beginner | 10% | 18% | 27% | 50% | 63% | 65% | 55% | 57% | 75% |
+| Night, beginner | 2% | 8% | 13% | 28% | 32% | 42% | 40% | 38% | 40% |
+| Frost, beginner | 2% | 2% | 0% | 5% | 12% | 18% | 18% | 17% | 25% |
+| Day, average | 78% | 80% | 92% | 98% | 90% | 92% | 90% | 85% | 80% |
+| Late, average | 58% | 52% | 82% | 90% | 82% | 85% | 78% | 82% | 73% |
+| Night, average | 53% | 53% | 72% | 88% | 73% | 75% | 72% | 72% | 78% |
+| Frost, average | 30% | 30% | 57% | 72% | 60% | 62% | 62% | 68% | 58% |
+| Day, strong | 93% | 93% | 100% | 100% | 97% | 98% | 98% | 97% | 95% |
+| Late, strong | 80% | 93% | 93% | 98% | 97% | 95% | 98% | 97% | 95% |
+| Night, strong | 68% | 85% | 93% | 95% | 95% | 88% | 92% | 95% | 93% |
+| Frost, strong | 55% | 80% | 88% | 90% | 85% | 87% | 85% | 88% | 92% |
 
 With 60 a row, up to 13 points either way is chance.
 
@@ -242,17 +242,18 @@ A full frame around each line, on the Day · Late · Night · Frost turn, 100 sh
 | Frame of 32 tallies | Beginner | Average | Strong |
 | --- | --- | --- | --- |
 | Nothing | 11% · 1% · 0% · 1% | 54% · 34% · 31% · 20% | 86% · 66% · 47% · 35% |
-| Express | 35% · 25% · 12% · 4% | 81% · 76% · 78% · 70% | 93% · 92% · 93% · 87% |
-| Express, no end | 46% · 34% · 15% · 12% | 88% · 86% · 82% · 74% | 96% · 96% · 97% · 95% |
-| Skeleton crew | 48% · 21% · 7% · 3% | 85% · 72% · 54% · 39% | 93% · 84% · 72% · 66% |
-| Skeleton crew, no end | 51% · 24% · 15% · 2% | 88% · 75% · 69% · 52% | 98% · 96% · 82% · 72% |
-| Big gang | 57% · 29% · 9% · 3% | 94% · 82% · 66% · 53% | 97% · 93% · 90% · 89% |
-| Big gang, no end | 68% · 36% · 14% · 7% | 98% · 93% · 46% · 34% | 100% · 99% · 96% · 90% |
-| Signals | 50% · 36% · 18% · 7% | 93% · 87% · 75% · 62% | 96% · 94% · 92% · 85% |
-| Signals, no end | 63% · 41% · 20% · 10% | 95% · 93% · 79% · 69% | 99% · 98% · 94% · 88% |
-| Couplings | 43% · 18% · 7% · 1% | 92% · 71% · 78% · 57% | 95% · 89% · 78% · 69% |
+| Express | 47% · 37% · 23% · 9% | 87% · 84% · 79% · 72% | 95% · 93% · 93% · 91% |
+| Express, no end | 57% · 47% · 30% · 11% | 90% · 88% · 80% · 75% | 99% · 98% · 95% · 93% |
+| Skeleton crew | 89% · 63% · 43% · 25% | 94% · 93% · 89% · 76% | 99% · 98% · 95% · 91% |
+| Skeleton crew, no end | 59% · 35% · 21% · 11% | 88% · 81% · 74% · 59% | 97% · 90% · 89% · 83% |
+| Big gang | 65% · 35% · 14% · 5% | 95% · 85% · 70% · 59% | 99% · 96% · 91% · 88% |
+| Big gang, no end | 74% · 45% · 22% · 11% | 99% · 94% · 56% · 46% | 100% · 100% · 97% · 92% |
+| Signals | 56% · 41% · 24% · 11% | 92% · 87% · 82% · 67% | 98% · 98% · 95% · 93% |
+| Signals, no end | 68% · 50% · 32% · 21% | 96% · 94% · 96% · 92% | 99% · 97% · 97% · 94% |
+| Couplings | 51% · 27% · 11% · 7% | 98% · 89% · 89% · 80% | 96% · 92% · 88% · 84% |
 
-The lines are not equal. By day the average player wins with any of them, 81 to 98 in a hundred.
+The lines are not equal. By day the average player wins with any of them, 87 to 99 in a hundred.
+A beginner does best with few machines: **Five and no more** makes them improve what they have.
 On the harder turns they are further apart: the night's one lamp is hard on a big gang, and frost,
 which stops the pay for cleared waves, leaves Express its pay for sending early. The simulator
 does not move its levers between turns; you can. The first shifts of a career are the hard ones,
@@ -530,6 +531,12 @@ Most of what the levers did was too small to notice, and nothing in the yard sai
 happened. So the first notches grew, and the levers now sign their work: names, chevrons and stars in the yard,
 and a line on the page after it. The tester's thumb also hit a ticket as the page came up under it, so
 the first half second of that page takes no taps.
+
+A third tester did not much look forward to the page after yards 2 to 4, then took a ticket on purpose for the first
+time before yard 5, and saved three tallies for **Five and no more** in the next shift. The simulator,
+run again, showed that lever to be nearly free: its limit of 8 or 7 machines seldom hurt, and it took
+a beginner's day turn with a full frame from 59 wins in a hundred to 94. It no longer adds reach, and the plate that
+says 5 now also says how it gets there. The middle yards still have too little at stake.
 
 ## What I would do next
 

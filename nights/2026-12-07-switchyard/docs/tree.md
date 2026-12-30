@@ -26,7 +26,12 @@ soon a formality. The rule was to lower the income before weakening the levers, 
 
 **Levers have notches.** At 5 tallies a lever and 1 tally a yard, a talent came every third to fifth
 yard. Each notch is now a step of its own with its share of the effect, and the first
-notch already opens the lever after it. The totals did not move, so the balance did not either.
+notch already opens the lever after it. What a whole lever costs did not move.
+
+**First notches are bigger.** A tester could not feel a third of a lever, so the first notch now
+gives half or more, and most whole levers do somewhat more than the design says. In the yard a lever's name
+goes up when it first helps, and the page after the yard says what each one did. Five and no more
+lost its extra reach: with it, the lever was worth more than any other.
 
 **The frame shows pictures, not sentences.** Section 6 put every sentence on the page. A blind
 player called that homework. Now a lever is a plate with a picture, a name and a price, and only

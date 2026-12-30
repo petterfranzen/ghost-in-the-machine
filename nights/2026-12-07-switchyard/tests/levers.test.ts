@@ -256,7 +256,7 @@ test('a lever with every notch thrown does what is written here, and costs what 
   const was: [string, number, (r: ReturnType<typeof rulesFor>) => number, number][] = [
     ['steam', 5, (r) => r.rush, 0.2], ['swept', 5, (r) => r.sweep, 6], ['latefare', 5, (r) => r.earlySeconds, 45], ['head', 8, (r) => r.head, 0.04],
     ['nonstop', 12, (r) => r.rushSeconds, 24], ['nonstop', 12, (r) => r.kind.shoe.rate, -0.05], ['corner', 5, (r) => r.alone, 0.25], ['oldiron', 5, (r) => r.mark4Cost, -0.3],
-    ['masterwork', 5, (r) => r.topDmg, 0.25], ['oldhands', 8, (r) => r.veteran, 0.1], ['five', 12, (r) => r.kind.crane.reach, 0.3], ['five', 12, (r) => r.kind.crane.dmg, 0.2],
+    ['masterwork', 5, (r) => r.topDmg, 0.25], ['oldhands', 8, (r) => r.veteran, 0.1], ['five', 12, (r) => r.kind.crane.dmg, 0.2],
     ['shoulder', 5, (r) => r.elbow, 0.03], ['daylabour', 5, (r) => r.crowding, 0.5], ['rough', 5, (r) => r.lowDmg, 0.06], ['across', 8, (r) => r.across, 0.1],
     ['allhands', 12, (r) => r.markCost, 0.3], ['allhands', 12, (r) => r.kind.caps.cost, -0.15], ['sprags', 5, (r) => r.kind.brake.reach, 0.3], ['nightshift', 5, (r) => r.mend, 2],
     ['redlight', 5, (r) => r.signal, 3], ['slow', 12, (r) => r.speed, -0.08], ['sanded', 5, (r) => r.sanded, 0.4], ['hold', 5, (r) => r.hold, 0.4],

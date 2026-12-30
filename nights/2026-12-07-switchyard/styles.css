@@ -2622,7 +2622,7 @@ button:focus-visible,
 .lever {
   position: relative;
   /* On a phone what a lever does is read below, over the end of the line. */
-  scroll-margin: 12px 0 236px;
+  scroll-margin: 12px 0 262px;
   display: flex;
   flex-direction: column;
   padding: 0;
@@ -2844,8 +2844,9 @@ button:focus-visible,
   position: sticky;
   bottom: 0;
   z-index: 1;
-  padding: 10px 0 max(8px, env(safe-area-inset-bottom));
-  margin-top: 14px;
+  /* Wider than the levers, so that the frame around a chosen one does not stick out beside it. */
+  padding: 10px 8px max(8px, env(safe-area-inset-bottom));
+  margin: 14px -8px 0;
   background: var(--page);
   border-top: 2px solid var(--panel-up);
 }

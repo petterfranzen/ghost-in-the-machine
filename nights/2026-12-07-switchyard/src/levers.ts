@@ -79,6 +79,8 @@ export interface Lever {
 }
 
 interface Whole extends Pick<Lever, 'key' | 'line' | 'at' | 'name' | 'text' | 'needs' | 'ofThem' | 'but' | 'bars'> {
+  /** Said after `but` on every notch before the last. */
+  yet?: string;
   /** What each notch costs. */
   costs: number[];
   /** What the lever comes to with one notch, two, and so on: {0} in the text is the first
@@ -98,7 +100,7 @@ const notches = ({ costs, sums, from, unit, apply, ...lever }: Whole): Lever[] =
   const more = sums[i].map((v, n) => v - ((sums[i - 1] ?? from)?.[n] ?? 0));
   return {
     ...lever, cost, base: lever.key, key: i === 0 ? lever.key : `${lever.key}${i + 1}`, notch: i + 1, of: costs.length,
-    text: said(lever.text, sums[i]), row: sums[i], sum: said(unit, sums[i]), ...(lever.but ? { but: said(lever.but, sums[i]) } : {}),
+    text: said(lever.text, sums[i]), row: sums[i], sum: said(unit, sums[i]), ...(lever.but ? { but: said(lever.but, sums[i]) + (lever.yet && i < sums.length - 1 ? ` ${lever.yet}` : '') } : {}),
     ...(i > 0 ? { needs: [i === 1 ? lever.key : `${lever.key}${i}`], ofThem: undefined } : {}),
     apply: (r) => apply(r, ...more),
   };
@@ -131,8 +133,8 @@ const LIST: Lever[] = ([
   { key: 'masterwork', line: 'skeleton', at: 2, costs: SMALL, sums: [[15], [20], [25]], unit: '+{0}%', needs: ['corner', 'oldiron'], name: 'Masterwork', text: 'Machines at mark 4 hit {0}% harder.', apply: (r, n) => { r.topDmg += n / 100; } },
   { key: 'oldhands', line: 'skeleton', at: 3, costs: DEEP, sums: [[6], [8], [10]], unit: '+{0}%', needs: ['masterwork'], name: 'Old hands', text: 'A machine that has wrecked 10 wagons in a yard hits {0}% harder until that yard ends. It wears a stripe.', apply: (r, n) => { r.veteran += n / 100; } },
   {
-    key: 'five', line: 'skeleton', at: 3, costs: END, sums: [[10, 0.15, 8], [14, 0.2, 7], [17, 0.25, 6], [20, 0.3, 5]], unit: '+{0}%', needs: ['masterwork'], name: 'Five and no more', text: 'Every machine hits {0}% harder and reaches {1} squares further.', but: 'No more than {2} machines may stand.', bars: ['bigcrew', 'racks', 'trade'],
-    apply: (r, dmg, reach, most) => { r.most = Number.isFinite(r.most) ? r.most + most : most; everyKind(r, (k) => { k.dmg += dmg / 100; k.reach += reach; }); },
+    key: 'five', line: 'skeleton', at: 3, costs: END, sums: [[10, 8], [12, 7], [16, 6], [20, 5]], unit: '+{0}%', needs: ['masterwork'], name: 'Five and no more', text: 'Every machine hits {0}% harder.', but: 'No more than {1} machines may stand.', yet: 'Each notch takes one away, down to 5.', bars: ['bigcrew', 'racks', 'trade'],
+    apply: (r, dmg, most) => { r.most = Number.isFinite(r.most) ? r.most + most : most; everyKind(r, (k) => { k.dmg += dmg / 100; }); },
   },
 
   { key: 'spares', line: 'gang', at: 0, costs: [1], sums: [[20]], unit: '\u2212{0}%', name: 'Spare parts', text: 'The first of each machine costs {0}% less.', apply: (r) => { everyKind(r, (k) => { k.first = 0.2; }); } },
