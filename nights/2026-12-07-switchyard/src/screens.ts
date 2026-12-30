@@ -125,7 +125,7 @@ export function paintChoices(shift: Shift, behind: Behind | null, on: Choices): 
   picked = null;
   el('#between-title').textContent = `Yard ${shift.leg} is held`;
   const mended = !behind || behind.sheds >= behind.full ? '' : hard ? ` A third of what they lost is mended: ${shedsAt(shift)} for the next one.` : shedsAt(shift) >= SHED_CONDITION ? ' They are whole again in the next one.' : ` They are mended to ${shedsAt(shift)} for the next one.`;
-  el('#between-note').textContent = !behind ? '' : `${last.name}, with ${behind.sheds >= behind.full ? 'the sheds untouched' : `${behind.sheds} of the sheds left`}.${mended}`;
+  el('#between-note').textContent = !behind ? '' : `${last.name}, with ${behind.sheds >= behind.full ? 'the sheds untouched' : `the sheds at ${behind.sheds} of ${behind.full}`}.${mended}`;
   el('#between-line').replaceChildren(lineMap(shift));
 
   const more = promotions(shift).length;

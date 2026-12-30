@@ -5,7 +5,9 @@ import {
   BUFFER, MACHINE_ORDER, MEND_RATE, MEND_REACH, OIL_REACH, POINTS, WAGONS, WAVE_BONUS_BASE, WAVE_BONUS_PER, cellCentre, hpMulForWave,
 } from './config.ts';
 import { TILE, fieldOf } from './field.ts';
-import { allSent, biteOf, lit, machineById, mark, noteTop, statsOf, wordsOf } from './state.ts';
+import { credit, creditBlow, creditOwn, tickNames } from './gave.ts';
+import type { Share } from './gave.ts';
+import { allSent, biteOf, lit, machineById, mark, mendSheds, noteTop, statsOf, wordsOf } from './state.ts';
 import { linksOf, partner, reachOf } from './pairs.ts';
 import { PLAIN, VETERAN } from './rules.ts';
 import type { GameState } from './state.ts';
@@ -160,18 +162,19 @@ export function pickTargets(state: GameState, m: Machine): Wagon[] {
 }
 
 /** Take strength off a wagon and note whose work it was. */
-function wear(state: GameState, w: Wagon, amount: number, by: number): void {
-  if (w.hp <= 0) return;
+function wear(state: GameState, w: Wagon, amount: number, by: number): number {
+  if (w.hp <= 0) return 0;
   const done = Math.min(w.hp, amount);
   w.hp -= done;
   w.by = by;
   const m = machineById(state, by);
-  if (!m) return;
+  if (!m) return 0;
   m.work += done;
   w.dealt[m.key] = (w.dealt[m.key] ?? 0) + done;
+  return done;
 }
 
-const hurt = (state: GameState, w: Wagon, amount: number, by: number): void => wear(state, w, Math.max(1, amount), by);
+const hurt = (state: GameState, w: Wagon, amount: number, by: number): number => wear(state, w, Math.max(1, amount), by);
 
 /** Machines standing next to this one, corners too. */
 export const beside = (state: GameState, m: Machine): Machine[] =>
@@ -192,47 +195,62 @@ function commonest(state: GameState): { key: MachineKey; n: number } | null {
   return best;
 }
 
+/** What makes this machine quicker just now, by the rule it comes from. */
+export function hurries(state: GameState, m: Machine): Share[] {
+  const { rules } = state;
+  const list: Share[] = [];
+  if (rules.rush > 0 && state.elapsed < state.rushUntil) list.push(['rush', rules.rush]);
+  if (rules.head > 0 && state.head > 0) list.push(['head', rules.head * state.head]);
+  if (rules.elbow > 0 || rules.alone > 0 || rules.coupled > 0) {
+    const near = beside(state, m);
+    if (rules.elbow > 0 && near.length > 0) list.push(['elbow', rules.elbow * Math.min(5, near.length)]);
+    if (rules.alone > 0 && near.length === 0) list.push(['alone', rules.alone]);
+    if (rules.coupled > 0 && near.some((o) => o.key !== m.key)) list.push(['coupled', rules.coupled]);
+  }
+  if (rules.hold > 0 && m.key === 'crane') {
+    const brake = partner(state, m, 'hold');
+    if (brake && state.wagons.some((w) => open(state, w) && holds(state, brake, w))) list.push(['hold', rules.hold]);
+  }
+  return list;
+}
+
+/** What makes this machine's blow on this wagon harder, by the rule it comes from. */
+function weights(state: GameState, w: Wagon, m: Machine, how: How): Share[] {
+  const { rules } = state;
+  const list: Share[] = [];
+  if (rules.veteran > 0 && m.wrecks >= VETERAN) list.push(['veteran', rules.veteran]);
+  if (rules.across > 0 && linksOf(state).across.has(m.id)) list.push(['across', rules.across]);
+  if (rules.weight > 0 && how === 'crane' && state.elapsed - w.bangedAt <= STUNNED && partner(state, m, 'weight')) list.push(['weight', rules.weight]);
+  if (rules.sanded > 0 && m.key === 'shoe' && how === 'blow') {
+    const brake = partner(state, m, 'sanded');
+    if (brake && holds(state, brake, w)) list.push(['sanded', rules.sanded]);
+  }
+  return list;
+}
+
 /** How much quicker or slower a machine works for where and with whom it stands. */
 export function pace(state: GameState, m: Machine): number {
   const { rules } = state;
   if (rules === PLAIN) return 1;
   let more = 0;
   if (rules.rack > 0 && m.key === 'shoe') more += rules.rack * beside(state, m).filter((o) => o.key === 'shoe').length;
-  if (rules.elbow > 0) more += rules.elbow * Math.min(5, beside(state, m).length);
   if (rules.mixed > 0 && MACHINE_ORDER.every((key) => state.machines.some((o) => o.key === key))) more += rules.mixed;
-  if (state.elapsed < state.rushUntil) more += rules.rush;
-  if (rules.alone > 0 && beside(state, m).length === 0) more += rules.alone;
-  more += rules.head * state.head;
-  if (rules.coupled > 0 && beside(state, m).some((o) => o.key !== m.key)) more += rules.coupled;
-  if (rules.hold > 0 && m.key === 'crane') {
-    const brake = partner(state, m, 'hold');
-    if (brake && state.wagons.some((w) => open(state, w) && holds(state, brake, w))) more += rules.hold;
-  }
   if (rules.lamp > 0 && !lit(state, m.cell)) more -= rules.lamp;
-  return 1 + more;
+  return hurries(state, m).reduce((sum, [, share]) => sum + share, 1 + more);
 }
 
 type How = 'blow' | 'bang' | 'crane';
 
 /** How much harder a blow lands for the state the wagon and the yard are in. The
  *  shares are added up, not multiplied, so that no pile of them runs away. */
-function force(state: GameState, w: Wagon, by: number, how: How): number {
+function force(state: GameState, w: Wagon, m: Machine | undefined, how: How, helped: Share[]): number {
   const { rules } = state;
   let more = 0;
   if (w.slow < 0.95) more += rules.squeal + (how === 'bang' ? rules.packed : 0);
   if (w.pressed) more += rules.jam;
   if (w.hp >= w.maxHp) more += rules.opening;
   if (w.hp < w.maxHp / 2) more += rules.closing;
-  const m = machineById(state, by);
-  if (m) {
-    if (m.wrecks >= VETERAN) more += rules.veteran;
-    if (rules.across > 0 && linksOf(state).across.has(m.id)) more += rules.across;
-    if (rules.weight > 0 && how === 'crane' && state.elapsed - w.bangedAt <= STUNNED && partner(state, m, 'weight')) more += rules.weight;
-    if (rules.sanded > 0 && m.key === 'shoe' && how === 'blow') {
-      const brake = partner(state, m, 'sanded');
-      if (brake && holds(state, brake, w)) more += rules.sanded;
-    }
-  }
+  for (const [, share] of helped) more += share;
   if (rules.small > 0 && state.machines.length <= rules.smallMax) more += rules.small;
   if (rules.trade > 0) {
     const top = commonest(state);
@@ -241,11 +259,33 @@ function force(state: GameState, w: Wagon, by: number, how: How): number {
   return 1 + more;
 }
 
-function blow(state: GameState, w: Wagon, dmg: number, by: number, how: How = 'blow', pierce = 0): void {
+/** Note which levers a blow was the doing of, and show it when it took two machines to land. */
+function thank(state: GameState, m: Machine, w: Wagon, done: number, helped: Share[], all: number, from?: string): void {
+  if (Object.keys(state.rules.thrown).length === 0) return;
+  const p = machinePoint(m);
+  if (from) return credit(state, from, done, p);
+  creditOwn(state, m, done, p);
+  creditBlow(state, done, p, helped, all);
+  const quick = hurries(state, m);
+  if (quick.length > 0) creditBlow(state, done, p, quick, pace(state, m));
+  const q = spot(state, w);
+  const { fullSet } = state.rules;
+  if (fullSet > 0 && linksOf(state).full.has(m.id) && apart(p, q) > (reachOf(state, m) - fullSet) * TILE) credit(state, 'fullset', done, p);
+  if (helped.some(([rule]) => rule === 'weight' || rule === 'sanded')) mark(state, 'boost', q.x, q.y);
+}
+
+function blow(state: GameState, w: Wagon, dmg: number, by: number, how: How = 'blow', pierce = 0, from?: string): void {
   if (w.hp <= 0) return;
   const { rules } = state;
-  if (rules === PLAIN) return hurt(state, w, dmg - w.armor, by);
-  hurt(state, w, dmg * force(state, w, by, how) - Math.max(0, w.armor - pierce), by);
+  if (rules === PLAIN) {
+    hurt(state, w, dmg - w.armor, by);
+    return;
+  }
+  const m = machineById(state, by);
+  const helped = m ? weights(state, w, m, how) : [];
+  const all = force(state, w, m, how, helped);
+  const done = hurt(state, w, dmg * all - Math.max(0, w.armor - pierce), by);
+  if (m) thank(state, m, w, done, helped, all, from);
   w.last = how === 'blow' ? null : how;
   if (rules.rust > 0) w.armor = Math.max(0, w.armor - rules.rust);
   if (rules.flash && w.heat >= FLASH_AT * w.maxHp) flash(state, w, by);
@@ -299,7 +339,7 @@ function bang(state: GameState, at: Vec, stats: Stats, by: number, under: number
     const full = w.id === under;
     if (!full && apart(at, spot(state, w)) > r) continue;
     w.bangedAt = state.elapsed;
-    blow(state, w, stats.dmg * (full ? 1 : rules.spread), by, 'bang');
+    blow(state, w, stats.dmg * (full ? 1 : rules.spread), by, 'bang', 0, stats.from);
     if (again) continue;
     shove(state, w, rules.shove);
     if (rules.smoke > 0) w.dragUntil = Math.max(w.dragUntil, state.elapsed + rules.smoke);
@@ -327,7 +367,7 @@ function land(state: GameState, s: Shot): void {
   else shoeLands(state, w, s);
 }
 
-const shareOfWhole = (state: GameState, w: Wagon, share: number, by: number): void =>
+const shareOfWhole = (state: GameState, w: Wagon, share: number, by: number): number =>
   hurt(state, w, w.maxHp * share * (w.key === 'loco' ? LOCO_BITE : 1), by);
 
 function shoeLands(state: GameState, w: Wagon, s: Shot): void {
@@ -402,7 +442,7 @@ const canLift = (state: GameState, m: Machine, w: Wagon): boolean =>
 /** The cap a shoe carries from the machine beside it. */
 function capOf(state: GameState, caps: Machine): Stats {
   const stats = statsOf(caps, state.rules);
-  return { range: 0, rate: 0, dmg: stats.dmg * state.rules.capped, splash: stats.splash };
+  return { range: 0, rate: 0, dmg: stats.dmg * state.rules.capped, splash: stats.splash, from: 'capped' };
 }
 
 function strike(state: GameState, m: Machine, target: Wagon): void {
@@ -455,6 +495,11 @@ function act(state: GameState, m: Machine, stats: Stats): boolean {
 function brakeWagons(state: GameState, m: Machine, stats: Stats, dt: number): void {
   const { rules } = state;
   const near = inReach(state, m);
+  if (rules.thrown.sprags) {
+    const p = machinePoint(m);
+    const was = (reachOf(state, m) - rules.thrown.sprags[0]) * TILE;
+    if (near.some((w) => apart(p, spot(state, w)) > was)) credit(state, 'sprags', dt, p);
+  }
   for (const w of near) {
     const grip = w.oiled && m.spec !== 'sand' ? rules.grip : 1;
     if (grip === 0) continue;
@@ -593,6 +638,7 @@ function leak(state: GameState, w: Wagon): void {
     for (const t of state.trains) t.stake = 0;
     state.hint = `${/^[aeiou]/i.test(spec.name) ? 'An' : 'A'} ${spec.name.toLowerCase()} got through, and with it the ${lost} brass still to come for sending early.`;
   }
+  credit(state, 'sandbags', biteOf(w.key) - bite, at);
   mark(state, 'leak', at.x, at.y);
   pop(state, at, `\u2212${bite}`, '#d96a5a');
 }
@@ -638,6 +684,7 @@ function redSignal(state: GameState): void {
   state.signal = false;
   state.haltUntil = state.elapsed + state.rules.signal;
   const { sheds } = fieldOf(state.yard);
+  credit(state, 'redlight', state.rules.signal, sheds);
   mark(state, 'halt', sheds.x, sheds.y);
   state.hint = 'Signals at red. Everything on the rails stands still.';
 }
@@ -653,6 +700,8 @@ function tickWagons(state: GameState, dt: number): void {
   const order = [...state.wagons].sort((a, b) => toGo(state, stands(a)) - toGo(state, stands(b)));
   // On a single line only the last one counts; where lines meet, any of them may.
   const single = fieldOf(state.yard).routes.length === 1;
+  const first = order.find((w) => w.hp > 0 && !w.lift);
+  if (first && !halted && state.rules.thrown.slow) credit(state, 'slow', (dt * state.rules.thrown.slow[0]) / 100, spot(state, first));
   let front: Wagon[] = [];
   for (const w of order) {
     if (w.lift) {
@@ -674,7 +723,7 @@ function tickWagons(state: GameState, dt: number): void {
 function tickTrace(state: GameState, dt: number): void {
   for (const p of state.pops) {
     p.life -= dt;
-    p.y -= 22 * dt;
+    if (!p.name) p.y -= 22 * dt;
   }
   for (const m of state.marks) m.age += dt;
   if (state.pops.some((p) => p.life <= 0)) state.pops = state.pops.filter((p) => p.life > 0);
@@ -695,7 +744,8 @@ function clearWaves(state: GameState): void {
     state.brass += bonus + train.stake;
     state.tally.early += train.stake;
     state.tally.cleared = train.n;
-    if (rules.mend > 0) state.condition = Math.min(rules.sheds, state.condition + rules.mend);
+    credit(state, 'whistle', train.stake, fieldOf(state.yard).sheds);
+    if (rules.mend > 0) mendSheds(state, rules.mend, 'nightshift');
     if (leg && train.n >= leg.waves) return hold(state);
     // A yard's own best is for a yard played by itself.
     if (!leg && train.n > state.best) {
@@ -759,5 +809,6 @@ export function step(state: GameState, dt: number): void {
     tickWagons(state, dt);
     if (!overrun(state)) clearWaves(state);
   }
+  tickNames(state);
   tickTrace(state, dt);
 }

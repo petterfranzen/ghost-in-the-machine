@@ -176,7 +176,7 @@ test('the panel says what a step brings before it is bought', () => {
   state.brass = 1e6;
   build(state, SPOT, 'shoe');
   const [m] = state.machines;
-  assert.match(outlook(m, null), /^Damage 10 \u2192 15/);
+  assert.match(outlook(m, null), /^Damage\s10\s\u2192\s15/);
   upgrade(state, m.id);
   assert.match(outlook(m, null), /Choose/);
   assert.equal(nextStats(m, null), null);

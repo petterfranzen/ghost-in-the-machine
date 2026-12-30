@@ -21,6 +21,8 @@ export const WAVE_BONUS_PER = 1;
 export const EARLY_BASE = 8;
 export const EARLY_PER = 2.5;
 export const EARLY_SECONDS = 30;
+/** How long the machines are hurried after an early wave, once a lever or a ticket does that. */
+export const RUSH_SECONDS = 12;
 
 /** What each aim is called on its button. */
 export const AIMS: Record<Aim, { label: string; says: string }> = {

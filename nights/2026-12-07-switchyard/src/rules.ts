@@ -3,7 +3,7 @@
 // else, so it never knows where a change came from. `plainRules()` is the game as it
 // is in a single yard, where nothing is changed at all.
 
-import { EARLY_SECONDS, EVOLUTIONS, EVOLVE_AT, GOLDEN_EVERY, MACHINES, MACHINE_ORDER, MAX_LEVEL, SELL_REFUND, SHED_CONDITION, SPLASH_SHARE } from './config.ts';
+import { EARLY_SECONDS, EVOLUTIONS, EVOLVE_AT, GOLDEN_EVERY, MACHINES, MACHINE_ORDER, MAX_LEVEL, RUSH_SECONDS, SELL_REFUND, SHED_CONDITION, SPLASH_SHARE } from './config.ts';
 import type { Machine, MachineKey, Stats } from './types.ts';
 
 /** What is changed for one kind of machine. Shares are added up, then applied once. */
@@ -178,6 +178,10 @@ export interface Rules {
   // ---- what rolls down
   speed: number;
 
+  /** The numbers each lever thrown comes to, by the lever's first notch. Nothing in the yard is
+   *  worked out from these: they only say whose doing a thing was. */
+  thrown: Record<string, number[]>;
+
   /** Worked-out stats, kept because the yard asks for them all the time. */
   cache: Map<string, Stats>;
 }
@@ -194,8 +198,8 @@ export function plainRules(): Rules {
     opening: 0, closing: 0, jam: 0, rust: 0, topDmg: 0, lowDmg: 0, mixed: 0, trade: 0, small: 0, smallMax: 6, elbow: 0, alone: 0, most: Infinity,
     head: 0, veteran: 0, across: 0, coupled: 0, sanded: 0, hold: 0, weight: 0, capped: 0, fullSet: 0, deals: 0,
     brass: 0, sheds: SHED_CONDITION, mend: 0, refund: SELL_REFUND, crowding: 1, markCost: 0, mark2Cost: 0, mark4Cost: 0, apprentice: false,
-    early: 0, stake: 0, earlySeconds: EARLY_SECONDS, rush: 0, sweep: 0, rushSeconds: 12, interest: 0, interestMax: 0, wavePay: 0, unpaid: false, goldenEvery: GOLDEN_EVERY, padding: 0, buffers: 0, signal: 0,
-    lamp: 0, speed: 1,
+    early: 0, stake: 0, earlySeconds: EARLY_SECONDS, rush: 0, sweep: 0, rushSeconds: RUSH_SECONDS, interest: 0, interestMax: 0, wavePay: 0, unpaid: false, goldenEvery: GOLDEN_EVERY, padding: 0, buffers: 0, signal: 0,
+    lamp: 0, speed: 1, thrown: {},
     cache: new Map(),
   };
 }

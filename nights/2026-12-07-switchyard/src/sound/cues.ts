@@ -17,6 +17,8 @@ const LANDING: Record<Mark['kind'], string | null> = {
   set: 'set',
   stop: 'clank',
   halt: 'early',
+  // The blow it goes with is heard already.
+  boost: null,
 };
 
 export interface Cue {

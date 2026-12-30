@@ -13,6 +13,7 @@
   var EARLY_BASE = 8;
   var EARLY_PER = 2.5;
   var EARLY_SECONDS = 30;
+  var RUSH_SECONDS = 12;
   var AIMS = {
     first: { label: "First", says: "the wagon furthest along" },
     last: { label: "Last", says: "the wagon furthest back" },
@@ -590,7 +591,7 @@
       earlySeconds: EARLY_SECONDS,
       rush: 0,
       sweep: 0,
-      rushSeconds: 12,
+      rushSeconds: RUSH_SECONDS,
       interest: 0,
       interestMax: 0,
       wavePay: 0,
@@ -601,6 +602,7 @@
       signal: 0,
       lamp: 0,
       speed: 1,
+      thrown: {},
       cache: /* @__PURE__ */ new Map()
     };
   }
@@ -630,6 +632,341 @@
     rules.cache.set(key, out2);
     return out2;
   }
+
+  // src/levers.ts
+  var LINES = [
+    { key: "office", name: "Yard office", short: "Office", idea: "Small helps for any way of playing. Start anywhere." },
+    { key: "express", name: "Express", short: "Express", idea: "Send waves early, and be paid and hurried along for it." },
+    { key: "skeleton", name: "Skeleton crew", short: "Skeleton", idea: "Few machines, far apart, every one of them strong." },
+    { key: "gang", name: "Big gang", short: "Gang", idea: "Many cheap machines, packed close together." },
+    { key: "signals", name: "Signals", short: "Signals", idea: "Hold the wagons up, and forgive what gets through." },
+    { key: "couplings", name: "Couplings", short: "Couplings", idea: "Put different machines side by side, and they help each other." }
+  ];
+  var FRAME = {
+    /** Tallies that yards pay, over every shift together. */
+    yards: 24,
+    /** What the dearest frame from before there were tallies costs now. Whoever had it keeps it. */
+    old: 39,
+    /** Lines that can be thrown to their end. */
+    ends: 1
+  };
+  var PAYS = {
+    held: 1,
+    /** For a yard that was lost, once this many of its waves were cleared. */
+    lost: 1,
+    lostAfter: 3,
+    /** The first shift ever won on each turn. These are paid on top of `FRAME.yards`. */
+    firstWin: 2
+  };
+  var said = (text, row) => text.replace(/\{(\d)\}/g, (_, i) => String(row[Number(i)]));
+  var notches = ({ costs, sums, from, unit, apply, ...lever }) => costs.map((cost, i) => {
+    const more = sums[i].map((v, n) => v - ((sums[i - 1] ?? from)?.[n] ?? 0));
+    return {
+      ...lever,
+      cost,
+      base: lever.key,
+      key: i === 0 ? lever.key : `${lever.key}${i + 1}`,
+      notch: i + 1,
+      of: costs.length,
+      text: said(lever.text, sums[i]),
+      row: sums[i],
+      sum: said(unit, sums[i]),
+      ...lever.but ? { but: said(lever.but, sums[i]) } : {},
+      ...i > 0 ? { needs: [i === 1 ? lever.key : `${lever.key}${i}`], ofThem: void 0 } : {},
+      apply: (r) => apply(r, ...more)
+    };
+  });
+  var SMALL = [1, 2, 2];
+  var DEEP = [2, 3, 3];
+  var END = [3, 3, 3, 3];
+  var NO_GAIN = "Brakes that only slow gain nothing.";
+  var LIST = [
+    { key: "float", line: "office", at: 0, costs: [1, 2, 3], sums: [[10], [20], [30]], unit: "+{0} brass", name: "Float", text: "You start every yard with {0} more brass.", apply: (r, n) => {
+      r.brass += n;
+    } },
+    { key: "timbers", line: "office", at: 1, costs: [1, 2, 3], sums: [[4], [8], [12]], unit: "+{0}", name: "Shed timbers", text: "The sheds can take {0} more before they are lost.", apply: (r, n) => {
+      r.sheds += n;
+    } },
+    { key: "second", line: "office", at: 2, costs: [3], sums: [[1]], unit: "twice", name: "Second look", text: "Between yards you can swap the three tickets for three others twice, not once.", apply: (r) => {
+      r.deals += 1;
+    } },
+    { key: "whistle", line: "express", at: 0, costs: [1], sums: [[1]], unit: "x2", name: "Whistle up", text: "Sending a wave early pays twice as much: half at once, half when it is cleared, if no wagon at all got through before then.", apply: (r) => {
+      r.early += 1;
+      r.stake += 1;
+    } },
+    { key: "steam", line: "express", at: 1, costs: SMALL, sums: [[12], [16], [20]], unit: "+{0}%", needs: ["whistle"], name: "Full steam", text: `After a wave sent early, every machine works {0}% faster for 12 seconds. ${NO_GAIN}`, apply: (r, n) => {
+      r.rush += n / 100;
+    } },
+    { key: "swept", line: "express", at: 1, costs: SMALL, sums: [[3], [5], [6]], unit: "+{0}", needs: ["whistle"], name: "Swept platforms", text: "Every wave sent early gives the sheds {0} back.", apply: (r, n) => {
+      r.sweep += n;
+    } },
+    { key: "latefare", line: "express", at: 2, costs: SMALL, sums: [[40], [43], [45]], from: [EARLY_SECONDS], unit: "{0} s", needs: ["steam", "swept"], name: "Late fare", text: "You have {0} seconds to send a wave early, not 30.", apply: (r, n) => {
+      r.earlySeconds += n;
+    } },
+    { key: "head", line: "express", at: 3, costs: DEEP, sums: [[3, 9], [3.5, 10.5], [4, 12]], unit: "+{1}%", needs: ["latefare"], name: "Head of steam", text: `Each wave in a row sent early makes every machine {0}% faster until the yard ends, {1}% at most. A wave not sent early clears it. ${NO_GAIN}`, apply: (r, n) => {
+      r.head += n / 100;
+    } },
+    {
+      key: "nonstop",
+      line: "express",
+      at: 3,
+      costs: END,
+      sums: [[10, 18, 3], [14, 20, 4], [17, 22, 5], [20, 24, 5]],
+      from: [0, RUSH_SECONDS, 0],
+      unit: "+{0}%",
+      needs: ["latefare"],
+      name: "Non-stop",
+      text: `An early wave hurries the machines by {0}% more, and for {1} seconds. ${NO_GAIN}`,
+      but: "At all other times machines work {2}% slower.",
+      apply: (r, n, seconds, slower) => {
+        r.rush += n / 100;
+        r.rushSeconds += seconds;
+        everyKind(r, (k) => {
+          k.rate -= slower / 100;
+        });
+      }
+    },
+    { key: "tools", line: "skeleton", at: 0, costs: [1], sums: [[25]], unit: "\u2212{0}%", name: "Good tools", text: "Mark 2 costs {0}% less.", apply: (r) => {
+      r.mark2Cost -= 0.25;
+    } },
+    { key: "corner", line: "skeleton", at: 1, costs: SMALL, sums: [[15], [20], [25]], unit: "+{0}%", needs: ["tools"], name: "A corner each", text: `A machine with no other next to it works {0}% faster. ${NO_GAIN}`, apply: (r, n) => {
+      r.alone += n / 100;
+    } },
+    { key: "oldiron", line: "skeleton", at: 1, costs: SMALL, sums: [[18], [24], [30]], unit: "\u2212{0}%", needs: ["tools"], name: "Old iron", text: "Mark 4 costs {0}% less.", apply: (r, n) => {
+      r.mark4Cost -= n / 100;
+    } },
+    { key: "masterwork", line: "skeleton", at: 2, costs: SMALL, sums: [[15], [20], [25]], unit: "+{0}%", needs: ["corner", "oldiron"], name: "Masterwork", text: "Machines at mark 4 hit {0}% harder.", apply: (r, n) => {
+      r.topDmg += n / 100;
+    } },
+    { key: "oldhands", line: "skeleton", at: 3, costs: DEEP, sums: [[6], [8], [10]], unit: "+{0}%", needs: ["masterwork"], name: "Old hands", text: "A machine that has wrecked 10 wagons in a yard hits {0}% harder until that yard ends. It wears a stripe.", apply: (r, n) => {
+      r.veteran += n / 100;
+    } },
+    {
+      key: "five",
+      line: "skeleton",
+      at: 3,
+      costs: END,
+      sums: [[10, 0.15, 8], [14, 0.2, 7], [17, 0.25, 6], [20, 0.3, 5]],
+      unit: "+{0}%",
+      needs: ["masterwork"],
+      name: "Five and no more",
+      text: "Every machine hits {0}% harder and reaches {1} squares further.",
+      but: "No more than {2} machines may stand.",
+      bars: ["bigcrew", "racks", "trade"],
+      apply: (r, dmg, reach, most) => {
+        r.most = Number.isFinite(r.most) ? r.most + most : most;
+        everyKind(r, (k) => {
+          k.dmg += dmg / 100;
+          k.reach += reach;
+        });
+      }
+    },
+    { key: "spares", line: "gang", at: 0, costs: [1], sums: [[20]], unit: "\u2212{0}%", name: "Spare parts", text: "The first of each machine costs {0}% less.", apply: (r) => {
+      everyKind(r, (k) => {
+        k.first = 0.2;
+      });
+    } },
+    { key: "shoulder", line: "gang", at: 1, costs: SMALL, sums: [[2, 10], [2.5, 12.5], [3, 15]], unit: "+{1}%", needs: ["spares"], name: "Shoulder to shoulder", text: `Every machine works {0}% faster for each machine next to it: {1}% with five, and no more than that. ${NO_GAIN}`, apply: (r, n) => {
+      r.elbow += n / 100;
+    } },
+    { key: "daylabour", line: "gang", at: 1, costs: SMALL, sums: [[30], [40], [50]], unit: "\u2212{0}%", needs: ["spares"], name: "Day labour", text: "More machines of one kind get dearer {0}% slower.", apply: (r, n) => {
+      r.crowding -= n / 100;
+    } },
+    { key: "rough", line: "gang", at: 2, costs: SMALL, sums: [[4], [5], [6]], unit: "+{0}%", needs: ["shoulder", "daylabour"], name: "Rough and ready", text: "Machines at marks 1 to 3 hit {0}% harder.", apply: (r, n) => {
+      r.lowDmg += n / 100;
+    } },
+    { key: "across", line: "gang", at: 3, costs: DEEP, sums: [[6], [8], [10]], unit: "+{0}%", needs: ["rough"], name: "Across the road", text: "Two machines straight across the rails from each other, with one square of rail between them, both hit {0}% harder.", apply: (r, n) => {
+      r.across += n / 100;
+    } },
+    {
+      key: "allhands",
+      line: "gang",
+      at: 3,
+      costs: END,
+      sums: [[7, 14], [10, 20], [13, 26], [15, 30]],
+      unit: "\u2212{0}%",
+      needs: ["rough"],
+      name: "All hands",
+      text: "Machines cost {0}% less to build.",
+      but: "Every mark costs {1}% more.",
+      bars: ["smallcrew"],
+      apply: (r, less, more) => {
+        everyKind(r, (k) => {
+          k.cost -= less / 100;
+        });
+        r.markCost += more / 100;
+      }
+    },
+    { key: "sandbags", line: "signals", at: 0, costs: [1], sums: [[1]], unit: "\u2212{0}", name: "Sandbags", text: "Each wagon let through costs the sheds {0} less.", apply: (r) => {
+      r.padding += 1;
+    } },
+    { key: "sprags", line: "signals", at: 1, costs: SMALL, sums: [[0.2], [0.25], [0.3]], unit: "+{0}", needs: ["sandbags"], name: "Long beams", text: "Brakes reach {0} squares further.", apply: (r, n) => {
+      r.kind.brake.reach += n;
+    } },
+    { key: "nightshift", line: "signals", at: 1, costs: [2, 3], sums: [[1], [2]], unit: "+{0}", needs: ["sandbags"], name: "Night shift", text: "The sheds get {0} back after every cleared wave.", apply: (r, n) => {
+      r.mend += n;
+    } },
+    { key: "redlight", line: "signals", at: 2, costs: SMALL, sums: [[2], [2.5], [3]], unit: "{0} s", needs: ["sprags", "nightshift"], name: "Red light", text: "Once a wave, when a wagon comes close to the sheds, every wagon stands still. Seconds: {0}.", apply: (r, n) => {
+      r.signal += n;
+    } },
+    {
+      key: "slow",
+      line: "signals",
+      at: 3,
+      costs: END,
+      sums: [[4, 3], [6, 4], [7, 5], [8, 6]],
+      unit: "\u2212{0}%",
+      needs: ["redlight"],
+      name: "Slow orders",
+      text: "All wagons roll {0}% slower.",
+      but: "Machines hit {1}% softer.",
+      apply: (r, slower, softer) => {
+        r.speed -= slower / 100;
+        everyKind(r, (k) => {
+          k.dmg -= softer / 100;
+        });
+      }
+    },
+    { key: "coupled", line: "couplings", at: 0, costs: [1], sums: [[12]], unit: "+{0}%", name: "Coupled up", text: `A machine with a different kind of machine next to it works {0}% faster. ${NO_GAIN}`, apply: (r, n) => {
+      r.coupled += n / 100;
+    } },
+    { key: "sanded", line: "couplings", at: 1, costs: SMALL, sums: [[20], [30], [40]], unit: "+{0}%", needs: ["coupled"], name: "Sanded shoes", text: "Drag shoe next to a brake: its shoes hit a wagon held in that brake {0}% harder.", apply: (r, n) => {
+      r.sanded += n / 100;
+    } },
+    { key: "hold", line: "couplings", at: 1, costs: SMALL, sums: [[20], [30], [40]], unit: "+{0}%", needs: ["coupled"], name: "Hold it there", text: "Crane next to a brake: it works {0}% faster while a wagon is held in that brake.", apply: (r, n) => {
+      r.hold += n / 100;
+    } },
+    { key: "weight", line: "couplings", at: 2, costs: SMALL, sums: [[20], [30], [40]], unit: "+{0}%", needs: ["coupled"], name: "Weight on the cap", text: "Crane next to rail caps: it hits {0}% harder on a wagon that a bang has touched in the last 2 seconds.", apply: (r, n) => {
+      r.weight += n / 100;
+    } },
+    { key: "capped", line: "couplings", at: 2, costs: SMALL, sums: [[25], [38], [50]], unit: "{0}%", needs: ["coupled"], name: "Capped shoes", text: "Drag shoe next to rail caps: every third shoe goes off with a bang, {0}% as strong as a cap.", apply: (r, n) => {
+      r.capped += n / 100;
+    } },
+    { key: "fullset", line: "couplings", at: 3, costs: DEEP, sums: [[0.5], [0.6], [0.8]], unit: "+{0}", needs: ["sanded", "hold", "weight", "capped"], ofThem: 2, name: "Full set", text: "One of each of the four machines on a block of two by two squares: all four reach {0} squares further.", apply: (r, n) => {
+      r.fullSet += n;
+    } }
+  ].flatMap(notches);
+  var LEVERS = Object.fromEntries(LIST.map((l) => [l.key, l]));
+  var LEVER_ORDER = LIST.map((l) => l.key);
+  var WHOLE = LIST.filter((l) => l.notch === 1);
+  var notchesOf = (key) => LIST.filter((l) => l.base === LEVERS[key].base);
+  var nextNotch = (thrown, key) => {
+    const all = notchesOf(key);
+    return all.find((l) => !thrown.includes(l.key)) ?? all[all.length - 1];
+  };
+  var ALWAYS = ["float", "timbers"];
+  var inNotches = (list) => list.flatMap((k) => LEVER_ORDER.includes(k) && !ALWAYS.includes(LEVERS[k].base) ? notchesOf(k).map((l) => l.key) : [k]);
+  var leversOf = (line3) => LIST.filter((l) => l.line === line3);
+  var met = (lever, thrown) => !lever.needs || lever.needs.filter((k) => thrown.includes(k)).length >= (lever.ofThem ?? 1);
+  var spent = (thrown) => thrown.reduce((sum, k) => sum + LEVERS[k].cost, 0);
+  var wordsFor = (keys, how) => {
+    const names = keys.map((k) => LEVERS[k].name);
+    return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} ${how} ${names[names.length - 1]}`;
+  };
+  function lockedBy(thrown, key, tallies) {
+    const lever = LEVERS[key];
+    if (!met(lever, thrown)) {
+      if (lever.notch > 1) return "Throw the notch before it first.";
+      return lever.ofThem ? `Throw any two of ${wordsFor(lever.needs ?? [], "and")} first.` : `Throw ${wordsFor(lever.needs ?? [], "or")} first.`;
+    }
+    const ends = [...new Set(lever.but ? thrown.map((k) => LEVERS[k]).filter((l) => l.but && l.base !== lever.base).map((l) => l.base) : [])];
+    if (ends.length >= FRAME.ends) return `Only one line can be thrown to its end, and ${LEVERS[ends[0]].name} is.`;
+    const left = tallies - spent(thrown);
+    return lever.cost > left ? `Costs ${lever.cost}, you have ${left > 0 ? left : "none"}.` : null;
+  }
+  var throwLever = (thrown, key, tallies) => thrown.includes(key) || lockedBy(thrown, key, tallies) ? thrown : [...thrown, key];
+  var putBack = (thrown, key) => LIST.reduce((left, l) => thrown.includes(l.key) && l.key !== key && met(l, left) ? [...left, l.key] : left, []);
+  var trueLevers = (list, tallies) => LEVER_ORDER.filter((k) => list.includes(k)).reduce((thrown, k) => throwLever(thrown, k, tallies), []);
+  var talliesFor = (yards) => Math.min(FRAME.yards, yards * PAYS.held);
+
+  // src/gave.ts
+  var UNITS = {
+    whistle: "brass",
+    steam: "damage",
+    swept: "sheds",
+    latefare: "brass",
+    head: "damage",
+    nonstop: "damage",
+    tools: "brass",
+    corner: "damage",
+    oldiron: "brass",
+    masterwork: "damage",
+    oldhands: "damage",
+    five: "damage",
+    spares: "brass",
+    shoulder: "damage",
+    daylabour: "brass",
+    rough: "damage",
+    across: "damage",
+    allhands: "brass",
+    sandbags: "sheds",
+    sprags: "seconds",
+    nightshift: "sheds",
+    redlight: "seconds",
+    slow: "seconds",
+    coupled: "damage",
+    sanded: "damage",
+    hold: "damage",
+    weight: "damage",
+    capped: "damage",
+    fullset: "damage"
+  };
+  var TOLD = {
+    damage: (n) => `${n} damage`,
+    brass: (n) => `${n} brass`,
+    sheds: (n) => `${n} for the sheds`,
+    seconds: (n) => `${n} s`
+  };
+  var NAME_EVERY = 1.6;
+  var NAME_LIFE = 1.8;
+  function credit(state2, key, n, at2) {
+    if (n <= 0 || !(key in state2.rules.thrown)) return;
+    const { gave } = state2.tally;
+    if (!(key in gave)) state2.names.push({ x: at2.x, y: at2.y, text: LEVERS[key].name });
+    gave[key] = (gave[key] ?? 0) + n;
+  }
+  function tickNames(state2) {
+    if (state2.names.length === 0 || state2.elapsed < state2.nameAt) return;
+    const { x, y, text } = state2.names.shift();
+    state2.pops.push({ x, y, text, colour: "#f2c14e", life: NAME_LIFE, name: true });
+    state2.nameAt = state2.elapsed + NAME_EVERY;
+  }
+  var FROM = {
+    rush: ["steam", "nonstop"],
+    alone: ["corner"],
+    elbow: ["shoulder"],
+    head: ["head"],
+    coupled: ["coupled"],
+    hold: ["hold"],
+    veteran: ["oldhands"],
+    across: ["across"],
+    weight: ["weight"],
+    sanded: ["sanded"]
+  };
+  function creditBlow(state2, done, at2, shares, all) {
+    const { thrown } = state2.rules;
+    for (const [rule, share] of shares) {
+      const from = FROM[rule].filter((k) => k in thrown);
+      const sum = from.reduce((n, k) => n + thrown[k][0], 0);
+      for (const k of from) credit(state2, k, done * share / all * (thrown[k][0] / sum), at2);
+    }
+  }
+  function creditOwn(state2, m, done, at2) {
+    const { thrown } = state2.rules;
+    const own = m.level === MAX_LEVEL ? "masterwork" : "rough";
+    for (const k of [own, "five"]) if (k in thrown) credit(state2, k, done * thrown[k][0] / (100 + thrown[k][0]), at2);
+  }
+  var whole = (key, n) => {
+    const unit = UNITS[key];
+    const r = Math.round(n);
+    return unit && r > 0 ? TOLD[unit](r.toLocaleString("en")) : null;
+  };
+  var gift = (gave, key) => whole(key, gave[key] ?? 0);
+  var WEIGH = { damage: 0.05, brass: 1, sheds: 4, seconds: 1.5 };
+  var gifts = (gave) => Object.keys(gave).flatMap((key) => {
+    const told = gift(gave, key);
+    return told ? [{ key, name: LEVERS[key].name, told }] : [];
+  }).sort((a, b) => gave[b.key] * WEIGH[UNITS[b.key]] - gave[a.key] * WEIGH[UNITS[a.key]]);
 
   // src/rng.ts
   function makeRng(seed2) {
@@ -738,6 +1075,8 @@
       caps: [],
       marks: [],
       pops: [],
+      names: [],
+      nameAt: 0,
       echoes: [],
       built: [],
       buffers: rules.buffers,
@@ -745,7 +1084,7 @@
       haltUntil: 0,
       rushUntil: 0,
       head: 0,
-      tally: { cleared: 0, through: {}, wrecked: 0, early: 0, top: null, record: false, held: false, learned: { shoe: 0, crane: 0, brake: 0, caps: 0 } },
+      tally: { cleared: 0, through: {}, wrecked: 0, early: 0, top: null, record: false, held: false, learned: { shoe: 0, crane: 0, brake: 0, caps: 0 }, gave: {} },
       nextId: 1,
       selected: null,
       placing: null,
@@ -814,11 +1153,24 @@
     const p = cellCentre(machine.cell.col, machine.cell.row);
     mark(state2, "build", p.x, p.y);
   }
+  function creditBuild(state2, key, cost, at2) {
+    const { thrown, crowding, kind } = state2.rules;
+    const crowd = CROWD[key] * state2.machines.filter((m) => m.key === key).length;
+    if (!state2.built.includes(key) && kind[key].first < 1) credit(state2, "spares", cost * kind[key].first / (1 - kind[key].first), at2);
+    if (thrown.daylabour) credit(state2, "daylabour", cost * crowd * thrown.daylabour[0] / 100 / (1 + crowd * crowding), at2);
+    if (thrown.allhands) credit(state2, "allhands", cost * thrown.allhands[0] / 100 / (1 + kind[key].cost), at2);
+  }
+  function creditMark(state2, m, cost) {
+    const { thrown, markCost, mark2Cost, mark4Cost } = state2.rules;
+    const [key, share] = m.spec ? ["oldiron", 1 + markCost + mark4Cost] : ["tools", 1 + markCost + mark2Cost];
+    if (thrown[key]) credit(state2, key, cost * thrown[key][0] / 100 / share, cellCentre(m.cell.col, m.cell.row));
+  }
   function build(state2, cell, key) {
     const spec = MACHINES[key];
     const cost = costOf(state2, key);
     if (state2.phase === "over" || state2.brass < cost || machineAt(state2, cell) || noRoom(state2)) return false;
     state2.brass -= cost;
+    creditBuild(state2, key, cost, cellCentre(cell.col, cell.row));
     const { apprentice, kind } = state2.rules;
     const level = apprentice || kind[key].headStart && !state2.built.includes(key) ? 2 : 1;
     const m = { id: state2.nextId, key, spec: null, aim: null, cell, level, cooldown: 0, spent: cost, work: 0, wrecks: 0, turns: 0, bell: 0 };
@@ -836,6 +1188,7 @@
     const machine = machineById(state2, id);
     const cost = machine ? upgradeCostFor(machine, state2.rules) : null;
     if (!machine || cost === null || state2.phase === "over" || state2.brass < cost) return false;
+    creditMark(state2, machine, cost);
     pay(state2, machine, cost);
     const { name: name2 } = wordsOf(machine);
     state2.hint = canEvolve(machine) ? `${name2} is at mark 2. Next it can become one of two things.` : `${name2} is at mark ${machine.level}.`;
@@ -878,10 +1231,10 @@
   var allSent = (state2) => state2.leg !== null && nextWave(state2) > state2.leg.waves;
   var canSend = (state2) => !allSent(state2) && (state2.phase === "rest" || state2.phase === "wave" && state2.sinceOut !== null);
   var nextWave = (state2) => state2.phase === "wave" ? state2.wave + 1 : state2.wave;
-  function earlyBonus(state2) {
+  function earlyBonus(state2, seconds = state2.rules.earlySeconds) {
     if (!canSend(state2) || state2.sinceOut === null) return 0;
     const most = (EARLY_BASE + EARLY_PER * (nextWave(state2) + (state2.leg?.grade ?? 0))) * (1 + state2.rules.early);
-    return Math.max(0, Math.ceil(most * (1 - state2.sinceOut / state2.rules.earlySeconds)));
+    return Math.max(0, Math.ceil(most * (1 - state2.sinceOut / seconds)));
   }
   var stakeOf = (state2, bonus) => bonus - Math.ceil(bonus * (1 - state2.rules.stake / (1 + state2.rules.early)) - 1e-9);
   var lampBearer = (state2) => state2.rules.lamp > 0 ? state2.machines[0] ?? null : null;
@@ -889,13 +1242,20 @@
     const lamp = lampBearer(state2);
     return !lamp || Math.max(Math.abs(lamp.cell.col - cell.col), Math.abs(lamp.cell.row - cell.row)) <= LAMP_REACH;
   }
+  function mendSheds(state2, n, lever) {
+    const was = state2.condition;
+    state2.condition = Math.max(was, Math.min(state2.rules.sheds, was + n));
+    credit(state2, lever, state2.condition - was, fieldOf(state2.yard).sheds);
+  }
   function sendWave(state2) {
     if (state2.paused || !canSend(state2)) return false;
     const bonus = earlyBonus(state2);
     const { rules } = state2;
+    const { sheds } = fieldOf(state2.yard);
+    credit(state2, "latefare", bonus - earlyBonus(state2, EARLY_SECONDS), sheds);
     if (bonus > 0) {
       if (rules.rush > 0) state2.rushUntil = state2.elapsed + rules.rushSeconds;
-      if (rules.sweep > 0) state2.condition = Math.min(rules.sheds, state2.condition + rules.sweep);
+      mendSheds(state2, rules.sweep, "swept");
     }
     const had = state2.head;
     state2.head = bonus > 0 ? Math.min(HEAD_MOST, had + 1) : 0;
@@ -1020,7 +1380,7 @@
     state2.hint = "You can build on the ballast squares beside the rails.";
   }
   var shown = (state2) => state2.placing ?? state2.reading;
-  var readHint = (state2, key, cost) => `${MACHINES[key].brief} ${state2.brass < cost ? `It costs ${cost}, you have ${state2.brass}.` : "Tap again to build."}`;
+  var readHint = (state2, key, cost, how = "Tap again to build.") => `${MACHINES[key].brief} ${state2.brass < cost ? `It costs ${cost}, you have ${state2.brass}.` : how}`;
   var sameCell = (a, b) => a?.col === b.col && a.row === b.row;
   function pickCell(state2, cell, wide, keep) {
     const full = noRoom(state2);
@@ -1033,7 +1393,7 @@
     }
     if (state2.reading && !sameCell(state2.selected, cell)) {
       state2.selected = cell;
-      state2.hint = readHint(state2, state2.reading, costOf(state2, state2.reading));
+      state2.hint = readHint(state2, state2.reading, costOf(state2, state2.reading), "Tap this square again to build here.");
       return;
     }
     if (key) {
@@ -1608,7 +1968,7 @@
     return { x: c * long + d * across2, y: d * long + c * across2 };
   };
   function drawWagon(ctx2, key, at2, ang, golden, scale = 0) {
-    const whole = (c, turn) => {
+    const whole2 = (c, turn) => {
       wagonShadow(c, key, { x: 0, y: 0 }, turn);
       c.rotate(turn);
       wagonBody(c, key, golden, litSide(turn));
@@ -1618,12 +1978,12 @@
       const [step3, turn] = nearest(ang);
       const { x, y } = extent(turn, l / 2 + 3, w / 2 + EDGE);
       const box = { x: -x, y: -y, w: 2 * x + LIGHT.x * h, h: 2 * y + LIGHT.y * h };
-      stamp(ctx2, scale, `${key}|${golden}|${step3}`, at2.x, at2.y, box, (c) => whole(c, turn));
+      stamp(ctx2, scale, `${key}|${golden}|${step3}`, at2.x, at2.y, box, (c) => whole2(c, turn));
       return;
     }
     ctx2.save();
     ctx2.translate(at2.x, at2.y);
-    whole(ctx2, ang);
+    whole2(ctx2, ang);
     ctx2.restore();
   }
   function drawHealth(ctx2, at2, share, scale = 0) {
@@ -2058,19 +2418,20 @@
     } else drawShoe(c, 0.95);
     c.restore();
   }
+  var POP_FONT = '700 20px "Barlow Condensed", "Arial Narrow", sans-serif';
   var POP_INK = "#14252D";
   var POP_CREAM = "#FFF6DC";
   var POP_LOSS_IN = "#d96a5a";
   var POP_LOSS_OUT = "#FF5A3C";
   function drawPop(ctx2, p) {
     ctx2.globalAlpha = Math.min(1, p.life * 3);
-    ctx2.font = '700 20px "Barlow Condensed", "Arial Narrow", sans-serif';
+    ctx2.font = POP_FONT;
     ctx2.textAlign = "center";
     ctx2.lineJoin = "round";
-    ctx2.lineWidth = 4;
+    ctx2.lineWidth = p.name ? 6 : 4;
     ctx2.strokeStyle = POP_INK;
     ctx2.strokeText(p.text, p.x, p.y);
-    ctx2.fillStyle = p.colour === POP_LOSS_IN ? POP_LOSS_OUT : POP_CREAM;
+    ctx2.fillStyle = p.colour === POP_LOSS_IN ? POP_LOSS_OUT : p.name ? p.colour : POP_CREAM;
     ctx2.fillText(p.text, p.x, p.y);
     ctx2.globalAlpha = 1;
   }
@@ -2169,7 +2530,43 @@
     }
     c.globalAlpha = 1;
   }
+  function star(c, at2, r) {
+    c.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const far = i % 4 === 0 ? r : i % 2 === 0 ? r * 0.72 : r * 0.36;
+      const a = i * Math.PI / 8 - Math.PI / 2;
+      c.lineTo(at2.x + Math.cos(a) * far, at2.y + Math.sin(a) * far);
+    }
+    c.closePath();
+    c.lineJoin = "round";
+    c.strokeStyle = "#14252D";
+    c.lineWidth = 4;
+    c.stroke();
+    c.fillStyle = C.brass;
+    c.fill();
+  }
+  function drawHurry(c, p, beat) {
+    const x = p.x + 22;
+    const lift = beat === 0 ? 0 : 3 * Math.abs(Math.sin(beat * 5));
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    for (const [colour, width] of [["#14252D", 7], [C.brass, 3.5]]) {
+      c.strokeStyle = colour;
+      c.lineWidth = width;
+      c.beginPath();
+      for (const y of [p.y - 12 - lift, p.y - 4 - lift]) {
+        c.moveTo(x - 5, y + 5);
+        c.lineTo(x, y);
+        c.lineTo(x + 5, y + 5);
+      }
+      c.stroke();
+    }
+  }
   function stillMark(c, at2, m) {
+    if (m.kind === "boost") {
+      if (m.age < 0.3) star(c, at2, 20);
+      return;
+    }
     if (m.age > 0.16) return;
     c.fillStyle = m.kind === "bang" ? "rgba(245,233,207,0.45)" : "rgba(245,233,207,0.7)";
     c.beginPath();
@@ -2211,6 +2608,14 @@
       c.globalAlpha = Math.max(0, 1 - age / 0.7);
       ring(c, at2, 30 + 150 * out(age, 0.7), 6, C.red);
       c.globalAlpha = 1;
+      return;
+    }
+    if (m.kind === "boost") {
+      if (age < 0.4) {
+        c.globalAlpha = Math.min(1, (0.4 - age) / 0.15);
+        star(c, at2, 12 + 14 * out(age, 0.14));
+        c.globalAlpha = 1;
+      }
       return;
     }
     const seed2 = Math.round(m.x * 3 + m.y * 7);
@@ -2384,14 +2789,15 @@
     return sortByAim(state2, m, near).slice(0, stats.targets ?? 1);
   }
   function wear(state2, w, amount, by) {
-    if (w.hp <= 0) return;
+    if (w.hp <= 0) return 0;
     const done = Math.min(w.hp, amount);
     w.hp -= done;
     w.by = by;
     const m = machineById(state2, by);
-    if (!m) return;
+    if (!m) return 0;
     m.work += done;
     w.dealt[m.key] = (w.dealt[m.key] ?? 0) + done;
+    return done;
   }
   var hurt = (state2, w, amount, by) => wear(state2, w, Math.max(1, amount), by);
   var beside = (state2, m) => state2.machines.filter((o) => o !== m && Math.abs(o.cell.col - m.cell.col) <= 1 && Math.abs(o.cell.row - m.cell.row) <= 1);
@@ -2404,41 +2810,52 @@
     }
     return best2;
   }
+  function hurries(state2, m) {
+    const { rules } = state2;
+    const list = [];
+    if (rules.rush > 0 && state2.elapsed < state2.rushUntil) list.push(["rush", rules.rush]);
+    if (rules.head > 0 && state2.head > 0) list.push(["head", rules.head * state2.head]);
+    if (rules.elbow > 0 || rules.alone > 0 || rules.coupled > 0) {
+      const near = beside(state2, m);
+      if (rules.elbow > 0 && near.length > 0) list.push(["elbow", rules.elbow * Math.min(5, near.length)]);
+      if (rules.alone > 0 && near.length === 0) list.push(["alone", rules.alone]);
+      if (rules.coupled > 0 && near.some((o) => o.key !== m.key)) list.push(["coupled", rules.coupled]);
+    }
+    if (rules.hold > 0 && m.key === "crane") {
+      const brake = partner(state2, m, "hold");
+      if (brake && state2.wagons.some((w) => open(state2, w) && holds(state2, brake, w))) list.push(["hold", rules.hold]);
+    }
+    return list;
+  }
+  function weights(state2, w, m, how) {
+    const { rules } = state2;
+    const list = [];
+    if (rules.veteran > 0 && m.wrecks >= VETERAN) list.push(["veteran", rules.veteran]);
+    if (rules.across > 0 && linksOf(state2).across.has(m.id)) list.push(["across", rules.across]);
+    if (rules.weight > 0 && how === "crane" && state2.elapsed - w.bangedAt <= STUNNED && partner(state2, m, "weight")) list.push(["weight", rules.weight]);
+    if (rules.sanded > 0 && m.key === "shoe" && how === "blow") {
+      const brake = partner(state2, m, "sanded");
+      if (brake && holds(state2, brake, w)) list.push(["sanded", rules.sanded]);
+    }
+    return list;
+  }
   function pace(state2, m) {
     const { rules } = state2;
     if (rules === PLAIN) return 1;
     let more = 0;
     if (rules.rack > 0 && m.key === "shoe") more += rules.rack * beside(state2, m).filter((o) => o.key === "shoe").length;
-    if (rules.elbow > 0) more += rules.elbow * Math.min(5, beside(state2, m).length);
     if (rules.mixed > 0 && MACHINE_ORDER.every((key) => state2.machines.some((o) => o.key === key))) more += rules.mixed;
-    if (state2.elapsed < state2.rushUntil) more += rules.rush;
-    if (rules.alone > 0 && beside(state2, m).length === 0) more += rules.alone;
-    more += rules.head * state2.head;
-    if (rules.coupled > 0 && beside(state2, m).some((o) => o.key !== m.key)) more += rules.coupled;
-    if (rules.hold > 0 && m.key === "crane") {
-      const brake = partner(state2, m, "hold");
-      if (brake && state2.wagons.some((w) => open(state2, w) && holds(state2, brake, w))) more += rules.hold;
-    }
     if (rules.lamp > 0 && !lit(state2, m.cell)) more -= rules.lamp;
-    return 1 + more;
+    return hurries(state2, m).reduce((sum, [, share]) => sum + share, 1 + more);
   }
-  function force(state2, w, by, how) {
+  function force(state2, w, m, how, helped) {
     const { rules } = state2;
     let more = 0;
     if (w.slow < 0.95) more += rules.squeal + (how === "bang" ? rules.packed : 0);
     if (w.pressed) more += rules.jam;
     if (w.hp >= w.maxHp) more += rules.opening;
     if (w.hp < w.maxHp / 2) more += rules.closing;
-    const m = machineById(state2, by);
-    if (m) {
-      if (m.wrecks >= VETERAN) more += rules.veteran;
-      if (rules.across > 0 && linksOf(state2).across.has(m.id)) more += rules.across;
-      if (rules.weight > 0 && how === "crane" && state2.elapsed - w.bangedAt <= STUNNED && partner(state2, m, "weight")) more += rules.weight;
-      if (rules.sanded > 0 && m.key === "shoe" && how === "blow") {
-        const brake = partner(state2, m, "sanded");
-        if (brake && holds(state2, brake, w)) more += rules.sanded;
-      }
-    }
+    for (const [, share] of helped) more += share;
     if (rules.small > 0 && state2.machines.length <= rules.smallMax) more += rules.small;
     if (rules.trade > 0) {
       const top = commonest(state2);
@@ -2446,11 +2863,31 @@
     }
     return 1 + more;
   }
-  function blow(state2, w, dmg, by, how = "blow", pierce = 0) {
+  function thank(state2, m, w, done, helped, all, from) {
+    if (Object.keys(state2.rules.thrown).length === 0) return;
+    const p = machinePoint(m);
+    if (from) return credit(state2, from, done, p);
+    creditOwn(state2, m, done, p);
+    creditBlow(state2, done, p, helped, all);
+    const quick = hurries(state2, m);
+    if (quick.length > 0) creditBlow(state2, done, p, quick, pace(state2, m));
+    const q = spot(state2, w);
+    const { fullSet } = state2.rules;
+    if (fullSet > 0 && linksOf(state2).full.has(m.id) && apart(p, q) > (reachOf(state2, m) - fullSet) * TILE) credit(state2, "fullset", done, p);
+    if (helped.some(([rule]) => rule === "weight" || rule === "sanded")) mark(state2, "boost", q.x, q.y);
+  }
+  function blow(state2, w, dmg, by, how = "blow", pierce = 0, from) {
     if (w.hp <= 0) return;
     const { rules } = state2;
-    if (rules === PLAIN) return hurt(state2, w, dmg - w.armor, by);
-    hurt(state2, w, dmg * force(state2, w, by, how) - Math.max(0, w.armor - pierce), by);
+    if (rules === PLAIN) {
+      hurt(state2, w, dmg - w.armor, by);
+      return;
+    }
+    const m = machineById(state2, by);
+    const helped = m ? weights(state2, w, m, how) : [];
+    const all = force(state2, w, m, how, helped);
+    const done = hurt(state2, w, dmg * all - Math.max(0, w.armor - pierce), by);
+    if (m) thank(state2, m, w, done, helped, all, from);
     w.last = how === "blow" ? null : how;
     if (rules.rust > 0) w.armor = Math.max(0, w.armor - rules.rust);
     if (rules.flash && w.heat >= FLASH_AT * w.maxHp) flash(state2, w, by);
@@ -2496,7 +2933,7 @@
       const full = w.id === under;
       if (!full && apart(at2, spot(state2, w)) > r) continue;
       w.bangedAt = state2.elapsed;
-      blow(state2, w, stats.dmg * (full ? 1 : rules.spread), by, "bang");
+      blow(state2, w, stats.dmg * (full ? 1 : rules.spread), by, "bang", 0, stats.from);
       if (again) continue;
       shove(state2, w, rules.shove);
       if (rules.smoke > 0) w.dragUntil = Math.max(w.dragUntil, state2.elapsed + rules.smoke);
@@ -2579,7 +3016,7 @@
   var canLift = (state2, m, w) => w.key !== "loco" && w.lifts < MAX_LIFTS && haulTo(state2, m, w, w.dist) < w.dist;
   function capOf(state2, caps) {
     const stats = statsOf(caps, state2.rules);
-    return { range: 0, rate: 0, dmg: stats.dmg * state2.rules.capped, splash: stats.splash };
+    return { range: 0, rate: 0, dmg: stats.dmg * state2.rules.capped, splash: stats.splash, from: "capped" };
   }
   function strike(state2, m, target) {
     const stats = statsOf(m, state2.rules);
@@ -2636,6 +3073,11 @@
   function brakeWagons(state2, m, stats, dt) {
     const { rules } = state2;
     const near = inReach(state2, m);
+    if (rules.thrown.sprags) {
+      const p = machinePoint(m);
+      const was = (reachOf(state2, m) - rules.thrown.sprags[0]) * TILE;
+      if (near.some((w) => apart(p, spot(state2, w)) > was)) credit(state2, "sprags", dt, p);
+    }
     for (const w of near) {
       const grip = w.oiled && m.spec !== "sand" ? rules.grip : 1;
       if (grip === 0) continue;
@@ -2760,6 +3202,7 @@
       for (const t of state2.trains) t.stake = 0;
       state2.hint = `${/^[aeiou]/i.test(spec.name) ? "An" : "A"} ${spec.name.toLowerCase()} got through, and with it the ${lost} brass still to come for sending early.`;
     }
+    credit(state2, "sandbags", biteOf(w.key) - bite, at2);
     mark(state2, "leak", at2.x, at2.y);
     pop(state2, at2, `\u2212${bite}`, "#d96a5a");
   }
@@ -2798,6 +3241,7 @@
     state2.signal = false;
     state2.haltUntil = state2.elapsed + state2.rules.signal;
     const { sheds } = fieldOf(state2.yard);
+    credit(state2, "redlight", state2.rules.signal, sheds);
     mark(state2, "halt", sheds.x, sheds.y);
     state2.hint = "Signals at red. Everything on the rails stands still.";
   }
@@ -2810,6 +3254,8 @@
     }
     const order = [...state2.wagons].sort((a, b) => toGo(state2, stands(a)) - toGo(state2, stands(b)));
     const single = fieldOf(state2.yard).routes.length === 1;
+    const first = order.find((w) => w.hp > 0 && !w.lift);
+    if (first && !halted && state2.rules.thrown.slow) credit(state2, "slow", dt * state2.rules.thrown.slow[0] / 100, spot(state2, first));
     let front = [];
     for (const w of order) {
       if (w.lift) {
@@ -2830,7 +3276,7 @@
   function tickTrace(state2, dt) {
     for (const p of state2.pops) {
       p.life -= dt;
-      p.y -= 22 * dt;
+      if (!p.name) p.y -= 22 * dt;
     }
     for (const m of state2.marks) m.age += dt;
     if (state2.pops.some((p) => p.life <= 0)) state2.pops = state2.pops.filter((p) => p.life > 0);
@@ -2846,7 +3292,8 @@
       state2.brass += bonus + train.stake;
       state2.tally.early += train.stake;
       state2.tally.cleared = train.n;
-      if (rules.mend > 0) state2.condition = Math.min(rules.sheds, state2.condition + rules.mend);
+      credit(state2, "whistle", train.stake, fieldOf(state2.yard).sheds);
+      if (rules.mend > 0) mendSheds(state2, rules.mend, "nightshift");
       if (leg && train.n >= leg.waves) return hold(state2);
       if (!leg && train.n > state2.best) {
         state2.best = train.n;
@@ -2900,10 +3347,12 @@
       tickWagons(state2, dt);
       if (!overrun(state2)) clearWaves(state2);
     }
+    tickNames(state2);
     tickTrace(state2, dt);
   }
 
   // src/render.ts
+  var FLEETING = /* @__PURE__ */ new Set(["rush", "head", "hold"]);
   var TURN_RATE = 8;
   var poses = /* @__PURE__ */ new Map();
   var clock = 0;
@@ -3335,6 +3784,9 @@
       }
       drawCrane(ctx2, m.spec, p, pose.aim, pose.reach, pose.h, scale);
     }
+    if (state2.phase === "wave") for (const m of state2.machines) {
+      if (m.key !== "brake" && hurries(state2, m).some(([rule]) => FLEETING.has(rule))) drawHurry(ctx2, at2(centre(m.cell, wide), 34), reduced2 ? 0 : state2.elapsed + m.id);
+    }
     const bearer = state2.rules.lamp > 0 ? lampBearer(state2) : void 0;
     if (bearer) {
       const p = centre(bearer.cell, wide);
@@ -3368,6 +3820,13 @@
     }
     if (state2.elapsed < state2.haltUntil) for (const [, p] of spot2) drawStop(ctx2, at2({ x: p.x, y: p.y - 24 }, 16), 1);
     for (const p of state2.pops) {
+      if (p.name) {
+        ctx2.font = POP_FONT;
+        const half = ctx2.measureText(p.text).width / 2 + 6;
+        const q = place(p, wide);
+        drawPop(ctx2, { ...p, ...at2({ x: Math.max(half - BLEED, Math.min((wide ? H : W) + BLEED - half, q.x)), y: Math.max(16, q.y - 30) }, half, 18) });
+        continue;
+      }
       const risen = 22 * (1.1 - p.life);
       const from = place({ x: p.x, y: p.y + risen }, wide);
       drawPop(ctx2, { ...p, ...at2({ x: from.x, y: from.y - risen }, 30, 18) });
@@ -3422,7 +3881,7 @@
     const side = sideFor(seed2, grade);
     return { n, name: `${themeFor(seed2, grade).name}${side ? ` + ${side.name.toLowerCase()}` : ""}`, groups };
   }
-  var TOLD = [
+  var TOLD2 = [
     ["damage", (s) => s.dmg ? String(s.dmg) : null],
     ["wagons a throw", (s) => s.targets ? String(s.targets) : null],
     ["share of strength", (s) => s.bite ? `${Math.round(s.bite * 100)}%` : null],
@@ -3435,9 +3894,9 @@
   ];
   var lampSay = (state2, m) => state2.rules.lamp === 0 ? "" : lampBearer(state2) === m ? "Carries the lamp" : lit(state2, m.cell) ? "" : m.key === "brake" && m.spec !== "clasp" ? "In the dark, but squeezes as hard" : "In the dark: a fifth slower";
   function gains(from, to) {
-    const said2 = TOLD.flatMap(([name2, read]) => {
+    const said2 = TOLD2.flatMap(([name2, read]) => {
       const [a, b] = [read(from), read(to)];
-      return b !== null && a !== null && a !== b ? [`${name2} ${a} \u2192 ${b}`] : [];
+      return b !== null && a !== null && a !== b ? [`${name2} ${a} \u2192 ${b}`.replace(/ /g, "\xA0")] : [];
     });
     const line3 = said2.slice(0, 3).join(", ");
     return line3 && line3[0].toUpperCase() + line3.slice(1);
@@ -3933,7 +4392,7 @@
     if (rank === RANKS.length - 1) return 1;
     return (learned - RANK_AT[rank]) / (RANK_AT[rank + 1] - RANK_AT[rank]);
   }
-  var LIST = [
+  var LIST2 = [
     { key: "quick", kind: "shoe", rank: 1, name: "Quick hands", text: "Drag shoes throw 20% faster.", apply: (r) => {
       r.kind.shoe.rate += 0.2;
     } },
@@ -3986,252 +4445,8 @@
       r.smoke = 1.2;
     } }
   ];
-  var CREW_HABITS = Object.fromEntries(LIST.map((h) => [h.key, h]));
-  var habitsFor = (kind, rank) => LIST.filter((h) => h.kind === kind && h.rank === rank);
-
-  // src/levers.ts
-  var LINES = [
-    { key: "office", name: "Yard office", short: "Office", idea: "Small helps for any way of playing. Start anywhere." },
-    { key: "express", name: "Express", short: "Express", idea: "Send waves early, and be paid and hurried along for it." },
-    { key: "skeleton", name: "Skeleton crew", short: "Skeleton", idea: "Few machines, far apart, every one of them strong." },
-    { key: "gang", name: "Big gang", short: "Gang", idea: "Many cheap machines, packed close together." },
-    { key: "signals", name: "Signals", short: "Signals", idea: "Hold the wagons up, and forgive what gets through." },
-    { key: "couplings", name: "Couplings", short: "Couplings", idea: "Put different machines side by side, and they help each other." }
-  ];
-  var FRAME = {
-    /** Tallies that yards pay, over every shift together. */
-    yards: 24,
-    /** What the dearest frame from before there were tallies costs now. Whoever had it keeps it. */
-    old: 39,
-    /** Lines that can be thrown to their end. */
-    ends: 1
-  };
-  var PAYS = {
-    held: 1,
-    /** For a yard that was lost, once this many of its waves were cleared. */
-    lost: 1,
-    lostAfter: 3,
-    /** The first shift ever won on each turn. These are paid on top of `FRAME.yards`. */
-    firstWin: 2
-  };
-  var said = (text, row) => text.replace(/\{(\d)\}/g, (_, i) => String(row[Number(i)]));
-  var notches = ({ costs, sums, unit, apply, ...lever }) => costs.map((cost, i) => {
-    const more = sums[i].map((v, n) => v - (sums[i - 1]?.[n] ?? 0));
-    return {
-      ...lever,
-      cost,
-      base: lever.key,
-      key: i === 0 ? lever.key : `${lever.key}${i + 1}`,
-      notch: i + 1,
-      of: costs.length,
-      text: said(lever.text, sums[i]),
-      sum: said(unit, sums[i]),
-      ...lever.but ? { but: said(lever.but, sums[i]) } : {},
-      ...i > 0 ? { needs: [i === 1 ? lever.key : `${lever.key}${i}`], ofThem: void 0 } : {},
-      apply: (r) => apply(r, ...more)
-    };
-  });
-  var SMALL = [1, 2, 2];
-  var DEEP = [2, 3, 3];
-  var END = [3, 3, 3, 3];
-  var NO_GAIN = "Brakes that only slow gain nothing.";
-  var LIST2 = [
-    { key: "float", line: "office", at: 0, costs: [1, 2, 3], sums: [[10], [20], [30]], unit: "+{0} brass", name: "Float", text: "You start every yard with {0} more brass.", apply: (r, n) => {
-      r.brass += n;
-    } },
-    { key: "timbers", line: "office", at: 1, costs: [1, 2, 3], sums: [[4], [8], [12]], unit: "+{0}", name: "Shed timbers", text: "The sheds can take {0} more before they are lost.", apply: (r, n) => {
-      r.sheds += n;
-    } },
-    { key: "second", line: "office", at: 2, costs: [3], sums: [[1]], unit: "twice", name: "Second look", text: "Between yards you can swap the three tickets for three others twice, not once.", apply: (r) => {
-      r.deals += 1;
-    } },
-    { key: "whistle", line: "express", at: 0, costs: [1], sums: [[1]], unit: "x2", name: "Whistle up", text: "Sending a wave early pays twice as much: half at once, half when it is cleared, if no wagon at all got through before then.", apply: (r) => {
-      r.early += 1;
-      r.stake += 1;
-    } },
-    { key: "steam", line: "express", at: 1, costs: SMALL, sums: [[7], [14], [20]], unit: "+{0}%", needs: ["whistle"], name: "Full steam", text: `After a wave sent early, every machine works {0}% faster for 12 seconds. ${NO_GAIN}`, apply: (r, n) => {
-      r.rush += n / 100;
-    } },
-    { key: "swept", line: "express", at: 1, costs: SMALL, sums: [[2], [4], [6]], unit: "+{0}", needs: ["whistle"], name: "Swept platforms", text: "Every wave sent early gives the sheds {0} back.", apply: (r, n) => {
-      r.sweep += n;
-    } },
-    { key: "latefare", line: "express", at: 2, costs: SMALL, sums: [[35], [40], [45]], unit: "{0} s", needs: ["steam", "swept"], name: "Late fare", text: "You have {0} seconds to send a wave early, not 30.", apply: (r) => {
-      r.earlySeconds += 5;
-    } },
-    { key: "head", line: "express", at: 3, costs: DEEP, sums: [[2, 6], [3, 9], [4, 12]], unit: "+{0}%", needs: ["latefare"], name: "Head of steam", text: `Each wave in a row sent early makes every machine {0}% faster until the yard ends, {1}% at most. A wave not sent early clears it. ${NO_GAIN}`, apply: (r, n) => {
-      r.head += n / 100;
-    } },
-    {
-      key: "nonstop",
-      line: "express",
-      at: 3,
-      costs: END,
-      sums: [[5, 15, 2], [10, 18, 3], [15, 21, 4], [20, 24, 5]],
-      unit: "+{0}%",
-      needs: ["latefare"],
-      name: "Non-stop",
-      text: `An early wave hurries the machines by {0}% more, and for {1} seconds. ${NO_GAIN}`,
-      but: "At all other times machines work {2}% slower.",
-      apply: (r, n, _, slower) => {
-        r.rush += n / 100;
-        r.rushSeconds += 3;
-        everyKind(r, (k) => {
-          k.rate -= slower / 100;
-        });
-      }
-    },
-    { key: "tools", line: "skeleton", at: 0, costs: [1], sums: [[25]], unit: "\u2212{0}%", name: "Good tools", text: "Mark 2 costs {0}% less.", apply: (r) => {
-      r.mark2Cost -= 0.25;
-    } },
-    { key: "corner", line: "skeleton", at: 1, costs: SMALL, sums: [[7], [14], [20]], unit: "+{0}%", needs: ["tools"], name: "A corner each", text: `A machine with no other next to it works {0}% faster. ${NO_GAIN}`, apply: (r, n) => {
-      r.alone += n / 100;
-    } },
-    { key: "oldiron", line: "skeleton", at: 1, costs: SMALL, sums: [[10], [20], [30]], unit: "\u2212{0}%", needs: ["tools"], name: "Old iron", text: "Mark 4 costs {0}% less.", apply: (r, n) => {
-      r.mark4Cost -= n / 100;
-    } },
-    { key: "masterwork", line: "skeleton", at: 2, costs: SMALL, sums: [[7], [14], [20]], unit: "+{0}%", needs: ["corner", "oldiron"], name: "Masterwork", text: "Machines at mark 4 hit {0}% harder.", apply: (r, n) => {
-      r.topDmg += n / 100;
-    } },
-    { key: "oldhands", line: "skeleton", at: 3, costs: DEEP, sums: [[4], [7], [10]], unit: "+{0}%", needs: ["masterwork"], name: "Old hands", text: "A machine that has wrecked 10 wagons in a yard hits {0}% harder until that yard ends. It wears a stripe.", apply: (r, n) => {
-      r.veteran += n / 100;
-    } },
-    {
-      key: "five",
-      line: "skeleton",
-      at: 3,
-      costs: END,
-      sums: [[5, 0.1, 8], [10, 0.15, 7], [15, 0.2, 6], [20, 0.3, 5]],
-      unit: "+{0}%",
-      needs: ["masterwork"],
-      name: "Five and no more",
-      text: "Every machine hits {0}% harder and reaches {1} squares further.",
-      but: "No more than {2} machines may stand.",
-      bars: ["bigcrew", "racks", "trade"],
-      apply: (r, dmg, reach, most) => {
-        r.most = Number.isFinite(r.most) ? r.most + most : most;
-        everyKind(r, (k) => {
-          k.dmg += dmg / 100;
-          k.reach += reach;
-        });
-      }
-    },
-    { key: "spares", line: "gang", at: 0, costs: [1], sums: [[20]], unit: "\u2212{0}%", name: "Spare parts", text: "The first of each machine costs {0}% less.", apply: (r) => {
-      everyKind(r, (k) => {
-        k.first = 0.2;
-      });
-    } },
-    { key: "shoulder", line: "gang", at: 1, costs: SMALL, sums: [[1], [2], [3]], unit: "+{0}%", needs: ["spares"], name: "Shoulder to shoulder", text: `Every machine works {0}% faster for each machine next to it, five at most. ${NO_GAIN}`, apply: (r, n) => {
-      r.elbow += n / 100;
-    } },
-    { key: "daylabour", line: "gang", at: 1, costs: SMALL, sums: [[20], [35], [50]], unit: "\u2212{0}%", needs: ["spares"], name: "Day labour", text: "More machines of one kind get dearer {0}% slower.", apply: (r, n) => {
-      r.crowding -= n / 100;
-    } },
-    { key: "rough", line: "gang", at: 2, costs: SMALL, sums: [[2], [4], [6]], unit: "+{0}%", needs: ["shoulder", "daylabour"], name: "Rough and ready", text: "Machines at marks 1 to 3 hit {0}% harder.", apply: (r, n) => {
-      r.lowDmg += n / 100;
-    } },
-    { key: "across", line: "gang", at: 3, costs: DEEP, sums: [[4], [7], [10]], unit: "+{0}%", needs: ["rough"], name: "Across the road", text: "Two machines straight across the rails from each other, with one square of rail between them, both hit {0}% harder.", apply: (r, n) => {
-      r.across += n / 100;
-    } },
-    {
-      key: "allhands",
-      line: "gang",
-      at: 3,
-      costs: END,
-      sums: [[4, 8], [8, 16], [12, 24], [15, 30]],
-      unit: "\u2212{0}%",
-      needs: ["rough"],
-      name: "All hands",
-      text: "Machines cost {0}% less to build.",
-      but: "Every mark costs {1}% more.",
-      bars: ["smallcrew"],
-      apply: (r, less, more) => {
-        everyKind(r, (k) => {
-          k.cost -= less / 100;
-        });
-        r.markCost += more / 100;
-      }
-    },
-    { key: "sandbags", line: "signals", at: 0, costs: [1], sums: [[1]], unit: "\u2212{0}", name: "Sandbags", text: "Each wagon let through costs the sheds {0} less.", apply: (r) => {
-      r.padding += 1;
-    } },
-    { key: "sprags", line: "signals", at: 1, costs: SMALL, sums: [[0.1], [0.2], [0.3]], unit: "+{0}", needs: ["sandbags"], name: "Long beams", text: "Brakes reach {0} squares further.", apply: (r, n) => {
-      r.kind.brake.reach += n;
-    } },
-    { key: "nightshift", line: "signals", at: 1, costs: [2, 3], sums: [[1], [2]], unit: "+{0}", needs: ["sandbags"], name: "Night shift", text: "The sheds get {0} back after every cleared wave.", apply: (r, n) => {
-      r.mend += n;
-    } },
-    { key: "redlight", line: "signals", at: 2, costs: SMALL, sums: [[1], [2], [3]], unit: "{0} s", needs: ["sprags", "nightshift"], name: "Red light", text: "Once a wave, when a wagon comes close to the sheds, every wagon stands still. Seconds: {0}.", apply: (r, n) => {
-      r.signal += n;
-    } },
-    {
-      key: "slow",
-      line: "signals",
-      at: 3,
-      costs: END,
-      sums: [[2, 1], [4, 3], [6, 4], [8, 6]],
-      unit: "\u2212{0}%",
-      needs: ["redlight"],
-      name: "Slow orders",
-      text: "All wagons roll {0}% slower.",
-      but: "Machines hit {1}% softer.",
-      apply: (r, slower, softer) => {
-        r.speed -= slower / 100;
-        everyKind(r, (k) => {
-          k.dmg -= softer / 100;
-        });
-      }
-    },
-    { key: "coupled", line: "couplings", at: 0, costs: [1], sums: [[8]], unit: "+{0}%", name: "Coupled up", text: `A machine with a different kind of machine next to it works {0}% faster. ${NO_GAIN}`, apply: (r) => {
-      r.coupled += 0.08;
-    } },
-    { key: "sanded", line: "couplings", at: 1, costs: SMALL, sums: [[8], [16], [25]], unit: "+{0}%", needs: ["coupled"], name: "Sanded shoes", text: "Drag shoe next to a brake: its shoes hit a wagon held in that brake {0}% harder.", apply: (r, n) => {
-      r.sanded += n / 100;
-    } },
-    { key: "hold", line: "couplings", at: 1, costs: SMALL, sums: [[8], [16], [25]], unit: "+{0}%", needs: ["coupled"], name: "Hold it there", text: "Crane next to a brake: it works {0}% faster while a wagon is held in that brake.", apply: (r, n) => {
-      r.hold += n / 100;
-    } },
-    { key: "weight", line: "couplings", at: 2, costs: SMALL, sums: [[7], [14], [20]], unit: "+{0}%", needs: ["coupled"], name: "Weight on the cap", text: "Crane next to rail caps: it hits {0}% harder on a wagon that a bang has touched in the last 2 seconds.", apply: (r, n) => {
-      r.weight += n / 100;
-    } },
-    { key: "capped", line: "couplings", at: 2, costs: SMALL, sums: [[11], [22], [33]], unit: "{0}%", needs: ["coupled"], name: "Capped shoes", text: "Drag shoe next to rail caps: every third shoe goes off with a bang, {0}% as strong as a cap.", apply: (r, n) => {
-      r.capped += n / 100;
-    } },
-    { key: "fullset", line: "couplings", at: 3, costs: DEEP, sums: [[0.2], [0.3], [0.4]], unit: "+{0}", needs: ["sanded", "hold", "weight", "capped"], ofThem: 2, name: "Full set", text: "One of each of the four machines on a block of two by two squares: all four reach {0} squares further.", apply: (r, n) => {
-      r.fullSet += n;
-    } }
-  ].flatMap(notches);
-  var LEVERS = Object.fromEntries(LIST2.map((l) => [l.key, l]));
-  var LEVER_ORDER = LIST2.map((l) => l.key);
-  var WHOLE = LIST2.filter((l) => l.notch === 1);
-  var notchesOf = (key) => LIST2.filter((l) => l.base === LEVERS[key].base);
-  var nextNotch = (thrown, key) => {
-    const all = notchesOf(key);
-    return all.find((l) => !thrown.includes(l.key)) ?? all[all.length - 1];
-  };
-  var ALWAYS = ["float", "timbers"];
-  var inNotches = (list) => list.flatMap((k) => LEVER_ORDER.includes(k) && !ALWAYS.includes(LEVERS[k].base) ? notchesOf(k).map((l) => l.key) : [k]);
-  var leversOf = (line3) => LIST2.filter((l) => l.line === line3);
-  var met = (lever, thrown) => !lever.needs || lever.needs.filter((k) => thrown.includes(k)).length >= (lever.ofThem ?? 1);
-  var spent = (thrown) => thrown.reduce((sum, k) => sum + LEVERS[k].cost, 0);
-  var wordsFor = (keys, how) => {
-    const names = keys.map((k) => LEVERS[k].name);
-    return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} ${how} ${names[names.length - 1]}`;
-  };
-  function lockedBy(thrown, key, tallies) {
-    const lever = LEVERS[key];
-    if (!met(lever, thrown)) {
-      if (lever.notch > 1) return "Throw the notch before it first.";
-      return lever.ofThem ? `Throw any two of ${wordsFor(lever.needs ?? [], "and")} first.` : `Throw ${wordsFor(lever.needs ?? [], "or")} first.`;
-    }
-    const ends = [...new Set(lever.but ? thrown.map((k) => LEVERS[k]).filter((l) => l.but && l.base !== lever.base).map((l) => l.base) : [])];
-    if (ends.length >= FRAME.ends) return `Only one line can be thrown to its end, and ${LEVERS[ends[0]].name} is.`;
-    const left = tallies - spent(thrown);
-    return lever.cost > left ? `Costs ${lever.cost}, you have ${left > 0 ? left : "none"}.` : null;
-  }
-  var throwLever = (thrown, key, tallies) => thrown.includes(key) || lockedBy(thrown, key, tallies) ? thrown : [...thrown, key];
-  var putBack = (thrown, key) => LIST2.reduce((left, l) => thrown.includes(l.key) && l.key !== key && met(l, left) ? [...left, l.key] : left, []);
-  var trueLevers = (list, tallies) => LEVER_ORDER.filter((k) => list.includes(k)).reduce((thrown, k) => throwLever(thrown, k, tallies), []);
-  var talliesFor = (yards) => Math.min(FRAME.yards, yards * PAYS.held);
+  var CREW_HABITS = Object.fromEntries(LIST2.map((h) => [h.key, h]));
+  var habitsFor = (kind, rank) => LIST2.filter((h) => h.kind === kind && h.rank === rank);
 
   // src/upgrades.ts
   var LIST3 = [
@@ -4814,7 +5029,12 @@
   function rulesFor(shift2) {
     const r = plainRules();
     for (const g of GRADES.slice(0, shift2.grade + 1)) g.apply?.(r);
-    for (const key of shift2.levers) LEVERS[key]?.apply(r);
+    for (const key of shift2.levers) {
+      const lever = LEVERS[key];
+      if (!lever) continue;
+      lever.apply(r);
+      r.thrown[lever.base] = lever.row;
+    }
     for (const key of shift2.picks) UPGRADES[key]?.apply(r);
     for (const key of shift2.habits) CREW_HABITS[key]?.apply(r);
     for (const kind of MACHINE_ORDER) if (rankOf(shift2.learned[kind]) >= FOREMAN) r.kind[kind].headStart = true;
@@ -4909,16 +5129,16 @@
       const strange = out2.some((k) => !suits(shift2, k));
       const open2 = UPGRADE_ORDER.filter((k) => mayOffer(shift2, k) && !out2.includes(k) && !seen.includes(k) && (!strange || suits(shift2, k)));
       if (open2.length === 0) break;
-      const weights = open2.map((k) => {
+      const weights2 = open2.map((k) => {
         const c = CHANCE[UPGRADES[k].class];
         const goes = shift2.picks.some((p) => UPGRADES[p].pairs.includes(k) || UPGRADES[k].pairs.includes(p));
         const alike = open2.filter((o) => UPGRADES[o].class === UPGRADES[k].class).length;
         return (c.at + c.per * shift2.leg) / alike * (goes ? 1.8 : 1);
       });
-      let at2 = rng() * weights.reduce((a, b) => a + b, 0);
+      let at2 = rng() * weights2.reduce((a, b) => a + b, 0);
       let i = 0;
-      while (i < open2.length - 1 && at2 >= weights[i]) {
-        at2 -= weights[i];
+      while (i < open2.length - 1 && at2 >= weights2[i]) {
+        at2 -= weights2[i];
         i += 1;
       }
       out2.push(open2[i]);
@@ -5095,7 +5315,7 @@
     row.setAttribute("aria-hidden", "true");
     return row;
   };
-  function paintPaid(box, page, paid2, open2) {
+  function paintPaid(box, page, paid2, gave, open2) {
     const { levers, purse: purse2, tallies } = page;
     const free = inHand(page);
     const got = paid2 ? paid2.held + paid2.lost + paid2.win : 0;
@@ -5108,7 +5328,8 @@
     const all = node("button", `act paid__all${list.length > 0 ? " has-free" : ""}`, "All levers");
     all.type = "button";
     all.addEventListener("click", () => open2());
-    const words2 = [why && why[0].toUpperCase() + why.slice(1), say2].filter(Boolean).join(" ");
+    const did = paid2 ? gifts(gave) : [];
+    const words2 = [(got > 0 || did.length === 0) && why && why[0].toUpperCase() + why.slice(1), say2].filter(Boolean).join(" ");
     const head = node(
       "div",
       "paid__head",
@@ -5123,6 +5344,7 @@
       b.addEventListener("click", () => open2(l.key));
       return b;
     };
+    if (did.length > 0) head.append(node("p", "paid__did", "", node("span", "", "In this yard:"), ...did.slice(0, 3).map((g) => node("span", "paid__gift", "", node("b", "", g.name), ` ${g.told}`))));
     const row = node("div", "paid__list", "", ...list.map((l) => one(l, "free")), ...short ? [one(short, "short")] : []);
     row.hidden = row.childElementCount === 0;
     box.replaceChildren(head, row);
@@ -5243,14 +5465,14 @@
       cells.find((c) => c.dataset.key === looking)?.scrollIntoView({ block: "nearest" });
     };
     el("#frame-chips").replaceChildren(...LINES.map((l) => {
-      const whole = WHOLE.filter((o) => o.line === l.key);
-      const n = whole.filter((o) => levers.includes(o.key)).length;
-      const can = whole.some((o) => stateOf(o) === "free");
-      const chip = node("button", `chip${can ? " has-free" : ""}`, "", shape("chip__sign", ...SIGN[l.key]), pips(n, whole.length));
+      const whole2 = WHOLE.filter((o) => o.line === l.key);
+      const n = whole2.filter((o) => levers.includes(o.key)).length;
+      const can = whole2.some((o) => stateOf(o) === "free");
+      const chip = node("button", `chip${can ? " has-free" : ""}`, "", shape("chip__sign", ...SIGN[l.key]), pips(n, whole2.length));
       chip.type = "button";
       chip.dataset.line = l.key;
-      chip.setAttribute("aria-label", `${l.name}, ${n} of ${whole.length} thrown${can ? ", something to throw" : ""}`);
-      chip.addEventListener("click", () => look((whole.find((o) => stateOf(o) === "free") ?? whole[0]).key));
+      chip.setAttribute("aria-label", `${l.name}, ${n} of ${whole2.length} thrown${can ? ", something to throw" : ""}`);
+      chip.addEventListener("click", () => look((whole2.find((o) => stateOf(o) === "free") ?? whole2[0]).key));
       chips.push(chip);
       return chip;
     }));
@@ -5392,7 +5614,7 @@
     picked = null;
     el("#between-title").textContent = `Yard ${shift2.leg} is held`;
     const mended = !behind2 || behind2.sheds >= behind2.full ? "" : hard ? ` A third of what they lost is mended: ${shedsAt(shift2)} for the next one.` : shedsAt(shift2) >= SHED_CONDITION ? " They are whole again in the next one." : ` They are mended to ${shedsAt(shift2)} for the next one.`;
-    el("#between-note").textContent = !behind2 ? "" : `${last.name}, with ${behind2.sheds >= behind2.full ? "the sheds untouched" : `${behind2.sheds} of the sheds left`}.${mended}`;
+    el("#between-note").textContent = !behind2 ? "" : `${last.name}, with ${behind2.sheds >= behind2.full ? "the sheds untouched" : `the sheds at ${behind2.sheds} of ${behind2.full}`}.${mended}`;
     el("#between-line").replaceChildren(lineMap(shift2));
     const more = promotions(shift2).length;
     el("#between-ask").textContent = promotion ? `Your ${CREW[promotion.kind].toLowerCase()} crew are ${RANKS[promotion.rank].toLowerCase()} now` : "Take one ticket for the rest of the shift";
@@ -5755,7 +5977,9 @@
     build: null,
     set: "set",
     stop: "clank",
-    halt: "early"
+    halt: "early",
+    // The blow it goes with is heard already.
+    boost: null
   };
   var TOUCHED = 0.85;
   var BRAKED = 0.9;
@@ -6484,9 +6708,16 @@
   var settling = () => performance.now() - opened < DOUBLE_TAP;
   var tap = { x: 0, y: 0, at: -Infinity };
   var TAP_REACH = 48;
+  var landed2 = -Infinity;
+  var LANDED = 500;
   function dropSecondTap(event) {
     if (event.detail === 0) return;
     const now = performance.now();
+    if (now - landed2 < LANDED) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (settling() && now - tap.at < DOUBLE_TAP && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) <= TAP_REACH) {
       event.preventDefault();
       event.stopPropagation();
@@ -6565,7 +6796,9 @@
     keepShift();
     turnTimer = window.setTimeout(() => {
       turnTimer = 0;
-      if (ledger.hidden) showShift();
+      if (!ledger.hidden) return;
+      showShift();
+      landed2 = performance.now();
     }, 1200);
   }
   function endShift() {
@@ -6591,7 +6824,7 @@
       next: gradeNow(),
       worker: top && top.work > 0 ? { name: `${wordsOf(top).name}, mark ${top.level}`, text: record(top), pic: machinePicture(top.key, 72, top.spec, top.level) } : null
     });
-    paintPaid(el("#end-paid"), purseNow(), paid, (key) => openFrame(end, key));
+    paintPaid(el("#end-paid"), purseNow(), paid, state.tally.gave, (key) => openFrame(end, key));
     turnTo(end);
     el("#end-again").focus();
   }
@@ -6604,7 +6837,7 @@
     if (!shift) return;
     const going = shift;
     turnTo(between);
-    paintPaid(el("#between-paid"), purseNow(), paid, (key) => openFrame(between, key));
+    paintPaid(el("#between-paid"), purseNow(), paid, state.tally.gave, (key) => openFrame(between, key));
     paintChoices(going, behind, {
       promote: (key) => {
         if (!promote(going, key)) return;

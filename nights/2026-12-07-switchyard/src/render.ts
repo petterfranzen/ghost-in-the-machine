@@ -6,17 +6,17 @@
 import { LAMP_REACH, SHED_CONDITION, cellCentre } from './config.ts';
 import { H, TILE, W, fieldOf } from './field.ts';
 import { shown } from './input.ts';
-import { drawHeat, drawMark, drawStop, spread } from './fx.ts';
+import { drawHeat, drawHurry, drawMark, drawStop, spread } from './fx.ts';
 import { C, lampFor, paintGround, paintHill, paintPlot, paintShedLamp, paintSheds, paintSignal, paintTrack } from './paint.ts';
 import {
   drawBadge, drawBeams, drawCap, drawCrane, drawHealth, drawLamp, drawLoad, drawMachineBase, drawMachineTop, drawPop, drawSand, drawShot, drawWagon, halfLength, JIB, PIVOT,
 } from './sprites.ts';
 import { Patches, onStamp } from './stamps.ts';
-import { drawLink, drawStripe } from './sprites.ts';
+import { POP_FONT, drawLink, drawStripe } from './sprites.ts';
 import { linksAt, reachOf, standing } from './pairs.ts';
 import { VETERAN } from './rules.ts';
 import { costOf, dealFor, dealSeed, lampBearer, machineAt, machineById, nextWave, statsOf } from './state.ts';
-import { FALL_SECONDS, LIFT_SECONDS, inReach, pace, pickTargets } from './update.ts';
+import { FALL_SECONDS, LIFT_SECONDS, hurries, inReach, pace, pickTargets } from './update.ts';
 import { BLEED, place, railPoint } from './view.ts';
 import { planWave } from './waves.ts';
 import type { Field } from './field.ts';
@@ -33,6 +33,9 @@ export interface Frame {
   /** What the picked machine would become: its reach is shown beside the present one. */
   nextRange?: number | null;
 }
+
+/** What hurries a machine only for a while, and so is shown while it does. */
+const FLEETING = new Set(['rush', 'head', 'hold']);
 
 /** How fast a machine swings round, in radians a second. */
 const TURN_RATE = 8;
@@ -570,6 +573,11 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
     drawCrane(ctx, m.spec, p, pose.aim, pose.reach, pose.h, scale);
   }
 
+  // A lever that hurries a machine for a while shows for as long as it does.
+  if (state.phase === 'wave') for (const m of state.machines) {
+    if (m.key !== 'brake' && hurries(state, m).some(([rule]) => FLEETING.has(rule))) drawHurry(ctx, at(centre(m.cell, wide), 34), reduced ? 0 : state.elapsed + m.id);
+  }
+
   // Over the jibs, so that a crane never hides the lamp it carries.
   const bearer = state.rules.lamp > 0 ? lampBearer(state) : undefined;
   if (bearer) {
@@ -607,6 +615,13 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
   }
   if (state.elapsed < state.haltUntil) for (const [, p] of spot) drawStop(ctx, at({ x: p.x, y: p.y - 24 }, 16), 1);
   for (const p of state.pops) {
+    if (p.name) {
+      ctx.font = POP_FONT;
+      const half = ctx.measureText(p.text).width / 2 + 6;
+      const q = place(p, wide);
+      drawPop(ctx, { ...p, ...at({ x: Math.max(half - BLEED, Math.min((wide ? H : W) + BLEED - half, q.x)), y: Math.max(16, q.y - 30) }, half, 18) });
+      continue;
+    }
     // The rules let a pop drift in their own frame; on the turned board that is
     // sideways, so take it back to where it began and let it rise up the screen.
     const risen = 22 * (1.1 - p.life);

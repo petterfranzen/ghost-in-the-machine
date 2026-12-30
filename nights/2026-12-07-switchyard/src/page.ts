@@ -40,7 +40,7 @@ export const lampSay = (state: GameState, m: Machine): string =>
 export function gains(from: Stats, to: Stats): string {
   const said = TOLD.flatMap(([name, read]) => {
     const [a, b] = [read(from), read(to)];
-    return b !== null && a !== null && a !== b ? [`${name} ${a} \u2192 ${b}`] : [];
+    return b !== null && a !== null && a !== b ? [`${name} ${a} \u2192 ${b}`.replace(/ /g, '\u00a0')] : [];
   });
   const line = said.slice(0, 3).join(', ');
   return line && line[0].toUpperCase() + line.slice(1);

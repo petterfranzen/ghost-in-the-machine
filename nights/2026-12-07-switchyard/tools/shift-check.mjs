@@ -65,6 +65,9 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
   pass(earned >= 1 && /^\+\d tall/.test(await text('#between-paid .paid__sum')) && /Tallies buy levers/.test(await text('#between-paid .paid__why')), `the page says what the yard paid, and what it is for: ${await text('#between-paid .paid__sum')}`);
   pass(await tab.locator('#between-paid .lever.is-free').first().isVisible(), 'and shows a lever they can buy');
   await tab.locator('#between-paid .lever.is-free').first().click();
+  pass(await tab.isHidden('#frame'), 'a tap already on its way as the page comes up buys nothing');
+  await tab.clock.runFor(600);
+  await tab.locator('#between-paid .lever.is-free').first().click();
   const bought = await tab.locator('#frame .lever[data-looking]').getAttribute('data-key');
   await tab.click('#frame-throw');
   pass((await tab.locator('#frame .lever.has-notch').count()) === 1 && await tab.isHidden('#frame-clear'), `${bought} is thrown between two yards; nothing can be put back there`);

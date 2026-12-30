@@ -7,6 +7,7 @@
 // that is looked at. Bought, can be bought and later differ in form, not only in colour:
 // a tick, a filled tally with the price, and a hollow one or a padlock.
 
+import { gifts } from './gave.ts';
 import { FRAME, LEVERS, LINES, PAYS, WHOLE, leversOf, met, nextNotch, notchesOf, putBack, spent } from './levers.ts';
 import { platePicture } from './pictures.ts';
 import { el, node, svg } from './screens.ts';
@@ -109,7 +110,7 @@ const discs = (n: number, more = 0): HTMLElement => {
 };
 
 /** The block about tallies on the page after a yard, and on the last page of a shift. */
-export function paintPaid(box: HTMLElement, page: Purse, paid: Paid | null, open: (key?: string) => void): void {
+export function paintPaid(box: HTMLElement, page: Purse, paid: Paid | null, gave: Record<string, number>, open: (key?: string) => void): void {
   const { levers, purse, tallies } = page;
   const free = inHand(page);
   const got = paid ? paid.held + paid.lost + paid.win : 0;
@@ -122,7 +123,9 @@ export function paintPaid(box: HTMLElement, page: Purse, paid: Paid | null, open
   const all = node('button', `act paid__all${list.length > 0 ? ' has-free' : ''}`, 'All levers');
   all.type = 'button';
   all.addEventListener('click', () => open());
-  const words = [why && why[0].toUpperCase() + why.slice(1), say].filter(Boolean).join(' ');
+  // Only as the yard ends: after a reload there is no yard left to tell of.
+  const did = paid ? gifts(gave) : [];
+  const words = [(got > 0 || did.length === 0) && why && why[0].toUpperCase() + why.slice(1), say].filter(Boolean).join(' ');
   const head = node('div', 'paid__head', '',
     node('p', 'paid__got', '', node('b', 'paid__sum', got > 0 ? `+${plural(got, 'tally')}` : `${plural(free, 'tally')} to spend`), ...(free > 0 ? [node('span', 'paid__have', '', discs(free), ...(got > 0 ? [`${free} to spend`] : []))] : [])),
     all, ...(words ? [node('p', 'paid__why', words)] : []));
@@ -132,6 +135,7 @@ export function paintPaid(box: HTMLElement, page: Purse, paid: Paid | null, open
     b.addEventListener('click', () => open(l.key));
     return b;
   };
+  if (did.length > 0) head.append(node('p', 'paid__did', '', node('span', '', 'In this yard:'), ...did.slice(0, 3).map((g) => node('span', 'paid__gift', '', node('b', '', g.name), ` ${g.told}`))));
   const row = node('div', 'paid__list', '', ...list.map((l) => one(l, 'free')), ...(short ? [one(short, 'short')] : []));
   row.hidden = row.childElementCount === 0;
   box.replaceChildren(head, row);

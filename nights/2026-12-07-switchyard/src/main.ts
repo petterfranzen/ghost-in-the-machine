@@ -582,12 +582,21 @@ const settling = (): boolean => performance.now() - opened < DOUBLE_TAP;
 /** The last tap that counted, and how far from it, in px, its second tap may land. */
 let tap = { x: 0, y: 0, at: -Infinity };
 const TAP_REACH = 48;
+/** When a page last came up with nobody asking for it, and for how long it then takes no taps. */
+let landed = -Infinity;
+const LANDED = 500;
 
 /** Let go of the second tap of a double tap that closed a page, whatever button it
  *  lands on. A press anywhere else, or from the keyboard, is meant and goes through. */
 function dropSecondTap(event: MouseEvent): void {
   if (event.detail === 0) return; // a key, not a finger
   const now = performance.now();
+  // A page that came up by itself was not what this tap was aimed at.
+  if (now - landed < LANDED) {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
   if (settling() && now - tap.at < DOUBLE_TAP && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) <= TAP_REACH) {
     event.preventDefault();
     event.stopPropagation();
@@ -690,7 +699,9 @@ function settle(): void {
   // Any page turned meanwhile stops this. An open Ledger is let finish: closing it turns the page.
   turnTimer = window.setTimeout(() => {
     turnTimer = 0;
-    if (ledger.hidden) showShift();
+    if (!ledger.hidden) return;
+    showShift();
+    landed = performance.now();
   }, 1200);
 }
 
@@ -718,7 +729,7 @@ function showShift(): void {
     shift, lost: shift.stage === 'lost' ? lossOf(shift) : [], record: furthestYet, opened: newGrade, next: gradeNow(),
     worker: top && top.work > 0 ? { name: `${wordsOf(top).name}, mark ${top.level}`, text: record(top), pic: machinePicture(top.key, 72, top.spec, top.level) } : null,
   });
-  paintPaid(el('#end-paid'), purseNow(), paid, (key) => openFrame(end, key));
+  paintPaid(el('#end-paid'), purseNow(), paid, state.tally.gave, (key) => openFrame(end, key));
   turnTo(end);
   el('#end-again').focus();
 }
@@ -734,7 +745,7 @@ function showChoices(): void {
   if (!shift) return;
   const going = shift;
   turnTo(between);
-  paintPaid(el('#between-paid'), purseNow(), paid, (key) => openFrame(between, key));
+  paintPaid(el('#between-paid'), purseNow(), paid, state.tally.gave, (key) => openFrame(between, key));
   paintChoices(going, behind, {
     promote: (key) => {
       if (!promote(going, key)) return;

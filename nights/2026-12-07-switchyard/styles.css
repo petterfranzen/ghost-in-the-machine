@@ -2394,6 +2394,23 @@ button:focus-visible,
   line-height: 1.15;
 }
 
+.paid__did {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 2px 14px;
+  margin: 0;
+  line-height: 1.15;
+}
+
+.paid__gift {
+  white-space: nowrap;
+}
+
+.paid__gift b {
+  color: var(--brass);
+}
+
 .paid__all {
   padding: 0 14px;
   background: var(--panel-up);
@@ -3140,13 +3157,13 @@ button:focus-visible,
 @media (orientation: portrait) and (max-width: 699px) {
   /* The tickets share out what room there is. */
   .tickets {
-    flex: 1 1 500px;
+    flex: 1 1 340px;
     max-height: 540px;
     grid-auto-rows: minmax(min-content, 1fr);
   }
 
   .tickets--two {
-    flex: 0 1 340px;
+    flex: 0 1 250px;
   }
 
   /* The picture takes the height the words need, never the other way round. */

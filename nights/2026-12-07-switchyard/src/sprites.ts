@@ -720,6 +720,7 @@ export function drawShot(c: Ctx, s: Shot): void {
   c.restore();
 }
 
+export const POP_FONT = '700 20px "Barlow Condensed", "Arial Narrow", sans-serif';
 const POP_INK = '#14252D';
 const POP_CREAM = '#FFF6DC';
 /** The one colour the rules hand a pop for bad news; drawn as the signal red. */
@@ -730,13 +731,13 @@ const POP_LOSS_OUT = '#FF5A3C';
 export function drawPop(ctx: CanvasRenderingContext2D, p: Pop): void {
   // Solid while it is being read, then gone in the last third of a second.
   ctx.globalAlpha = Math.min(1, p.life * 3);
-  ctx.font = '700 20px "Barlow Condensed", "Arial Narrow", sans-serif';
+  ctx.font = POP_FONT;
   ctx.textAlign = 'center';
   ctx.lineJoin = 'round';
-  ctx.lineWidth = 4;
+  ctx.lineWidth = p.name ? 6 : 4;
   ctx.strokeStyle = POP_INK;
   ctx.strokeText(p.text, p.x, p.y);
-  ctx.fillStyle = p.colour === POP_LOSS_IN ? POP_LOSS_OUT : POP_CREAM;
+  ctx.fillStyle = p.colour === POP_LOSS_IN ? POP_LOSS_OUT : p.name ? p.colour : POP_CREAM;
   ctx.fillText(p.text, p.x, p.y);
   ctx.globalAlpha = 1;
 }

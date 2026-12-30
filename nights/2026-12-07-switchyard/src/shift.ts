@@ -106,7 +106,12 @@ export function newShift(seed: string, first = false, levers: string[] = [], gra
 export function rulesFor(shift: Shift): Rules {
   const r = plainRules();
   for (const g of GRADES.slice(0, shift.grade + 1)) g.apply?.(r);
-  for (const key of shift.levers) LEVERS[key]?.apply(r);
+  for (const key of shift.levers) {
+    const lever = LEVERS[key];
+    if (!lever) continue;
+    lever.apply(r);
+    r.thrown[lever.base] = lever.row; // notches stand in order, so the last one counts
+  }
   for (const key of shift.picks) UPGRADES[key]?.apply(r);
   for (const key of shift.habits) CREW_HABITS[key]?.apply(r);
   for (const kind of MACHINE_ORDER) if (rankOf(shift.learned[kind]) >= FOREMAN) r.kind[kind].headStart = true;

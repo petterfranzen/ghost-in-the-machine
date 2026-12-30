@@ -123,7 +123,7 @@ test('different machines side by side help each other, and a full set reaches fu
   assert.ok(build(state, { col, row: row + 1 }, 'crane'));
   assert.ok(build(state, { col: col + 1, row: row + 1 }, 'caps'));
   assert.equal(linksOf(state).full.size, 4);
-  assert.ok(Math.abs(reachOf(state, state.machines[0]) - alone - 0.4) < 1e-9);
+  assert.ok(Math.abs(reachOf(state, state.machines[0]) - alone - 0.8) < 1e-9);
   const plain = openLeg(newShift('pairs'));
   assert.deepEqual(standing(plain), []);
   assert.deepEqual(linksAt(plain, at, 'shoe'), []);
@@ -251,16 +251,16 @@ test('Whistle up pays half of its bonus at once, and half for letting nothing th
   assert.match(state.hint, /got through, and with it the \d+ brass/);
 });
 
-test('a lever once thrown in one go is worth in notches what it was, and costs the same', () => {
-  // What each did, and cost, when it had no notches.
+test('a lever with every notch thrown does what is written here, and costs what it did in one go', () => {
+  // The cost is what it was before there were notches, so that an old career's tallies still go round.
   const was: [string, number, (r: ReturnType<typeof rulesFor>) => number, number][] = [
     ['steam', 5, (r) => r.rush, 0.2], ['swept', 5, (r) => r.sweep, 6], ['latefare', 5, (r) => r.earlySeconds, 45], ['head', 8, (r) => r.head, 0.04],
-    ['nonstop', 12, (r) => r.rushSeconds, 24], ['nonstop', 12, (r) => r.kind.shoe.rate, -0.05], ['corner', 5, (r) => r.alone, 0.2], ['oldiron', 5, (r) => r.mark4Cost, -0.3],
-    ['masterwork', 5, (r) => r.topDmg, 0.2], ['oldhands', 8, (r) => r.veteran, 0.1], ['five', 12, (r) => r.kind.crane.reach, 0.3], ['five', 12, (r) => r.kind.crane.dmg, 0.2],
+    ['nonstop', 12, (r) => r.rushSeconds, 24], ['nonstop', 12, (r) => r.kind.shoe.rate, -0.05], ['corner', 5, (r) => r.alone, 0.25], ['oldiron', 5, (r) => r.mark4Cost, -0.3],
+    ['masterwork', 5, (r) => r.topDmg, 0.25], ['oldhands', 8, (r) => r.veteran, 0.1], ['five', 12, (r) => r.kind.crane.reach, 0.3], ['five', 12, (r) => r.kind.crane.dmg, 0.2],
     ['shoulder', 5, (r) => r.elbow, 0.03], ['daylabour', 5, (r) => r.crowding, 0.5], ['rough', 5, (r) => r.lowDmg, 0.06], ['across', 8, (r) => r.across, 0.1],
     ['allhands', 12, (r) => r.markCost, 0.3], ['allhands', 12, (r) => r.kind.caps.cost, -0.15], ['sprags', 5, (r) => r.kind.brake.reach, 0.3], ['nightshift', 5, (r) => r.mend, 2],
-    ['redlight', 5, (r) => r.signal, 3], ['slow', 12, (r) => r.speed, -0.08], ['sanded', 5, (r) => r.sanded, 0.25], ['hold', 5, (r) => r.hold, 0.25],
-    ['weight', 5, (r) => r.weight, 0.2], ['fullset', 8, (r) => r.fullSet, 0.4]];
+    ['redlight', 5, (r) => r.signal, 3], ['slow', 12, (r) => r.speed, -0.08], ['sanded', 5, (r) => r.sanded, 0.4], ['hold', 5, (r) => r.hold, 0.4],
+    ['weight', 5, (r) => r.weight, 0.4], ['fullset', 8, (r) => r.fullSet, 0.8]];
   for (const [key, cost, of, amount] of was) {
     const all = notchesOf(key).map((l) => l.key);
     assert.equal(spent(all), cost, key);

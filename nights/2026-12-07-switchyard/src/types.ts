@@ -65,6 +65,8 @@ export interface Stats {
   hold?: number;
   /** Caps that can lie waiting on the rail. */
   lay?: number;
+  /** The lever that all of this bang is the doing of. */
+  from?: string;
 }
 
 /** Name and words for a machine or one of the things it can become. */
@@ -215,7 +217,7 @@ export interface Cap extends Place {
 
 /** Something that just happened at a place, for the drawing to show. */
 export interface Mark {
-  kind: 'spark' | 'thud' | 'bang' | 'derail' | 'wreck' | 'leak' | 'build' | 'set' | 'stop' | 'halt';
+  kind: 'spark' | 'thud' | 'bang' | 'derail' | 'wreck' | 'leak' | 'build' | 'set' | 'stop' | 'halt' | 'boost';
   x: number;
   y: number;
   /** Radius of a bang, in yard pixels. */
@@ -251,4 +253,6 @@ export interface Pop {
   text: string;
   colour: string;
   life: number;
+  /** A lever's name: it stands still, over the machine it helps. */
+  name?: boolean;
 }

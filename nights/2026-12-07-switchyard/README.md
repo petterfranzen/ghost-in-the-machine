@@ -162,8 +162,9 @@ levers in six lines. Every yard pays **tallies**, and tallies buy levers.
 
 A lever is a picture first: the machine, the rail and what changes. Its name and price stand on
 it, and the words for the one you touch stand large below. Most levers go over in three
-**notches**, each a third of the whole and each 1 to 3 tallies, so a yard nearly always ends with
-something you can throw or with something one tally away. The first notch already opens the lever
+**notches**. The first gives half or more of what the whole lever does, so that you feel it. A
+notch costs 1 to 3 tallies, so a yard nearly always ends with something you can throw or with
+something one tally away. The first notch already opens the lever
 after it. The page after a yard shows up to three of them. The rail between the levers is laid as you throw them.
 
 | How a lever looks | What it means |
@@ -206,6 +207,12 @@ nothing of levers.
 Couplings draws itself on the board: a pale link where two different machines help each other, a
 brass one where a lever makes that pair stronger, also on a square you are about to build on.
 With **Old hands** a machine that has wrecked 10 wagons in a yard wears a stripe.
+
+A lever shows when it works. The first time in a yard, its name goes up in brass where it helped,
+one name at a time. A machine that is hurried along wears two brass chevrons, and a hit made
+harder by a brake next door leaves a brass star. The page after the yard says what the levers did
+there, such as "Whistle up 28 brass" or "Coupled up 254 damage". `src/gave.ts` does the counting:
+when two levers strengthen one blow, each gets its share of the extra.
 
 ### How strong it is
 
@@ -517,6 +524,12 @@ before you choose; and the bonus for sending early stands on the button also bet
 That first version still had two faults. A lever cost one tally and then five, so after most yards
 there was nothing to buy; and the frame was a page of text boxes. So the prices became 1 to 3 and
 the levers got notches, and every lever got a plate drawn from the game's own art.
+
+The next blind tester looked forward to a lever, saved seven tallies for it, and then felt nothing.
+Most of what the levers did was too small to notice, and nothing in the yard said it had
+happened. So the first notches grew, and the levers now sign their work: names, chevrons and stars in the yard,
+and a line on the page after it. The tester's thumb also hit a ticket as the page came up under it, so
+the first half second of that page takes no taps.
 
 ## What I would do next
 

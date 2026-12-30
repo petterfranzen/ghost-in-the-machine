@@ -104,8 +104,8 @@ export function tapCell(state: GameState, cell: Cell, wide: boolean, keep = fals
 export const shown = (state: GameState): MachineKey | null => state.placing ?? state.reading;
 
 /** What a card says before it is bought. */
-const readHint = (state: GameState, key: MachineKey, cost: number): string =>
-  `${MACHINES[key].brief} ${state.brass < cost ? `It costs ${cost}, you have ${state.brass}.` : 'Tap again to build.'}`;
+const readHint = (state: GameState, key: MachineKey, cost: number, how = 'Tap again to build.'): string =>
+  `${MACHINES[key].brief} ${state.brass < cost ? `It costs ${cost}, you have ${state.brass}.` : how}`;
 
 const sameCell = (a: Cell | null, b: Cell): boolean => a?.col === b.col && a.row === b.row;
 
@@ -122,7 +122,7 @@ function pickCell(state: GameState, cell: Cell, wide: boolean, keep: boolean): v
   }
   if (state.reading && !sameCell(state.selected, cell)) {
     state.selected = cell;
-    state.hint = readHint(state, state.reading, costOf(state, state.reading));
+    state.hint = readHint(state, state.reading, costOf(state, state.reading), 'Tap this square again to build here.');
     return;
   }
   if (key) {

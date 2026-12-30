@@ -2,15 +2,16 @@
 // scrap, send a wave, and roll a fresh run once the last one has been read.
 
 import {
-  AIMS, CROWD, EARLY_BASE, EARLY_PER, EVOLUTIONS, EVOLVE_AT, LAMP_REACH, MACHINES, MAX_LEVEL, START_BRASS, WAGONS, cellCentre,
+  AIMS, CROWD, EARLY_BASE, EARLY_PER, EARLY_SECONDS, EVOLUTIONS, EVOLVE_AT, LAMP_REACH, MACHINES, MAX_LEVEL, START_BRASS, WAGONS, cellCentre,
 } from './config.ts';
 import { fieldOf } from './field.ts';
+import { credit } from './gave.ts';
 import { HEAD_MOST, PLAIN } from './rules.ts';
 import { ordinary, planWave } from './waves.ts';
 import type { Rules } from './rules.ts';
 import type { Deal } from './waves.ts';
 import type {
-  Aim, Cap, Cell, Echo, Machine, MachineKey, Mark, Phase, Pop, Shot, SpecKey, Train, Wagon, WagonKey, Words, YardKey,
+  Aim, Cap, Cell, Echo, Machine, MachineKey, Mark, Phase, Pop, Shot, SpecKey, Train, Vec, Wagon, WagonKey, Words, YardKey,
 } from './types.ts';
 
 /** What the end of a run has to say. */
@@ -28,6 +29,8 @@ export interface Tally {
   held: boolean;
   /** What each kind of machine has learned here. */
   learned: Record<MachineKey, number>;
+  /** What each lever did here, by its first notch, in a unit of its own. */
+  gave: Record<string, number>;
 }
 
 /** A yard played as part of a shift: how many waves it has and how hard they are.
@@ -78,6 +81,9 @@ export interface GameState {
   head: number;
   marks: Mark[];
   pops: Pop[];
+  /** Levers that have just helped for the first time here and are still to be named, one at a time. */
+  names: { x: number; y: number; text: string }[];
+  nameAt: number;
   tally: Tally;
   /** The aim last chosen for each kind, which the next one of it starts with. */
   habits: Partial<Record<MachineKey | SpecKey, Aim>>;
@@ -105,9 +111,9 @@ export function newGame(seed: string, run = 0, carried: Partial<Carried> = {}): 
   return {
     yard: 'hairpin', seed, run, rules, leg: null, best: 0, seen: [], habits: {},
     wave: 1, brass: START_BRASS, condition: rules.sheds, elapsed: 0, phase: 'rest', paused: false,
-    trains: [], sinceOut: null, wagons: [], machines: [], shots: [], caps: [], marks: [], pops: [],
+    trains: [], sinceOut: null, wagons: [], machines: [], shots: [], caps: [], marks: [], pops: [], names: [], nameAt: 0,
     echoes: [], built: [], buffers: rules.buffers, signal: rules.signal > 0, haltUntil: 0, rushUntil: 0, head: 0,
-    tally: { cleared: 0, through: {}, wrecked: 0, early: 0, top: null, record: false, held: false, learned: { shoe: 0, crane: 0, brake: 0, caps: 0 } },
+    tally: { cleared: 0, through: {}, wrecked: 0, early: 0, top: null, record: false, held: false, learned: { shoe: 0, crane: 0, brake: 0, caps: 0 }, gave: {} },
     nextId: 1, selected: null, placing: null, reading: null, inspecting: null, hint: OPENING, showRanges: false,
     ...carried,
   };
@@ -208,11 +214,27 @@ function pay(state: GameState, machine: Machine, cost: number): void {
   mark(state, 'build', p.x, p.y);
 }
 
+/** What the levers took off a price: worked back from what was paid. */
+function creditBuild(state: GameState, key: MachineKey, cost: number, at: Vec): void {
+  const { thrown, crowding, kind } = state.rules;
+  const crowd = CROWD[key] * state.machines.filter((m) => m.key === key).length;
+  if (!state.built.includes(key) && kind[key].first < 1) credit(state, 'spares', (cost * kind[key].first) / (1 - kind[key].first), at);
+  if (thrown.daylabour) credit(state, 'daylabour', (cost * crowd * thrown.daylabour[0]) / 100 / (1 + crowd * crowding), at);
+  if (thrown.allhands) credit(state, 'allhands', (cost * thrown.allhands[0]) / 100 / (1 + kind[key].cost), at);
+}
+
+function creditMark(state: GameState, m: Machine, cost: number): void {
+  const { thrown, markCost, mark2Cost, mark4Cost } = state.rules;
+  const [key, share] = m.spec ? ['oldiron', 1 + markCost + mark4Cost] : ['tools', 1 + markCost + mark2Cost];
+  if (thrown[key]) credit(state, key, (cost * thrown[key][0]) / 100 / share, cellCentre(m.cell.col, m.cell.row));
+}
+
 export function build(state: GameState, cell: Cell, key: MachineKey): boolean {
   const spec = MACHINES[key];
   const cost = costOf(state, key);
   if (state.phase === 'over' || state.brass < cost || machineAt(state, cell) || noRoom(state)) return false;
   state.brass -= cost;
+  creditBuild(state, key, cost, cellCentre(cell.col, cell.row));
   const { apprentice, kind } = state.rules;
   const level = apprentice || (kind[key].headStart && !state.built.includes(key)) ? 2 : 1;
   const m: Machine = { id: state.nextId, key, spec: null, aim: null, cell, level, cooldown: 0, spent: cost, work: 0, wrecks: 0, turns: 0, bell: 0 };
@@ -231,6 +253,7 @@ export function upgrade(state: GameState, id: number): boolean {
   const machine = machineById(state, id);
   const cost = machine ? upgradeCostFor(machine, state.rules) : null;
   if (!machine || cost === null || state.phase === 'over' || state.brass < cost) return false;
+  creditMark(state, machine, cost);
   pay(state, machine, cost);
   const { name } = wordsOf(machine);
   state.hint = canEvolve(machine) ? `${name} is at mark 2. Next it can become one of two things.` : `${name} is at mark ${machine.level}.`;
@@ -291,11 +314,11 @@ export const nextWave = (state: GameState): number => (state.phase === 'wave' ? 
 /** What sending the next wave right now pays. It is most the moment the last wagon
  *  of the wave before is on the rails, and runs down to nothing; the clock does not
  *  care how the wave is going, so there is nothing to gain by dragging one out. */
-export function earlyBonus(state: GameState): number {
+export function earlyBonus(state: GameState, seconds = state.rules.earlySeconds): number {
   // Nothing has rolled on yet, so there is nothing to be early for.
   if (!canSend(state) || state.sinceOut === null) return 0;
   const most = (EARLY_BASE + EARLY_PER * (nextWave(state) + (state.leg?.grade ?? 0))) * (1 + state.rules.early);
-  return Math.max(0, Math.ceil(most * (1 - state.sinceOut / state.rules.earlySeconds)));
+  return Math.max(0, Math.ceil(most * (1 - state.sinceOut / seconds)));
 }
 
 /** How much of a bonus is paid only once the wave is cleared with nothing through. */
@@ -310,14 +333,23 @@ export function lit(state: GameState, cell: Cell): boolean {
   return !lamp || Math.max(Math.abs(lamp.cell.col - cell.col), Math.abs(lamp.cell.row - cell.row)) <= LAMP_REACH;
 }
 
+/** The sheds get this much back, as far as there is anything to mend, and `lever` is thanked for it. */
+export function mendSheds(state: GameState, n: number, lever: string): void {
+  const was = state.condition;
+  state.condition = Math.max(was, Math.min(state.rules.sheds, was + n));
+  credit(state, lever, state.condition - was, fieldOf(state.yard).sheds);
+}
+
 export function sendWave(state: GameState): boolean {
   // Not while paused: a bonus is for calling a wave into a moving yard.
   if (state.paused || !canSend(state)) return false;
   const bonus = earlyBonus(state);
   const { rules } = state;
+  const { sheds } = fieldOf(state.yard);
+  credit(state, 'latefare', bonus - earlyBonus(state, EARLY_SECONDS), sheds);
   if (bonus > 0) {
     if (rules.rush > 0) state.rushUntil = state.elapsed + rules.rushSeconds;
-    if (rules.sweep > 0) state.condition = Math.min(rules.sheds, state.condition + rules.sweep);
+    mendSheds(state, rules.sweep, 'swept');
   }
   const had = state.head;
   state.head = bonus > 0 ? Math.min(HEAD_MOST, had + 1) : 0;

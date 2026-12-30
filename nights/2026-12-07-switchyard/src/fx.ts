@@ -77,7 +77,47 @@ function pieces(c: Ctx, at: Vec, age: number, m: Mark, seed: number): void {
 }
 
 /** With reduced motion a mark is one still tint, gone after a moment. */
+/** A brass star with eight points: a blow that two machines landed together. */
+function star(c: Ctx, at: Vec, r: number): void {
+  c.beginPath();
+  for (let i = 0; i < 16; i++) {
+    const far = i % 4 === 0 ? r : i % 2 === 0 ? r * 0.72 : r * 0.36;
+    const a = (i * Math.PI) / 8 - Math.PI / 2;
+    c.lineTo(at.x + Math.cos(a) * far, at.y + Math.sin(a) * far);
+  }
+  c.closePath();
+  c.lineJoin = 'round';
+  c.strokeStyle = '#14252D';
+  c.lineWidth = 4;
+  c.stroke();
+  c.fillStyle = C.brass;
+  c.fill();
+}
+
+/** Two chevrons beside a machine that a lever is hurrying just now. `beat` is seconds, or 0 to hold still. */
+export function drawHurry(c: Ctx, p: Vec, beat: number): void {
+  const x = p.x + 22;
+  const lift = beat === 0 ? 0 : 3 * Math.abs(Math.sin(beat * 5));
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  for (const [colour, width] of [['#14252D', 7], [C.brass, 3.5]] as const) {
+    c.strokeStyle = colour;
+    c.lineWidth = width;
+    c.beginPath();
+    for (const y of [p.y - 12 - lift, p.y - 4 - lift]) {
+      c.moveTo(x - 5, y + 5);
+      c.lineTo(x, y);
+      c.lineTo(x + 5, y + 5);
+    }
+    c.stroke();
+  }
+}
+
 function stillMark(c: Ctx, at: Vec, m: Mark): void {
+  if (m.kind === 'boost') {
+    if (m.age < 0.3) star(c, at, 20);
+    return;
+  }
   if (m.age > 0.16) return;
   c.fillStyle = m.kind === 'bang' ? 'rgba(245,233,207,0.45)' : 'rgba(245,233,207,0.7)';
   c.beginPath();
@@ -124,6 +164,14 @@ export function drawMark(c: Ctx, at: Vec, m: Mark, reduced: boolean): void {
     c.globalAlpha = Math.max(0, 1 - age / 0.7);
     ring(c, at, 30 + 150 * out(age, 0.7), 6, C.red);
     c.globalAlpha = 1;
+    return;
+  }
+  if (m.kind === 'boost') {
+    if (age < 0.4) {
+      c.globalAlpha = Math.min(1, (0.4 - age) / 0.15);
+      star(c, at, 12 + 14 * out(age, 0.14));
+      c.globalAlpha = 1;
+    }
     return;
   }
   const seed = Math.round(m.x * 3 + m.y * 7);
