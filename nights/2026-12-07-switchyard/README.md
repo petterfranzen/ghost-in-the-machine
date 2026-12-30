@@ -111,10 +111,13 @@ skippable, and it will not come back once skipped.
 
 ## A shift
 
-Six yards, each once, Hairpin first and the rest in an order dealt from the seed. In a
-yard you start from bare ballast with more brass than the time before, and the fifth
-wave brings an engine (from the second yard; two in the last). The yard says so at
-its start, and that cranes hit it hardest. Between two yards the sheds are made whole again (on the day turn; see below) and you choose:
+Six yards, each once, Hairpin first and the rest in an order dealt from the seed. In a yard you
+start from bare ballast with more brass than the time before, and the fifth wave brings an
+engine (from the second yard; two in the last). The yard says so at its start, and what works
+best on that engine for its brass: a Yard crane or a Drop ball, and once the engine is strong
+enough, always in the last yard, a Derail or a Drop ball. A test plays every machine against
+every engine to keep that true. Between two yards the sheds are made whole again (on the day
+turn; see below) and you choose:
 
 - **Tickets.** One of three, from a pool of 43 in three classes. Third class is common,
   first class is rare and turns up more as the shift goes on. At most one of the three is for a machine you have not
@@ -423,9 +426,10 @@ question in every yard, and you see the light before you place it. Whistle up, t
 sending early, paid whatever happened next; now half of what it pays is a bet on a clean wave.
 And a lost yard says which wagons broke through, how much of the sheds each kind took, and
 what stops the worst of them. A third blind tester spent everything early and had nothing left
-for the last wave, so a yard now says at its start which engines that wave brings. A fourth took a first wording,
-"save up", at its word and lost with a full purse; it now names the machine to build instead: cranes. The first
-four waves are still too quiet; that is next.
+for the last wave, so a yard now says at its start which engines that wave brings. A fourth took
+a first wording, "save up", at its word and lost with a full purse; it now names the machines to
+build instead, those that are best against that very engine. The first four waves are still too
+quiet; that is next.
 
 ## What I would do next
 

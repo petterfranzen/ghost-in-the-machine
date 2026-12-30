@@ -814,7 +814,7 @@
     state2.nextId += 1;
     const p = cellCentre(cell.col, cell.row);
     mark(state2, "build", p.x, p.y);
-    if (lampBearer(state2) === m) state2.hint = `${spec.name} in place. It carries the lamp and lights what is near.`;
+    if (lampBearer(state2) === m) state2.hint = `${spec.name} in place, with the lamp. Build near it.`;
     else state2.hint = level > 1 && !apprentice ? `${spec.name} in place, at mark 2 thanks to its foremen.` : `${spec.name} in place. Tap it to improve, aim or scrap it.`;
     return true;
   }
@@ -4268,9 +4268,16 @@
     { waves: 5, grade: 6, hp: 1.6, engines: 1, brass: 390 },
     { waves: 5, grade: 7, hp: 2, engines: 2, brass: 450 }
   ];
-  function engineWord(leg) {
-    const n = LEGS[leg].engines;
-    return n === 0 ? "" : ` Wave ${LEGS[leg].waves} has ${n === 1 ? "an engine. Cranes hit it" : "two engines. Cranes hit them"} hardest.`;
+  function engineStrength(leg, yard2) {
+    const { waves, grade, hp } = LEGS[leg];
+    return Math.round(WAGONS.loco.hp * hpMulForWave(waves + grade) * YARDS[yard2].hp * hp);
+  }
+  var DERAIL_FROM = 4400;
+  function engineWord(leg, yard2) {
+    const { engines, waves } = LEGS[leg];
+    if (engines === 0) return "";
+    const best2 = engineStrength(leg, yard2) < DERAIL_FROM ? "Yard crane" : "Derail";
+    return ` Wave ${waves} has ${engines === 1 ? "an engine" : "two engines"}. A ${best2} or Drop ball works best.`;
   }
   var CLEAN = 90;
   var OFFERED = 3;
@@ -4554,7 +4561,7 @@
     const aside = document.createElement("span");
     aside.className = "between__idea";
     aside.textContent = promotion ? "" : ` ${next2.idea}`;
-    el("#between-step").replaceChildren(promotion ? `Choose what they are known for${more > 1 ? `. ${more - 1} more to come` : ""}` : `Next: ${next2.name}.${engineWord(shift2.leg)}${hard ? ` Sheds start at ${shedsAt(shift2)}.` : ""}`, aside);
+    el("#between-step").replaceChildren(promotion ? `Choose what they are known for${more > 1 ? `. ${more - 1} more to come` : ""}` : `Next: ${next2.name}.${engineWord(shift2.leg, shift2.order[shift2.leg])}${hard ? ` Sheds start at ${shedsAt(shift2)}.` : ""}`, aside);
     const list = promotion ? promotion.options.map((h) => habitTicket(promotion, h.key)) : shift2.offer.map((k) => upgradeTicket(shift2, k));
     const take2 = el("#between-take");
     const reroll2 = el("#between-reroll");
@@ -5749,8 +5756,8 @@
   function opening({ grade, leg }) {
     const { name: name2, idea } = YARDS[state.yard];
     if (grade > 0 && leg === 0) return `${GRADES[grade].name}: ${shortOf(grade)}.`;
-    const warning = engineWord(leg);
-    if (warning) return `${name2}.${warning}`;
+    const warning = engineWord(leg, state.yard);
+    if (warning) return warning.trim();
     return `${name2}. ${state.rules.lamp > 0 ? "Your first machine here carries the lamp." : idea}`;
   }
   function enterYard() {
