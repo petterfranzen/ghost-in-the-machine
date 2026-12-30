@@ -1,0 +1,117 @@
+// Plays the slice from beginning to end with taps only, in a real browser.
+//   node tests/play.mjs <wheel|root> [folder for pictures] [width height]
+// Needs Playwright on NODE_PATH and a built dist/.
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const [, , gift = 'root', out = '', w = '390', h = '844', calm = '', sharp = '1'] = process.argv;
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: +w, height: +h }, hasTouch: true, deviceScaleFactor: +sharp, reducedMotion: calm === 'calm' ? 'reduce' : 'no-preference' });
+const page = await ctx.newPage();
+const wrong = [];
+page.on('pageerror', (e) => wrong.push(e.message));
+await page.goto(`file://${fileURLToPath(new URL('../dist/index.html', import.meta.url))}`);
+
+const state = () => page.evaluate(() => window.longDusk.state());
+const said = [];
+let shot = 0;
+const look = async (name) => { if (out) await page.screenshot({ path: `${out}/${gift}-${String(shot++).padStart(2, '0')}-${name}.png` }); };
+
+/** Reads every line of an open conversation. */
+async function read(pick = '') {
+  await page.waitForTimeout(80);
+  while (await page.locator('#talk').isVisible()) {
+    const who = await page.locator('#talk-who').textContent();
+    said.push(`${who || '-'}: ${await page.locator('#talk-text').textContent()}`);
+    if (await page.locator('#talk-choice').isVisible()) { await look('choice'); await page.locator(pick || '#talk-yes').tap(); } else await page.locator('#talk-next').tap();
+    await page.waitForTimeout(60);
+  }
+  await page.waitForTimeout(380); // the first moment after a box closes, taps go nowhere
+}
+async function rest() {
+  for (let i = 0; i < 400; i++) { const s = await state(); if (!s.busy && s.mode !== 'panel') return s; await page.waitForTimeout(50); }
+  throw new Error('never came to rest');
+}
+/** Taps a tile. If it is off the screen, taps as near as the screen allows and tries again. */
+async function tap(x, y, wait = true) {
+  for (let i = 0; i < 12; i++) {
+    const [sx, sy] = await page.evaluate(([a, b]) => window.longDusk.screen(a, b), [x, y]);
+    const cx = Math.max(12, Math.min(+w - 12, sx));
+    const cy = Math.max(100, Math.min(+h - 80, sy));
+    await page.touchscreen.tap(cx, cy);
+    if (!wait) return;
+    await rest();
+    await page.waitForTimeout(260);
+    if (await page.locator('#talk').isVisible() || (Math.abs(cx - sx) < 30 && Math.abs(cy - sy) < 30)) return;
+  }
+}
+const note = async () => { const t = await page.locator('#note').textContent(); said.push(`(note) ${t}`); return t; };
+async function must(what, f) {
+  for (let i = 0; i < 60; i++) { if (f(await state())) return; await page.waitForTimeout(100); }
+  await look('failed');
+  throw new Error(`${what}: ${JSON.stringify(await state())} | note: ${await note()}`);
+}
+
+await page.locator('#begin').tap();
+await read();
+await look('start');
+await tap(12, 27);
+await page.waitForTimeout(6000);
+await must('the shy light comes', (s) => s.flags.shy);
+await note();
+await tap(15, 24); await must('brook', (s) => s.lit.includes('A'));
+await page.waitForTimeout(2300); await look('bridge');
+await tap(16, 24); await must('bait', (s) => s.lantern === 1); await note();
+await tap(11, 14); await read(); await must('orrel', (s) => s.flags.orrel);
+await tap(12, 14); await read(); await look('orrel');
+await tap(23, 15); await must('mill', (s) => s.place === 'mill'); await rest();
+await tap(6, 10); await read();
+await look('mill');
+await tap(9, 8); await read(); await note();
+await tap(11, 11); await must('sluice', (s) => s.lit.includes('C'));
+await tap(17, 15); await look('ford');
+await tap(11, 11); await must('sluice back', (s) => !s.lit.includes('C') && s.lantern === 1);
+await tap(17, 24); await must('far bank', (s) => s.lit.includes('F')); await page.waitForTimeout(1200); await look('moths');
+await tap(11, 4); await must('weir', (s) => s.flags.weir); await note(); await look('weir');
+await tap(11, 11); await must('sluice', (s) => s.lit.includes('C'));
+await tap(8, 13); await tap(11, 11); await must('sluice back', (s) => s.lantern === 1);
+await tap(5, 21); await tap(7, 30); await must('underroot', (s) => s.place === 'underroot'); await rest(); await look('underroot');
+await tap(16, 7); await must('top stone', (s) => s.lantern === 0 && s.lit.includes('H')); await page.waitForTimeout(1500); await look('snail');
+await tap(7, 14); await read(); await look('tansy');
+await tap(6, 21);
+// The copycat: ask the solver for the shortest way, then tap it out.
+const { hallSteps } = await import('../tools/solve.ts');
+const s0 = await state();
+const way = hallSteps(s0, s0.at);
+await look('copycat');
+for (const [i, at] of way.entries()) { await tap(...at); if (i === way.length - 2) await look('stars'); }
+await must('copycat', (s) => s.flags.copy); await note();
+await tap(7, 14); await read(); await must('barefoot', (s) => s.flags.barefoot); await look('barefoot');
+if (gift === 'root') { await tap(5, 13); await read(); await must('root', (s) => s.flags.root && s.lantern === 3); await page.waitForTimeout(1200); await look('root'); }
+await tap(...(await page.evaluate(() => window.longDusk.ways()))[1]); await must('clearing', (s) => s.place === 'clearing'); await rest(); await look('back');
+if (gift === 'wheel') {
+  await tap(17, 9); await tap(19, 16); await tap(23, 15); await must('mill', (s) => s.place === 'mill'); await rest();
+  await tap(9, 8); await read(); await must('wheel', (s) => s.flags.wheel && s.lantern === 3); await page.waitForTimeout(1200); await look('wheel');
+  await tap(6, 10); await read();
+  await tap(...(await page.evaluate(() => window.longDusk.ways()))[0]); await must('clearing', (s) => s.place === 'clearing'); await rest();
+}
+await tap(5, 28); await read(); await note(); await look('island');
+await tap(11, 14); await read();
+await page.locator('#open-map').tap(); await page.waitForTimeout(100); await look('map'); await page.locator('#map-close').tap(); await page.waitForTimeout(400);
+await page.locator('#open-menu').tap(); await page.waitForTimeout(100); await look('menu'); await page.locator('#menu-close').tap(); await page.waitForTimeout(400);
+await tap(9, 2); await must('the ledge', (s) => s.flags.seen);
+await page.waitForTimeout(1600); await look('valley');
+await page.locator('#talk-next').tap(); await page.waitForTimeout(2500); await look('valley2');
+await read(); await page.waitForTimeout(150); await look('end');
+said.push(await page.locator('#end-text').textContent());
+await page.locator('#end-close').tap(); await page.waitForTimeout(400);
+await tap(14, 2); await read(); await tap(18, 3); await must('ladder', (s) => s.flags.ladder); await look('ladder');
+const kept = await state();
+await page.reload(); await page.locator('#begin').tap();
+const again = await state();
+if (again.place !== kept.place || again.lantern !== kept.lantern || again.at.join() !== kept.at.join() || !again.flags.ladder) throw new Error('the save did not hold');
+await browser.close();
+if (process.env.WORDS) console.log(said.join('\n'));
+if (wrong.length) throw new Error(wrong.join('\n'));
+console.log(`played through with the ${gift}, ${w}x${h}${calm === 'calm' ? ', reduced motion' : ''}: fine`);

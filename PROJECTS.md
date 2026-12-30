@@ -1,8 +1,8 @@
 # Projects
 
-Three games are being taken further, one iteration at a time: **Sunhouse**,
-**Switchyard** and **Honeywatch**. There are no nightly builds and no new games
-for now. Every other folder in `nights/` is finished and stays as it is.
+Four games are being taken further, one iteration at a time: **Sunhouse**,
+**Switchyard**, **Honeywatch** and **The Long Dusk**. There are no nightly builds
+and no other new games for now. Every other folder in `nights/` is finished and stays as it is.
 
 This file says how the work goes and what is next. What a game is today, its
 numbers and its history are in that game's README.
@@ -109,3 +109,21 @@ pause always works.
 
 **Balance to hold:** a thoughtful build survives the summer 50 to 70% of the
 time (60% over 200 runs today), and standing still loses.
+
+## The Long Dusk: exploration RPG
+
+`nights/2026-12-30-long-dusk/`
+
+**Petter's direction** (30 Dec): "Expand on lantern moss, make it into an rpg
+exploration." Keep the pixel art. It grew out of `nights/2026-11-01-lantern-moss/`,
+which stays as it is. The game's `DESIGN.md` holds the whole plan on one page.
+
+**Next, in order:**
+
+1. Petter plays the first part: three places, one ability, one choice.
+2. The second part, the valley, where the other Lantern is a day ahead of you.
+   The choice made in the first part has to matter there.
+
+**To hold:** every new ability opens something in a place you have already seen,
+no state of the game is a dead end (the solver checks all of them), and nothing
+chases you or counts down.

@@ -1,0 +1,239 @@
+// The three places, drawn as letters. One letter is one 16 px tile.
+//
+//   #  trees, or earth in Underroot     ^  cliff          o  boulder
+//   .  ground                           :  path           =  planks, steps
+//   ~  water (a gap)                    _  a hollow (a gap)
+//   H  the mill house                   X  under something big
+//   m  glowing mushrooms                n  a small doorway
+//   0-9 a way out
+//   other small letters: tiles that change, listed in `shifts`
+//   other capitals: stones and people, listed below the map
+
+export type PlaceId = 'clearing' | 'mill' | 'underroot';
+export type XY = readonly [number, number];
+
+/** What a changing tile looks like and whether it can be walked. */
+export type Ground = 'moss' | 'bed' | 'water' | 'stone' | 'root' | 'ladder' | 'gate' | 'open' | 'cliff' | 'hollow';
+
+export interface Shift {
+  /** Changes when this stone is lit... */
+  cup?: string;
+  /** ...or for good, once this has happened. */
+  flag?: string;
+  off: Ground;
+  on: Ground;
+}
+
+export interface Cup {
+  id: string;
+  at: XY;
+  /** A light put here is given away for good. */
+  gift?: 'wheel' | 'root';
+  name: string;
+}
+
+export interface Way { at: XY; to: PlaceId; land: XY; name: string }
+export interface Person { id: 'orrel' | 'mirren' | 'tansy'; at: XY }
+export interface Carving { id: number; at: XY }
+
+export interface Place {
+  id: PlaceId;
+  name: string;
+  rows: string[];
+  shifts: Record<string, Shift>;
+  cups: Cup[];
+  ways: Way[];
+  people: Person[];
+  carvings: Carving[];
+  /** Always lit, in Underroot. */
+  glows: { at: XY; r: number }[];
+  dark: boolean;
+}
+
+export const LAMP_REACH = 6.5;
+export const MOTH_SIGHT = 12;
+
+const clearing: Place = {
+  id: 'clearing',
+  name: 'Stillmoss Clearing',
+  dark: false,
+  rows: [
+    '########################',
+    '###^^^^^^^^^^^^^^^^^^###',
+    '###^.....Z..........^###',
+    '###^................^###',
+    '###^^^==^^^^^^^^^^l^^###',
+    '###......^^^^^^^^^l^^###',
+    '###~~~~~~~~~^^.......###',
+    '###~~~~w~~~~^o.......###',
+    '###~~~~~~~~~~^.......###',
+    '###~q~~~~~~~~^.......###',
+    '###~q~~~~~~~~o.......###',
+    '###..................###',
+    '###...........o......###',
+    '##~~~~~...XXX........###',
+    '##....~...XOX........###',
+    '#1....~..............gg2',
+    '##....~..............###',
+    '##~~~~~..........o...###',
+    '###..................###',
+    '####.....oo..........###',
+    '~~~~~~~~~~~~aa~~~~~~~~~~',
+    '~~~~~~~~~~~~aa~~~~~~~~~~',
+    '~~~~~~~~~~~~aa~~~~~~~~~~',
+    '###..................###',
+    '###............A.....###',
+    '###..................###',
+    '###~~~~~~~...........###',
+    '###~~~~~~~...........###',
+    '###~~..~~~....o......###',
+    '###~~~~~~~...........###',
+    '###~~~~~~~..........####',
+    '####................####',
+    '#######....:....########',
+    '##########::############',
+  ],
+  shifts: {
+    a: { cup: 'A', off: 'water', on: 'moss' },
+    g: { flag: 'orrel', off: 'gate', on: 'open' },
+    l: { flag: 'ladder', off: 'cliff', on: 'ladder' },
+    w: { flag: 'wheel', off: 'water', on: 'stone' },
+    q: { flag: 'root', off: 'water', on: 'root' },
+  },
+  cups: [
+    { id: 'A', at: [15, 24], name: 'brook stone' },
+    { id: 'O', at: [11, 14], name: 'Orrel' },
+    { id: 'Z', at: [9, 2], name: 'ledge stone' },
+  ],
+  ways: [
+    { at: [1, 15], to: 'underroot', land: [1, 14], name: 'The hollow tree' },
+    { at: [23, 15], to: 'mill', land: [1, 11], name: 'The mill path' },
+  ],
+  people: [{ id: 'orrel', at: [11, 14] }],
+  carvings: [{ id: 0, at: [5, 28] }, { id: 5, at: [14, 2] }],
+  glows: [],
+};
+
+const mill: Place = {
+  id: 'mill',
+  name: 'Trundle Mill',
+  dark: false,
+  rows: [
+    '##########~~~~############',
+    '#########~~~~~~~##########',
+    '######~~~~~~~~~~~#########',
+    '#####~~~~~....~~......####',
+    '#####~~~~~....dd......####',
+    '#####~~~~~....~~......####',
+    '###HHHHHH~~~~~~~......####',
+    '###HHHHHH~~~~~~.......####',
+    '###HHHHHHW~~~~~.......####',
+    '###.......~~~.........####',
+    '###.......~~~.........####',
+    '0:........=C=.........####',
+    '###.......~~~.........####',
+    '###.......~~~.......o.####',
+    '###..o....~~~.........####',
+    '###.......~~~.........####',
+    '###.......ccc.........####',
+    '###.......ccc.........####',
+    '###.......~~~.........####',
+    '###.......~~~...oo....####',
+    '###.......~~~.........####',
+    '####......~~~~........####',
+    '#####......~~~~.......####',
+    '#####.......~~~.......####',
+    '#####..E....~~~..F....####',
+    '#####.......~~~.......####',
+    '####ooo.oooo~~~~~~~~~~####',
+    '####ooo.oooo~~~~~~~~~~####',
+    '######o.o###~~~~....~~####',
+    '#######.####~~~~~~~~~~####',
+    '#######3##################',
+  ],
+  shifts: {
+    c: { cup: 'C', off: 'water', on: 'bed' },
+    d: { cup: 'C', off: 'bed', on: 'water' },
+  },
+  cups: [
+    { id: 'C', at: [11, 11], name: 'sluice stone' },
+    { id: 'E', at: [7, 24], name: 'lane stone' },
+    { id: 'F', at: [17, 24], name: 'far bank stone' },
+    { id: 'W', at: [9, 8], gift: 'wheel', name: 'mill wheel' },
+  ],
+  ways: [
+    { at: [0, 11], to: 'clearing', land: [22, 15], name: 'The clearing' },
+    { at: [7, 30], to: 'underroot', land: [19, 1], name: 'Down to Underroot' },
+  ],
+  people: [{ id: 'mirren', at: [6, 10] }],
+  carvings: [{ id: 1, at: [21, 4] }, { id: 2, at: [18, 28] }],
+  glows: [],
+};
+
+const underroot: Place = {
+  id: 'underroot',
+  name: 'Underroot',
+  dark: true,
+  rows: [
+    '###################4######',
+    '###################.######',
+    '################.......###',
+    '################.m.....###',
+    '###############........###',
+    '###########____........###',
+    '#########..hhhh........###',
+    '###########____.H......###',
+    '###############........###',
+    '################......####',
+    '#################...######',
+    '###############......#####',
+    '####........##.........###',
+    '###.......m..#.........###',
+    '5._..........n....I....###',
+    '###..........#.........###',
+    '####......####.........###',
+    '####......__...........###',
+    '#####...####....________##',
+    '#####...####....___..___##',
+    '#####...##########______##',
+    '####m..............m######',
+    '####..._..._.......o######',
+    '####................######',
+    '####..................####',
+    '####..........o.....######',
+    '####m..............m######',
+    '##########################',
+  ],
+  shifts: {
+    h: { cup: 'H', off: 'hollow', on: 'moss' },
+  },
+  cups: [
+    { id: 'H', at: [16, 7], name: 'top stone' },
+    { id: 'I', at: [18, 14], name: 'passage stone' },
+    { id: 'R', at: [5, 13], gift: 'root', name: 'lamp-root' },
+  ],
+  ways: [
+    { at: [19, 0], to: 'mill', land: [7, 29], name: 'Up to the mill' },
+    { at: [0, 14], to: 'clearing', land: [2, 15], name: 'Up the hollow tree' },
+  ],
+  people: [{ id: 'tansy', at: [7, 14] }],
+  carvings: [{ id: 3, at: [9, 6] }, { id: 4, at: [20, 19] }],
+  glows: [
+    { at: [18, 3], r: 6 }, { at: [10, 13], r: 5 }, { at: [5, 14], r: 6 }, { at: [6, 18], r: 5 },
+    { at: [6, 23], r: 8 }, { at: [17, 23], r: 9 },
+  ],
+};
+
+export const PLACES: Record<PlaceId, Place> = { clearing, mill, underroot };
+export const PLACE_ORDER: PlaceId[] = ['clearing', 'mill', 'underroot'];
+
+/** Where the walker comes in. */
+export const START: { place: PlaceId; at: XY } = { place: 'clearing', at: [11, 32] };
+
+export const SNAIL: XY = [13, 14];
+export const MOTH_HOME: XY = [7, 27];
+/** Where the moths settle by each stone they can see. */
+export const MOTH_PERCH: Record<string, XY> = { E: [7, 26], F: [18, 23] };
+
+/** The copycat's hall in Underroot: it stays inside these rows and columns. */
+export const HALL = { x0: 4, x1: 21, y0: 21, y1: 26, light: [15, 23] as XY, other: [6, 24] as XY, enter: [6, 21] as XY };

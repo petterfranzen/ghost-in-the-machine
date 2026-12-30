@@ -1,0 +1,123 @@
+// Walks every state the slice can be in, over the game's own rules, and says
+// whether it can be finished, how many moves that takes, and whether there is
+// anywhere you could get stuck for good.   node tools/solve.ts
+
+import { HALL, PLACES } from '../src/places.ts';
+import type { XY } from '../src/places.ts';
+import {
+  BAITED, WEIR, catchLight, closest, cupsHere, fresh, copyStep, inHall, isLit, key, steps, useCup, walkFrom,
+} from '../src/rules.ts';
+import type { State } from '../src/rules.ts';
+
+export interface Move { name: string; to: State }
+
+const sorted = (s: State): string => {
+  const w = walkFrom(s);
+  const room = Math.min(...w.cost.keys());
+  return [s.place, room, s.lantern, [...s.lit].sort().join(''), Object.keys(s.flags).sort().join(','), [...s.carvings].sort().join('')].join('|');
+};
+
+/** Fewest single steps to catch the copycat, or null if it can't be done. */
+export function hallSteps(s: State, start: XY): XY[] | null {
+  let front: { t: State; way: XY[] }[] = [{ t: { ...s, at: start }, way: [] }];
+  const seen = new Set<string>();
+  while (front.length) {
+    const next: typeof front = [];
+    for (const { t, way } of front) {
+      for (const st of steps(t, t.at)) {
+        if (!inHall(st.at)) continue;
+        const { s: u, did } = copyStep(t, st.at);
+        if (did === 'caught') return [...way, st.at];
+        const k = `${key(u.at)},${key(u.copy)},${u.dizzy ?? 0}`;
+        if (!seen.has(k)) { seen.add(k); next.push({ t: u, way: [...way, st.at] }); }
+      }
+    }
+    front = next;
+  }
+  return null;
+}
+
+export function moves(s: State, carvings = false): Move[] {
+  const out: Move[] = [];
+  const w = walkFrom(s);
+  const near = (at: XY): XY | null => { const c = closest(w, at); return c.off <= 1.01 ? c.at : null; };
+  const add = (name: string, at: XY, f: (t: State) => State | null): void => {
+    const a = near(at);
+    const to = a && f({ ...s, at: a });
+    if (to) out.push({ name, to });
+  };
+  for (const c of cupsHere(s)) {
+    // A stone can be used from any bank you can reach, and which one matters.
+    for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
+      const at: XY = [c.at[0] + dx, c.at[1] + dy];
+      const to = w.cost.has(key(at)) ? useCup({ ...s, at }, c.id) : null;
+      const verb = isLit(s, c.id) ? 'take' : c.gift ? 'give' : 'light';
+      if (to) out.push({ name: `${verb} ${c.name} from ${at}`, to });
+    }
+  }
+  for (const v of PLACES[s.place].ways) {
+    if (w.cost.has(key(v.at))) out.push({ name: `go: ${v.name}`, to: { ...s, place: v.to, at: v.land } });
+  }
+  if (s.place === 'clearing') {
+    if (!s.flags.shy) add('catch the shy light', [11, 27], (t) => catchLight(t, 'shy'));
+    if (!s.flags.bait && isLit(s, 'A')) add('take the baited light', BAITED, (t) => catchLight(t, 'bait'));
+    if (!s.flags.ladder) add('kick down the ladder', [18, 3], (t) => ({ ...t, flags: { ...t.flags, ladder: true } }));
+  }
+  if (s.place === 'mill' && !s.flags.weir) add('take the weir light', WEIR, (t) => catchLight(t, 'weir'));
+  if (s.place === 'underroot') {
+    if (!s.flags.copy && w.cost.has(key([6, 21])) && hallSteps(s, HALL.enter)) {
+      out.push({ name: 'catch the copycat', to: catchLight({ ...s, at: [6, 21] }, 'copy') });
+    }
+    if (s.flags.copy && !s.flags.barefoot) add('talk to Tansy', [7, 14], (t) => ({ ...t, flags: { ...t.flags, barefoot: true } }));
+  }
+  if (carvings) {
+    for (const c of PLACES[s.place].carvings) {
+      if (!s.carvings.includes(c.id)) add(`carving ${c.id}`, c.at, (t) => ({ ...t, carvings: [...t.carvings, c.id] }));
+    }
+  }
+  return out;
+}
+
+export interface Report { states: number; stuck: string[]; best: Record<string, string[]>; first: Record<string, number> }
+
+export function solve(): Report {
+  const start = fresh();
+  const id0 = sorted(start);
+  const seen = new Map<string, { s: State; prev: string; by: string; n: number }>([[id0, { s: start, prev: '', by: '', n: 0 }]]);
+  const back = new Map<string, string[]>();
+  const queue = [id0];
+  const ends: string[] = [];
+  const best: Record<string, string[]> = {};
+  const first: Record<string, number> = {};
+  const story = (id: string): string[] => {
+    const out: string[] = [];
+    for (let k = id; seen.get(k)!.prev; k = seen.get(k)!.prev) out.push(seen.get(k)!.by);
+    return out.reverse();
+  };
+  for (let i = 0; i < queue.length; i++) {
+    const id = queue[i]!;
+    const { s, n } = seen.get(id)!;
+    for (const f of Object.keys(s.flags)) first[f] ??= n;
+    for (const c of PLACES[s.place].carvings) if (closest(walkFrom(s), c.at).off <= 1.01) first[`carving ${c.id}`] ??= n;
+    if (s.flags.seen) { ends.push(id); best[s.flags.wheel ? 'wheel' : s.flags.root ? 'root' : 'neither'] ??= story(id); continue; }
+    for (const m of moves(s)) {
+      const k = sorted(m.to);
+      (back.get(k) ?? back.set(k, []).get(k)!).push(id);
+      if (!seen.has(k)) { seen.set(k, { s: m.to, prev: id, by: m.name, n: n + 1 }); queue.push(k); }
+    }
+  }
+  const good = new Set(ends);
+  const q = [...ends];
+  while (q.length) for (const p of back.get(q.pop()!) ?? []) if (!good.has(p)) { good.add(p); q.push(p); }
+  return { states: seen.size, stuck: [...seen.keys()].filter((k) => !good.has(k)).map((k) => `${k}  <-  ${story(k).join(' / ')}`), best, first };
+}
+
+if (process.argv[1]?.endsWith('solve.ts')) {
+  const r = solve();
+  console.log(`${r.states} states, ${r.stuck.length} with no way on`);
+  for (const s of r.stuck.slice(0, 8)) console.log('  stuck:', s);
+  for (const [k, v] of Object.entries(r.best)) console.log(`\nshortest with the ${k} (${v.length} moves):\n  ${v.join('\n  ')}`);
+  console.log('\nfirst possible after this many moves:', r.first);
+  const s: State = { ...fresh(), place: 'underroot' };
+  console.log('steps to catch the copycat:', hallSteps(s, HALL.enter)?.length);
+}

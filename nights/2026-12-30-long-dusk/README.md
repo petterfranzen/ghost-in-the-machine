@@ -1,0 +1,72 @@
+# Lantern Moss: The Long Dusk
+
+The sun stopped halfway down, a hundred years ago. You have a hood, an empty
+lantern and a clearing full of dark stones. Walk around, find the lights that
+wandered off, and work out what the stones are for.
+
+This is the first part of a small exploration RPG that grew out of
+[Lantern Moss](../2026-11-01-lantern-moss/). The original stays as it was.
+[DESIGN.md](DESIGN.md) says where it's heading.
+
+## How it plays
+
+Tap where you want to go, or hold your thumb down to lead. Tap a stone, a person
+or a light to walk up and use it. Arrow keys, Enter, M and Escape work on a
+keyboard. The line at the top says what you're after, and tapping it gives a hint.
+
+One rule carries the whole game: **a light left in a stone changes the place
+around it, and a light you carry is your own reach.**
+
+```mermaid
+flowchart TD
+  A[Stillmoss Clearing<br>two lights, a bridge, Orrel wakes] --> B[Trundle Mill<br>sluice, moths, a light on the weir]
+  B --> C[Underroot<br>the light that copies you]
+  C --> D[Barefoot<br>moss grows under you on still water]
+  D -->|the hollow tree is now a shortcut| A
+  D -->|ponds you passed earlier| E[Carvings on the islands]
+  D --> F{Give one light away for good}
+  F -->|Mirren's wheel| G[The pond drops, a stepping stone shows]
+  F -->|Tansy's root| H[A root grows up through the pond]
+  G --> I[The ledge above the clearing]
+  H --> I
+  I --> J[What you see from up there]
+```
+
+Three places, three people to talk to, four lights, six carvings and one choice
+that stays made. Nothing chases you and nothing counts down. The walk is saved on
+the device after every step. Sound is off until you turn it on, on the first page
+or in the menu, and reduced motion is respected.
+
+The light in Underroot does what you do, but mirrored left to right, and slips
+away when you walk up to it. It doesn't look where it's going, though: get it to
+walk into a pillar and it sees stars and stands still for eight steps. That is
+the moment to go and get it.
+
+## How it's made
+
+TypeScript on a plain canvas, no runtime dependencies. All pixel art is drawn in
+code and all sounds are made in code. The font is Alegreya (SIL Open Font
+Licence).
+
+| File | What it does |
+| --- | --- |
+| `src/places.ts` | The three maps as text, with stones, ways, people and carvings |
+| `src/rules.ts` | Every rule, with no screen or clock in it |
+| `src/story.ts` | Every word in the game |
+| `src/main.ts` | Walking, camera, talking, menus |
+| `src/art.ts`, `src/pixels.ts`, `src/map.ts` | The drawing |
+| `src/save.ts`, `src/sound.ts` | Saving, sound |
+
+## Build and check
+
+```sh
+bash build.sh                         # writes dist/, which is what the site serves
+node --test tests/*.test.ts           # rules and saves
+node tools/solve.ts                   # walks every state, fails on a dead end
+node tests/play.mjs root              # plays it through by touch, one choice
+node tests/play.mjs wheel out 1280 800  # the other, on a desktop, with pictures
+```
+
+`play.mjs` needs Playwright and a Chromium. Add `calm` last to play with reduced
+motion. The solver finds 937 states and no dead end; the shortest way through is 18
+moves with the root and 20 with the wheel.

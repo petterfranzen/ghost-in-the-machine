@@ -1,0 +1,58 @@
+import { PLACES } from './places.ts';
+import type { PlaceId } from './places.ts';
+import { closest, fresh, tile, walkFrom } from './rules.ts';
+import type { State } from './rules.ts';
+
+const KEY = 'long-dusk:save';
+const SOUND = 'long-dusk:sound';
+
+export interface Save {
+  v: 1;
+  state: State;
+  /** Which tiles you have seen, one digit each. */
+  seen: Record<PlaceId, string>;
+  been: PlaceId[];
+  met: string[];
+  seconds: number;
+}
+
+const blank = (id: PlaceId): string => '0'.repeat(PLACES[id].rows.length * PLACES[id].rows[0]!.length);
+
+export const newSave = (): Save => ({
+  v: 1, state: fresh(), seen: { clearing: blank('clearing'), mill: blank('mill'), underroot: blank('underroot') },
+  been: ['clearing'], met: [], seconds: 0,
+});
+
+const xy = (v: unknown): boolean => Array.isArray(v) && v.length === 2 && v.every(Number.isInteger);
+
+/** Reads a save, or gives null if there is none that makes sense. */
+export function read(text: string | null): Save | null {
+  if (!text) return null;
+  try {
+    const got = JSON.parse(text) as Partial<Save>;
+    const s = got.state;
+    if (got.v !== 1 || !s || !(s.place in PLACES) || !xy(s.at) || !xy(s.copy)) return null;
+    if (!Number.isInteger(s.lantern) || s.lantern < 0 || s.lantern > 4 || !Array.isArray(s.lit) || !Array.isArray(s.carvings)) return null;
+    const base = newSave();
+    const state: State = { ...base.state, ...s, flags: { ...s.flags } };
+    // If a map has changed since, stand on the nearest tile that still holds.
+    if (tile(state, state.at[0], state.at[1]) !== 'walk') {
+      const way = PLACES[state.place].ways[0]!;
+      const door = PLACES[way.to].ways.find((w) => w.to === state.place)!;
+      state.at = closest(walkFrom({ ...state, at: door.land }), state.at).at;
+    }
+    const seen = { ...base.seen };
+    for (const id of Object.keys(seen) as PlaceId[]) if (got.seen?.[id]?.length === seen[id].length) seen[id] = got.seen[id];
+    return {
+      ...base, state, seen, been: Array.isArray(got.been) ? got.been : [state.place],
+      met: Array.isArray(got.met) ? got.met : [], seconds: Number(got.seconds) || 0,
+    };
+  } catch { return null; }
+}
+
+// A browser can refuse storage altogether; the game still has to run.
+export const load = (): Save | null => { try { return read(localStorage.getItem(KEY)); } catch { return null; } };
+export const store = (s: Save): void => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* not kept */ } };
+export const forget = (): void => { try { localStorage.removeItem(KEY); } catch { /* nothing to do */ } };
+export const soundWanted = (): boolean => { try { return localStorage.getItem(SOUND) === 'on'; } catch { return false; } };
+export const keepSound = (on: boolean): void => { try { localStorage.setItem(SOUND, on ? 'on' : 'off'); } catch { /* not kept */ } };
