@@ -20,12 +20,13 @@ const page = 'file://' + join(dirname(fileURLToPath(import.meta.url)), '..', 'di
 /** Far past any run: the simulator's strongest player ends around wave 23. */
 const WAVE = 99;
 const SAYS = [
-  [`Wave ${WAVE} in 45 s`, `Send now: +${Math.ceil(EARLY_BASE + EARLY_PER * WAVE)}`],
+  [`Wave ${WAVE} next`, `Send now: +${Math.ceil(EARLY_BASE + EARLY_PER * WAVE)}`],
   // With Whistle up, on the last wave of a shift's longest yard.
-  ['Wave 5 in 45 s', '+99, +99 if clean'],
-  [`Wave ${WAVE} in 99 s`, '99 left'],
+  ['Wave 5 next', '+99, +99 if clean'],
+  ['Wave 5 in 38 s', '+99, +99 if clean'],
+  [`Wave ${WAVE} next`, '99 left'],
   ['Send wave 1', 'Build first'],
-  ['Paused', `Wave ${WAVE} in 45 s`],
+  ['Paused', `Wave ${WAVE} next`],
   ['Paused', 'Resume to go on'],
 ];
 const SIZES = [[320, 640], [360, 640], [375, 667], [390, 844], [393, 852], [412, 915], [430, 932]];

@@ -88,7 +88,7 @@ yard, a different roll of it. The simulator uses the same seeds.
 | **Mark 2, 3, 4** | Improves it. At mark 3 you pick one of two: the first tap explains, the second buys. |
 | **Scrap** | Refunds 60% of everything you put in. |
 | **Long press the yard** | Shows every machine's reach at once, until you let go. |
-| **Wave 4 in 21 s** | Waves come by themselves, and this button is the clock. Once the last wagon of a wave is on the rails the next wave is 30 seconds away, or 3 to 8 seconds once the rails are empty. A tap sends it at once, for a bonus that runs out just as the wave would have come. A shift's first yard waits for its first machine; the later ones start in 25 seconds, or at a tap. An open page, Pause and a hidden tab hold the clock. With the lever Whistle up, half the bonus is paid at once and half only if no wagon at all gets through before the wave is cleared. |
+| **Wave 4 in 5 s** | Waves come by themselves, and this button is the clock. It says **Wave 4 next** while the rails may still empty, and counts seconds only once they are certain. Once the last wagon of a wave is on the rails the next wave is 30 seconds away, or 3 to 8 seconds once the rails are empty. A tap sends it at once, for a bonus that runs out just as the wave would have come. A shift's first yard waits for its first machine; the later ones start in 25 seconds, or at a tap. An open page, Pause and a hidden tab hold the clock. With the lever Whistle up, half the bonus is paid at once and half only if no wagon at all gets through before the wave is cleared. |
 | **Pause** or **P** (Space too, when no button has focus) | Holds everything still and quiet. You can still look, build, upgrade and aim; the clock to the next wave stands still and none can be sent until you resume. Leaving the tab pauses it too, whenever wagons roll or the clock runs. The Ledger and the Depot hold the yard while they are open; P in the Ledger keeps it paused after you close it. |
 | **2x** | Runs the same rules twice as fast. When only an engine is left and no machine can reach it, time runs quicker by itself until one can; any tap or key slows it again. |
 | **Sound** | The yard's sounds, made in the browser: each machine, each thing that happens. Off until you turn it on, and then remembered. |
@@ -228,18 +228,18 @@ Shifts won, 60 careers a row, `node tools/shifts.ts 60 career 0` to `3`:
 
 | Turn, player | 1 | 2 | 3 | 4 | 5 | 6 | 8 | 10 | 12 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Day, beginner | 30% | 32% | 45% | 72% | 78% | 78% | 68% | 67% | 83% |
-| Late, beginner | 7% | 20% | 28% | 38% | 57% | 58% | 50% | 55% | 67% |
-| Night, beginner | 5% | 7% | 8% | 17% | 33% | 42% | 38% | 37% | 42% |
-| Frost, beginner | 0% | 2% | 2% | 5% | 18% | 20% | 25% | 17% | 28% |
-| Day, average | 72% | 83% | 97% | 97% | 87% | 92% | 93% | 87% | 83% |
-| Late, average | 60% | 55% | 80% | 87% | 80% | 87% | 80% | 78% | 70% |
-| Night, average | 50% | 47% | 72% | 87% | 72% | 70% | 67% | 72% | 72% |
+| Day, beginner | 30% | 32% | 45% | 75% | 78% | 80% | 73% | 67% | 85% |
+| Late, beginner | 7% | 20% | 28% | 43% | 60% | 63% | 52% | 55% | 68% |
+| Night, beginner | 5% | 7% | 7% | 18% | 33% | 43% | 38% | 40% | 43% |
+| Frost, beginner | 0% | 2% | 3% | 5% | 18% | 22% | 27% | 18% | 30% |
+| Day, average | 72% | 83% | 97% | 93% | 87% | 92% | 93% | 87% | 85% |
+| Late, average | 60% | 55% | 80% | 82% | 80% | 87% | 80% | 78% | 72% |
+| Night, average | 50% | 47% | 72% | 87% | 72% | 70% | 67% | 72% | 73% |
 | Frost, average | 28% | 22% | 57% | 67% | 63% | 62% | 60% | 57% | 68% |
-| Day, strong | 92% | 93% | 100% | 100% | 97% | 98% | 98% | 97% | 97% |
-| Late, strong | 78% | 93% | 100% | 100% | 97% | 98% | 98% | 97% | 97% |
-| Night, strong | 70% | 85% | 92% | 97% | 95% | 93% | 92% | 97% | 93% |
-| Frost, strong | 57% | 85% | 85% | 98% | 93% | 93% | 90% | 92% | 93% |
+| Day, strong | 92% | 93% | 100% | 100% | 97% | 98% | 98% | 97% | 95% |
+| Late, strong | 78% | 93% | 98% | 100% | 97% | 98% | 98% | 97% | 95% |
+| Night, strong | 70% | 85% | 92% | 97% | 97% | 95% | 92% | 97% | 93% |
+| Frost, strong | 57% | 85% | 85% | 98% | 92% | 93% | 92% | 92% | 93% |
 
 With 60 a row, up to 13 points either way is chance.
 
@@ -249,8 +249,8 @@ A full frame around each line, on the Day · Late · Night · Frost turn, 100 sh
 | Frame of 32 tallies | Beginner | Average | Strong |
 | --- | --- | --- | --- |
 | Nothing | 9% · 3% · 1% · 0% | 51% · 29% · 25% · 17% | 81% · 69% · 49% · 40% |
-| Express | 33% · 23% · 14% · 15% | 87% · 83% · 83% · 72% | 95% · 95% · 90% · 90% |
-| Express, no end | 64% · 44% · 24% · 24% | 92% · 91% · 80% · 79% | 98% · 97% · 97% · 95% |
+| Express | 55% · 47% · 33% · 25% | 85% · 81% · 83% · 70% | 95% · 95% · 91% · 90% |
+| Express, no end | 70% · 60% · 44% · 29% | 93% · 92% · 82% · 80% | 98% · 97% · 98% · 95% |
 | Skeleton crew | 88% · 69% · 46% · 31% | 91% · 86% · 77% · 69% | 100% · 98% · 92% · 88% |
 | Skeleton crew, no end | 56% · 35% · 20% · 10% | 91% · 82% · 66% · 55% | 97% · 91% · 88% · 80% |
 | Big gang | 61% · 34% · 11% · 4% | 93% · 81% · 65% · 57% | 98% · 96% · 94% · 86% |
@@ -259,7 +259,7 @@ A full frame around each line, on the Day · Late · Night · Frost turn, 100 sh
 | Signals, no end | 71% · 60% · 42% · 32% | 96% · 96% · 92% · 93% | 98% · 98% · 96% · 95% |
 | Couplings | 55% · 24% · 14% · 6% | 97% · 92% · 86% · 69% | 96% · 93% · 84% · 87% |
 
-The lines are not equal. By day the average player wins with any of them, 87 to 100 in a hundred.
+The lines are not equal. By day the average player wins with any of them, 85 to 100 in a hundred.
 A beginner does best with few machines: **Five and no more** makes them improve what they have.
 On the harder turns they are further apart: the night's one lamp is hard on a big gang, and frost,
 which stops the pay for cleared waves, leaves Express its pay for sending early. The simulator
@@ -563,6 +563,11 @@ machine to meet it. An automatic send never counts as sending early, so the Expr
 for a tap. The simulated players used to think for free between waves, so they were given a
 hand that needs time. That showed a cost: a newcomer who never taps early now earns nothing for it,
 and fell two waves short in the single yards. Those pay 5 more brass a wave, which puts it back.
+
+A review then found that the clock promised what it could not keep: it said 34 seconds and fell to 4 when
+the rails emptied. Now it counts only when it is sure. **Late fare** and **Overtime** add their
+seconds after empty rails too, where they used to give one or two. And what the yard has to tell no
+longer wipes the card or machine you are reading; a new kind of wagon waits until you put the card away.
 
 ## What I would do next
 

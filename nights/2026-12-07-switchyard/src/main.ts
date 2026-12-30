@@ -3,7 +3,7 @@
 // and update.ts; nothing here decides rules.
 
 import { AIMS, EVOLUTIONS, MACHINE_ORDER, MACHINES, MAX_LEVEL, WAGONS } from './config.ts';
-import { cellAt, choose, letGo, setRanges, shown, nextCell, tapCell } from './input.ts';
+import { cellAt, choose, letGo, reread, setRanges, shown, nextCell, tapCell } from './input.ts';
 import { reachOf } from './pairs.ts';
 import type { View } from './input.ts';
 import { render } from './render.ts';
@@ -19,7 +19,7 @@ import type { Gift } from './gave.ts';
 import { LEGS, closeLeg, engineWord, newShift, openLeg, promote, reroll, shedsAt, take } from './shift.ts';
 import { RANKS, rankOf } from './crews.ts';
 import { isWide } from './view.ts';
-import { allSent, canEvolve, canSend, costOf, earlyBonus, evolve, evolveCost, machineById, newGame, nextRun, nextWave, noRoom, openYard, scrap, scrapValue, sendWave, setAim, stakeOf, statsOf, untilNext, upgrade, upgradeCostFor, wagonsLeft, wordsOf } from './state.ts';
+import { allSent, canEvolve, canSend, costOf, earlyBonus, earlyShare, evolve, evolveCost, machineById, news as sayNews, newGame, nextRun, nextWave, noRoom, openYard, scrap, scrapValue, sendWave, setAim, stakeOf, statsOf, sureOfNext, untilNext, upgrade, upgradeCostFor, wagonsLeft, wordsOf } from './state.ts';
 import type { GameState } from './state.ts';
 import type { Paid, Purse } from './frame.ts';
 import type { Shift } from './shift.ts';
@@ -180,6 +180,7 @@ function paintHud(): void {
   say(hud.sheds, String(state.condition));
   flag(hud.sheds, 'is-low', state.condition <= 35);
   flag(hud.sheds, 'is-hit', state.marks.some((m) => m.kind === 'leak' && m.age < 0.4));
+  reread(state);
   say(hint, state.hint);
 }
 
@@ -210,7 +211,7 @@ function tell(text: string): void {
 
 /** News of a wagon never seen before, where it can be read over an open panel. */
 function paintNews(): void {
-  if (state.seen.length > met && state.phase === 'wave') tell(state.hint);
+  if (state.seen.length > met && state.phase === 'wave') tell(state.told);
   met = state.seen.length;
   if (state.paused && slip.text) slip.until = Math.max(slip.until, performance.now() + 1000);
   say(news, !panel.hidden && performance.now() < slip.until ? slip.text : '');
@@ -279,7 +280,8 @@ function sendSay(bonus: number): string {
   return bonus > 0 ? `Send now: +${bonus}${roomy ? ' brass' : ''}` : 'Send now';
 }
 
-/** The button is the clock: it says which wave comes next and in how many seconds, what
+/** The button is the clock: it says which wave comes next, in how many seconds once that is
+ *  certain and only that it is next until then, what
  *  sending it now pays, and, while the last wave is still rolling on, how many wagons are left. */
 function paintSend(): void {
   // Send goes deaf, and shows it, for a moment after a page closes: the second tap
@@ -295,11 +297,12 @@ function paintSend(): void {
   if (sendBtn.disabled !== !can) sendBtn.disabled = !can;
   able(sendBtn, ready);
   const until = untilNext(state);
-  const comes = until === null ? `${allSent(state) ? 'Wave' : 'Send wave'} ${can || state.paused ? nextWave(state) : state.wave}` : `Wave ${nextWave(state)} in ${Math.ceil(until)} s`;
+  const comes = until === null ? `${allSent(state) ? 'Wave' : 'Send wave'} ${can || state.paused ? nextWave(state) : state.wave}` : `Wave ${nextWave(state)} ${sureOfNext(state) ? `in ${Math.ceil(until)} s` : 'next'}`;
   say(sendText, state.paused ? 'Paused' : comes);
   say(sendSub, state.paused ? (until === null ? 'Resume to go on' : comes) : !can ? `${left} left` : until === null ? (roomy ? 'It waits for your first machine' : 'Build first') : sendSay(bonus));
   flag(sendBtn, 'send--early', state.phase === 'wave' && ready);
-  const share = until === null || !canSend(state) ? 0 : Math.min(1, until / (state.opens && state.sinceOut === null ? state.opens.of : state.rules.earlySeconds));
+  // It runs out with the pay, and never jumps either.
+  const share = until === null || !canSend(state) ? 0 : state.sinceOut === null ? Math.min(1, until / (state.opens?.of ?? until)) : earlyShare(state);
   const fill = `scaleX(${share.toFixed(3)})`;
   if (sendFill.style.transform !== fill) sendFill.style.transform = fill;
 }
@@ -1197,8 +1200,9 @@ function hurry(now: number): boolean {
   }
   if (hurryTold !== state.run) {
     hurryTold = state.run;
-    state.hint = `Only the engine${state.wagons.length > 1 ? 's are' : ' is'} left, so time runs quicker. A tap slows it. Build ahead: cranes and caps still bite.`;
-    tell(state.hint);
+    const said = `Only the engine${state.wagons.length > 1 ? 's are' : ' is'} left, so time runs quicker. A tap slows it. Build ahead: cranes and caps still bite.`;
+    sayNews(state, said);
+    tell(said);
   }
   return now - Math.max(aloneSince, touched) > CALM;
 }

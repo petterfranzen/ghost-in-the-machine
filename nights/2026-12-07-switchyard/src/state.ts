@@ -100,6 +100,9 @@ export interface GameState {
   reading: MachineKey | null;
   inspecting: number | null;
   hint: string;
+  /** What the newest kind of wagon is, and whether that still waits for a card to be put away. */
+  told: string;
+  untold: boolean;
   showRanges: boolean;
   seen: WagonKey[];
 }
@@ -118,7 +121,7 @@ export function newGame(seed: string, run = 0, carried: Partial<Carried> = {}): 
     trains: [], sinceOut: null, emptyAt: null, opens: null, wagons: [], machines: [], shots: [], caps: [], marks: [], pops: [], names: [], nameAt: 0,
     echoes: [], built: [], buffers: rules.buffers, signal: rules.signal > 0, haltUntil: 0, rushUntil: 0, head: 0,
     tally: { cleared: 0, through: {}, wrecked: 0, early: 0, top: null, record: false, held: false, learned: { shoe: 0, crane: 0, brake: 0, caps: 0 }, gave: {} },
-    nextId: 1, selected: null, placing: null, reading: null, inspecting: null, hint: OPENING, showRanges: false,
+    nextId: 1, selected: null, placing: null, reading: null, inspecting: null, hint: OPENING, told: '', untold: false, showRanges: false,
     ...carried,
   };
 }
@@ -306,10 +309,13 @@ export const canSend = (state: GameState): boolean =>
 /** The number of the wave the button would send. */
 export const nextWave = (state: GameState): number => (state.phase === 'wave' ? state.wave + 1 : state.wave);
 
+/** The wait once the rails are empty. A longer clock is as much longer here. */
+const gapFor = (state: GameState, seconds: number): number => gapAfter(nextWave(state) - 1) + seconds - EARLY_SECONDS;
+
 /** When the next wave comes by itself, on the clock that `sinceOut` counts. Empty rails bring it nearer. */
 function dueAt(state: GameState, seconds: number): number {
   if (state.emptyAt === null) return seconds;
-  return Math.min(seconds, state.emptyAt + gapAfter(nextWave(state) - 1) * (seconds / EARLY_SECONDS));
+  return Math.min(seconds, state.emptyAt + gapFor(state, seconds));
 }
 
 /** Seconds until the next wave comes by itself, or null when none is on its way: the
@@ -321,6 +327,19 @@ export function untilNext(state: GameState): number | null {
   if (state.phase === 'rest') return state.opens && Math.max(0, state.opens.left);
   const newest = state.trains[state.trains.length - 1];
   return Math.max(0, (newest.spawns[newest.spawns.length - 1]?.at ?? 0) - newest.time) + state.rules.earlySeconds;
+}
+
+/** Is `untilNext` a promise? While wagons roll, the rails may empty and bring the wave
+ *  nearer, until there is less left than that would leave. */
+export function sureOfNext(state: GameState): boolean {
+  if (state.sinceOut === null) return state.phase === 'rest';
+  return state.emptyAt !== null || (untilNext(state) ?? 0) <= gapFor(state, state.rules.earlySeconds);
+}
+
+/** Something happened in the yard. It is said, unless the player has a card or a machine
+ *  open: what they are reading stays until they put it away. */
+export function news(state: GameState, text: string): void {
+  if (!state.placing && !state.reading && state.inspecting === null) state.hint = text;
 }
 
 /** How much of the early bonus is left: all of it as the last wagon of the wave before
@@ -392,8 +411,9 @@ export function sendWave(state: GameState, byItself = false): boolean {
   state.sinceOut = null;
   state.emptyAt = null;
   state.phase = 'wave';
-  state.hint = `Wave ${state.wave}: ${spawns.length} wagons on the incline.${bonus > 0 ? ` ${bonus - stake} brass for sending it early${stake > 0 ? `, ${stake} more if no wagon gets through before it is cleared` : ''}.` : ''}`;
-  if (rules.head > 0 && (state.head > 0 || had > 0)) state.hint += state.head > 0 ? ` Head of steam: ${Math.round(rules.head * state.head * 100)}% faster.` : ' The head of steam is gone.';
+  let said = `Wave ${state.wave}: ${spawns.length} wagons on the incline.${bonus > 0 ? ` ${bonus - stake} brass for sending it early${stake > 0 ? `, ${stake} more if no wagon gets through before it is cleared` : ''}.` : ''}`;
+  if (rules.head > 0 && (state.head > 0 || had > 0)) said += state.head > 0 ? ` Head of steam: ${Math.round(rules.head * state.head * 100)}% faster.` : ' The head of steam is gone.';
+  news(state, said);
   return true;
 }
 

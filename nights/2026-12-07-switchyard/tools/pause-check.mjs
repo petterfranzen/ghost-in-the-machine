@@ -80,7 +80,7 @@ for (const [width, height] of [[390, 844], [1280, 800]]) {
   await tab.waitForTimeout(700); // Send is deaf for a moment after a page closes
   await tab.click('#send');
   await tab.waitForTimeout(150);
-  check(/^Wave 2 in \d+ s$/.test(await tab.locator('#send-text').textContent()) && /left$/.test(await tab.locator('#send-sub').textContent()), `${at}while wave 1 rolls on, Send says when wave 2 comes`);
+  check(/^Wave 2 next$/.test(await tab.locator('#send-text').textContent()) && /left$/.test(await tab.locator('#send-sub').textContent()), `${at}while wave 1 rolls on, Send says when wave 2 comes`);
   await tab.waitForTimeout(1500);
   check(await rolls(), `${at}the wave rolls`);
   {

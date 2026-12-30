@@ -1254,6 +1254,8 @@
       reading: null,
       inspecting: null,
       hint: OPENING,
+      told: "",
+      untold: false,
       showRanges: false,
       ...carried2
     };
@@ -1386,9 +1388,10 @@
   var allSent = (state2) => state2.leg !== null && nextWave(state2) > state2.leg.waves;
   var canSend = (state2) => !allSent(state2) && (state2.phase === "rest" || state2.phase === "wave" && state2.sinceOut !== null);
   var nextWave = (state2) => state2.phase === "wave" ? state2.wave + 1 : state2.wave;
+  var gapFor = (state2, seconds) => gapAfter(nextWave(state2) - 1) + seconds - EARLY_SECONDS;
   function dueAt(state2, seconds) {
     if (state2.emptyAt === null) return seconds;
-    return Math.min(seconds, state2.emptyAt + gapAfter(nextWave(state2) - 1) * (seconds / EARLY_SECONDS));
+    return Math.min(seconds, state2.emptyAt + gapFor(state2, seconds));
   }
   function untilNext(state2) {
     if (state2.phase === "over" || allSent(state2)) return null;
@@ -1396,6 +1399,13 @@
     if (state2.phase === "rest") return state2.opens && Math.max(0, state2.opens.left);
     const newest = state2.trains[state2.trains.length - 1];
     return Math.max(0, (newest.spawns[newest.spawns.length - 1]?.at ?? 0) - newest.time) + state2.rules.earlySeconds;
+  }
+  function sureOfNext(state2) {
+    if (state2.sinceOut === null) return state2.phase === "rest";
+    return state2.emptyAt !== null || (untilNext(state2) ?? 0) <= gapFor(state2, state2.rules.earlySeconds);
+  }
+  function news(state2, text) {
+    if (!state2.placing && !state2.reading && state2.inspecting === null) state2.hint = text;
   }
   function earlyShare(state2, seconds = state2.rules.earlySeconds) {
     if (!canSend(state2) || state2.sinceOut === null) return 0;
@@ -1445,8 +1455,9 @@
     state2.sinceOut = null;
     state2.emptyAt = null;
     state2.phase = "wave";
-    state2.hint = `Wave ${state2.wave}: ${spawns.length} wagons on the incline.${bonus > 0 ? ` ${bonus - stake} brass for sending it early${stake > 0 ? `, ${stake} more if no wagon gets through before it is cleared` : ""}.` : ""}`;
-    if (rules.head > 0 && (state2.head > 0 || had > 0)) state2.hint += state2.head > 0 ? ` Head of steam: ${Math.round(rules.head * state2.head * 100)}% faster.` : " The head of steam is gone.";
+    let said2 = `Wave ${state2.wave}: ${spawns.length} wagons on the incline.${bonus > 0 ? ` ${bonus - stake} brass for sending it early${stake > 0 ? `, ${stake} more if no wagon gets through before it is cleared` : ""}.` : ""}`;
+    if (rules.head > 0 && (state2.head > 0 || had > 0)) said2 += state2.head > 0 ? ` Head of steam: ${Math.round(rules.head * state2.head * 100)}% faster.` : " The head of steam is gone.";
+    news(state2, said2);
     return true;
   }
   function wagonsLeft(state2) {
@@ -1557,6 +1568,11 @@
   }
   var shown = (state2) => state2.placing ?? state2.reading;
   var readHint = (state2, key, cost, how = "Tap again to build.") => `${MACHINES[key].brief} ${state2.brass < cost ? `It costs ${cost}, you have ${state2.brass}.` : how}`;
+  function reread(state2) {
+    const key = state2.reading;
+    if (!key || !/ It costs \d+, you have \d+\.$/.test(state2.hint)) return;
+    state2.hint = readHint(state2, key, costOf(state2, key));
+  }
   var sameCell = (a, b) => a?.col === b.col && a.row === b.row;
   function pickCell(state2, cell, wide, keep) {
     const full = noRoom(state2);
@@ -2838,7 +2854,8 @@
   function introduce(state2, key) {
     if (state2.seen.includes(key)) return;
     state2.seen.push(key);
-    state2.hint = `${WAGONS[key].name}: ${WAGONS[key].brief}`;
+    state2.told = `${WAGONS[key].name}: ${WAGONS[key].brief}`;
+    state2.untold = true;
   }
   function release(state2, train, dt) {
     train.time += dt;
@@ -3277,7 +3294,7 @@
       if (rules.veteran > 0 && m.wrecks === VETERAN) {
         const p = machinePoint(m);
         mark(state2, "build", p.x, p.y);
-        state2.hint = `Old hands: this ${wordsOf(m).name.toLowerCase()} has wrecked ${VETERAN} wagons and hits harder until the yard ends.`;
+        news(state2, `Old hands: this ${wordsOf(m).name.toLowerCase()} has wrecked ${VETERAN} wagons and hits harder until the yard ends.`);
       }
     }
     teach(state2, w);
@@ -3285,14 +3302,14 @@
     pop(state2, at2, `+${brass}`, w.golden ? "#f2c14e" : "#f0e3a8");
     for (let i = 0; i < spec.carries; i += 1) roll(state2, "skate", w.wave, { route: w.route, dist: w.dist + 0.36 - i * 0.72 }, false);
     if (rules.chain > 0 && w.last === "bang") bang(state2, at2, { range: 0, rate: 0, dmg: w.maxHp * rules.chain, splash: CHAIN_REACH }, w.by, 0, true);
-    if (w.golden) state2.hint = `A brass special wrecked: ${brass} brass.`;
+    if (w.golden) news(state2, `A brass special wrecked: ${brass} brass.`);
   }
   function leak(state2, w) {
     if (state2.buffers > 0 && w.key !== "loco") {
       state2.buffers -= 1;
       const p = spot(state2, w);
       mark(state2, "stop", p.x, p.y);
-      state2.hint = `The buffers stopped a ${WAGONS[w.key].name.toLowerCase()}.`;
+      news(state2, `The buffers stopped a ${WAGONS[w.key].name.toLowerCase()}.`);
       return wreck(state2, { ...w, dist: w.dist - 1 });
     }
     const spec = WAGONS[w.key];
@@ -3303,7 +3320,7 @@
     const lost = state2.trains.reduce((sum, t) => sum + t.stake, 0);
     if (lost > 0) {
       for (const t of state2.trains) t.stake = 0;
-      state2.hint = `${/^[aeiou]/i.test(spec.name) ? "An" : "A"} ${spec.name.toLowerCase()} got through, and with it the ${lost} brass still to come for sending early.`;
+      news(state2, `${/^[aeiou]/i.test(spec.name) ? "An" : "A"} ${spec.name.toLowerCase()} got through, and with it the ${lost} brass still to come for sending early.`);
     }
     credit(state2, "sandbags", biteOf(w.key, state2.rules.without("sandbags").padding) - bite, at2);
     mark(state2, "leak", at2.x, at2.y);
@@ -3346,7 +3363,7 @@
     const { sheds } = fieldOf(state2.yard);
     credit(state2, "redlight", state2.rules.signal - state2.rules.without("redlight").signal, sheds);
     mark(state2, "halt", sheds.x, sheds.y);
-    state2.hint = "Signals at red. Everything on the rails stands still.";
+    news(state2, "Signals at red. Everything on the rails stands still.");
   }
   function tickWagons(state2, dt) {
     tickCompany(state2, dt);
@@ -3402,7 +3419,7 @@
         state2.best = train.n;
         state2.tally.record = true;
       }
-      state2.hint = `Wave ${train.n} cleared${bonus > 0 ? `: ${bonus} brass` : ""}.${train.stake > 0 ? ` Nothing got through: ${train.stake} more for sending it early.` : ""}${state2.trains.length === 0 ? " The next one is on its way." : ""}`;
+      news(state2, `Wave ${train.n} cleared${bonus > 0 ? `: ${bonus} brass` : ""}.${train.stake > 0 ? ` Nothing got through: ${train.stake} more for sending it early.` : ""}${state2.trains.length === 0 ? " The next one is on its way." : ""}`);
     }
     state2.wave += 1;
     state2.phase = "rest";
@@ -3416,6 +3433,7 @@
   }
   function close(state2) {
     state2.phase = "over";
+    state2.untold = false;
     state2.shots = [];
     state2.echoes = [];
     state2.inspecting = null;
@@ -3453,6 +3471,10 @@
       if (!overrun(state2)) clearWaves(state2);
     }
     if (canSend(state2) && untilNext(state2) === 0) sendWave(state2, true);
+    if (state2.untold && !state2.placing && !state2.reading) {
+      news(state2, state2.told);
+      state2.untold = false;
+    }
     tickNames(state2);
     tickTrace(state2, dt);
   }
@@ -6417,7 +6439,7 @@
   var nextList = el("#next-list");
   var pauseBtn = el("#pause");
   var pausedNote = el("#paused");
-  var news = el("#news");
+  var news2 = el("#news");
   var sheetNotes = document.querySelectorAll(".panel__wait");
   var speedBtn = el("#speed");
   var soundBtn = el("#sound");
@@ -6518,6 +6540,7 @@
     say(hud.sheds, String(state.condition));
     flag(hud.sheds, "is-low", state.condition <= 35);
     flag(hud.sheds, "is-hit", state.marks.some((m) => m.kind === "leak" && m.age < 0.4));
+    reread(state);
     say(hint, state.hint);
   }
   function able(node2, on) {
@@ -6543,10 +6566,10 @@
     slip = { text, until: performance.now() + SLIP };
   }
   function paintNews() {
-    if (state.seen.length > met2 && state.phase === "wave") tell2(state.hint);
+    if (state.seen.length > met2 && state.phase === "wave") tell2(state.told);
     met2 = state.seen.length;
     if (state.paused && slip.text) slip.until = Math.max(slip.until, performance.now() + 1e3);
-    say(news, !panel.hidden && performance.now() < slip.until ? slip.text : "");
+    say(news2, !panel.hidden && performance.now() < slip.until ? slip.text : "");
   }
   function show(node2, key, make2) {
     if (node2.dataset.shows === key) return;
@@ -6612,11 +6635,11 @@
     if (sendBtn.disabled !== !can) sendBtn.disabled = !can;
     able(sendBtn, ready);
     const until = untilNext(state);
-    const comes = until === null ? `${allSent(state) ? "Wave" : "Send wave"} ${can || state.paused ? nextWave(state) : state.wave}` : `Wave ${nextWave(state)} in ${Math.ceil(until)} s`;
+    const comes = until === null ? `${allSent(state) ? "Wave" : "Send wave"} ${can || state.paused ? nextWave(state) : state.wave}` : `Wave ${nextWave(state)} ${sureOfNext(state) ? `in ${Math.ceil(until)} s` : "next"}`;
     say(sendText, state.paused ? "Paused" : comes);
     say(sendSub, state.paused ? until === null ? "Resume to go on" : comes : !can ? `${left} left` : until === null ? roomy ? "It waits for your first machine" : "Build first" : sendSay(bonus));
     flag(sendBtn, "send--early", state.phase === "wave" && ready);
-    const share = until === null || !canSend(state) ? 0 : Math.min(1, until / (state.opens && state.sinceOut === null ? state.opens.of : state.rules.earlySeconds));
+    const share = until === null || !canSend(state) ? 0 : state.sinceOut === null ? Math.min(1, until / (state.opens?.of ?? until)) : earlyShare(state);
     const fill = `scaleX(${share.toFixed(3)})`;
     if (sendFill.style.transform !== fill) sendFill.style.transform = fill;
   }
@@ -7406,8 +7429,9 @@
     }
     if (hurryTold !== state.run) {
       hurryTold = state.run;
-      state.hint = `Only the engine${state.wagons.length > 1 ? "s are" : " is"} left, so time runs quicker. A tap slows it. Build ahead: cranes and caps still bite.`;
-      tell2(state.hint);
+      const said2 = `Only the engine${state.wagons.length > 1 ? "s are" : " is"} left, so time runs quicker. A tap slows it. Build ahead: cranes and caps still bite.`;
+      news(state, said2);
+      tell2(said2);
     }
     return now - Math.max(aloneSince, touched) > CALM;
   }

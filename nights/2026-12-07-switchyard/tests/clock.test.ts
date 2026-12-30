@@ -6,9 +6,10 @@ import test from 'node:test';
 
 import { EARLY_BASE, EARLY_PER, EARLY_SECONDS, FIRST_SECONDS, OPEN_SECONDS, gapAfter } from '../src/config.ts';
 import { fieldOf } from '../src/field.ts';
+import { choose, letGo, reread, tapCell } from '../src/input.ts';
 import { readShift } from '../src/save.ts';
 import { LEGS, newShift, openLeg } from '../src/shift.ts';
-import { allSent, build, canSend, earlyBonus, earlyShare, newGame, sendWave, untilNext } from '../src/state.ts';
+import { allSent, build, canSend, costOf, earlyBonus, earlyShare, newGame, nextWave, sendWave, sureOfNext, untilNext } from '../src/state.ts';
 import { step } from '../src/update.ts';
 import type { GameState } from '../src/state.ts';
 
@@ -215,4 +216,73 @@ test('a shift the old game wrote opens its yard with a sensible clock, and rolls
     until(state, () => state.wave === 2 && state.phase === 'wave', 200);
   }
   assert.ok(first + later > 10, `${first} first, ${later} later`);
+});
+
+test('the seconds it counts never jump: they are said only once nothing can change them', () => {
+  for (const levers of [[], ['whistle', 'latefare']]) {
+    for (const at of [0, 1, 5, 12, 20, 24, 26, 27.5, 29, 40]) {
+      const state = rolling(levers);
+      let said: number | null = null;
+      let vague = 0;
+      for (;;) {
+        for (const w of state.wagons) w.dist = Math.min(w.dist, 2);
+        if (state.sinceOut !== null && state.sinceOut >= at) state.wagons = [];
+        const next = nextWave(state);
+        step(state, DT);
+        if (nextWave(state) !== next) break;
+        const left = untilNext(state) as number;
+        if (!sureOfNext(state)) {
+          assert.equal(said, null, 'once certain, it stays certain');
+          vague += 1;
+          continue;
+        }
+        if (said !== null) assert.ok(Math.abs(said - DT - left) < 1e-6, `${levers} emptied at ${at}: ${said} became ${left}`);
+        said = left;
+      }
+      assert.ok(said !== null && said < 2 * DT, `it counts to nothing (${said})`);
+      assert.ok(at < 1 || vague > 0);
+    }
+  }
+});
+
+test('Late fare gives its seconds after empty rails too, all of them', () => {
+  const wait = (levers: string[]): number => {
+    const state = rolling(levers);
+    run(state, 2);
+    clear(state);
+    return untilNext(state) as number;
+  };
+  const extra = rolling(['latefare']).rules.earlySeconds - EARLY_SECONDS;
+  assert.ok(extra >= 10);
+  assert.ok(Math.abs(wait(['latefare']) - wait([]) - extra) < 1e-6);
+});
+
+test('what the player is reading stays, whatever happens in the yard', () => {
+  const state = openLeg(newShift('reading'));
+  state.condition = 1e9;
+  state.brass = 10;
+  tapCell(state, SPOT, false);
+  choose(state, 'crane', true, true);
+  const read = state.hint;
+  assert.match(read, /It costs \d+, you have 10/);
+  assert.ok(sendWave(state));
+  until(state, () => state.seen.length > 0);
+  run(state, 20);
+  assert.equal(state.hint, read);
+  assert.equal(state.reading, 'crane');
+  // Only the price keeps up with the brass.
+  state.brass = costOf(state, 'crane');
+  reread(state);
+  assert.match(state.hint, /Tap again to build\.$/);
+  letGo(state);
+  step(state, DT);
+  assert.equal(state.hint, state.told, 'the new wagon was only waiting');
+  // A machine being looked at is left alone too.
+  state.brass = 9999;
+  assert.ok(build(state, SPOT, 'shoe'));
+  tapCell(state, SPOT, false);
+  const about = state.hint;
+  const { wave } = state;
+  until(state, () => state.wave > wave + 1);
+  assert.equal(state.hint, about);
 });

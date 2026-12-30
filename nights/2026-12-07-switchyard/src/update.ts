@@ -7,7 +7,7 @@ import {
 import { TILE, fieldOf } from './field.ts';
 import { credit, creditBlow, creditOwn, tickNames } from './gave.ts';
 import type { Share } from './gave.ts';
-import { allSent, biteOf, canSend, lit, machineById, mark, mendSheds, noteTop, sendWave, statsOf, untilNext, wordsOf } from './state.ts';
+import { allSent, biteOf, canSend, lit, machineById, mark, mendSheds, news, noteTop, sendWave, statsOf, untilNext, wordsOf } from './state.ts';
 import { linksOf, partner, reachOf } from './pairs.ts';
 import { PLAIN, VETERAN } from './rules.ts';
 import type { GameState } from './state.ts';
@@ -95,7 +95,8 @@ function roll(state: GameState, key: Wagon['key'], wave: number, at: Place, gold
 function introduce(state: GameState, key: Wagon['key']): void {
   if (state.seen.includes(key)) return;
   state.seen.push(key);
-  state.hint = `${WAGONS[key].name}: ${WAGONS[key].brief}`;
+  state.told = `${WAGONS[key].name}: ${WAGONS[key].brief}`;
+  state.untold = true;
 }
 
 function release(state: GameState, train: Train, dt: number): void {
@@ -608,7 +609,7 @@ function wreck(state: GameState, w: Wagon): void {
     if (rules.veteran > 0 && m.wrecks === VETERAN) {
       const p = machinePoint(m);
       mark(state, 'build', p.x, p.y);
-      state.hint = `Old hands: this ${wordsOf(m).name.toLowerCase()} has wrecked ${VETERAN} wagons and hits harder until the yard ends.`;
+      news(state, `Old hands: this ${wordsOf(m).name.toLowerCase()} has wrecked ${VETERAN} wagons and hits harder until the yard ends.`);
     }
   }
   teach(state, w);
@@ -617,7 +618,7 @@ function wreck(state: GameState, w: Wagon): void {
   // What it was carrying rolls off either end and runs.
   for (let i = 0; i < spec.carries; i += 1) roll(state, 'skate', w.wave, { route: w.route, dist: w.dist + 0.36 - i * 0.72 }, false);
   if (rules.chain > 0 && w.last === 'bang') bang(state, at, { range: 0, rate: 0, dmg: w.maxHp * rules.chain, splash: CHAIN_REACH }, w.by, 0, true);
-  if (w.golden) state.hint = `A brass special wrecked: ${brass} brass.`;
+  if (w.golden) news(state, `A brass special wrecked: ${brass} brass.`);
 }
 
 function leak(state: GameState, w: Wagon): void {
@@ -625,7 +626,7 @@ function leak(state: GameState, w: Wagon): void {
     state.buffers -= 1;
     const p = spot(state, w);
     mark(state, 'stop', p.x, p.y);
-    state.hint = `The buffers stopped a ${WAGONS[w.key].name.toLowerCase()}.`;
+    news(state, `The buffers stopped a ${WAGONS[w.key].name.toLowerCase()}.`);
     return wreck(state, { ...w, dist: w.dist - 1 });
   }
   const spec = WAGONS[w.key];
@@ -636,7 +637,7 @@ function leak(state: GameState, w: Wagon): void {
   const lost = state.trains.reduce((sum, t) => sum + t.stake, 0);
   if (lost > 0) {
     for (const t of state.trains) t.stake = 0;
-    state.hint = `${/^[aeiou]/i.test(spec.name) ? 'An' : 'A'} ${spec.name.toLowerCase()} got through, and with it the ${lost} brass still to come for sending early.`;
+    news(state, `${/^[aeiou]/i.test(spec.name) ? 'An' : 'A'} ${spec.name.toLowerCase()} got through, and with it the ${lost} brass still to come for sending early.`);
   }
   credit(state, 'sandbags', biteOf(w.key, state.rules.without('sandbags').padding) - bite, at);
   mark(state, 'leak', at.x, at.y);
@@ -686,7 +687,7 @@ function redSignal(state: GameState): void {
   const { sheds } = fieldOf(state.yard);
   credit(state, 'redlight', state.rules.signal - state.rules.without('redlight').signal, sheds);
   mark(state, 'halt', sheds.x, sheds.y);
-  state.hint = 'Signals at red. Everything on the rails stands still.';
+  news(state, 'Signals at red. Everything on the rails stands still.');
 }
 
 function tickWagons(state: GameState, dt: number): void {
@@ -752,7 +753,7 @@ function clearWaves(state: GameState): void {
       state.best = train.n;
       state.tally.record = true;
     }
-    state.hint = `Wave ${train.n} cleared${bonus > 0 ? `: ${bonus} brass` : ''}.${train.stake > 0 ? ` Nothing got through: ${train.stake} more for sending it early.` : ''}${state.trains.length === 0 ? ' The next one is on its way.' : ''}`;
+    news(state, `Wave ${train.n} cleared${bonus > 0 ? `: ${bonus} brass` : ''}.${train.stake > 0 ? ` Nothing got through: ${train.stake} more for sending it early.` : ''}${state.trains.length === 0 ? ' The next one is on its way.' : ''}`);
   }
   state.wave += 1;
   state.phase = 'rest';
@@ -770,6 +771,7 @@ function hold(state: GameState): void {
 /** Nothing more happens here; what stands stays, to be read. */
 function close(state: GameState): void {
   state.phase = 'over';
+  state.untold = false;
   state.shots = [];
   state.echoes = [];
   state.inspecting = null;
@@ -813,6 +815,11 @@ export function step(state: GameState, dt: number): void {
   }
   // Nobody sent the next wave in time, so it comes by itself.
   if (canSend(state) && untilNext(state) === 0) sendWave(state, true);
+  // A new wagon is worth waiting for: with a card in hand it is told of once that is put away.
+  if (state.untold && !state.placing && !state.reading) {
+    news(state, state.told);
+    state.untold = false;
+  }
   tickNames(state);
   tickTrace(state, dt);
 }

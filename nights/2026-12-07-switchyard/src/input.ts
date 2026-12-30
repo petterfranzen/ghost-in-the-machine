@@ -107,6 +107,13 @@ export const shown = (state: GameState): MachineKey | null => state.placing ?? s
 const readHint = (state: GameState, key: MachineKey, cost: number, how = 'Tap again to build.'): string =>
   `${MACHINES[key].brief} ${state.brass < cost ? `It costs ${cost}, you have ${state.brass}.` : how}`;
 
+/** A card that is being read keeps its place, so what it says of the price must keep up with the brass. */
+export function reread(state: GameState): void {
+  const key = state.reading;
+  if (!key || !/ It costs \d+, you have \d+\.$/.test(state.hint)) return;
+  state.hint = readHint(state, key, costOf(state, key));
+}
+
 const sameCell = (a: Cell | null, b: Cell): boolean => a?.col === b.col && a.row === b.row;
 
 /** A card in hand builds once, unless `keep` (Shift) asks to hold on to it. One that is
