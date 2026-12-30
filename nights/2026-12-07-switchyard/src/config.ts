@@ -16,11 +16,22 @@ export const SELL_REFUND = 0.6;
 export const CROWD: Record<MachineKey, number> = { shoe: 0.2, crane: 0.35, brake: 0.2, caps: 0.2 };
 export const WAVE_BONUS_BASE = 14;
 export const WAVE_BONUS_PER = 1;
+/** A little more in a yard played by itself, where no lever or ticket pays: a new player who
+ *  lets every wave come by itself earns nothing early, and should still get to wave 10 or so. */
+export const WAVE_BONUS_SINGLE = 5;
 
-/** Calling the next wave early: the most it pays, and how long until it pays nothing. */
+/** Sending the next wave early: the most it pays. */
 export const EARLY_BASE = 8;
 export const EARLY_PER = 2.5;
+/** Seconds from the last wagon of a wave until the next wave comes by itself, and until sending it pays nothing. */
 export const EARLY_SECONDS = 30;
+/** With the rails empty nobody waits for all of that: the wave after wave `n` comes this soon. The
+ *  first waves of a yard are small and soon looked over, so the gaps after them are the shortest. */
+export const gapAfter = (n: number): number => Math.min(8, 2 + n);
+/** The first yard waits for its first machine, and then this long for a few more. */
+export const FIRST_SECONDS = 15;
+/** Every later yard of a shift starts its clock as it opens: time to look and to build. */
+export const OPEN_SECONDS = 25;
 /** How long the machines are hurried after an early wave, once a lever or a ticket does that. */
 export const RUSH_SECONDS = 12;
 

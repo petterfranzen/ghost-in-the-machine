@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  CROWD, EARLY_SECONDS, EVOLUTIONS, MACHINES, MACHINE_ORDER, MAX_LEVEL, MIX_FROM, PAIRS_FROM, SHED_CONDITION, START_BRASS, WAGONS,
+  CROWD, EVOLUTIONS, FIRST_SECONDS, MACHINES, MACHINE_ORDER, MAX_LEVEL, MIX_FROM, PAIRS_FROM, SHED_CONDITION, START_BRASS, WAGONS,
   bunchesForWave,
 } from '../src/config.ts';
 import { fieldOf } from '../src/field.ts';
@@ -16,7 +16,7 @@ import {
 import { pickTargets, step } from '../src/update.ts';
 import { ordinary, planWave, sideFor, themeFor, waveCounts } from '../src/waves.ts';
 import { YARDS, YARD_ORDER } from '../src/yards.ts';
-import { spend } from '../tools/players.ts';
+import { act } from '../tools/players.ts';
 import { HABITS } from '../tools/simulate.ts';
 import type { GameState } from '../src/state.ts';
 import type { Aim, Cell, Machine, MachineKey, SpecKey, Wagon, WagonKey } from '../src/types.ts';
@@ -194,7 +194,7 @@ test('a grab crane sets every wagon down clear of the others, and further back',
     const field = fieldOf(yard);
     state.condition = 1e9;
     for (let i = 0; i < 60 * 60 * 6; i += 1) {
-      if (i % 15 === 0) spend(state, habit);
+      if (i % 15 === 0) act(state, habit);
       if (state.phase === 'rest') sendWave(state);
       const up = new Map(state.wagons.filter((w) => w.lift).map((w) => [w.id, w.lift?.from ?? 0]));
       step(state, DT);
@@ -355,7 +355,7 @@ test('a grab sets a wagon down further back, twice at most, and never an engine'
 test('a cap layer keeps its caps on the rail between waves', () => {
   const state = rich();
   const m = place(state, 'caps', 'row');
-  run(state, 30);
+  run(state, FIRST_SECONDS - 1);
   assert.equal(state.phase, 'rest');
   assert.equal(state.caps.length, EVOLUTIONS.row.marks[0].lay);
   scrap(state, m.id);
@@ -379,18 +379,6 @@ test('the next wave may be sent once the last is all on the rails, for less and 
   assert.equal(state.brass, before + bonus);
   assert.equal(state.wave, 2);
   assert.ok(!sendWave(state), 'and not two at once');
-});
-
-test('the early bonus runs out by the clock, so holding a wave back earns nothing', () => {
-  const state = rich();
-  roll(state, wagon('box', 0, 1e9));
-  state.sinceOut = 0;
-  for (let i = 0; i < EARLY_SECONDS / DT + 2; i += 1) {
-    step(state, DT);
-    state.wagons[0].dist = 1;
-  }
-  assert.equal(state.phase, 'wave');
-  assert.equal(earlyBonus(state), 0);
 });
 
 test('overlapping waves are each cleared and paid once, and rest comes after the last', () => {

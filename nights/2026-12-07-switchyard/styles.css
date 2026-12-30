@@ -657,7 +657,7 @@ button:focus-visible,
   cursor: default;
 }
 
-/* The brass for sending early runs down along the button's foot. */
+/* The clock to the next wave runs down along the button's foot. */
 .send__fill {
   position: absolute;
   inset: auto 0 0;
@@ -1054,7 +1054,7 @@ button:focus-visible,
 }
 
 /* A phone held upright: five buttons leave Send little room, and a late wave's
-   number and early bonus must each still fit on one line. */
+   clock and early bonus must each still fit on one line. */
 @media (max-width: 480px) and (orientation: portrait) {
   .foot .send {
     padding: 0;

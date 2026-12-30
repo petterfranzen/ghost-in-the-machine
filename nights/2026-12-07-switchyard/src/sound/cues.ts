@@ -125,7 +125,7 @@ export class Watch {
   /** Waves going out, waves cleared, records, and the sheds filling up. */
   private waves(state: GameState, cues: Cue[]): void {
     if (state.trains.length > this.trains) {
-      cues.push({ key: this.trains === 0 ? 'wave' : 'early', pitch: 1 });
+      cues.push({ key: this.trains > 0 && state.trains[state.trains.length - 1].sent ? 'early' : 'wave', pitch: 1 });
     }
     this.trains = state.trains.length;
     const record = state.tally.record;

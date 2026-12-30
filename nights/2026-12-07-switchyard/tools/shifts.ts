@@ -55,7 +55,7 @@ function leaning(h: Habit, shift: Shift, care: number): Habit {
 /** The way each line of the lever frame asks to be played. */
 function downTheLine(h: Habit, way: LineKey | undefined): Habit {
   switch (way) {
-    // A beginner never sends early on purpose, but does with a line that pays for it.
+    // A beginner lets the waves come by themselves, but not with a line that pays for sending them.
     case 'express': return { ...h, call: h.casual ? 'when clear' : 'when thin' };
     case 'skeleton': return { ...h, crew: Math.min(h.crew, 5), close: -0.15 };
     case 'gang': return { ...h, crew: h.crew + 2, close: 0.03 };

@@ -186,6 +186,9 @@ test('calling a wave while one is out is heard as the early one', () => {
   state.sinceOut = 0; // the first wave is all on the rails
   assert.ok(sendWave(state));
   assert.deepEqual(watch.hear(state, DT).map((c) => c.key), ['early']);
+  state.sinceOut = 0;
+  assert.ok(sendWave(state, true));
+  assert.deepEqual(watch.hear(state, DT).map((c) => c.key), ['wave'], 'and one that comes by itself is not');
 });
 
 test('a machine built, improved and made into its own kind each say so', () => {

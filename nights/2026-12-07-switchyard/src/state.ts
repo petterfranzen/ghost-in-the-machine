@@ -2,7 +2,7 @@
 // scrap, send a wave, and roll a fresh run once the last one has been read.
 
 import {
-  AIMS, CROWD, EARLY_BASE, EARLY_PER, EVOLUTIONS, EVOLVE_AT, LAMP_REACH, MACHINES, MAX_LEVEL, START_BRASS, WAGONS, cellCentre,
+  AIMS, CROWD, EARLY_BASE, EARLY_PER, EVOLUTIONS, EARLY_SECONDS, EVOLVE_AT, FIRST_SECONDS, LAMP_REACH, MACHINES, MAX_LEVEL, START_BRASS, WAGONS, cellCentre, gapAfter,
 } from './config.ts';
 import { fieldOf } from './field.ts';
 import { credit } from './gave.ts';
@@ -64,6 +64,10 @@ export interface GameState {
   trains: Train[];
   /** Seconds since the newest wave's last wagon rolled on; null while it still is. */
   sinceOut: number | null;
+  /** What `sinceOut` was when the rails were last empty; null while anything rolls. */
+  emptyAt: number | null;
+  /** The clock to a yard's first wave: seconds left, and of how many. Null while it waits for a machine. */
+  opens: { left: number; of: number } | null;
   wagons: Wagon[];
   machines: Machine[];
   shots: Shot[];
@@ -100,7 +104,7 @@ export interface GameState {
   seen: WagonKey[];
 }
 
-const OPENING = 'Build on the ballast beside the rails, then send the first wave.';
+const OPENING = 'Build on the ballast beside the rails. The first wave comes once a machine stands.';
 
 /** What carries over from one run to the next: the high-water mark, the wagons
  *  already met, and what you like your machines to aim at. */
@@ -111,7 +115,7 @@ export function newGame(seed: string, run = 0, carried: Partial<Carried> = {}): 
   return {
     yard: 'hairpin', seed, run, rules, leg: null, best: 0, seen: [], habits: {},
     wave: 1, brass: START_BRASS, condition: rules.sheds, elapsed: 0, phase: 'rest', paused: false,
-    trains: [], sinceOut: null, wagons: [], machines: [], shots: [], caps: [], marks: [], pops: [], names: [], nameAt: 0,
+    trains: [], sinceOut: null, emptyAt: null, opens: null, wagons: [], machines: [], shots: [], caps: [], marks: [], pops: [], names: [], nameAt: 0,
     echoes: [], built: [], buffers: rules.buffers, signal: rules.signal > 0, haltUntil: 0, rushUntil: 0, head: 0,
     tally: { cleared: 0, through: {}, wrecked: 0, early: 0, top: null, record: false, held: false, learned: { shoe: 0, crane: 0, brake: 0, caps: 0 }, gave: {} },
     nextId: 1, selected: null, placing: null, reading: null, inspecting: null, hint: OPENING, showRanges: false,
@@ -231,6 +235,7 @@ export function build(state: GameState, cell: Cell, key: MachineKey): boolean {
   if (!state.built.includes(key)) state.built.push(key);
   m.aim = habitOf(state, m);
   state.machines.push(m);
+  if (state.opens === null) state.opens = { left: FIRST_SECONDS, of: FIRST_SECONDS };
   state.nextId += 1;
   const p = cellCentre(cell.col, cell.row);
   mark(state, 'build', p.x, p.y);
@@ -301,14 +306,40 @@ export const canSend = (state: GameState): boolean =>
 /** The number of the wave the button would send. */
 export const nextWave = (state: GameState): number => (state.phase === 'wave' ? state.wave + 1 : state.wave);
 
-/** What sending the next wave right now pays. It is most the moment the last wagon
- *  of the wave before is on the rails, and runs down to nothing; the clock does not
- *  care how the wave is going, so there is nothing to gain by dragging one out. */
-export function earlyBonus(state: GameState, seconds = state.rules.earlySeconds): number {
+/** When the next wave comes by itself, on the clock that `sinceOut` counts. Empty rails bring it nearer. */
+function dueAt(state: GameState, seconds: number): number {
+  if (state.emptyAt === null) return seconds;
+  return Math.min(seconds, state.emptyAt + gapAfter(nextWave(state) - 1) * (seconds / EARLY_SECONDS));
+}
+
+/** Seconds until the next wave comes by itself, or null when none is on its way: the
+ *  first yard waits for a machine, and a shift's yard has a last wave. While a wave is
+ *  still rolling on, this is what it is if the way in stays clear. */
+export function untilNext(state: GameState): number | null {
+  if (state.phase === 'over' || allSent(state)) return null;
+  if (state.sinceOut !== null) return Math.max(0, dueAt(state, state.rules.earlySeconds) - state.sinceOut);
+  if (state.phase === 'rest') return state.opens && Math.max(0, state.opens.left);
+  const newest = state.trains[state.trains.length - 1];
+  return Math.max(0, (newest.spawns[newest.spawns.length - 1]?.at ?? 0) - newest.time) + state.rules.earlySeconds;
+}
+
+/** How much of the early bonus is left: all of it as the last wagon of the wave before
+ *  is on the rails, nothing as the next wave comes by itself. The clock does not care how
+ *  the wave is going, and once the rails are empty what is left only runs out sooner, so
+ *  there is nothing to gain by dragging a wave out. */
+export function earlyShare(state: GameState, seconds = state.rules.earlySeconds): number {
   // Nothing has rolled on yet, so there is nothing to be early for.
   if (!canSend(state) || state.sinceOut === null) return 0;
+  const { sinceOut, emptyAt } = state;
+  if (emptyAt === null) return Math.max(0, 1 - sinceOut / seconds);
+  const due = dueAt(state, seconds);
+  return due <= emptyAt ? 0 : Math.max(0, (1 - emptyAt / seconds) * ((due - sinceOut) / (due - emptyAt)));
+}
+
+/** What sending the next wave right now pays. */
+export function earlyBonus(state: GameState, seconds = state.rules.earlySeconds): number {
   const most = (EARLY_BASE + EARLY_PER * (nextWave(state) + (state.leg?.grade ?? 0))) * (1 + state.rules.early);
-  return Math.max(0, Math.ceil(most * (1 - state.sinceOut / seconds)));
+  return Math.max(0, Math.ceil(most * earlyShare(state, seconds) - 1e-9));
 }
 
 /** How much of a bonus is paid only once the wave is cleared with nothing through. */
@@ -333,10 +364,12 @@ export function mendSheds(state: GameState, how: 'sweep' | 'mend', lever: string
   credit(state, lever, n - Math.min(room, rules.without(lever)[how]), fieldOf(state.yard).sheds);
 }
 
-export function sendWave(state: GameState): boolean {
+/** Send the next wave. One that comes `byItself` is never early: it pays nothing, hurries
+ *  nobody and ends a row of early ones. */
+export function sendWave(state: GameState, byItself = false): boolean {
   // Not while paused: a bonus is for calling a wave into a moving yard.
   if (state.paused || !canSend(state)) return false;
-  const bonus = earlyBonus(state);
+  const bonus = byItself ? 0 : earlyBonus(state);
   const { rules } = state;
   const { sheds } = fieldOf(state.yard);
   if (bonus > 0) {
@@ -355,8 +388,9 @@ export function sendWave(state: GameState): boolean {
   state.brass += bonus - stake;
   state.tally.early += bonus - stake;
   const spawns = planWave(dealFor(state, state.wave), fieldOf(state.yard).routes.length);
-  state.trains.push({ n: state.wave, spawns, next: 0, time: 0, stake });
+  state.trains.push({ n: state.wave, spawns, next: 0, time: 0, stake, sent: !byItself });
   state.sinceOut = null;
+  state.emptyAt = null;
   state.phase = 'wave';
   state.hint = `Wave ${state.wave}: ${spawns.length} wagons on the incline.${bonus > 0 ? ` ${bonus - stake} brass for sending it early${stake > 0 ? `, ${stake} more if no wagon gets through before it is cleared` : ''}.` : ''}`;
   if (rules.head > 0 && (state.head > 0 || had > 0)) state.hint += state.head > 0 ? ` Head of steam: ${Math.round(rules.head * state.head * 100)}% faster.` : ' The head of steam is gone.';

@@ -2,12 +2,12 @@
 // fall, caps go off, the sheds take what gets through, and a cleared wave pays.
 
 import {
-  BUFFER, MACHINE_ORDER, MEND_RATE, MEND_REACH, OIL_REACH, POINTS, WAGONS, WAVE_BONUS_BASE, WAVE_BONUS_PER, cellCentre, hpMulForWave,
+  BUFFER, MACHINE_ORDER, MEND_RATE, MEND_REACH, OIL_REACH, POINTS, WAGONS, WAVE_BONUS_BASE, WAVE_BONUS_PER, WAVE_BONUS_SINGLE, cellCentre, hpMulForWave,
 } from './config.ts';
 import { TILE, fieldOf } from './field.ts';
 import { credit, creditBlow, creditOwn, tickNames } from './gave.ts';
 import type { Share } from './gave.ts';
-import { allSent, biteOf, lit, machineById, mark, mendSheds, noteTop, statsOf, wordsOf } from './state.ts';
+import { allSent, biteOf, canSend, lit, machineById, mark, mendSheds, noteTop, sendWave, statsOf, untilNext, wordsOf } from './state.ts';
 import { linksOf, partner, reachOf } from './pairs.ts';
 import { PLAIN, VETERAN } from './rules.ts';
 import type { GameState } from './state.ts';
@@ -740,7 +740,7 @@ function clearWaves(state: GameState): void {
     if (train.next < train.spawns.length || state.wagons.some((w) => w.wave === train.n)) return;
     state.trains.shift();
     const { rules, leg } = state;
-    const bonus = (rules.unpaid ? 0 : WAVE_BONUS_BASE + WAVE_BONUS_PER * (train.n + (leg?.grade ?? 0))) + rules.wavePay + Math.min(rules.interestMax, Math.floor(state.brass * rules.interest));
+    const bonus = (rules.unpaid ? 0 : WAVE_BONUS_BASE + WAVE_BONUS_PER * (train.n + (leg?.grade ?? 0)) + (leg ? 0 : WAVE_BONUS_SINGLE)) + rules.wavePay + Math.min(rules.interestMax, Math.floor(state.brass * rules.interest));
     state.brass += bonus + train.stake;
     state.tally.early += train.stake;
     state.tally.cleared = train.n;
@@ -752,10 +752,11 @@ function clearWaves(state: GameState): void {
       state.best = train.n;
       state.tally.record = true;
     }
-    state.hint = `Wave ${train.n} cleared${bonus > 0 ? `: ${bonus} brass` : ''}.${train.stake > 0 ? ` Nothing got through: ${train.stake} more for sending it early.` : ''}${state.trains.length === 0 ? ' Send the next when you are ready.' : ''}`;
+    state.hint = `Wave ${train.n} cleared${bonus > 0 ? `: ${bonus} brass` : ''}.${train.stake > 0 ? ` Nothing got through: ${train.stake} more for sending it early.` : ''}${state.trains.length === 0 ? ' The next one is on its way.' : ''}`;
   }
   state.wave += 1;
   state.phase = 'rest';
+  state.emptyAt = state.sinceOut;
   state.shots = [];
 }
 
@@ -793,6 +794,7 @@ export function step(state: GameState, dt: number): void {
   if (state.phase === 'over') return tickTrace(state, dt);
   state.elapsed += dt;
   if (state.sinceOut !== null) state.sinceOut += dt;
+  else if (state.phase === 'rest' && state.opens) state.opens.left -= dt;
   if (state.phase === 'wave') {
     for (const t of state.trains) release(state, t, dt);
     const newest = state.trains[state.trains.length - 1];
@@ -809,6 +811,8 @@ export function step(state: GameState, dt: number): void {
     tickWagons(state, dt);
     if (!overrun(state)) clearWaves(state);
   }
+  // Nobody sent the next wave in time, so it comes by itself.
+  if (canSend(state) && untilNext(state) === 0) sendWave(state, true);
   tickNames(state);
   tickTrace(state, dt);
 }

@@ -19,7 +19,7 @@ import type { Gift } from './gave.ts';
 import { LEGS, closeLeg, engineWord, newShift, openLeg, promote, reroll, shedsAt, take } from './shift.ts';
 import { RANKS, rankOf } from './crews.ts';
 import { isWide } from './view.ts';
-import { allSent, canEvolve, canSend, costOf, earlyBonus, evolve, evolveCost, machineById, newGame, nextRun, nextWave, noRoom, openYard, scrap, scrapValue, sendWave, setAim, stakeOf, statsOf, upgrade, upgradeCostFor, wagonsLeft, wordsOf } from './state.ts';
+import { allSent, canEvolve, canSend, costOf, earlyBonus, evolve, evolveCost, machineById, newGame, nextRun, nextWave, noRoom, openYard, scrap, scrapValue, sendWave, setAim, stakeOf, statsOf, untilNext, upgrade, upgradeCostFor, wagonsLeft, wordsOf } from './state.ts';
 import type { GameState } from './state.ts';
 import type { Paid, Purse } from './frame.ts';
 import type { Shift } from './shift.ts';
@@ -272,8 +272,15 @@ function paintPanel(): void {
   say(scrapBtn, `Scrap +${scrapValue(m, state.rules)}`);
 }
 
-/** The button sends a wave when it may, says what sending early pays, and while the
- *  last wave is still rolling on it counts the wagons down. */
+/** What sending the next wave now does. */
+function sendSay(bonus: number): string {
+  const stake = stakeOf(state, bonus);
+  if (stake > 0) return roomy ? `Send now: +${bonus - stake}, +${stake} if none get through` : `+${bonus - stake}, +${stake} if clean`;
+  return bonus > 0 ? `Send now: +${bonus}${roomy ? ' brass' : ''}` : 'Send now';
+}
+
+/** The button is the clock: it says which wave comes next and in how many seconds, what
+ *  sending it now pays, and, while the last wave is still rolling on, how many wagons are left. */
 function paintSend(): void {
   // Send goes deaf, and shows it, for a moment after a page closes: the second tap
   // of the double tap that closed it must not send a wave. It must still take and
@@ -287,12 +294,12 @@ function paintSend(): void {
   const bonus = earlyBonus(state);
   if (sendBtn.disabled !== !can) sendBtn.disabled = !can;
   able(sendBtn, ready);
-  say(sendText, state.paused ? 'Paused' : can ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
-  const stake = stakeOf(state, bonus);
-  const early = stake > 0 ? roomy ? `+${bonus - stake} now, +${stake} if none through` : `+${bonus - stake}, +${stake} if clean` : bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ''}` : `${left} left`;
-  say(sendSub, state.paused ? 'Resume to send' : state.phase === 'rest' ? bonus > 0 ? early : 'When ready' : can ? early : `${left} left`);
+  const until = untilNext(state);
+  const comes = until === null ? `${allSent(state) ? 'Wave' : 'Send wave'} ${can || state.paused ? nextWave(state) : state.wave}` : `Wave ${nextWave(state)} in ${Math.ceil(until)} s`;
+  say(sendText, state.paused ? 'Paused' : comes);
+  say(sendSub, state.paused ? (until === null ? 'Resume to go on' : comes) : !can ? `${left} left` : until === null ? (roomy ? 'It waits for your first machine' : 'Build first') : sendSay(bonus));
   flag(sendBtn, 'send--early', state.phase === 'wave' && ready);
-  const share = state.phase === 'rest' || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / state.rules.earlySeconds);
+  const share = until === null || !canSend(state) ? 0 : Math.min(1, until / (state.opens && state.sinceOut === null ? state.opens.of : state.rules.earlySeconds));
   const fill = `scaleX(${share.toFixed(3)})`;
   if (sendFill.style.transform !== fill) sendFill.style.transform = fill;
 }
@@ -556,7 +563,7 @@ function buildLedger(): void {
     heading('How the yard works'),
     text(`Every machine improves to mark 2. At mark 3 it becomes one of two things, for good. Mark ${MAX_LEVEL} is the last. Each machine of a kind makes the next one of that kind dearer.`),
     text('Wagons cannot pass each other, so quick ones bunch up behind slow ones. Two brakes on the same rail work no harder than one.'),
-    text('Once the last wagon of a wave is on the rails you may send the next. The sooner you do, the more brass it pays.'),
+    text('Waves come by themselves. Once the last wagon of a wave is on the rails, the clock to the next one runs, and it runs quicker when the rails are empty. Send the wave before that and it pays brass: the sooner, the more.'),
     heading('Machines you build'), ledgerRows(machines), heading('What rolls down the rails'), ledgerRows(wagons), ...old,
   );
 }
@@ -566,7 +573,7 @@ const TOUR: { text: string; target: string | null }[] = [
   { text: 'Tap a square beside the rails, then a machine. Hold a finger on the yard to see what every machine reaches.', target: '#palette' },
   { text: 'Brass pays for machines. You get it for wrecking wagons and clearing waves. Tap a machine to improve it. At mark 3 you choose what it becomes.', target: '#hud-brass' },
   { text: 'Most machines can also be told what to go for: a shoe the weakest wagon, a crane the heaviest. Tap one to choose. It matters more each wave.', target: '.yard' },
-  { text: 'Send a wave when you are ready. Send the next one before this one is done and it pays extra, if you can hold both.', target: '#send' },
+  { text: 'Waves come by themselves, and this says when. The first one waits for your first machine. Tap to send a wave sooner: from the second on, that pays extra.', target: '#send' },
   { text: 'The depot is where a shift starts and where you can pick a single yard. A shift waits for you there between yards.', target: '#yards-btn' },
 ];
 // ---- the shift, and the pages between its yards
@@ -623,7 +630,7 @@ function turnTo(page: HTMLElement | null): void {
   turnTimer = 0;
   if (page && !pageUp()) {
     pausedBefore = state.paused;
-    if (state.phase === 'wave') setPaused(true);
+    setPaused(true);
   }
   for (const p of [depot, between, end, frames]) p.hidden = p !== page;
   seal();
@@ -1204,6 +1211,8 @@ function frame(now: number, last = { t: now }): void {
   // Nothing rolls while nobody can see it.
   if (document.hidden) return void requestAnimationFrame((t) => frame(t, last));
   let speed = fast ? 2 : 1;
+  // The walkthrough can be read to its end before anything rolls.
+  if (!tour.hidden && state.phase === 'rest' && state.sinceOut === null) speed = 0;
   if (hurry(now)) speed = QUICK;
   for (let i = 0; i < speed; i += 1) {
     step(state, dt);
@@ -1231,8 +1240,8 @@ document.addEventListener('visibilitychange', () => {
     mixer.clear();
     watch = null;
     engine?.hush();
-    // A wave under way waits, and still waits when the player comes back.
-    if (state.phase === 'wave') {
+    // The yard waits, and still waits when the player comes back. One where no clock runs yet has nothing to hold.
+    if (state.phase === 'wave' || untilNext(state) !== null) {
       heldBySheet = false;
       if (pageUp()) pausedBefore = true;
       setPaused(true);

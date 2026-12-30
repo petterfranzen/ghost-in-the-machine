@@ -4,7 +4,7 @@
 // be written down between two yards and picked up again, and everything random in it
 // comes from its seed.
 
-import { MACHINE_ORDER, WAGONS, hpMulForWave } from './config.ts';
+import { MACHINE_ORDER, OPEN_SECONDS, WAGONS, hpMulForWave } from './config.ts';
 import { CREW_HABITS, FOREMAN, habitsFor, rankOf } from './crews.ts';
 import { GRADES, MENDED } from './grades.ts';
 import { LEVERS, LEVER_ORDER, PAYS, lockedBy } from './levers.ts';
@@ -147,6 +147,8 @@ export function openLeg(shift: Shift, carried: Partial<Pick<GameState, 'seen' | 
     seen: carried.seen ?? [], habits: carried.habits ?? {}, yard: shift.order[shift.leg], leg, rules, brass: brass + rules.brass,
   });
   state.condition = shedsAt(shift, rules);
+  // Only the first yard waits for a machine: by the next one the player knows the work.
+  if (shift.leg > 0) state.opens = { left: OPEN_SECONDS, of: OPEN_SECONDS };
   return state;
 }
 

@@ -9,7 +9,7 @@ import type { MachineKey, SpecKey, YardKey } from '../src/types.ts';
 type Into = Record<MachineKey, SpecKey[]>;
 const BOTH: Into = { shoe: ['twin', 'derail'], crane: ['ball', 'grab'], brake: ['sand', 'clasp'], caps: ['charge', 'row'] };
 const MIXED: MachineKey[] = ['shoe', 'shoe', 'caps', 'crane', 'brake', 'shoe', 'crane', 'caps'];
-export const SENSIBLE: Habit = { name: 'Sensible: a bit of everything', order: MIXED, into: BOTH, where: 0.4, cover: 0.6, crew: 5, call: 'when clear' };
+export const SENSIBLE: Habit = { name: 'Sensible: a bit of everything', order: MIXED, into: BOTH, where: 0.4, cover: 0.6, crew: 5, pace: 3, call: 'when clear' };
 const with_ = (name: string, more: Partial<Habit>): Habit => ({ ...SENSIBLE, name, ...more });
 const only = (key: MachineKey): Habit => with_(`Only ${key}`, { order: [key] });
 const always = (spec: SpecKey, from: MachineKey): Habit => with_(`Every ${from} becomes ${spec}`, { into: { ...BOTH, [from]: [spec] } });
@@ -26,7 +26,7 @@ export const OLD_WAVE_13 = [
 
 export const HABITS: Habit[] = [
   SENSIBLE,
-  with_('First run: any decent square, spends between waves', { casual: true, where: 0.25, cover: 0.4, crew: 7 }),
+  with_('First run: any decent square, slow hands, waits for the waves', { casual: true, pace: 5, call: 'never', where: 0.25, cover: 0.4, crew: 7 }),
   with_('Sixteen machines, as sent in from wave 13', { plan: OLD_WAVE_13, crew: 5 }),
   with_('Careless: all at the entrance, never improves', { where: 0, cover: 0, crew: 40, order: ['shoe', 'crane', 'caps', 'shoe', 'brake'] }),
   with_('All at the entrance, improves', { where: 0, cover: 0 }),
@@ -34,14 +34,14 @@ export const HABITS: Habit[] = [
   with_('Few machines, early improving', { crew: 3 }),
   with_('Calls every wave at once', { call: 'at once' }),
   with_('Calls when only stragglers are left', { call: 'when thin' }),
-  with_('Never calls early', { call: 'late' }),
+  with_('Never calls early', { call: 'never' }),
   with_('Aims well', { aims: { shoe: 'first', twin: 'first', derail: 'helper', crane: 'heavy', ball: 'helper', grab: 'first', charge: 'crowd' } }),
   with_('Aims badly', { aims: { shoe: 'fast', twin: 'fast', derail: 'first', crane: 'last', ball: 'last', grab: 'fast', caps: 'last', charge: 'last' } }),
   only('shoe'), only('crane'), only('caps'),
   always('twin', 'shoe'), always('derail', 'shoe'), always('ball', 'crane'), always('grab', 'crane'),
   always('sand', 'brake'), always('clasp', 'brake'), always('charge', 'caps'), always('row', 'caps'),
   with_('Skilled: spread out, aimed, calls early', {
-    order: ['shoe', 'caps', 'crane', 'brake', 'shoe', 'crane'], where: 0.12, cover: 0.9, call: 'when thin',
+    order: ['shoe', 'caps', 'crane', 'brake', 'shoe', 'crane'], where: 0.12, cover: 0.9, pace: 2, call: 'when thin',
     aims: { shoe: 'first', crane: 'helper', caps: 'crowd', twin: 'weak', derail: 'helper', ball: 'helper', grab: 'first', charge: 'crowd', clasp: 'first' },
   }),
 ];

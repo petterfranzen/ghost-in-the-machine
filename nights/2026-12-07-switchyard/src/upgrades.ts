@@ -220,7 +220,7 @@ const LIST: Upgrade[] = [
   },
   {
     key: 'overtime', name: 'Overtime', class: 3, kind: null, pairs: ['strongbox', 'fitters'],
-    text: 'Sending a wave early pays twice as much, and you have 15 seconds more to do it.',
+    text: 'Sending a wave early pays twice as much, and the clock to each wave runs 15 seconds longer.',
     apply: (r) => { r.early += 1; r.earlySeconds += 15; },
   },
   {

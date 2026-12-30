@@ -31,7 +31,7 @@ function wild(): Habit {
   return {
     name: 'found', order: Array.from({ length: 4 + Math.floor(rng() * 5) }, () => pick(rng, MACHINE_ORDER)),
     into: { shoe: rollInto('shoe'), crane: rollInto('crane'), brake: rollInto('brake'), caps: rollInto('caps') },
-    where: rng(), cover: rng() * 1.5, crew: 2 + Math.floor(rng() * 9), aims, call: pick(rng, ['when thin', 'when clear'] as const),
+    where: rng(), cover: rng() * 1.5, crew: 2 + Math.floor(rng() * 9), aims, pace: 2, call: pick(rng, ['when thin', 'when clear'] as const),
   };
 }
 
@@ -39,7 +39,7 @@ function wild(): Habit {
 function breed(a: Habit, b: Habit): Habit {
   const c = wild();
   const from = <K extends keyof Habit>(k: K): Habit[K] => (rng() < 0.2 ? c[k] : rng() < 0.5 ? a[k] : b[k]);
-  const child: Habit = { name: 'found', order: from('order'), into: from('into'), where: from('where'), cover: from('cover'), crew: from('crew'), aims: from('aims'), call: from('call') };
+  const child: Habit = { name: 'found', order: from('order'), into: from('into'), where: from('where'), cover: from('cover'), crew: from('crew'), aims: from('aims'), pace: 2, call: from('call') };
   if (rng() < 0.4) child.order = child.order.map((k) => (rng() < 0.25 ? pick(rng, MACHINE_ORDER) : k));
   return child;
 }

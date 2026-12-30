@@ -244,6 +244,8 @@ export interface Train {
   time: number;
   /** Brass still to come for sending it early, if nothing gets through before it is cleared. */
   stake: number;
+  /** Did the player send it? If not, it came by itself. */
+  sent: boolean;
 }
 
 /** A floating number or puff, drawn then faded out. */
