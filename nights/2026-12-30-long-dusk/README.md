@@ -4,7 +4,7 @@ The sun stopped halfway down, a hundred years ago. You have a hood, an empty
 lantern and a clearing full of dark stones. Walk around, find the lights that
 wandered off, and work out what the stones are for.
 
-This is the first part of a small exploration RPG that grew out of
+This is the first four of five places in a small exploration RPG that grew out of
 [Lantern Moss](../2026-11-01-lantern-moss/). The original stays as it was.
 [DESIGN.md](DESIGN.md) says where it's heading.
 
@@ -33,9 +33,12 @@ flowchart TD
   G --> I[The ledge above the clearing]
   H --> I
   I --> J[What you see from up there]
+  J --> K[The Long Valley<br>tall stones, and shadows the Bales follow]
+  K -->|move them out of the way, or into the water as steps| L[The other Lantern, at the top]
+  L --> M[The lights go out, and you see where the sun is tied]
 ```
 
-Three places, three people to talk to, four lights, six carvings and one choice
+Four places, four people to talk to, four lights, eight carvings and one choice
 that stays made. Nothing chases you and nothing counts down. The walk is saved on
 the device after every step. Sound is off until you turn it on. The first page asks
 once, and after that it's in the menu. Reduced motion is respected.
@@ -44,6 +47,14 @@ The light in Underroot stands across a pool and is your mirror image. There
 are two rings on the floor, one on each side, and the light comes over when both of
 you stand on yours. The rings are not mirror images, so walking straight to your own
 never does it. The pillar on its side is what can put you out of step.
+
+In the valley, tall stones stand next to some of the small ones. Leave a light in a
+small stone and the tall one throws a long shadow. The Bales, big shy grass-eaters,
+like the shade. One that stands in it walks to its far end, and stays there when you take
+the light back. On land a Bale is in the way. In still water its back is a step. The first
+one stands in a gap and shows you this, one pond needs one Bale moved around a corner,
+and the big pond needs two. If you finished the game before the valley was there, your walk
+carries on: go up to the ledge and over the edge.
 
 For the carvings, the map shows how many each place holds and how many you've seen.
 Stand still for a while and moths gather and drift the way to go. They only lead to what
@@ -60,13 +71,13 @@ Licence).
 
 | File | What it does |
 | --- | --- |
-| `src/places.ts` | The three maps as text, with stones, ways, people and carvings |
+| `src/places.ts` | The four maps as text, with stones, ways, people and carvings |
 | `src/rules.ts` | Every rule, with no screen or clock in it |
 | `src/story.ts` | Every word in the game |
 | `src/plan.ts` | What can be done from here, and the shortest way to what comes next |
 | `src/lead.ts` | Where the moths drift and the moss glimmers |
 | `src/main.ts` | Walking, camera, talking, menus |
-| `src/art.ts`, `src/pixels.ts`, `src/map.ts` | The drawing |
+| `src/art.ts`, `src/valley-art.ts`, `src/pixels.ts`, `src/map.ts` | The drawing |
 | `src/save.ts`, `src/sound.ts` | Saving, sound |
 
 ## Build and check
@@ -83,7 +94,8 @@ node tests/luck.mjs                   # how far tapping at random gets you with 
 ```
 
 The `.mjs` tests need Playwright and a Chromium. Add `calm` last to play
-with reduced motion. The solver looks past the ending too. It finds 1,490 states, no
-dead end, and all six carvings within reach from every one of them. It also follows the
-moths from each state, 4,176 with the places they pass, to see that every step can be done. The shortest way
-through is 18 moves with the root and 20 with the wheel.
+with reduced motion. The solver looks past the endings too. It finds 14,322 states, 2,104
+of them in the valley, no dead end, and all eight carvings within reach from every one of
+them. It also follows the moths from each state, 28,725 with the places they pass, to see
+that every step can be done. The shortest way to the ledge is 18 moves with the root and 20
+with the wheel. The valley takes 18 more.

@@ -23,7 +23,8 @@ deliberate step once you know it, and not be solved by walking in or tapping abo
 sake:
 
 - **Lights.** Two in the clearing, one at the mill, one in Underroot. The lantern
-  shows how many are with you.
+  shows how many are with you. You take three into the valley and find no more there: by
+  then it's about where you leave them.
 - **Barefoot.** Tansy talks you out of your shoes. From then on moss grows under
   you on still water, one step for each light you carry. Ponds that were walls in
   the first ten minutes become ways through, and the hollow tree becomes a
@@ -31,14 +32,15 @@ sake:
 
 **Why you want to see the next place.** You always see it before you can reach
 it: a ledge with a dark stone on the first screen, an island in the pond, a light
-out on the weir. Six carvings, two in each place, tell what the last Lantern did. The map says
+out on the weir, and from the top of the valley the sun itself. Eight carvings, two in each place, tell what the last Lantern did. The map says
 which place still holds one, and moths and glimmering moss lead there if you wait, one
 step that can be done at a time.
 
 **Who you meet.** Orrel, a boulder who rests loudly and knows more than they say.
 Mirren, a heron and baker who has been about to open for a hundred years. Tansy,
 an acorn-hatted minder of small doors, whose charges have almost been asleep
-forever.
+forever. The Bales, who follow shade and say nothing. And at the top of the valley the
+other Lantern, who got there long before you and sat down.
 
 **What you decide.** One light has to be given away for good: to Mirren's wheel,
 or to the root that was Underroot's night-light. Either opens a different way up
@@ -46,28 +48,33 @@ to the ledge, and you see it happen. Give it to the root and the small doors sle
 Give it to the wheel and Mirren can bake. The place looks and sounds different
 afterwards. There is no right answer and no wrong one.
 
-**Pace.** This first part takes about 7 to 10 minutes, measured with people who had
-never seen it. The plan said 15 to 20, but fewer words made it shorter. The whole game
-is planned as three parts. A visit can be two minutes: it saves
+**What light does in the valley.** A light left next to a tall stone throws a shadow, and
+the Bales follow it. So you don't only choose where a light stays, but also who goes where
+because of it. A Bale never comes to you, only to shade, and stays where it stopped. None
+of them can end up anywhere that shuts you out. You see all of it on the first screen: one Bale in a gap,
+one stone, one shadow.
+
+**Pace.** The first three places take about 7 to 10 minutes, measured with people who had
+never seen it. The plan said 15 to 20, but fewer words made it shorter. The valley
+has not been timed with new players yet. One place is still to come. A visit can be two minutes: it saves
 as you walk, on the device, and you come back to where you stood.
 
 **What it will never do.** Chase you, count down, end the walk, let you get
 stuck, or put something out of reach for good. The solver in `tools/solve.ts` walks
 every state the game can be in, after the last scene too, and checks that the ending
-and all six carvings can be reached from each one, by following the moths too.
+and all eight carvings can be reached from each one, by following the moths too.
 
 **How the rest grows (planned, not built).** The strongest idea so far is that where you
 leave a light changes the place, so the rest leans on that and on little else:
 
-- **Five places in all.** The clearing, the mill and Underroot are the first
-  three. The valley and the place where the sun was stopped are the last two.
+- **Five places in all.** The clearing, the mill, Underroot and the valley are built. The
+  place where the sun was stopped is the last one.
 - **Every new place gives the light a new use, not a new mechanic.** So far a light left in
-  a stone grows moss, moves water, draws moths and wakes what sleeps. In the valley it could
-  cast a shadow that others follow or hide in. Where the sun stopped, it could be the time of
+  a stone grows moss, moves water, draws moths, wakes what sleeps
+  and casts a shadow that others follow. Where the sun stopped, it could be the time of
   day: lit, a spot stands still, and dark, it goes on.
 - **The test for a new idea:** can you show it with the same stone, the same lantern and no
   new button? If not, it belongs in another game.
 
-**Later parts, in one line each.** The valley, with the other Lantern who is ahead
-of you and nearly full. Then the place where the sun was stopped, and the choice
-of whether to let it go down.
+**What is left, in one line.** The place where the sun is tied, which you see from the top
+of the valley, and the choice of whether to let it go down.
