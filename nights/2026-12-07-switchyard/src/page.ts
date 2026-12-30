@@ -12,35 +12,35 @@ import type { Machine, SpecKey, Stats, WagonKey } from './types.ts';
 export function preview(state: GameState): { n: number; name: string; groups: { key: WagonKey; count: number; golden: boolean }[] } {
   const n = nextWave(state);
   const deal = dealFor(state, n);
-  const { seed, grade } = deal;
+  const { seed, grade, turn } = deal;
   const groups = waveCounts(deal).map((g) => ({ ...g, golden: false })).sort((a, b) => WAGONS[a.key].speed - WAGONS[b.key].speed);
   if (deal.golden) groups.push({ key: 'skate', count: 1, golden: true });
-  const side = sideFor(seed, grade);
-  return { n, name: `${themeFor(seed, grade).name}${side ? ` + ${side.name.toLowerCase()}` : ''}`, groups };
+  const side = sideFor(seed, grade, turn);
+  return { n, name: `${themeFor(seed, grade, turn).name}${side ? ` + ${side.name.toLowerCase()}` : ''}`, groups };
 }
 
 /** The numbers worth telling apart, in words, in the order they are told. */
 const TOLD: [string, (s: Stats) => string | null][] = [
-  ['damage', (s) => (s.dmg ? String(s.dmg) : null)],
-  ['wagons a throw', (s) => (s.targets ? String(s.targets) : null)],
-  ['share of strength', (s) => (s.bite ? `${Math.round(s.bite * 100)}%` : null)],
-  ['speed left', (s) => (s.slow ? `${Math.round(s.slow * 100)}%` : null)],
+  ['damage', (s) => (s.dmg ? String(Math.round(s.dmg)) : null)],
+  ['wagons at once', (s) => (s.targets ? String(s.targets) : null)],
+  ['share of its strength', (s) => (s.bite ? `${Math.round(s.bite * 100)}%` : null)],
+  ['slows to', (s) => (s.slow ? `${Math.round(s.slow * 100)}%` : null)],
   ['holds', (s) => (s.hold ? `${s.hold} s` : null)],
   ['caps waiting', (s) => (s.lay ? String(s.lay) : null)],
-  ['plate cracked', (s) => (s.crack ? String(s.crack) : null)],
-  ['strikes a minute', (s) => (s.rate ? String(Math.round(s.rate * 60)) : null)],
+  ['armour broken', (s) => (s.crack ? String(s.crack) : null)],
+  ['hits a minute', (s) => (s.rate ? String(Math.round(s.rate * 60)) : null)],
   ['reach', (s) => s.range.toFixed(1)],
 ];
 
 /** Where a machine stands to the lamp, on a turn that has one. */
 export const lampSay = (state: GameState, m: Machine): string =>
-  state.rules.lamp === 0 ? '' : lampBearer(state) === m ? 'Carries the lamp' : lit(state, m.cell) ? '' : m.key === 'brake' && m.spec !== 'clasp' ? 'In the dark, but squeezes as hard' : 'In the dark: a fifth slower';
+  state.rules.lamp === 0 ? '' : lampBearer(state) === m ? 'Carries the lamp' : lit(state, m.cell) ? '' : m.key === 'brake' && m.spec !== 'clasp' ? 'In the dark, but works as well' : 'In the dark: 20% slower';
 
 /** What a machine's next mark changes, the most telling first. */
 export function gains(from: Stats, to: Stats): string {
   const said = TOLD.flatMap(([name, read]) => {
     const [a, b] = [read(from), read(to)];
-    return b !== null && a !== null && a !== b ? [`${name} ${a} \u2192 ${b}`] : [];
+    return b !== null && a !== null && a !== b ? [`${name} ${a} \u2192 ${b}`.replace(/ /g, '\u00a0')] : [];
   });
   const line = said.slice(0, 3).join(', ');
   return line && line[0].toUpperCase() + line.slice(1);
@@ -63,7 +63,7 @@ export function outlook(m: Machine, spec: SpecKey | null, rules: Rules = PLAIN):
 export function broke(state: GameState): string[] {
   const { through } = state.tally;
   const kinds = (Object.keys(through) as WagonKey[])
-    .map((key) => ({ ...WAGONS[key], n: through[key] ?? 0, cost: (through[key] ?? 0) * biteOf(key) }))
+    .map((key) => ({ ...WAGONS[key], n: through[key] ?? 0, cost: (through[key] ?? 0) * biteOf(key, state.rules.padding) }))
     .sort((a, b) => b.cost - a.cost);
   if (kinds.length === 0) return [];
   const said = kinds.slice(0, 3).map((k, i) => `${k.n} ${k.name.toLowerCase()}${k.n === 1 ? '' : 's'} (${i === 0 ? `${k.cost} of the sheds` : k.cost})`);

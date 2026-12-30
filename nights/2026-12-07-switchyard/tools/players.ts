@@ -5,6 +5,7 @@
 
 import { MACHINES } from '../src/config.ts';
 import { fieldOf } from '../src/field.ts';
+import { linksAt, touch } from '../src/pairs.ts';
 import { makeRng } from '../src/rng.ts';
 import { build, canEvolve, canSend, costOf, evolve, evolveCost, lit, newGame, noRoom, sendWave, setAim, statsOf, upgrade, upgradeCostFor, wordsOf } from '../src/state.ts';
 import type { GameState } from '../src/state.ts';
@@ -28,13 +29,16 @@ export interface Habit {
   /** What a machine already standing next to a square is worth: below 0 it keeps them apart. */
   close?: number;
   aims?: Partial<Record<MachineKey | SpecKey, Aim>>;
-  /** Send the next wave: the moment it may, when only stragglers are left, once the
-   *  rails are clear, or only when there is no bonus left. */
   /** Builds exactly this, in this order, and nothing else. */
   plan?: { cell: Cell; key: MachineKey }[];
-  /** Spends only between waves, and takes any decent square rather than the best. */
+  /** Takes any decent square rather than the best. */
   casual?: boolean;
-  call: 'at once' | 'when thin' | 'when clear' | 'late';
+  /** Seconds from one thing done to the next: time runs while a hand moves and a head thinks. */
+  pace: number;
+  /** Send the next wave: the moment it may, when only stragglers are left, once the rails
+   *  are clear, or never, and let every wave come by itself. All but the first have
+   *  spent what they can before they send. */
+  call: 'at once' | 'when thin' | 'when clear' | 'never';
 }
 
 /** What a square loses, to a player's eye, for lying out of the lamp's light. */
@@ -52,12 +56,28 @@ function pickPlot(state: GameState, h: Habit, key: MachineKey): Cell | undefined
     const next = h.close ? state.machines.filter((m) => Math.max(Math.abs(m.cell.col - cell.col), Math.abs(m.cell.row - cell.row)) === 1).length : 0;
     // On a night turn it reads the rule: it builds in the light, all else being near enough equal.
     const dark = state.rules.lamp > 0 && !lit(state, cell) ? IN_THE_DARK : 0;
-    const score = (h.cover * rail.length) / 60 - Math.abs(mid - h.where) + (h.close ?? 0) * Math.min(5, next) - dark;
+    const score = (h.cover * rail.length) / 60 - Math.abs(mid - h.where) + (h.close ?? 0) * Math.min(5, next) - dark + company(state, cell, key);
     found.push({ cell, score });
   }
   found.sort((a, b) => b.score - a.score);
   const among = h.casual ? Math.min(found.length, 9) : 1;
   return found[Math.floor(makeRng(`${state.seed}|${state.machines.length}`)() * among)]?.cell;
+}
+
+/** What a machine would gain there from the ones it stands by, to a player who has read the levers. */
+function company(state: GameState, cell: Cell, key: MachineKey): number {
+  const { rules } = state;
+  let worth = 0;
+  if (rules.coupled > 0) {
+    const near = state.machines.filter((m) => touch(m.cell, cell));
+    if (near.some((m) => m.key !== key)) worth += 0.08;
+    worth += 0.16 * linksAt(state, cell, key).filter((l) => l.strong).length;
+  }
+  if (rules.across > 0 && state.machines.some((m) => {
+    const [dx, dy] = [Math.abs(m.cell.col - cell.col), Math.abs(m.cell.row - cell.row)];
+    return dx + dy === 2 && dx !== 1 && fieldOf(state.yard).isPath((m.cell.col + cell.col) / 2, (m.cell.row + cell.row) / 2);
+  })) worth += 0.12;
+  return worth;
 }
 
 const nextPrice = (state: GameState, m: Machine, into: SpecKey): number | null => (canEvolve(m) ? evolveCost(into, state.rules) : upgradeCostFor(m, state.rules));
@@ -75,36 +95,36 @@ function aimAll(state: GameState, h: Habit): void {
   }
 }
 
-/** Spend: build up to the crew, then improve the best placed machine it can. */
-export function spend(state: GameState, h: Habit): void {
+/** Do one thing: build up to the crew, then improve the best placed machine it can.
+ *  False if there is nothing it wants that it can pay for. */
+export function act(state: GameState, h: Habit): boolean {
   const { rules } = state;
   // A shift that makes few machines strong, or many cheap, is played that way.
   const crew = rules.small > 0 ? Math.min(h.crew, rules.smallMax) : h.crew + (rules.crowding === 0 ? 1 : 0);
-  for (let guard = 0; guard < 60; guard += 1) {
-    const n = state.machines.length;
-    // The crew grows slowly as the waves do.
-    const waves = state.wave + (state.leg?.grade ?? 0);
-    const most = rules.small > 0 ? rules.smallMax : crew + Math.floor(waves / 3);
-    if (!noRoom(state) && n < Math.min(most, h.plan?.length ?? Infinity)) {
-      const key = h.plan ? h.plan[n].key : h.order[n % h.order.length];
-      const cell = h.plan ? h.plan[n].cell : pickPlot(state, h, key);
-      if (cell) {
-        if (state.brass < costOf(state, key) || !build(state, cell, key)) return;
-        aimAll(state, h);
-        continue;
-      }
+  const n = state.machines.length;
+  // The crew grows slowly as the waves do.
+  const waves = state.wave + (state.leg?.grade ?? 0);
+  const most = rules.small > 0 ? rules.smallMax : crew + Math.floor(waves / 3);
+  if (!noRoom(state) && n < Math.min(most, h.plan?.length ?? Infinity)) {
+    const key = h.plan ? h.plan[n].key : h.order[n % h.order.length];
+    const cell = h.plan ? h.plan[n].cell : pickPlot(state, h, key);
+    if (cell) {
+      if (state.brass < costOf(state, key) || !build(state, cell, key)) return false;
+      aimAll(state, h);
+      return true;
     }
-    const field = fieldOf(state.yard);
-    const open = state.machines
-      .map((m) => ({ m, into: intoFor(state, h, m), price: nextPrice(state, m, intoFor(state, h, m)) }))
-      .filter((o) => o.price !== null)
-      .sort((a, b) => a.m.level - b.m.level || field.covered(b.m.cell, statsOf(b.m, rules).range).length - field.covered(a.m.cell, statsOf(a.m, rules).range).length);
-    const [pick] = open;
-    if (!pick || state.brass < (pick.price as number)) return;
-    if (canEvolve(pick.m)) evolve(state, pick.m.id, pick.into);
-    else upgrade(state, pick.m.id);
-    aimAll(state, h);
   }
+  const field = fieldOf(state.yard);
+  const open = state.machines
+    .map((m) => ({ m, into: intoFor(state, h, m), price: nextPrice(state, m, intoFor(state, h, m)) }))
+    .filter((o) => o.price !== null)
+    .sort((a, b) => a.m.level - b.m.level || field.covered(b.m.cell, statsOf(b.m, rules).range).length - field.covered(a.m.cell, statsOf(a.m, rules).range).length);
+  const [pick] = open;
+  if (!pick || state.brass < (pick.price as number)) return false;
+  if (canEvolve(pick.m)) evolve(state, pick.m.id, pick.into);
+  else upgrade(state, pick.m.id);
+  aimAll(state, h);
+  return true;
 }
 
 const wantsToCall = (state: GameState, h: Habit): boolean => {
@@ -115,19 +135,20 @@ const wantsToCall = (state: GameState, h: Habit): boolean => {
     const left = state.wagons.reduce((a, w) => a + w.hp, 0);
     return left < 0.25 * state.wagons.reduce((a, w) => a + w.maxHp, 0) || state.wagons.length <= 2;
   }
-  if (state.phase !== 'rest') return false;
-  return h.call === 'when clear' || state.sinceOut === null || state.sinceOut >= 30;
+  return h.call !== 'never' && state.phase === 'rest';
 };
 
 /** Play a yard that is already open until it is over, or to `limit` waves. */
 export function playOut(state: GameState, h: Habit, limit = Infinity, watch: (clock: number) => void = () => {}): number {
-  spend(state, h);
   let clock = 0;
+  /** When its hands are free again, and whether there is nothing left to spend on. */
+  let free = 0;
   for (let i = 0; i < 30 * 60 * 90 && state.phase !== 'over' && state.tally.cleared < limit; i += 1) {
-    if (h.casual ? state.phase === 'rest' : i % 15 === 0) spend(state, h);
-    if (wantsToCall(state, h)) {
-      if (h.casual) spend(state, h);
-      sendWave(state);
+    if (clock >= free) {
+      if (h.call === 'at once' && canSend(state)) sendWave(state);
+      const did = act(state, h);
+      free = clock + (did ? h.pace : 0.5);
+      if (!did && wantsToCall(state, h)) sendWave(state);
     }
     step(state, DT);
     clock += DT;

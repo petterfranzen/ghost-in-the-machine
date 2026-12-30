@@ -3,7 +3,9 @@
 export type MachineKey = 'shoe' | 'crane' | 'brake' | 'caps';
 /** What a machine can become at its third mark. */
 export type SpecKey = 'twin' | 'derail' | 'ball' | 'grab' | 'sand' | 'clasp' | 'charge' | 'row';
-export type WagonKey = 'skate' | 'box' | 'plate' | 'well' | 'oil' | 'shop' | 'loco';
+export type WagonKey = 'skate' | 'box' | 'plate' | 'well' | 'oil' | 'shop' | 'loco' | RareKey;
+/** The kinds that only come late, and seldom. */
+export type RareKey = 'mail' | 'straw' | 'powder' | 'plough' | 'ghost';
 /** Which wagon in reach a machine goes for. */
 export type Aim = 'first' | 'last' | 'heavy' | 'weak' | 'fast' | 'crowd' | 'helper';
 export type YardKey = 'hairpin' | 'flyover' | 'tunnel' | 'points' | 'corners' | 'roads';
@@ -65,6 +67,8 @@ export interface Stats {
   hold?: number;
   /** Caps that can lie waiting on the rail. */
   lay?: number;
+  /** The lever that all of this bang is the doing of. */
+  from?: string;
 }
 
 /** Name and words for a machine or one of the things it can become. */
@@ -124,6 +128,8 @@ export interface Wagon extends Place {
   golden: boolean;
   /** Oil on its wheels: brakes slip. */
   oiled: boolean;
+  /** Close behind a snow plough: it takes half of every hit. */
+  sheltered: boolean;
   heldUntil: number;
   /** Clasps that have held it; none holds the same wagon twice. */
   heldBy: number[];
@@ -148,6 +154,8 @@ export interface Wagon extends Place {
   /** Brakes have had hold of it, and how often a shoe has stopped it dead. */
   squeezed: boolean;
   stops: number;
+  /** When a bang last touched it, by the yard's clock. */
+  bangedAt: number;
 }
 
 export interface Lift {
@@ -191,6 +199,8 @@ export interface Shot {
   /** Set on a shoe that has already skipped, and on every fourth one. */
   skipped?: boolean;
   fourth?: boolean;
+  /** The cap a shoe carries, and goes off with. */
+  cap?: Stats;
 }
 
 /** A bang that will go off again. */
@@ -211,7 +221,7 @@ export interface Cap extends Place {
 
 /** Something that just happened at a place, for the drawing to show. */
 export interface Mark {
-  kind: 'spark' | 'thud' | 'bang' | 'derail' | 'wreck' | 'leak' | 'build' | 'set' | 'stop' | 'halt';
+  kind: 'spark' | 'thud' | 'bang' | 'derail' | 'wreck' | 'leak' | 'build' | 'set' | 'stop' | 'halt' | 'boost';
   x: number;
   y: number;
   /** Radius of a bang, in yard pixels. */
@@ -238,6 +248,8 @@ export interface Train {
   time: number;
   /** Brass still to come for sending it early, if nothing gets through before it is cleared. */
   stake: number;
+  /** Did the player send it? If not, it came by itself. */
+  sent: boolean;
 }
 
 /** A floating number or puff, drawn then faded out. */
@@ -247,4 +259,6 @@ export interface Pop {
   text: string;
   colour: string;
   life: number;
+  /** A lever's name: it stands still, over the machine it helps. */
+  name?: boolean;
 }

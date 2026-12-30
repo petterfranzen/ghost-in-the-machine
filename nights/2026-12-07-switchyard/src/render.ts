@@ -6,14 +6,17 @@
 import { LAMP_REACH, SHED_CONDITION, cellCentre } from './config.ts';
 import { H, TILE, W, fieldOf } from './field.ts';
 import { shown } from './input.ts';
-import { drawHeat, drawMark, drawStop, spread } from './fx.ts';
+import { drawHeat, drawHurry, drawMark, drawStop, spread } from './fx.ts';
 import { C, lampFor, paintGround, paintHill, paintPlot, paintShedLamp, paintSheds, paintSignal, paintTrack } from './paint.ts';
 import {
   drawBadge, drawBeams, drawCap, drawCrane, drawHealth, drawLamp, drawLoad, drawMachineBase, drawMachineTop, drawPop, drawSand, drawShot, drawWagon, halfLength, JIB, PIVOT,
 } from './sprites.ts';
 import { Patches, onStamp } from './stamps.ts';
+import { POP_FONT, drawLink, drawStripe } from './sprites.ts';
+import { linksAt, reachOf, standing } from './pairs.ts';
+import { VETERAN } from './rules.ts';
 import { costOf, dealFor, dealSeed, lampBearer, machineAt, machineById, nextWave, statsOf } from './state.ts';
-import { FALL_SECONDS, LIFT_SECONDS, inReach, pace, pickTargets } from './update.ts';
+import { FALL_SECONDS, LIFT_SECONDS, caught, hurries, inReach, pace, pickTargets } from './update.ts';
 import { BLEED, place, railPoint } from './view.ts';
 import { planWave } from './waves.ts';
 import type { Field } from './field.ts';
@@ -30,6 +33,9 @@ export interface Frame {
   /** What the picked machine would become: its reach is shown beside the present one. */
   nextRange?: number | null;
 }
+
+/** What hurries a machine only for a while, and so is shown while it does. */
+const FLEETING = new Set(['rush', 'head', 'hold']);
 
 /** How fast a machine swings round, in radians a second. */
 const TURN_RATE = 8;
@@ -250,17 +256,19 @@ function readyStill(state: GameState, frame: Frame, w: number, h: number): boole
   }
   if (state.rules.lamp > 0) paintNight(c, state, frame);
   for (const m of state.machines) {
-    if (m.spec === 'sand') for (const s of stretches(state, m.cell, statsOf(m, state.rules).range, wide)) beneath(c, coverAt(field, s.at[0]), wide, () => drawSand(c, s.line));
+    if (m.spec === 'sand') for (const s of stretches(state, m.cell, reachOf(state, m), wide)) beneath(c, coverAt(field, s.at[0]), wide, () => drawSand(c, s.line));
   }
   for (const m of state.machines) {
-    if (m.key === 'brake' && m.spec !== 'sand') for (const s of stretches(state, m.cell, statsOf(m, state.rules).range, wide)) {
+    if (m.key === 'brake' && m.spec !== 'sand') for (const s of stretches(state, m.cell, reachOf(state, m), wide)) {
       beneath(c, coverAt(field, s.at[0]), wide, () => drawBeams(c, s.line, 15.5, m.spec === 'clasp', otherRails(field, s.at[0].route, wide)));
     }
   }
   for (const m of state.machines) {
     drawMachineBase(c, m, centre(m.cell, wide));
     if (m.aim) drawBadge(c, m.aim, centre(m.cell, wide));
+    if (state.rules.veteran > 0 && m.wrecks >= VETERAN) drawStripe(c, centre(m.cell, wide));
   }
+  for (const l of standing(state)) drawLink(c, centre(l.a, wide), centre(l.b, wide), l.strong);
   paintShedLamp(c, place(field.sheds, wide), wide, lamp, doors(field, wide));
   patches = new Patches(w, h);
   stillKey = built;
@@ -417,7 +425,7 @@ function paintGhost(c: CanvasRenderingContext2D, state: GameState, frame: Frame,
   if (!key || !cell || !fieldOf(state.yard).canPlant(cell.col, cell.row) || machineAt(state, cell)) return;
   const ghost = { key, spec: null as SpecKey | null, level: 1 };
   paintReach(c, state, cell, statsOf(ghost, state.rules).range, frame.wide, at);
-  // The first machine on a night turn brings the light, so show how far it falls.
+  // The first machine on a night shift brings the light, so show how far it falls.
   if (state.rules.lamp > 0 && state.machines.length === 0) {
     const box = lightBox(cell, frame.wide);
     at({ x: box.x + box.w / 2, y: box.y + box.h / 2 }, box.w / 2 + 2, box.h / 2 + 2);
@@ -425,6 +433,12 @@ function paintGhost(c: CanvasRenderingContext2D, state: GameState, frame: Frame,
     c.beginPath();
     c.roundRect(box.x, box.y, box.w, box.h, 14);
     c.fill();
+  }
+  // What it would be coupled to, before it is paid for.
+  for (const l of linksAt(state, cell, key)) {
+    const [a, b] = [centre(l.a, frame.wide), centre(l.b, frame.wide)];
+    at({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, 22);
+    drawLink(c, a, b, l.strong);
   }
   const p = at(centre(cell, frame.wide), 56);
   c.globalAlpha = 0.6;
@@ -464,7 +478,7 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
     if (m.key !== 'brake' || m.spec === 'sand') continue;
     const inside = inReach(state, m).filter((w) => !w.oiled);
     if (inside.length === 0) continue;
-    for (const s of stretches(state, m.cell, statsOf(m, state.rules).range, wide)) {
+    for (const s of stretches(state, m.cell, reachOf(state, m), wide)) {
       const [a, b] = [s.at[0], s.at[s.at.length - 1]];
       if (!inside.some((w) => w.route === a.route && w.dist >= a.dist - 0.2 && w.dist <= b.dist + 0.2)) continue;
       along(s.line.filter((_, i) => i % 2 === 0 || i === s.line.length - 1), 19);
@@ -503,7 +517,10 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
       const hit = tipped.find((m) => Math.hypot(m.x - q.x, m.y - q.y) < 22);
       if (hit) ang += 0.3 * Math.sin((hit.age / 0.35) * Math.PI);
     }
+    // A ghost wagon is faint until a brake has it: then it can be hit, and looks it.
+    if (w.key === 'ghost' && !caught(state, w)) ctx.globalAlpha = 0.5;
     drawWagon(ctx, w.key, p, ang, w.golden, scale);
+    ctx.globalAlpha = 1;
     if (w.heat > 0.01 * w.maxHp) drawHeat(ctx, at(p, half + 12), half, ang, reduced ? 0 : state.elapsed + w.id);
     hide(ctx, over, wide, p, Math.abs(nose.x) + 30, Math.abs(nose.y) + 30);
   }
@@ -559,6 +576,11 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
     drawCrane(ctx, m.spec, p, pose.aim, pose.reach, pose.h, scale);
   }
 
+  // A lever that hurries a machine for a while shows for as long as it does.
+  if (state.phase === 'wave') for (const m of state.machines) {
+    if (m.key !== 'brake' && hurries(state, m).some(([rule]) => FLEETING.has(rule))) drawHurry(ctx, at(centre(m.cell, wide), 34), reduced ? 0 : state.elapsed + m.id);
+  }
+
   // Over the jibs, so that a crane never hides the lamp it carries.
   const bearer = state.rules.lamp > 0 ? lampBearer(state) : undefined;
   if (bearer) {
@@ -567,7 +589,7 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
     drawLamp(ctx, p);
   }
 
-  if (state.showRanges) for (const m of state.machines) paintReach(ctx, state, m.cell, statsOf(m, state.rules).range, wide, at);
+  if (state.showRanges) for (const m of state.machines) paintReach(ctx, state, m.cell, reachOf(state, m), wide, at);
   const picked = state.inspecting === null ? undefined : machineById(state, state.inspecting);
   if (picked) {
     const p = at(centre(picked.cell, wide), 30);
@@ -576,7 +598,7 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
     ctx.beginPath();
     ctx.roundRect(p.x - 26, p.y - 26, 52, 52, 9);
     ctx.stroke();
-    paintReach(ctx, state, picked.cell, statsOf(picked, state.rules).range, wide, at);
+    paintReach(ctx, state, picked.cell, reachOf(state, picked), wide, at);
     if (frame.nextRange) paintReach(ctx, state, picked.cell, frame.nextRange, wide, at, true);
   }
   paintGhost(ctx, state, frame, at);
@@ -596,6 +618,13 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
   }
   if (state.elapsed < state.haltUntil) for (const [, p] of spot) drawStop(ctx, at({ x: p.x, y: p.y - 24 }, 16), 1);
   for (const p of state.pops) {
+    if (p.name) {
+      ctx.font = POP_FONT;
+      const half = ctx.measureText(p.text).width / 2 + 6;
+      const q = place(p, wide);
+      drawPop(ctx, { ...p, ...at({ x: Math.max(half - BLEED, Math.min((wide ? H : W) + BLEED - half, q.x)), y: Math.max(16, q.y - 30) }, half, 18) });
+      continue;
+    }
     // The rules let a pop drift in their own frame; on the turned board that is
     // sideways, so take it back to where it began and let it rise up the screen.
     const risen = 22 * (1.1 - p.life);

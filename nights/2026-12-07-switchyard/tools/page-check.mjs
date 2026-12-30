@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 
+import { UPGRADES } from '../src/upgrades.ts';
 import { YARD_ORDER } from '../src/yards.ts';
 
 async function loadPlaywright() {
@@ -22,7 +23,7 @@ const pass = (ok, what) => { failed += Number(!ok); console.log((ok ? 'ok   ' : 
 
 /** A shift with a ticket to take before its second yard. */
 const CHOOSING = {
-  v: 1, seed: 'x', levers: [], order: YARD_ORDER, leg: 1, stage: 'choose', picks: [],
+  v: 1, seed: 'x', levers: [], order: YARD_ORDER, leg: 1, stage: 'choose', more: 0, picks: [],
   learned: { shoe: 0, crane: 0, brake: 0, caps: 0 }, habits: [], used: ['shoe'], offer: ['skip', 'racks', 'longbeams'], rerolls: 1, waves: 5, clean: 0,
 };
 
@@ -51,18 +52,22 @@ async function check(width, height) {
   await tab.click('#between-take');
   const send = await tab.locator('#send').boundingBox();
   const x = (Math.max(take.x, send.x) + Math.min(take.x + take.width, send.x + send.width)) / 2;
-  const y = (Math.max(take.y, send.y) + Math.min(take.y + take.height, send.y + send.height)) / 2;
+  // On a wide window they no longer lie over each other; then it is a double tap on Take itself.
+  const top = Math.max(take.y, send.y);
+  const low = Math.min(take.y + take.height, send.y + send.height);
+  const over = top < low;
+  const y = over ? (top + low) / 2 : take.y + take.height / 2;
   await store('switchyard.shift', CHOOSING);
   await tab.reload();
   await tab.click('#depot-go');
   await tab.click('.ticket >> nth=0');
   await tab.mouse.dblclick(x, y, { delay: 20 });
   await tab.waitForTimeout(100);
-  pass(await tab.isHidden('#between') && (await text('#send-sub')) === 'When ready', `${at}a double tap on Take leaves the first wave unsent`);
+  pass(await tab.isHidden('#between') && /^Send now/.test(await text('#send-sub')), `${at}a double tap on Take leaves the first wave unsent`);
   await tab.clock.runFor(700);
-  await tab.mouse.click(x, y);
+  await tab.mouse.click(x, over ? y : send.y + send.height / 2);
   await tab.waitForTimeout(50);
-  pass((await text('#send-sub')) !== 'When ready', `${at}and a tap after that sends it`);
+  pass(/left$/.test(await text('#send-sub')), `${at}and a tap after that sends it`);
 
   // The tab goes away while the Depot lies over a rolling wave.
   const away = (hidden) => tab.evaluate((h) => {
@@ -90,7 +95,7 @@ async function check(width, height) {
   pass(await lose(), `${at}the yard is lost, and its page not up yet`);
   await tab.click('#ledger-btn');
   await tab.clock.runFor(2000);
-  pass(await tab.isVisible('#ledger') && await tab.isHidden('#end'), `${at}an open Ledger is not covered by the end of the shift`);
+  pass(await tab.isVisible('#ledger') && await tab.isHidden('#end'), `${at}an open Guide is not covered by the end of the shift`);
   if (await tab.isHidden('#end')) await tab.click('#ledger-close');
   pass(await tab.isVisible('#end') && await tab.isHidden('#ledger'), `${at}closing it turns to the end of the shift`);
   await tab.click('#end-again');
@@ -99,7 +104,7 @@ async function check(width, height) {
   await tab.click('#yards-btn');
   await tab.click('#depot-go');
   await tab.clock.runFor(2000);
-  pass(await tab.isHidden('#end') && (await text('#hud-best')) === '1/6', `${at}a new shift is not covered by the end of the old one`);
+  pass(await tab.isHidden('#end') && (await text('#hud-best')) === '1/4', `${at}a new shift is not covered by the end of the old one`);
 
   // Tab and Shift+Tab stay on what lies on top.
   const inside = async (sel, key, times) => {
@@ -110,7 +115,7 @@ async function check(width, height) {
     return true;
   };
   await tab.click('#ledger-btn');
-  pass(await inside('#ledger', 'Shift+Tab', 6) && await inside('#ledger', 'Tab', 6), `${at}Tab stays in the Ledger`);
+  pass(await inside('#ledger', 'Shift+Tab', 6) && await inside('#ledger', 'Tab', 6), `${at}Tab stays in the Guide`);
   await tab.keyboard.press('Escape');
   pass(await tab.evaluate(() => document.activeElement?.id === 'ledger-btn'), `${at}and goes back to its button`);
 
@@ -118,26 +123,70 @@ async function check(width, height) {
   await tab.click('#yards-btn');
   await tab.click('#depot-frame');
   await tab.waitForTimeout(100);
-  await tab.focus('#frame-throw').catch(() => {});
-  await tab.evaluate(() => { document.querySelector('#frame').scrollTop = 0; });
-  let hid = '';
-  let met = 0;
-  for (const key of ['Shift+Tab', 'Tab']) {
-    for (let i = 0; i < 26; i += 1) {
+  // One lever of the frame is a stop for Tab, and the arrows go from there. A phone shows one line at a time.
+  const lines = await tab.locator('#frame-chips button').evaluateAll((all) => all.map((b) => b.dataset.line));
+  const met = new Set();
+  const hid = [];
+  for (const line of lines) {
+    if (await tab.isVisible('#frame-chips')) await tab.click(`#frame-chips [data-line=${line}]`);
+    await tab.locator(`[data-line=${line}] .lever`).first().click();
+    const steps = [0, 1, 2, 3].flatMap(() => ['ArrowRight', 'ArrowLeft', 'ArrowDown']);
+    for (const key of steps) {
       await tab.keyboard.press(key);
       const [name, under] = await tab.evaluate(() => {
         const a = document.activeElement;
-        return a?.matches('.lever') ? [a.dataset.key, a.getBoundingClientRect().bottom > document.querySelector('.frame__foot').getBoundingClientRect().top + 1] : ['', false];
+        if (!a?.matches('#frame .lever')) return ['', false];
+        const [box, side] = [a.getBoundingClientRect(), document.querySelector('.frame__side').getBoundingClientRect()];
+        return [a.dataset.key, side.left < box.right && box.bottom > side.top + 1];
       });
-      met += Number(name !== '');
-      if (under) hid += ` ${name}`;
+      if (name) met.add(name);
+      else hid.push('nothing');
+      if (under) hid.push(name);
     }
   }
-  pass(met >= 20 && hid === '', `${at}every lever reached with Tab is in sight${hid && `, but not${hid}`}`);
+  const all = await tab.locator('#frame .lever').count();
+  pass(met.size === all && hid.length === 0, `${at}every lever can be reached with the arrows and is in sight: ${met.size} of ${all}${hid.length ? `, but not ${hid.join()}` : ''}`);
   pass(errors.length === 0, `${at}no errors${errors.length ? `: ${errors[0]}` : ''}`);
   await context.close();
 }
 
+/** Every ticket there is, three at a time, below a long report: all the words in sight without a scroll. */
+async function tickets(width, height) {
+  const context = await browser.newContext({ viewport: { width, height } });
+  const tab = await context.newPage();
+  await tab.goto(page);
+  const keys = Object.keys(UPGRADES);
+  const hid = [];
+  for (let i = 0; i < keys.length; i += 3) {
+    const offer = [0, 1, 2].map((n) => keys[(i + n) % keys.length]);
+    await tab.evaluate((shift) => {
+      localStorage.setItem('switchyard.career', JSON.stringify({ v: 1, notches: true, shifts: 2, wins: 0, furthest: 14, yards: 7, tallies: 9, firsts: [], levers: ['whistle', 'coupled', 'steam', 'sanded'] }));
+      localStorage.setItem('switchyard.shift', JSON.stringify(shift));
+    }, { ...CHOOSING, order: YARD_ORDER.slice(0, 4), leg: 3, offer });
+    await tab.reload();
+    await tab.click('#depot-go');
+    hid.push(...await tab.evaluate(() => {
+      // As a yard that paid ends: many tallies, and the longest a lever has to say.
+      const head = document.querySelector('#between-paid .paid__head');
+      head.querySelector('.paid__got').innerHTML = `<b class="paid__sum">+1 tally</b><span class="paid__have"><span class="discs">${'<i class="is-on"></i>'.repeat(12)}</span>12 to spend</span>`;
+      head.insertAdjacentHTML('beforeend', '<p class="paid__why">1 for defending the yard.</p><button class="paid__did paid__tell"><span class="paid__gift is-idle"><b>Coupled up</b> did nothing: no two different machines that hit stood side by side <span class="paid__more">2 more</span></span></button>');
+      const foot = document.querySelector('#between .page__foot').getBoundingClientRect().top;
+      const buy = [...document.querySelectorAll('#between .lever')];
+      const low = buy.length === 3 && buy.every((e) => e.getBoundingClientRect().height >= 44 && e.getBoundingClientRect().bottom <= foot && e.querySelector('.lever__name').scrollWidth <= e.querySelector('.lever__name').clientWidth) ? [] : ['the levers to buy'];
+      return [...low, ...[...document.querySelectorAll('#between .ticket')].filter((t) => {
+        const card = t.getBoundingClientRect();
+        return [...t.querySelectorAll('.ticket__name, .ticket__text, .ticket__but')].some((e) => {
+          const r = e.getBoundingClientRect();
+          return r.height === 0 || r.top < card.top || r.bottom > Math.min(foot, card.bottom) + 0.5 || parseFloat(getComputedStyle(e).fontSize) < 16;
+        });
+      }).map((t) => t.dataset.key)];
+    }));
+  }
+  pass(hid.length === 0, `${width}x${height}: the words of all ${keys.length} tickets are in sight, and three levers to buy${hid.length ? `, but not ${hid.join()}` : ''}`);
+  await context.close();
+}
+
 await Promise.all([[390, 844], [1280, 800]].map(([w, h]) => check(w, h)));
+await Promise.all([[390, 844], [360, 640], [844, 390], [1280, 800]].map(([w, h]) => tickets(w, h)));
 await browser.close();
 process.exit(failed ? 1 : 0);

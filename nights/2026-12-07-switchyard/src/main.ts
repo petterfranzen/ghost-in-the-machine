@@ -2,27 +2,31 @@
 // ledger, the walkthrough and the end of a run. The world itself lives in state.ts
 // and update.ts; nothing here decides rules.
 
-import { AIMS, EVOLUTIONS, MACHINE_ORDER, MACHINES, MAX_LEVEL, WAGONS } from './config.ts';
-import { cellAt, choose, letGo, setRanges, shown, nextCell, tapCell } from './input.ts';
+import { AIMS, EVOLUTIONS, HEAVY_SAY, MACHINE_ORDER, MACHINES, MAX_LEVEL, RARE, RARE_FROM, WAGONS } from './config.ts';
+import { cellAt, choose, letGo, reread, setRanges, shown, nextCell, tapCell } from './input.ts';
+import { reachOf } from './pairs.ts';
 import type { View } from './input.ts';
 import { render } from './render.ts';
 import type { Frame } from './render.ts';
+import { ENDLESS_KEY, readOpen, writeOpen } from './endless.ts';
 import { broke, lampSay, nextStats, outlook, preview, record } from './page.ts';
 import { EDGE, aimPicture, logical, machinePicture, wagonPicture, yardMap } from './pictures.ts';
 import { GRADES, TOP_GRADE, shortOf } from './grades.ts';
-import { CAREER_KEY, SHIFT_KEY, openedBy, readCareer, readShift, writeCareer, writeShift } from './save.ts';
-import { crewList, el, gradeList, kitList, leverList, leversSay, node, paintChoices, paintDepot, paintEnd, paintFrame } from './screens.ts';
-import { earned } from './levers.ts';
-import { LEGS, closeLeg, engineWord, newShift, openLeg, promote, reroll, shedsAt, take } from './shift.ts';
+import { CAREER_KEY, SHIFT_KEY, keepOnly, openedBy, payOwed, payWin, payYard, noLess, purse, readCareer, readShift, throwNow, toldOf, writeCareer, writeShift } from './save.ts';
+import { crewList, el, gradeList, kitList, node, paintChoices, paintDepot, paintEnd } from './screens.ts';
+import { leverList, lookAt, paintLines, paintPaid, suggested, swing, swipeLines } from './frame.ts';
+import { ranWith, report } from './gave.ts';
+import type { Gift } from './gave.ts';
+import { LEGS, closeLeg, newShift, openLeg, promote, reroll, shedsAt, take } from './shift.ts';
 import { RANKS, rankOf } from './crews.ts';
 import { isWide } from './view.ts';
-import {
-  allSent, canEvolve, canSend, costOf, earlyBonus, evolve, evolveCost, machineById, newGame, nextRun, nextWave, noRoom, openYard, scrap, scrapValue, sendWave, setAim, stakeOf, upgrade,
-  upgradeCostFor, wagonsLeft, wordsOf,
-} from './state.ts';
+import { allSent, canEvolve, canSend, costOf, earlyBonus, earlyShare, evolve, evolveCost, machineById, news as sayNews, newGame, nextRun, nextWave, noRoom, openYard, scrap, scrapValue, sendWave, setAim, stakeOf, statsOf, sureOfNext, untilNext, upgrade, upgradeCostFor, wagonsLeft, wordsOf } from './state.ts';
 import type { GameState } from './state.ts';
+import type { Paid, Purse } from './frame.ts';
 import type { Shift } from './shift.ts';
 import { engineAlone, step } from './update.ts';
+import type { Left } from './yardsave.ts';
+import { YARD_KEY, readYard, worthKeeping, writeYard } from './yardsave.ts';
 import { YARDS, YARD_ORDER } from './yards.ts';
 import type { Aim, Cell, MachineKey, SpecKey, WagonKey, YardKey } from './types.ts';
 import { Watch } from './sound/cues.ts';
@@ -85,17 +89,36 @@ function writeStore(key: string, value: string): void {
   } catch {
     /* private mode: the game is unaffected */
   }
+  if (last.has(key)) note(key);
 }
+
+/** What this tab last read or wrote of the shift and its yard. Anything else there now is from another tab. */
+const last = new Map<string, string>();
+const note = (key: string): string => {
+  const text = readStore(key, '');
+  last.set(key, text);
+  return text;
+};
+/** Has another tab written this since? A store that was emptied has nothing to go by. */
+const elsewhere = (key: string): boolean => {
+  const now = readStore(key, '\0');
+  return now !== '\0' && now !== last.get(key);
+};
 
 const seed = new URLSearchParams(location.search).get('seed') ?? 'switchyard';
 /** The rules changed with the rework, so Best starts again and each yard has its own. */
 const bestKey = (yard: YardKey): string => `switchyard.best2.${yard}`;
+/** What only somebody who has played before has saved. */
+const PLAYED = [CAREER_KEY, SHIFT_KEY, 'switchyard.toured', 'switchyard.yard', 'switchyard.best', ...YARD_ORDER.map(bestKey)];
 /** A saved count, or 0 when what is there is damaged. */
 const saved = (key: string): number => {
   const n = Number(readStore(key, '0'));
   return Number.isInteger(n) && n > 0 && n < 1000 ? n : 0;
 };
 const bestOf = (yard: YardKey): number => saved(bestKey(yard));
+/** The yards that are open in Endless. Written down at once, so that a first shift is not taken for an old save later. */
+let openYards = readOpen(readStore(ENDLESS_KEY, ''), PLAYED.some((key) => readStore(key, '') !== ''));
+writeStore(ENDLESS_KEY, writeOpen(openYards));
 const lastYard = YARD_ORDER.find((key) => key === readStore('switchyard.yard', '')) ?? 'hairpin';
 const oldBest = saved('switchyard.best');
 let best = bestOf(lastYard);
@@ -111,20 +134,29 @@ function savedHabits(): GameState['habits'] {
 
 const state: GameState = newGame(seed, 0, { yard: lastYard, best, habits: savedHabits() });
 /** The shift under way, or the last one while its page is up. */
-let shift: Shift | null = readShift(readStore(SHIFT_KEY, ''));
-let career = readCareer(readStore(CAREER_KEY, ''));
+let shift: Shift | null = readShift(note(SHIFT_KEY));
+let career = readCareer(note(CAREER_KEY));
+if (shift && payOwed(career, shift)) {
+  writeStore(CAREER_KEY, writeCareer(career));
+  writeStore(SHIFT_KEY, writeShift(shift));
+}
+note(YARD_KEY);
 /** The yard of it on the board, and whether that yard has been taken into the shift. */
 let shiftLeg = 0;
 let settled = false;
 let behind: { sheds: number; full: number } | null = null;
 let furthestYet = false;
+/** The yard that has just opened in Endless, or null. */
+let newYard: YardKey | null = null;
 /** The grade chosen for the next shift; null for the hardest there is open. */
 let wished: number | null = null;
 /** The grade the last shift opened, or null. */
 let newGrade: number | null = null;
 const gradeNow = (): number => wished ?? openedBy(career);
-/** Levers the shift that just ended earned. */
-let newLevers = 0;
+/** What the yard that just ended paid, and the win if it was one. */
+let paid: Paid | null = null;
+/** What the levers did in the yard that is over. */
+let did: Gift[] = [];
 /** The page the lever frame was opened from, and goes back to. */
 let frameFrom: HTMLElement | null = null;
 /** What the slip at the head of the board says, for a phone where a machine's panel
@@ -173,6 +205,7 @@ function paintHud(): void {
   say(hud.sheds, String(state.condition));
   flag(hud.sheds, 'is-low', state.condition <= 35);
   flag(hud.sheds, 'is-hit', state.marks.some((m) => m.kind === 'leak' && m.age < 0.4));
+  reread(state);
   say(hint, state.hint);
 }
 
@@ -203,7 +236,7 @@ function tell(text: string): void {
 
 /** News of a wagon never seen before, where it can be read over an open panel. */
 function paintNews(): void {
-  if (state.seen.length > met && state.phase === 'wave') tell(state.hint);
+  if (state.seen.length > met && state.phase === 'wave') tell(state.told);
   met = state.seen.length;
   if (state.paused && slip.text) slip.until = Math.max(slip.until, performance.now() + 1000);
   say(news, !panel.hidden && performance.now() < slip.until ? slip.text : '');
@@ -231,7 +264,7 @@ function paintPanel(): void {
   flag(panel, 'inspect--choosing', choosing);
   show(panelPic, `${m.spec ?? m.key}${m.level}`, () => machinePicture(m.key, 72, m.spec, m.level));
   say(panelName, wordsOf(m).name);
-  say(panelMark, `Mark ${m.level}`);
+  say(panelMark, `Level ${m.level}`);
   const lamp = lampSay(state, m);
   say(panelRecord, record(m));
   say(panelText, `${lamp ? `${lamp}. ` : ''}${outlook(m, pick?.spec ?? null, state.rules)}`);
@@ -243,7 +276,7 @@ function paintPanel(): void {
 
   upgradeBtn.hidden = choosing;
   const cost = upgradeCostFor(m, state.rules);
-  say(upgradeBtn, cost === null ? 'Top mark' : `Mark ${m.level + 1} \u00b7 ${cost}`);
+  say(upgradeBtn, cost === null ? 'Top level' : `Level ${m.level + 1} \u00b7 ${cost}`);
   const off = cost === null || state.brass < cost;
   if (upgradeBtn.disabled !== off) upgradeBtn.disabled = off;
   MACHINES[m.key].specs.forEach((spec, i) => {
@@ -262,11 +295,19 @@ function paintPanel(): void {
     flag(c.button, 'choice--short', state.brass < price);
     if (c.button.getAttribute('aria-pressed') !== String(picked)) c.button.setAttribute('aria-pressed', String(picked));
   });
-  say(scrapBtn, `Scrap +${scrapValue(m, state.rules)}`);
+  say(scrapBtn, `Sell +${scrapValue(m, state.rules)}`);
 }
 
-/** The button sends a wave when it may, says what sending early pays, and while the
- *  last wave is still rolling on it counts the wagons down. */
+/** What sending the next wave now does. */
+function sendSay(bonus: number): string {
+  const stake = stakeOf(state, bonus);
+  if (stake > 0) return roomy ? `Send now: +${bonus - stake}, +${stake} if none get through` : `+${bonus - stake}, +${stake} if clean`;
+  return bonus > 0 ? `Send now: +${bonus}${roomy ? ' brass' : ''}` : 'Send now';
+}
+
+/** The button is the clock: it says which wave comes next, in how many seconds once that is
+ *  certain and only that it is next until then, what
+ *  sending it now pays, and, while the last wave is still rolling on, how many wagons are left. */
 function paintSend(): void {
   // Send goes deaf, and shows it, for a moment after a page closes: the second tap
   // of the double tap that closed it must not send a wave. It must still take and
@@ -280,12 +321,13 @@ function paintSend(): void {
   const bonus = earlyBonus(state);
   if (sendBtn.disabled !== !can) sendBtn.disabled = !can;
   able(sendBtn, ready);
-  say(sendText, state.paused ? 'Paused' : can ? `Send wave ${nextWave(state)}` : `Wave ${state.wave}`);
-  const stake = stakeOf(state, bonus);
-  const early = stake > 0 ? roomy ? `+${bonus - stake} now, +${stake} if none through` : `+${bonus - stake}, +${stake} if clean` : bonus > 0 ? `+${bonus} brass now${roomy ? `, ${left} left` : ''}` : `${left} left`;
-  say(sendSub, state.paused ? 'Resume to send' : state.phase === 'rest' ? 'When ready' : can ? early : `${left} left`);
+  const until = untilNext(state);
+  const comes = until === null ? `${allSent(state) ? 'Wave' : 'Send wave'} ${can || state.paused ? nextWave(state) : state.wave}` : `Wave ${nextWave(state)} ${sureOfNext(state) ? `in ${Math.ceil(until)} s` : 'next'}`;
+  say(sendText, state.paused ? 'Paused' : comes);
+  say(sendSub, state.paused ? (until === null ? 'Resume to go on' : comes) : !can ? `${left} left` : until === null ? (roomy ? 'It waits for your first machine' : 'Build first') : sendSay(bonus));
   flag(sendBtn, 'send--early', state.phase === 'wave' && ready);
-  const share = state.phase === 'rest' || state.sinceOut === null ? 0 : Math.max(0, 1 - state.sinceOut / state.rules.earlySeconds);
+  // It runs out with the pay, and never jumps either.
+  const share = until === null || !canSend(state) ? 0 : state.sinceOut === null ? Math.min(1, until / (state.opens?.of ?? until)) : earlyShare(state);
   const fill = `scaleX(${share.toFixed(3)})`;
   if (sendFill.style.transform !== fill) sendFill.style.transform = fill;
 }
@@ -395,10 +437,10 @@ function paintOver(): void {
   el('#over-worker').hidden = !top;
   if (top) {
     el('#over-pic').replaceChildren(machinePicture(top.key, 72, top.spec, top.level));
-    say(el('#over-name'), `${wordsOf(top).name}, mark ${top.level}`);
+    say(el('#over-name'), `${wordsOf(top).name}, level ${top.level}`);
     say(el('#over-work'), record(top));
   }
-  say(el('#over-rest'), `${wrecked} wagons wrecked in all.${early > 0 ? ` ${early} brass earned by sending early.` : ''}`);
+  say(el('#over-rest'), `${wrecked} ${wrecked === 1 ? 'wagon' : 'wagons'} wrecked in all.${early > 0 ? ` ${early} brass earned by sending early.` : ''}`);
   el('#again').focus();
 }
 
@@ -407,7 +449,9 @@ function nextRange(): number | null {
   const m = state.inspecting === null ? undefined : machineById(state, state.inspecting);
   if (!m) return null;
   const spec = eyed && eyed !== 'up' ? eyed : pick?.spec ?? null;
-  return canEvolve(m) ? nextStats(m, spec, state.rules)?.range ?? null : eyed === 'up' ? nextStats(m, null, state.rules)?.range ?? null : null;
+  const next = canEvolve(m) ? nextStats(m, spec, state.rules) : eyed === 'up' ? nextStats(m, null, state.rules) : null;
+  // What it gains by standing in a full set, it keeps.
+  return next ? next.range + reachOf(state, m) - statsOf(m, state.rules).range : null;
 }
 
 function paint(): void {
@@ -421,7 +465,8 @@ function paint(): void {
   paintOver();
   settle();
   if (state.best > best) {
-    best = state.best;
+    // Another tab may have got further in the same yard.
+    best = state.best = Math.max(state.best, bestOf(state.yard));
     writeStore(bestKey(state.yard), String(best));
   }
 }
@@ -534,31 +579,36 @@ function buildLedger(): void {
       pic: machinePicture(key, 56, spec, 3), name: EVOLUTIONS[spec].name, tag: `${EVOLUTIONS[spec].costs[0]} brass`, role: EVOLUTIONS[spec].role, sub: true,
     })),
   ]);
-  const wagons = (Object.keys(WAGONS) as WagonKey[]).map((key) => {
+  const rows = (keys: WagonKey[]) => keys.map((key) => {
     const spec = WAGONS[key];
     const plate = spec.armor > 0 ? ` \u00b7 armour ${spec.armor}` : '';
     return { pic: wagonPicture(key, 56), name: spec.name, tag: `${spec.hp} hp${plate}`, role: spec.role };
   });
-  wagons.splice(1, 0, { pic: wagonPicture('skate', 56, true), name: 'Brass skate', tag: `${WAGONS.skate.hp * 3} hp`, role: 'One comes with every fifth wave. Three times as strong as a skate, and worth eight times the brass.' });
+  const rare = new Set<WagonKey>(RARE);
+  const wagons: Parameters<typeof ledgerRows>[0] = rows((Object.keys(WAGONS) as WagonKey[]).filter((key) => !rare.has(key)));
+  wagons.splice(1, 0, { pic: wagonPicture('skate', 56, true), name: 'Brass skate', tag: `${WAGONS.skate.hp * 3} hp`, role: 'One comes with every fifth wave. It is three times as strong as a skate, and pays eight times as much brass.' });
   const old = oldBest > 0 ? [heading('Before the rework'), text(`Your best was ${oldBest} waves. The rules are new, so Best counts from the start again.`)] : [];
   const mine = document.createElement('div');
   mine.id = 'ledger-shift';
   el('#ledger-body').append(mine,
     heading('How the yard works'),
-    text(`Every machine improves to mark 2. At mark 3 it becomes one of two things, for good. Mark ${MAX_LEVEL} is the last. Each machine of a kind makes the next one of that kind dearer.`),
-    text('Wagons cannot pass each other, so quick ones bunch up behind slow ones. Two brakes on the same rail work no harder than one.'),
-    text('Once the last wagon of a wave is on the rails you may send the next. The sooner you do, the more brass it pays.'),
-    heading('Machines you build'), ledgerRows(machines), heading('What rolls down the rails'), ledgerRows(wagons), ...old,
+    text(`Every machine can be raised to level 2. At level 3 you choose one of two forms for it, and it keeps that form. Level ${MAX_LEVEL} is the top. Each extra machine of the same kind costs more than the one before.`),
+    text('Wagons cannot pass each other, so fast ones get stuck behind slow ones. A second brake on the same rail does not slow a wagon further.'),
+    text('Waves come by themselves. When the last wagon of a wave is on the rails, the countdown to the next wave starts. It runs faster when the rails are empty. If you send the wave before that, you get extra brass: the sooner, the more.'),
+    heading('Machines you build'), ledgerRows(machines), heading('What rolls down the rails'), ledgerRows(wagons),
+    heading('Rare wagons'),
+    text(`You meet these from wave ${RARE_FROM} in Endless, and near the end of a shift. More of them come the longer you last.`),
+    ledgerRows(rows(RARE)), heading('Late in Endless'), text(HEAVY_SAY), ...old,
   );
 }
 
 const TOUR: { text: string; target: string | null }[] = [
-  { text: 'Runaway wagons roll down the rails to your sheds. Each one that gets there costs you some. At none the run is over.', target: '#hud-sheds' },
+  { text: 'Runaway wagons roll down the rails to your sheds. Each one that gets there damages the sheds. At 0 you have lost.', target: '#hud-sheds' },
   { text: 'Tap a square beside the rails, then a machine. Hold a finger on the yard to see what every machine reaches.', target: '#palette' },
-  { text: 'Brass pays for machines. You get it for wrecking wagons and clearing waves. Tap a machine to improve it. At mark 3 you choose what it becomes.', target: '#hud-brass' },
-  { text: 'Most machines can also be told what to go for: a shoe the weakest wagon, a crane the heaviest. Tap one to choose. It matters more each wave.', target: '.yard' },
-  { text: 'Send a wave when you are ready. Send the next one before this one is done and it pays extra, if you can hold both.', target: '#send' },
-  { text: 'The depot is where a shift starts and where you can pick a single yard. A shift waits for you there between yards.', target: '#yards-btn' },
+  { text: 'Brass is your money. You get it for wrecking wagons and clearing waves. Tap a machine to raise its level. At level 3 you choose what it becomes.', target: '#hud-brass' },
+  { text: 'You can also tell most machines which wagon to aim at. Tap a machine to choose. Try the weakest wagon for a drag shoe, and the heaviest for a crane.', target: '.yard' },
+  { text: 'Waves come by themselves, and this says when. The first one waits for your first machine. Tap to send a wave sooner: from the second on, that pays extra.', target: '#send' },
+  { text: 'The depot is where a shift starts and where you find Endless. Your shift is saved as you play, so you can leave at any time.', target: '#yards-btn' },
 ];
 // ---- the shift, and the pages between its yards
 
@@ -576,12 +626,21 @@ const settling = (): boolean => performance.now() - opened < DOUBLE_TAP;
 /** The last tap that counted, and how far from it, in px, its second tap may land. */
 let tap = { x: 0, y: 0, at: -Infinity };
 const TAP_REACH = 48;
+/** When a page last came up with nobody asking for it, and for how long it then takes no taps. */
+let landed = -Infinity;
+const LANDED = 500;
 
 /** Let go of the second tap of a double tap that closed a page, whatever button it
  *  lands on. A press anywhere else, or from the keyboard, is meant and goes through. */
 function dropSecondTap(event: MouseEvent): void {
   if (event.detail === 0) return; // a key, not a finger
   const now = performance.now();
+  // A page that came up by itself was not what this tap was aimed at.
+  if (now - landed < LANDED) {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
   if (settling() && now - tap.at < DOUBLE_TAP && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) <= TAP_REACH) {
     event.preventDefault();
     event.stopPropagation();
@@ -605,7 +664,7 @@ function turnTo(page: HTMLElement | null): void {
   turnTimer = 0;
   if (page && !pageUp()) {
     pausedBefore = state.paused;
-    if (state.phase === 'wave') setPaused(true);
+    setPaused(true);
   }
   for (const p of [depot, between, end, frames]) p.hidden = p !== page;
   seal();
@@ -620,6 +679,54 @@ function turnTo(page: HTMLElement | null): void {
 function keepShift(): void {
   const going = shift && (shift.stage === 'yard' || shift.stage === 'choose') ? shift : null;
   writeStore(SHIFT_KEY, going ? writeShift(going) : '');
+  // Between two yards there is none to go back to.
+  if (going?.stage !== 'yard') writeStore(YARD_KEY, '');
+}
+
+/** The levers the yard on the board opened with. Any bought since count from the next yard. */
+let openedWith: string[] = [];
+/** How often the yard is written down while it is played, in ms. */
+const KEEP_EVERY = 3000;
+let kept = 0;
+
+/** Write the yard of the shift down as it stands, so that closing the game loses nothing. */
+function keepYard(): void {
+  kept = performance.now();
+  if (catchUp()) return;
+  if (begun && !settled && shift?.stage === 'yard' && worthKeeping(state)) writeStore(YARD_KEY, writeYard(state, openedWith));
+}
+
+/** That yard as it was left, if there is one. */
+const leftYard = (): Left | null => (shift ? readYard(note(YARD_KEY), shift) : null);
+
+/** Take in what another tab has earned and opened. Before anything is added to it, so that nothing is lost. */
+function takeIn(): void {
+  if (elsewhere(CAREER_KEY)) career = noLess(readCareer(note(CAREER_KEY)), career);
+  openYards = readOpen(writeOpen([...openYards, ...readOpen(readStore(ENDLESS_KEY, 'none'), false)]), false);
+}
+
+/** Two tabs have one shift between them, and the one that was played last has it. If that was
+ *  another, this one lets go of what it had and carries on from there. True if it did. */
+function catchUp(): boolean {
+  takeIn();
+  const playing = begun && state.leg !== null && !settled;
+  if (!elsewhere(SHIFT_KEY) && !(playing && elsewhere(YARD_KEY))) return false;
+  shift = readShift(note(SHIFT_KEY));
+  note(YARD_KEY);
+  if (shift && payOwed(career, shift)) {
+    writeStore(CAREER_KEY, writeCareer(career));
+    writeStore(SHIFT_KEY, writeShift(shift));
+  }
+  // A yard in Endless goes on: it is this tab's own.
+  if (!state.leg && depot.hidden) return true;
+  if (state.leg) {
+    begun = false;
+    settled = true;
+    setPaused(true);
+  }
+  openDepot();
+  el('#depot-moved').hidden = false;
+  return true;
 }
 
 /** What a crew knows now, this yard included. */
@@ -629,6 +736,7 @@ const learnedNow = (key: MachineKey): number =>
 function startShift(): void {
   const given = new URLSearchParams(location.search).get('seed');
   shift = newShift(given ? `${given}|${career.shifts}` : Date.now().toString(36), career.shifts === 0, career.levers, gradeNow());
+  writeStore(YARD_KEY, '');
   enterYard();
 }
 
@@ -646,20 +754,24 @@ function listen(): void {
 function opening({ grade, leg }: Shift): string {
   const { name, idea } = YARDS[state.yard];
   if (grade > 0 && leg === 0) return `${GRADES[grade].name}: ${shortOf(grade)}.`;
-  // One line, so only the engine: the page before named the yard, the board says the sheds, and the first machine placed says the lamp.
-  const warning = engineWord(leg, state.yard);
-  if (warning) return warning.trim();
   return `${name}. ${state.rules.lamp > 0 ? 'Your first machine here carries the lamp.' : idea}`;
 }
 
-/** Open the yard the shift is at. */
+/** Open the yard the shift is at, where it was left if it has begun. */
 function enterYard(): void {
   if (!shift) return;
   shiftLeg = shift.leg;
   settled = false;
-  Object.assign(state, openLeg(shift, { seen: state.seen, habits: state.habits, run: state.run + 1 }));
-  state.hint = opening(shift);
-  pausedBefore = false;
+  const left = leftYard();
+  const run = state.run + 1;
+  openedWith = left ? left.openedWith : [...shift.levers];
+  if (left) Object.assign(state, left.state, { habits: state.habits, run, hint: `You are back at wave ${left.state.wave}. Press play when you are ready.` });
+  else {
+    Object.assign(state, openLeg(shift, { seen: state.seen, habits: state.habits, run }));
+    state.hint = opening(shift);
+  }
+  // It waits as it was left, until the player says go.
+  pausedBefore = left !== null;
   listen();
   keepShift();
   turnTo(null);
@@ -671,16 +783,30 @@ function enterYard(): void {
 /** When a yard of the shift is over, take it into the shift and turn the page, once
  *  the last wreck has had its moment. */
 function settle(): void {
-  if (!state.leg || !shift || settled || state.phase !== 'over') return;
+  if (!state.leg || !shift || settled || state.phase !== 'over' || catchUp()) return;
   settled = true;
   behind = { sheds: state.condition, full: state.rules.sheds };
+  // Paid for as the yard closes and written down at once, so a reload can neither lose it nor pay twice.
+  paid = { ...payYard(career, state), win: 0 };
+  // Told once, here: a lever thrown on the page that follows had no part in this yard.
+  did = report(state, career.newest ?? []);
+  toldOf(career, (key) => ranWith(state, key));
+  newYard = state.tally.held && !openYards.includes(state.yard) ? state.yard : null;
+  if (newYard) {
+    openYards = [...openYards, newYard];
+    writeStore(ENDLESS_KEY, writeOpen(openYards));
+  }
   closeLeg(shift, state);
-  if (shift.stage !== 'choose') endShift();
+  if (shift.stage === 'won') paid.win = payWin(career, shift.grade);
+  if (shift.stage === 'choose') writeStore(CAREER_KEY, writeCareer(career));
+  else endShift();
   keepShift();
   // Any page turned meanwhile stops this. An open Ledger is let finish: closing it turns the page.
   turnTimer = window.setTimeout(() => {
     turnTimer = 0;
-    if (ledger.hidden) showShift();
+    if (!ledger.hidden) return;
+    showShift();
+    landed = performance.now();
   }, 1200);
 }
 
@@ -690,9 +816,7 @@ function endShift(): void {
   furthestYet = shift.waves > career.furthest;
   // Read before this win is counted: a first win opens a grade by itself.
   const before = openedBy(career);
-  const yards = career.yards + (shift.stage === 'won' ? LEGS.length : shift.leg);
-  newLevers = earned(yards) - earned(career.yards);
-  career = { ...career, yards, shifts: career.shifts + 1, wins: career.wins + Number(shift.stage === 'won'), furthest: Math.max(career.furthest, shift.waves) };
+  career = { ...career, shifts: career.shifts + 1, wins: career.wins + Number(shift.stage === 'won'), furthest: Math.max(career.furthest, shift.waves) };
   const { grade } = shift;
   if (shift.stage === 'won') career.opened = Math.max(before, Math.min(grade + 1, TOP_GRADE));
   newGrade = openedBy(career) > before ? openedBy(career) : null;
@@ -707,17 +831,17 @@ function showShift(): void {
   if (shift.stage === 'choose') return showChoices();
   const { top } = state.tally;
   paintEnd({
-    shift, lost: shift.stage === 'lost' ? lossOf(shift) : [], record: furthestYet, opened: newGrade, next: gradeNow(),
-    levers: `${newLevers > 0 ? `You earned ${newLevers === 1 ? 'a lever' : `${newLevers} levers`}. ` : ''}${leversSay(career.yards, career.levers.length)}`,
-    worker: top && top.work > 0 ? { name: `${wordsOf(top).name}, mark ${top.level}`, text: record(top), pic: machinePicture(top.key, 72, top.spec, top.level) } : null,
+    shift, lost: shift.stage === 'lost' ? lossOf(shift) : [], record: furthestYet, yard: newYard, opened: newGrade, next: gradeNow(),
+    worker: top && top.work > 0 ? { name: `${wordsOf(top).name}, level ${top.level}`, text: record(top), pic: machinePicture(top.key, 72, top.spec, top.level) } : null,
   });
+  paintPaid(el('#end-paid'), purseNow(), paid, did, (key) => openFrame(end, key));
   turnTo(end);
   el('#end-again').focus();
 }
 
 /** What broke through, and how worn the sheds were to begin with. */
 function lossOf(going: Shift): string[] {
-  const had = shedsAt(going);
+  const had = shedsAt(going, state.rules);
   const { sheds } = state.rules;
   return [...broke(state), ...(had < sheds ? [`You came in with ${had} of ${sheds} sheds.`] : [])];
 }
@@ -726,20 +850,24 @@ function showChoices(): void {
   if (!shift) return;
   const going = shift;
   turnTo(between);
-  paintChoices(going, behind, {
+  paintPaid(el('#between-paid'), purseNow(), paid, did, (key) => openFrame(between, key));
+  paintChoices(going, behind, newYard, {
     promote: (key) => {
-      if (!promote(going, key)) return;
+      if (catchUp() || !promote(going, key)) return;
       chime('evolve');
       keepShift();
       showChoices();
     },
     take: (key) => {
-      if (!take(going, key)) return;
+      if (catchUp() || !take(going, key)) return;
       chime('upgrade');
-      enterYard();
+      if (going.stage === 'yard') return enterYard();
+      keepShift();
+      showChoices();
+      el('#between-ask').focus({ preventScroll: true });
     },
     reroll: () => {
-      if (!reroll(going)) return;
+      if (catchUp() || !reroll(going)) return;
       chime('clank');
       keepShift();
       showChoices();
@@ -758,10 +886,12 @@ function chime(key: string): void {
 // ---- the depot
 
 function openDepot(): void {
+  el('#depot-moved').hidden = true;
   const going = shift && (shift.stage === 'yard' || shift.stage === 'choose') ? shift : null;
   const busy = state.phase !== 'over' && (state.wave > 1 || state.phase === 'wave' || state.machines.length > 0);
   const page = (): void => paintDepot({
-    shift: going, ...career, opened: openedBy(career), grade: gradeNow(), busy: busy && begun,
+    shift: going, ...career, purse: purseNow(), opened: openedBy(career), grade: gradeNow(), busy: busy && begun && !state.leg,
+    at: going?.stage !== 'yard' ? null : begun && state.leg && !settled ? (busy ? state.wave : null) : leftYard()?.state.wave ?? null,
     choose: (grade) => {
       wished = grade;
       page();
@@ -774,6 +904,12 @@ function openDepot(): void {
     button.type = 'button';
     button.className = 'plan';
     const here = begun && !state.leg && key === state.yard;
+    if (!openYards.includes(key)) {
+      button.disabled = true;
+      button.innerHTML = `<span class="plan__name">${YARDS[key].name}</span><span class="plan__idea">Defend it in a shift to open it.</span>`;
+      button.prepend(yardMap(key));
+      return button;
+    }
     button.innerHTML = `<span class="plan__name">${YARDS[key].name}</span><span class="plan__best">${here ? 'You are here \u00b7 ' : ''}Best ${key === state.yard && !state.leg ? state.best : bestOf(key)}</span><span class="plan__idea">${YARDS[key].idea}</span>`;
     if (here) button.setAttribute('aria-current', 'true');
     button.prepend(yardMap(key));
@@ -798,6 +934,7 @@ function closeDepot(): void {
 
 /** Carry on with the shift there is, or start one. */
 function goShift(): void {
+  if (catchUp()) return;
   begun = true;
   if (!shift || (shift.stage !== 'yard' && shift.stage !== 'choose')) return startShift();
   if (shift.stage === 'choose') return showChoices();
@@ -806,29 +943,54 @@ function goShift(): void {
   enterYard();
 }
 
-/** The lever frame, from the depot or the end of a shift. */
-function openFrame(from: HTMLElement): void {
+const goingNow = (): Shift | null => (shift && (shift.stage === 'yard' || shift.stage === 'choose') ? shift : null);
+
+/** The frame as it stands: always the player's own, also while a shift with other levers is on. */
+const purseNow = (): Purse => ({ levers: career.levers, purse: purse(career), tallies: career.tallies, going: goingNow() });
+
+/** The lever frame, from any of the pages, at one lever if that is what was tapped. */
+function openFrame(from: HTMLElement, key?: string): void {
   frameFrom = from;
+  const at = key ?? suggested(purseNow(), 1)[0]?.key;
+  if (at) lookAt(at);
   paintLevers();
   turnTo(frames);
   el('#frame-close').focus({ preventScroll: true });
 }
 
 function paintLevers(): void {
-  const going = shift !== null && (shift.stage === 'yard' || shift.stage === 'choose');
-  paintFrame({ yards: career.yards, levers: career.levers, going }, (levers) => {
-    chime(levers.length > career.levers.length ? 'upgrade' : 'clank');
-    career = { ...career, levers };
+  const save = (next: typeof career): void => {
+    career = next;
     writeStore(CAREER_KEY, writeCareer(career));
     paintLevers();
+  };
+  paintLines(purseNow(), {
+    add: (key) => {
+      if (catchUp()) return;
+      const going = goingNow();
+      const next = throwNow(career, going, key);
+      if (!next) return;
+      if (going) keepShift();
+      swing(key);
+      save(next);
+      chime('lever');
+      el('#frame-lines [data-looking]').focus({ preventScroll: true });
+    },
+    back: (levers) => {
+      if (catchUp()) return;
+      chime('clank');
+      save(keepOnly(career, levers));
+      el('#frame-lines [data-looking]').focus({ preventScroll: true });
+    },
   });
 }
 
 function closeFrame(): void {
   if (frames.hidden) return;
-  if (frameFrom === end) {
-    showShift();
-    el('#end-frame').focus({ preventScroll: true });
+  if (frameFrom === end || frameFrom === between) {
+    if (frameFrom === end) showShift();
+    else showChoices();
+    (frameFrom.querySelector('.paid__all') as HTMLElement).focus({ preventScroll: true });
   } else {
     openDepot();
     el('#depot-frame').focus({ preventScroll: true });
@@ -837,6 +999,7 @@ function closeFrame(): void {
 
 /** The first tap asks, the second gives the shift up. */
 function dropShift(): void {
+  if (catchUp()) return;
   const button = el('#depot-drop');
   if (button.textContent === 'Give it up') {
     button.textContent = 'Really? Tap again';
@@ -855,9 +1018,10 @@ function dropShift(): void {
   openDepot();
 }
 
-/** Play one yard by itself. */
+/** Play a yard in Endless. */
 function goTo(key: YardKey): void {
   const same = begun && !state.leg && key === state.yard;
+  keepYard();
   begun = true;
   if (!same) {
     best = bestOf(key);
@@ -909,7 +1073,7 @@ function openLedger(): void {
     const now = Object.fromEntries(MACHINE_ORDER.map((k) => [k, learnedNow(k)])) as Record<MachineKey, number>;
     const h = (text: string): HTMLElement => Object.assign(document.createElement('h2'), { className: 'panel__h', textContent: text });
     mine.replaceChildren(...(shift.grade > 0 ? [h('This shift'), gradeList(shift.grade)] : []), h('Your crews'), crewList(shift, now), ...(shift.picks.length + shift.habits.length > 0 ? [h('What you carry'), kitList(shift)] : []),
-      ...(shift.levers.length > 0 ? [h('Levers thrown'), leverList(shift.levers)] : []));
+      ...(shift.levers.length > 0 ? [h('Your levers'), leverList(shift.levers)] : []));
   }
   openSheet(ledger);
   el('#ledger-close').focus();
@@ -1003,7 +1167,7 @@ function wire(): void {
   el('#depot-close').addEventListener('click', closeDepot);
   el('#depot-go').addEventListener('click', goShift);
   el('#depot-frame').addEventListener('click', () => openFrame(depot));
-  el('#end-frame').addEventListener('click', () => openFrame(end));
+  swipeLines(el('#frame-lines'), () => getComputedStyle(el('#frame-chips')).display !== 'none');
   el('#frame-close').addEventListener('click', closeFrame);
   el('#depot-drop').addEventListener('click', dropShift);
   el('#end-depot').addEventListener('click', openDepot);
@@ -1141,8 +1305,9 @@ function hurry(now: number): boolean {
   }
   if (hurryTold !== state.run) {
     hurryTold = state.run;
-    state.hint = `Only the engine${state.wagons.length > 1 ? 's are' : ' is'} left, so time runs quicker. A tap slows it. Build ahead: cranes and caps still bite.`;
-    tell(state.hint);
+    const said = `Only the engine${state.wagons.length > 1 ? 's are' : ' is'} left, so time runs quicker. A tap slows it. Build ahead: cranes and caps still hurt it.`;
+    sayNews(state, said);
+    tell(said);
   }
   return now - Math.max(aloneSince, touched) > CALM;
 }
@@ -1155,6 +1320,8 @@ function frame(now: number, last = { t: now }): void {
   // Nothing rolls while nobody can see it.
   if (document.hidden) return void requestAnimationFrame((t) => frame(t, last));
   let speed = fast ? 2 : 1;
+  // The walkthrough can be read to its end before anything rolls.
+  if (!tour.hidden && state.phase === 'rest' && state.sinceOut === null) speed = 0;
   if (hurry(now)) speed = QUICK;
   for (let i = 0; i < speed; i += 1) {
     step(state, dt);
@@ -1165,6 +1332,7 @@ function frame(now: number, last = { t: now }): void {
   render(ctx, state, reduced, { ...board, hover, nextRange: nextRange() });
   sway();
   paint();
+  if (now - kept > KEEP_EVERY) keepYard();
   requestAnimationFrame((t) => frame(t, last));
 }
 
@@ -1179,19 +1347,26 @@ window.addEventListener('resize', () => { board = fit(); });
 // The yard is quiet while the tab is away, and picks up where it left off.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    keepYard();
     mixer.clear();
     watch = null;
     engine?.hush();
-    // A wave under way waits, and still waits when the player comes back.
-    if (state.phase === 'wave') {
+    // The yard waits, and still waits when the player comes back. One where no clock runs yet has nothing to hold.
+    if (state.phase === 'wave' || untilNext(state) !== null) {
       heldBySheet = false;
       if (pageUp()) pausedBefore = true;
       setPaused(true);
     }
-  } else if (state.paused) return;
+  } else if (catchUp() || state.paused) return;
   else if (wantsSound && !engine) startSound();
   else if (wantsSound) { watch = new Watch(); engine?.open(); }
 });
+window.addEventListener('pagehide', keepYard);
+// Said by the browser to every other tab as one of them writes.
+window.addEventListener('storage', ({ key }) => {
+  if (key === SHIFT_KEY || key === YARD_KEY || key === CAREER_KEY) catchUp();
+});
+window.addEventListener('pageshow', ({ persisted }) => { if (persisted) catchUp(); });
 
 buildPalette();
 buildAims();

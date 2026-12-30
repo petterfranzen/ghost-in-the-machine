@@ -17,6 +17,7 @@
 //    where a square or a card was asked for twice, or a card is in hand.
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { openYards } from './open-yards.mjs';
 import { dirname, join } from 'node:path';
 import { fieldOf } from '../src/field.ts';
 import { YARD_ORDER } from '../src/yards.ts';
@@ -25,7 +26,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = await import('playwright').catch(() => require('playwright'));
 const site = `file://${join(dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'index.html')}?seed=check`;
 // A shift just past its first yard, at the Depot, with a ticket to take.
-const SHIFT = { v: 1, seed: 'x', levers: [], order: YARD_ORDER, leg: 1, stage: 'choose', picks: [], learned: { shoe: 0, crane: 0, brake: 0, caps: 0 }, habits: [], used: ['shoe'], offer: ['skip', 'racks', 'longbeams'], rerolls: 1, waves: 5, clean: 0 };
+const SHIFT = { v: 1, seed: 'x', levers: [], order: YARD_ORDER, leg: 1, stage: 'choose', more: 0, picks: [], learned: { shoe: 0, crane: 0, brake: 0, caps: 0 }, habits: [], used: ['shoe'], offer: ['skip', 'racks', 'longbeams'], rerolls: 1, waves: 5, clean: 0 };
 
 // Three free squares of the first single yard, and a square of its rails.
 const free = fieldOf(YARD_ORDER[0]);
@@ -36,7 +37,7 @@ let failed = 0;
 const ok = (good, what) => { if (!good) failed += 1; console.log(`${good ? 'ok  ' : 'FAIL'} ${what}`); };
 const text = (tab, sel) => tab.locator(sel).textContent();
 
-const browser = await chromium.launch();
+const browser = openYards(await chromium.launch());
 async function open(w, h) {
   const tab = await browser.newPage({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true });
   tab.on('pageerror', (e) => { console.log('  page error:', e.message); failed += 1; });
@@ -72,7 +73,8 @@ const aria = (tab) => tab.evaluate(() => ({
   await tab.waitForTimeout(80);
   ok(await tab.isHidden('#between'), `${at}the page closes under the second tap`);
   const after = await aria(tab);
-  ok(JSON.stringify(before) === JSON.stringify(after), `${at}Sound, Pause and 2x are untouched (${JSON.stringify(before)} -> ${JSON.stringify(after)})`);
+  // The page holds the clock behind it, and lets go as it closes: a tap on Pause would hold it still.
+  ok(before.paused === 'Paused' && after.paused === '' && before.sound === after.sound && before.speed === after.speed, `${at}Sound, Pause and 2x are untouched (${JSON.stringify(before)} -> ${JSON.stringify(after)})`);
   await tab.close();
 }
 
@@ -129,7 +131,7 @@ for (const [sel, name] of [['#sound', 'sound'], ['#pause', 'paused'], ['#speed',
   await atDepot(tab);
   await tab.click('#between-take');
   const label = await tab.locator('#send').innerText();
-  ok(/send wave/i.test(label), `${at}still reads Send wave (${label.replace(/\s+/g, ' ')})`);
+  ok(/wave 1 in \d+ s\s+send now/i.test(label), `${at}still says what comes and that it can be sent (${label.replace(/\s+/g, ' ')})`);
   const deaf = await tab.locator('#send').getAttribute('aria-disabled');
   ok(deaf === 'true', `${at}is shown as not ready in the moment after the page closes`);
   const really = await tab.evaluate(() => document.querySelector('#send').disabled);

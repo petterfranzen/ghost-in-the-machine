@@ -5,7 +5,7 @@ import { fieldOf } from './field.ts';
 import { drawHeat, drawMark, drawStop } from './fx.ts';
 import { C, paintTrack } from './paint.ts';
 import { paintYard } from './render.ts';
-import { drawAim, drawCap, drawMachine, drawWagon } from './sprites.ts';
+import { drawAim, drawCap, drawLink, drawMachine, drawStripe, drawWagon } from './sprites.ts';
 import { BLEED, isWide } from './view.ts';
 import type { Aim, MachineKey, Mark, SpecKey, WagonKey, YardKey } from './types.ts';
 
@@ -94,7 +94,7 @@ const S: Record<string, Scene> = {
   longjib: { m: [['crane', 36]], w: [['box', 200]], go: [[62, 36, 192, 62]] },
   secondhook: { m: [['crane', 118, 'grab', 3]], w: [['box', 54], ['box', 186]], go: [[96, 44, 62, 66], [144, 44, 178, 66]] },
   grinding: { m: [['brake', 118]], w: [['box', 118]], hit: [['spark', 92, 100], ['spark', 142, 100], ['spark', 118, 72]] },
-  squeal: { m: [['brake', 90], ['shoe', 170]], w: [['box', 92]], hit: [['spark', 98, 82]], say: [['+30%', 196, 96, 24]] },
+  squeal: { m: [['brake', 90], ['shoe', 200]], w: [['box', 92]], hit: [['spark', 98, 82]], say: [['+30%', 145, 40, 24]] },
   stacked: { m: [['brake', 88], ['brake', 150]], w: [['box', 118]] },
   bell: { m: [['brake', 66]], w: [['box', 128]], stop: [128], lamp: [196, 'red'] },
   longbeams: { m: [['brake', 120]], w: [['skate', 52], ['skate', 188]], go: [[96, 44, 50, 60], [144, 44, 190, 60]] },
@@ -176,8 +176,7 @@ function coin(c: Ctx, x: number, y: number): void {
   c.stroke();
 }
 
-function paintScene(c: Ctx, key: string): void {
-  const s = S[key] ?? {};
+function paintScene(c: Ctx, s: Scene): void {
   c.fillStyle = C.ground;
   c.fillRect(0, 0, 240, 120);
   c.fillStyle = C.groundLit;
@@ -235,6 +234,245 @@ export function scenePicture(key: string, css = 240): HTMLCanvasElement {
   const k = (css / 240) * sharp();
   const [pic, c] = sheet('scene', 240 * k, 120 * k);
   c.scale(k, k);
-  paintScene(c, key);
+  paintScene(c, S[key] ?? {});
+  return pic;
+}
+
+// ---- the levers of the frame
+
+/** What a lever does, on a plate 150 by 75: the same drawings, closer. */
+interface Plate {
+  /** Machines: kind, place, and the mark it stands at. */
+  m?: [MachineKey, number, number, number?, (SpecKey | null)?][];
+  w?: Scene['w'];
+  hit?: Scene['hit'];
+  go?: Scene['go'];
+  coins?: Scene['coins'];
+  say?: Scene['say'];
+  /** Couplings, from one machine to the next. */
+  link?: [number, number, number, number][];
+  /** Squares left empty. */
+  empty?: [number, number][];
+  /** Lines behind something that moves fast: where they end. */
+  fast?: [number, number][];
+  stripe?: [number, number];
+  shed?: boolean;
+  /** Anything only one lever has. */
+  own?: (c: Ctx) => void;
+  /** No rails, for a plate that is all machines. */
+  bare?: boolean;
+  /** Seen from further off, so that more fits. */
+  far?: number;
+}
+
+const LOW = 58;
+const TOP = 23;
+
+const line = (c: Ctx, colour: string, width: number, ...points: [number, number][]): void => {
+  c.strokeStyle = colour;
+  c.lineWidth = width;
+  c.beginPath();
+  points.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+  c.stroke();
+};
+
+const disc = (c: Ctx, x: number, y: number, r: number, fill: string): void => {
+  c.fillStyle = fill;
+  c.beginPath();
+  c.arc(x, y, r, 0, 7);
+  c.fill();
+};
+
+function lampPost(c: Ctx, x: number, colour: string): void {
+  c.fillStyle = C.navy;
+  c.fillRect(x - 2.5, 24, 5, 24);
+  c.fillRect(x - 11, 4, 22, 24);
+  disc(c, x, 16, 8, colour);
+}
+
+function clock(c: Ctx, x: number, y: number, r: number): void {
+  disc(c, x + 2, y + 2, r, C.shadow);
+  disc(c, x, y, r, C.navy);
+  disc(c, x, y, r - 4, C.cream);
+  c.fillStyle = C.brass;
+  c.beginPath();
+  c.moveTo(x, y);
+  c.arc(x, y, r - 4, -Math.PI / 2, Math.PI * 0.75);
+  c.fill();
+  line(c, C.navy, 3, [x, y - r + 8], [x, y], [x - 6, y + 6]);
+}
+
+function ticket(c: Ctx, x: number, y: number, turn: number, fill: string): void {
+  c.save();
+  c.translate(x, y);
+  c.rotate(turn);
+  c.fillStyle = C.shadow;
+  c.fillRect(-14, -19, 32, 42);
+  c.fillStyle = C.navy;
+  c.fillRect(-17, -22, 34, 44);
+  c.fillStyle = fill;
+  c.fillRect(-14, -19, 28, 38);
+  c.fillStyle = C.navy;
+  c.fillRect(-9, 4, 18, 3);
+  c.fillRect(-9, 10, 12, 3);
+  c.restore();
+}
+
+const L: Record<string, Plate> = {
+  float: { coins: [[26, 26], [42, 26], [58, 26], [34, 14], [50, 14], [92, 26], [108, 26], [100, 14]], w: [['box', 75]] },
+  timbers: { shed: true, own: (c) => { for (const x of [98, 118, 138]) { line(c, C.navy, 10, [x, 75], [x - 16, 6]); line(c, C.orange, 6, [x, 75], [x - 16, 6]); } }, w: [['box', 40]] },
+  second: { bare: true, own: (c) => {
+    ticket(c, 34, 40, -0.2, C.sand);
+    ticket(c, 116, 40, 0.2, C.cream);
+    arrow(c, [58, 28, 92, 28]);
+    arrow(c, [92, 50, 58, 50]);
+  } },
+
+  whistle: { w: [['loco', 62]], go: [[62, 24, 98, 24]], coins: [[114, 24], [132, 24]], own: (c) => { disc(c, 44, 32, 7, C.cream); disc(c, 32, 21, 10, C.cream); disc(c, 14, 14, 12, C.cream); } },
+  steam: { m: [['crane', 96, TOP]], fast: [[66, 14], [60, 24], [66, 34]], w: [['box', 118]], own: (c) => { disc(c, 14, 50, 11, C.cream); disc(c, 28, 60, 12, C.cream); disc(c, 10, 66, 12, C.cream); } },
+  swept: { shed: true, own: (c) => {
+    line(c, C.navy, 7, [22, 4], [62, 48]);
+    line(c, C.brass, 3, [22, 4], [62, 48]);
+    c.fillStyle = C.navy;
+    c.beginPath();
+    c.moveTo(54, 50); c.lineTo(68, 38); c.lineTo(92, 58); c.lineTo(70, 74);
+    c.fill();
+    c.fillStyle = C.orange;
+    c.beginPath();
+    c.moveTo(60, 52); c.lineTo(68, 45); c.lineTo(86, 59); c.lineTo(71, 70);
+    c.fill();
+  } },
+  latefare: { w: [['loco', 110]], own: (c) => clock(c, 34, 34, 28) },
+  head: { w: [['skate', 18], ['box', 58], ['loco', 110]], go: [[14, 36, 34, 30], [52, 32, 80, 22], [94, 28, 138, 10]] },
+  nonstop: { w: [['loco', 104]], go: [[108, 24, 142, 24]], fast: [[106, 12], [96, 24], [106, 36]], own: (c) => { lampPost(c, 26, '#6FCF7C'); } },
+
+  tools: { m: [['shoe', 40, 30, 2]], own: (c) => {
+    c.save();
+    c.translate(104, 36);
+    c.rotate(0.8);
+    for (const [colour, more] of [[C.navy, 3], [C.cream, 0]] as const) {
+      c.fillStyle = colour;
+      c.fillRect(-5 - more, -22 - more, 10 + 2 * more, 46 + 2 * more);
+      disc(c, 0, -24, 12 + more, colour);
+      disc(c, 0, 26, 9 + more, colour);
+    }
+    c.fillStyle = C.navy;
+    c.fillRect(-5, -40, 10, 16);
+    disc(c, 0, 26, 4, C.navy);
+    c.restore();
+  } },
+  corner: { m: [['crane', 75, TOP]], empty: [[22, TOP], [128, TOP]], w: [['skate', 98]] },
+  oldiron: { m: [['caps', 42, TOP, 4]], go: [[122, 8, 122, 44]], coins: [[92, 12], [92, 28], [92, 44]] },
+  masterwork: { m: [['crane', 32, TOP, 4, 'ball']], w: [['plate', 104]], hit: [['thud', 104, 56], ['spark', 104, 50], ['spark', 90, 62], ['spark', 118, 60]] },
+  oldhands: { m: [['shoe', 42, TOP + 2, 3]], stripe: [42, TOP + 2], hit: [['wreck', 112, 56]], own: (c) => { for (let i = 0; i < 5; i++) line(c, C.navy, 4, [84 + i * 9, 8], [84 + i * 9, 26]); line(c, C.navy, 4, [78, 23], [126, 11]); } },
+  five: { m: [['crane', 34, 34, 4, 'ball']], own: (c) => {
+    disc(c, 105, 38, 31, C.red);
+    disc(c, 105, 38, 24, C.cream);
+    c.font = '700 42px "Barlow Condensed", "Arial Narrow", sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = C.navy;
+    c.fillText('5', 105, 40);
+  }, bare: true },
+
+  spares: { m: [['shoe', 30, 38]], bare: true, own: (c) => {
+    line(c, C.navy, 5, [66, 38], [82, 38]);
+    line(c, C.navy, 5, [74, 30], [74, 46]);
+    for (const [x, y] of [[104, 22], [132, 50]] as const) {
+      c.fillStyle = C.navy;
+      for (let i = 0; i < 4; i++) { c.save(); c.translate(x, y); c.rotate((i * Math.PI) / 4); c.fillRect(-4, -19, 8, 38); c.restore(); }
+      disc(c, x, y, 14, C.navy);
+      disc(c, x, y, 11, C.brass);
+      disc(c, x, y, 5, C.navy);
+    }
+  } },
+  shoulder: { m: [['shoe', 28, TOP], ['crane', 75, TOP], ['shoe', 122, TOP]], link: [[28, TOP, 75, TOP], [75, TOP, 122, TOP]], w: [['skate', 100]] },
+  daylabour: { m: [['shoe', 26, 42], ['shoe', 75, 42], ['shoe', 124, 42]], coins: [[26, 11], [75, 11], [124, 11]], bare: true },
+  rough: { m: [['shoe', 28, TOP], ['caps', 74, TOP]], w: [['box', 120]], hit: [['spark', 112, 50], ['spark', 126, 64], ['spark', 104, 62]] },
+  across: { far: 0.62, m: [['shoe', 75, -2], ['crane', 75, 76]], own: (c) => { paintTrack(c, [{ points: [{ x: -80, y: 37 }, { x: 300, y: 37 }], from: 0, to: 8 }], false); drawWagon(c, 'box', { x: 128, y: 37 }, 0, false); }, bare: true },
+  allhands: { far: 0.7, m: [['shoe', 0, 12], ['crane', 50, 12], ['caps', 100, 12], ['shoe', 150, 12], ['brake', 0, 62], ['shoe', 50, 62], ['crane', 100, 62], ['brake', 150, 62]], bare: true },
+
+  sandbags: { shed: true, w: [['box', 28]], own: (c) => { for (const [x, y] of [[74, 68], [74, 52], [74, 36], [92, 60], [92, 44]] as const) { c.fillStyle = C.navy; c.beginPath(); c.ellipse(x, y, 14, 9, 0, 0, 7); c.fill(); c.fillStyle = C.sand; c.beginPath(); c.ellipse(x, y, 11, 6.5, 0, 0, 7); c.fill(); } } },
+  sprags: { m: [['brake', 75, TOP]], go: [[50, 20, 10, 44], [100, 20, 140, 44]], w: [['skate', 75]] },
+  nightshift: { shed: true, own: (c) => {
+    c.fillStyle = 'rgba(12,20,40,0.62)';
+    c.fillRect(0, 0, 150, 75);
+    disc(c, 30, 22, 14, C.cream);
+    disc(c, 37, 17, 13, '#4b4a4c');
+    line(c, '#6FCF7C', 9, [72, 14], [72, 46]);
+    line(c, '#6FCF7C', 9, [56, 30], [88, 30]);
+  } },
+  redlight: { w: [['box', 46], ['box', 92]], own: (c) => lampPost(c, 126, '#FF5A3C'), hit: [] },
+  slow: { w: [['box', 104]], own: (c) => {
+    c.save();
+    c.translate(38, 32);
+    c.rotate(Math.PI / 4);
+    c.fillStyle = C.navy;
+    c.fillRect(-22, -22, 44, 44);
+    c.fillStyle = C.brass;
+    c.fillRect(-18, -18, 36, 36);
+    c.restore();
+    c.font = '700 15px "Barlow Condensed", "Arial Narrow", sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = C.navy;
+    c.fillText('SLOW', 38, 33);
+  } },
+
+  coupled: { m: [['shoe', 44, 34], ['crane', 106, 34]], link: [[44, 34, 106, 34]], bare: true },
+  sanded: { m: [['shoe', 34, TOP], ['brake', 92, TOP]], link: [[34, TOP, 92, TOP]], w: [['box', 92]], hit: [['spark', 74, 54], ['spark', 70, 64]] },
+  hold: { m: [['crane', 34, TOP], ['brake', 92, TOP]], link: [[34, TOP, 92, TOP]], w: [['box', 92]], own: (c) => { c.fillStyle = C.red; c.fillRect(116, 48, 7, 22); c.fillRect(61, 48, 7, 22); } },
+  weight: { m: [['crane', 34, TOP], ['caps', 92, TOP]], link: [[34, TOP, 92, TOP]], hit: [['bang', 116, 58, 24], ['thud', 116, 56]], w: [['plate', 116]] },
+  capped: { m: [['shoe', 34, TOP], ['caps', 92, TOP]], link: [[34, TOP, 92, TOP]], hit: [['bang', 42, 60, 22]], w: [['skate', 42]] },
+  fullset: { far: 0.68, m: [['shoe', 49, 10], ['crane', 101, 10], ['brake', 49, 62], ['caps', 101, 62]], link: [[49, 10, 101, 10], [49, 62, 101, 62], [49, 10, 49, 62], [101, 10, 101, 62]], bare: true },
+};
+
+/** Every lever that has a picture, for the tests. */
+export const PLATES: string[] = Object.keys(L);
+
+function paintPlate(c: Ctx, p: Plate): void {
+  c.fillStyle = C.ground;
+  c.fillRect(0, 0, 150, 75);
+  c.fillStyle = C.groundLit;
+  c.beginPath();
+  c.ellipse(40, 16, 70, 13, -0.2, 0, 7);
+  c.fill();
+  if (p.far) {
+    c.translate(75, 37.5);
+    c.scale(p.far, p.far);
+    c.translate(-75, -37.5);
+  }
+  if (!p.bare) paintTrack(c, [{ points: [{ x: -60, y: LOW }, { x: 330, y: LOW }], from: 0, to: 8 }], false);
+  if (p.shed) {
+    c.fillStyle = C.shadow;
+    c.fillRect(110, 14, 60, 80);
+    c.fillStyle = C.red;
+    c.fillRect(104, 6, 60, 80);
+    c.fillStyle = C.redDim;
+    for (let y = 6; y < 80; y += 10) c.fillRect(104, y, 60, 3);
+  }
+  for (const [x, y] of p.empty ?? []) {
+    c.setLineDash([7, 5]);
+    c.lineWidth = 3;
+    c.strokeStyle = C.navy;
+    c.strokeRect(x - 17, y - 17, 34, 34);
+    c.setLineDash([]);
+  }
+  for (const [x, y] of p.fast ?? []) line(c, C.navy, 4, [x - 24, y], [x, y]);
+  for (const [w, x, how] of p.w ?? []) drawWagon(c, w, { x, y: LOW }, 0, how === 'gold');
+  for (const [key, x, y, level, spec] of p.m ?? []) drawMachine(c, { key, spec: spec ?? null, level: level ?? 1 }, { x, y }, 0.9);
+  if (p.stripe) drawStripe(c, { x: p.stripe[0], y: p.stripe[1] });
+  for (const [x0, y0, x1, y1] of p.link ?? []) drawLink(c, { x: x0, y: y0 }, { x: x1, y: y1 }, true);
+  for (const [kind, x, y, r] of p.hit ?? []) drawMark(c, { x, y }, { kind, x, y, r: r ?? 0, wagon: kind === 'wreck' ? 'box' : null, golden: false, age: AGE[kind] ?? 0.1 }, false);
+  for (const [x, y] of p.coins ?? []) coin(c, x, y);
+  for (const a of p.go ?? []) arrow(c, a);
+  p.own?.(c);
+}
+
+export function platePicture(key: string, css = 168): HTMLCanvasElement {
+  const k = (css / 150) * sharp();
+  const [pic, c] = sheet('plate', 150 * k, 75 * k);
+  c.scale(k, k);
+  paintPlate(c, L[key] ?? {});
   return pic;
 }

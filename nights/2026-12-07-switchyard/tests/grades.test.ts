@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { MACHINES, WAGONS } from '../src/config.ts';
+import { LEG_SECONDS, MACHINES, WAGONS } from '../src/config.ts';
 import { fieldOf } from '../src/field.ts';
 import { GRADES, TOP_GRADE, asGrade, rulesOf, shortOf } from '../src/grades.ts';
 import { choose, letGo, tapCell } from '../src/input.ts';
@@ -25,10 +25,13 @@ const held = (state: GameState, condition: number): GameState => {
   return Object.assign(state, { condition });
 };
 
+/** Rules without the way to ask for them again. */
+const flat = (r: ReturnType<typeof plainRules>) => ({ ...r, without: null });
+
 test('a day turn is the shift as it always was', () => {
   const shift = newShift('same');
   assert.equal(shift.grade, 0);
-  assert.deepEqual(rulesFor(shift), plainRules());
+  assert.deepEqual(flat(rulesFor(shift)), { ...flat(plainRules()), earlySeconds: LEG_SECONDS });
   closeLeg(shift, held(openLeg(shift), 20));
   assert.equal(shift.worn, 0);
   assert.equal(shedsAt(shift), 100, 'and its sheds are whole again');
@@ -46,9 +49,9 @@ test('every grade keeps the rules of the one below and adds one it can say', () 
     }
   }
   const at = (g: number) => rulesFor(newShift('x', false, [], g));
-  assert.deepEqual(at(1), plainRules(), 'worn sheds are the whole of the first');
-  assert.ok(at(2).lamp > 0 && !at(2).unpaid);
-  assert.ok(at(3).lamp === at(2).lamp && at(3).unpaid);
+  assert.deepEqual(flat(at(1)), flat(at(0)), 'worn sheds are the whole of the first');
+  assert.ok(at(2).lamp > 0 && !at(2).halfPay);
+  assert.ok(at(3).lamp === at(2).lamp && at(3).halfPay);
 });
 
 test('what the sheds lose lasts, but for a third', () => {
@@ -65,19 +68,20 @@ test('what the sheds lose lasts, but for a third', () => {
   assert.equal(shedsAt(shift), 1, 'a yard never opens lost');
 });
 
-test('with the pay office shut a cleared wave pays only what tickets add, and says no figure for nothing', () => {
-  const after = (unpaid: boolean, wavePay = 0): GameState => {
-    const s = newGame('pay', 0, { rules: { ...plainRules(), unpaid, wavePay }, brass: 500, leg: { ...LEGS[0] } });
+test('on the Frost shift a cleared wave pays half, and tickets still add all of theirs', () => {
+  const after = (halfPay: boolean, wavePay = 0): GameState => {
+    const s = newGame('pay', 0, { rules: { ...plainRules(), halfPay, wavePay }, brass: 500, leg: { ...LEGS[0] } });
     sendWave(s);
     for (const t of s.trains) t.next = t.spawns.length;
     s.wagons = [];
     for (let i = 0; i < 90; i += 1) step(s, DT);
     return s;
   };
-  assert.ok(after(false).brass > 500);
-  assert.equal(after(true).brass, 500);
-  assert.equal(after(true, 8).brass, 508, 'the Scrap dealer still pays');
-  assert.doesNotMatch(after(true).hint, /\b0 brass/);
+  const whole = after(false).brass - 500;
+  const half = after(true).brass - 500;
+  assert.ok(whole > 0);
+  assert.equal(half, Math.floor(whole / 2));
+  assert.equal(after(true, 8).brass, 500 + half + 8, 'the Scrap dealer still pays in full');
 });
 
 test('a save keeps the grade and the worn sheds, and one from before them is ordinary', () => {
@@ -298,7 +302,7 @@ test('on a night turn the first machine carries the lamp, and work is slow out o
   const [a, b, c] = s.machines;
   assert.equal(lampBearer(s), a);
   assert.deepEqual([pace(s, a), pace(s, b), pace(s, c)], [1, 1, 0.8]);
-  assert.deepEqual([lampSay(s, a), lampSay(s, b), lampSay(s, c)], ['Carries the lamp', '', 'In the dark: a fifth slower']);
+  assert.deepEqual([lampSay(s, a), lampSay(s, b), lampSay(s, c)], ['Carries the lamp', '', 'In the dark: 20% slower']);
   scrap(s, a.id);
   assert.equal(lampBearer(s), b, 'scrapped, it hands the lamp to the next oldest');
   assert.match(s.hint, /The lamp goes to your next oldest, drag shoe/);
@@ -314,6 +318,6 @@ test('a lost yard says what broke through, the dearest first', () => {
   s.wave = 4;
   s.tally.through = { skate: 2, plate: 3 };
   const [what, how] = broke(s);
-  assert.equal(what, `Lost on wave 4 of 5. Through in this yard: 3 plate wagons (${3 * WAGONS.plate.leak} of the sheds) and 2 skates (${2 * WAGONS.skate.leak}).`);
+  assert.equal(what, `Lost on wave 4 of 12. Through in this yard: 3 plate wagons (${3 * WAGONS.plate.leak} of the sheds) and 2 skates (${2 * WAGONS.skate.leak}).`);
   assert.equal(how, WAGONS.plate.answer);
 });

@@ -90,22 +90,29 @@ export function tapCell(state: GameState, cell: Cell, wide: boolean, keep = fals
     letGo(state);
     if (again) return;
     state.inspecting = machine.id;
-    state.hint = `${wordsOf(machine).name}, mark ${machine.level}. ${wordsOf(machine).brief}`;
+    state.hint = `${wordsOf(machine).name}, level ${machine.level}. ${wordsOf(machine).brief}`;
     return;
   }
   state.inspecting = null;
   if (fieldOf(state.yard).canPlant(cell.col, cell.row)) return pickCell(state, cell, wide, keep);
   state.selected = null;
   state.reading = null;
-  state.hint = 'You can build on the ballast squares beside the rails.';
+  state.hint = 'You can build on the squares beside the rails.';
 }
 
 /** The card the page shows as picked up, in hand or only being read. */
 export const shown = (state: GameState): MachineKey | null => state.placing ?? state.reading;
 
 /** What a card says before it is bought. */
-const readHint = (state: GameState, key: MachineKey, cost: number): string =>
-  `${MACHINES[key].brief} ${state.brass < cost ? `It costs ${cost}, you have ${state.brass}.` : 'Tap again to build.'}`;
+const readHint = (state: GameState, key: MachineKey, cost: number, how = 'Tap again to build.'): string =>
+  `${MACHINES[key].brief} ${state.brass < cost ? `It costs ${cost}, you have ${state.brass}.` : how}`;
+
+/** A card that is being read keeps its place, so what it says of the price must keep up with the brass. */
+export function reread(state: GameState): void {
+  const key = state.reading;
+  if (!key || !/ It costs \d+, you have \d+\.$/.test(state.hint)) return;
+  state.hint = readHint(state, key, costOf(state, key));
+}
 
 const sameCell = (a: Cell | null, b: Cell): boolean => a?.col === b.col && a.row === b.row;
 
@@ -122,7 +129,7 @@ function pickCell(state: GameState, cell: Cell, wide: boolean, keep: boolean): v
   }
   if (state.reading && !sameCell(state.selected, cell)) {
     state.selected = cell;
-    state.hint = readHint(state, state.reading, costOf(state, state.reading));
+    state.hint = readHint(state, state.reading, costOf(state, state.reading), 'Tap this square again to build here.');
     return;
   }
   if (key) {
@@ -134,7 +141,7 @@ function pickCell(state: GameState, cell: Cell, wide: boolean, keep: boolean): v
     state.selected = null;
     state.reading = null;
     state.placing = keep ? key : null;
-    if (keep) state.hint = `${MACHINES[key].name} in place, and still in hand. Esc or right-click to stop.`;
+    if (keep) state.hint = `${MACHINES[key].name} in place, and still in hand. Click to build another, Esc or right-click to stop.`;
     return;
   }
   state.selected = cell;

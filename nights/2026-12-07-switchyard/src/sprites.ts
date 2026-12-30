@@ -20,7 +20,7 @@ interface WagonShape {
   b: string;
 }
 
-/** Seven wagon classes, each with its own length, colour and roof. The lengths over
+/** The wagon classes, each with its own length, colour and roof. The lengths over
  *  the shoes are the ones the rules keep them apart by (`len` in config.ts). */
 const WAGON: Record<WagonKey, WagonShape> = {
   skate: { l: 30, w: 16, h: 4, a: '#2E9C95', b: '#1F746F' },
@@ -30,6 +30,11 @@ const WAGON: Record<WagonKey, WagonShape> = {
   oil: { l: 46, w: 20, h: 10, a: '#3A3F4A', b: '#23272F' },
   shop: { l: 54, w: 24, h: 11, a: '#4F7F55', b: '#355C3C' },
   loco: { l: 72, w: 26, h: 14, a: '#39454C', b: '#222B31' },
+  mail: { l: 42, w: 20, h: 8, a: '#D8433B', b: '#A62C2C' },
+  straw: { l: 50, w: 26, h: 9, a: '#E8C65A', b: '#C79E35' },
+  powder: { l: 42, w: 22, h: 9, a: '#2B2B33', b: '#1A1A20' },
+  plough: { l: 52, w: 24, h: 10, a: '#E9793A', b: '#B9551F' },
+  ghost: { l: 44, w: 22, h: 7, a: '#EAF3F5', b: '#BFD3DA' },
 };
 
 const GOLD = { a: '#F6C445', b: '#C98A14' };
@@ -154,6 +159,83 @@ function wagonBody(ctx: CanvasRenderingContext2D, key: WagonKey, golden: boolean
     ctx.fillStyle = b;
     for (const side of [-1, 1]) ctx.fillRect(side > 0 ? 11 : -17, -2, 6, 4);
   }
+  if (key === 'mail') {
+    // A white envelope on a red roof.
+    ctx.fillStyle = '#FFF8E6';
+    ctx.fillRect(-11, -7, 22, 14);
+    ctx.strokeStyle = '#A62C2C';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(-11, -7);
+    ctx.lineTo(0, 2);
+    ctx.lineTo(11, -7);
+    ctx.stroke();
+  }
+  if (key === 'straw') {
+    // Three round bales, tied across.
+    for (const x of [-16, 0, 16]) {
+      ctx.fillStyle = 'rgba(122,84,20,0.5)';
+      ctx.fillRect(x - 0.9, -W / 2, 1.8, W);
+      ctx.fillStyle = 'rgba(255,244,190,0.75)';
+      for (const y of [-8, -2, 4, 9]) ctx.fillRect(x - 6, y, 4, 1.4);
+      for (const y of [-6, 1, 7]) ctx.fillRect(x + 2, y, 4, 1.4);
+    }
+    for (const x of [-8, 8]) {
+      ctx.fillStyle = 'rgba(80,52,10,0.75)';
+      ctx.fillRect(x - 1.2, -W / 2, 2.4, W);
+    }
+  }
+  if (key === 'powder') {
+    // A black van with a yellow warning sign and a flash on it.
+    ctx.fillStyle = '#FFD23C';
+    ctx.beginPath();
+    ctx.moveTo(0, -11);
+    ctx.lineTo(12, 0);
+    ctx.lineTo(0, 11);
+    ctx.lineTo(-12, 0);
+    ctx.fill();
+    ctx.fillStyle = '#D8332A';
+    ctx.beginPath();
+    for (let i = 0; i < 12; i += 1) {
+      const r = i % 2 ? 2.8 : 6.6;
+      ctx.lineTo(Math.cos((i / 12) * Math.PI * 2) * r, Math.sin((i / 12) * Math.PI * 2) * r);
+    }
+    ctx.fill();
+  }
+  if (key === 'plough') {
+    // A steel blade wider than the wagon, pointing ahead, on an orange body.
+    ctx.fillStyle = C.navy;
+    for (const x of [-20, -11, -2]) ctx.fillRect(x, -W / 2 + 4, 4, W - 8);
+    ctx.fillStyle = '#F4F8F9';
+    ctx.strokeStyle = C.navy;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(L / 2 + 2, 0);
+    ctx.lineTo(L / 2 - 14, -W / 2 - 4);
+    ctx.lineTo(L / 2 - 19, -W / 2 - 4);
+    ctx.lineTo(L / 2 - 9, 0);
+    ctx.lineTo(L / 2 - 19, W / 2 + 4);
+    ctx.lineTo(L / 2 - 14, W / 2 + 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  if (key === 'ghost') {
+    // Pale all over, with two dark windows for eyes and a ragged tail.
+    ctx.fillStyle = '#2C4450';
+    for (const y of [-5, 5]) {
+      ctx.beginPath();
+      ctx.ellipse(9, y, 4.4, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const y of [-7.5, 0, 7.5]) {
+      ctx.beginPath();
+      ctx.moveTo(-L / 2, y - 2.6);
+      ctx.lineTo(-L / 2 + 9, y);
+      ctx.lineTo(-L / 2, y + 2.6);
+      ctx.fill();
+    }
+  }
   if (key === 'loco') {
     // Boiler ahead, cab behind, a chimney and a brass dome.
     ctx.fillStyle = C.red;
@@ -210,7 +292,7 @@ export function drawWagon(ctx: CanvasRenderingContext2D, key: WagonKey, at: Vec,
   if (scale > 0) {
     const { l, w, h } = WAGON[key];
     const [step, turn] = nearest(ang);
-    const { x, y } = extent(turn, l / 2 + 3, w / 2 + EDGE);
+    const { x, y } = extent(turn, l / 2 + 4, w / 2 + (key === 'plough' ? 5 : EDGE));
     const box = { x: -x, y: -y, w: 2 * x + LIGHT.x * h, h: 2 * y + LIGHT.y * h };
     stamp(ctx, scale, `${key}|${golden}|${step}`, at.x, at.y, box, (c) => whole(c, turn));
     return;
@@ -720,6 +802,7 @@ export function drawShot(c: Ctx, s: Shot): void {
   c.restore();
 }
 
+export const POP_FONT = '700 20px "Barlow Condensed", "Arial Narrow", sans-serif';
 const POP_INK = '#14252D';
 const POP_CREAM = '#FFF6DC';
 /** The one colour the rules hand a pop for bad news; drawn as the signal red. */
@@ -730,13 +813,50 @@ const POP_LOSS_OUT = '#FF5A3C';
 export function drawPop(ctx: CanvasRenderingContext2D, p: Pop): void {
   // Solid while it is being read, then gone in the last third of a second.
   ctx.globalAlpha = Math.min(1, p.life * 3);
-  ctx.font = '700 20px "Barlow Condensed", "Arial Narrow", sans-serif';
+  ctx.font = POP_FONT;
   ctx.textAlign = 'center';
   ctx.lineJoin = 'round';
-  ctx.lineWidth = 4;
+  ctx.lineWidth = p.name ? 6 : 4;
   ctx.strokeStyle = POP_INK;
   ctx.strokeText(p.text, p.x, p.y);
-  ctx.fillStyle = p.colour === POP_LOSS_IN ? POP_LOSS_OUT : POP_CREAM;
+  ctx.fillStyle = p.colour === POP_LOSS_IN ? POP_LOSS_OUT : p.name ? p.colour : POP_CREAM;
   ctx.fillText(p.text, p.x, p.y);
   ctx.globalAlpha = 1;
+}
+
+/** A coupling between two machines that help each other: brass where a lever names the pair. */
+export function drawLink(c: Ctx, a: Vec, b: Vec, strong: boolean): void {
+  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  const ang = Math.atan2(b.y - a.y, b.x - a.x);
+  const half = strong ? 11 : 7;
+  c.save();
+  c.translate(mid.x, mid.y);
+  c.rotate(ang);
+  c.lineCap = 'round';
+  for (const [colour, more] of [['#0b161b', 4], [strong ? C.brass : C.cream, 0]] as const) {
+    c.strokeStyle = colour;
+    c.fillStyle = colour;
+    c.lineWidth = (strong ? 5 : 3) + more;
+    c.beginPath();
+    c.moveTo(-half, 0);
+    c.lineTo(half, 0);
+    c.stroke();
+    if (strong) for (const x of [-half, half]) {
+      c.beginPath();
+      c.arc(x, 0, 4 + more / 2, 0, Math.PI * 2);
+      c.fill();
+    }
+  }
+  c.restore();
+}
+
+/** The stripe of a machine that Old hands has made better. */
+export function drawStripe(c: Ctx, p: Vec): void {
+  for (const [colour, width] of [['#0b161b', 8], [C.brass, 4]] as const) {
+    c.strokeStyle = colour;
+    c.lineWidth = width;
+    c.beginPath();
+    c.arc(p.x, p.y, 23, Math.PI * 0.22, Math.PI * 0.78);
+    c.stroke();
+  }
 }
