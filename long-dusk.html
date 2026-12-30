@@ -44,6 +44,8 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
 
 .note { position: fixed; left: var(--in); right: var(--in); bottom: calc(var(--bottom) + 60px); width: fit-content; max-width: min(460px, calc(100% - 2 * var(--in))); margin: 0 auto; padding: 9px 14px; background: rgba(23, 20, 42, 0.94); font-size: 18px; opacity: 0; transition: opacity 0.25s; pointer-events: none; }
 .note.is-on { opacity: 1; }
+.steps { display: flex; gap: 6px; margin-top: 7px; }
+.steps .mark { width: 8px; height: 8px; }
 
 /* What people say hangs in the air over their heads. */
 .say { position: fixed; transform: translate(-50%, calc(-100% - 10px)); width: max-content; max-width: min(270px, calc(100% - 2 * var(--in))); padding: 7px 13px 8px; background: var(--text); color: #2a1f33; font-size: 20px; line-height: 1.25; text-align: center; text-wrap: balance; pointer-events: none; animation: say 0.18s ease-out; }
@@ -1781,6 +1783,8 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
         const door = PLACES[way.to].ways.find((w) => w.to === state.place);
         state.at = closest(walkFrom({ ...state, at: door.land }), state.at).at;
       }
+      const out2 = PLACES[state.place].ways.find((w) => w.at[0] === state.at[0] && w.at[1] === state.at[1]);
+      if (out2) state.at = PLACES[out2.to].ways.find((w) => w.to === state.place).land;
       delete state.dizzy;
       if (!state.flags.copy) {
         const [x, y] = state.at;
@@ -1967,31 +1971,39 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
   }
   function goal(s2, been) {
     const f = s2.flags;
-    if (!f.shy) return { now: "The light by the pond is shy.", hint: "Walk close, then stand still and wait." };
-    if (!f.bait && !s2.lit.includes("A")) return { now: "The stone by the brook has a hole for a light.", hint: "Tap the stone to put your light in it." };
-    if (!f.bait) return { now: "Somebody came to look.", hint: "Tap the light beside the stone." };
-    if (!f.orrel) return { now: "The biggest stone is asleep.", hint: "Leave one light by the brook. Bring the other to the big stone." };
+    if (!f.shy) return ["The light by the pond is shy.", "It runs from anyone who moves.", "Walk close, then stand still and wait."];
+    if (!f.bait && !s2.lit.includes("A")) return ["The stone by the brook has a hole for a light.", "Tap the stone to put your light in it."];
+    if (!f.bait) return ["Somebody came to look.", "Tap the light beside the stone."];
+    if (!f.orrel) return ["The biggest stone is asleep.", "A light would wake it.", "You have two lights. The moss over the brook needs one of them."];
     if (!f.weir) {
-      if (!been.includes("mill")) return { now: "The thorns have opened.", hint: "Take the path to the right of the big stone." };
-      return { now: "The stone in the river moves the water.", hint: "Lit, you can cross below it. Dark, you can cross above it. You can reach it from both sides." };
+      if (!been.includes("mill")) return ["The thorns have opened.", "Take the path to the right of the big stone."];
+      return ["The stone in the river moves the water.", "Lit, you can cross below it. Dark, you can cross above it.", "You can reach it from both sides."];
     }
     if (!f.copy) {
-      if (!been.includes("underroot")) return { now: "Moths love a lit stone.", hint: "Light the stone on the far bank. Then take the path they left." };
-      if (s2.place === "underroot" && s2.lantern === 0 && closest(walkFrom(s2), HALL.enter).off > 1.01) {
-        return { now: "Too dark. Fetch a light.", hint: `A stone gives back what you put in. ${lightsOut(s2)}` };
+      if (!been.includes("underroot")) {
+        return isLit(s2, "F") ? ["The moths have left the path.", "Follow it down."] : ["Moths love a lit stone.", "They fill the path down. Give them somewhere else to be.", "There is a stone on the far bank."];
       }
-      if (s2.lantern > 0) return { now: "The snail won\u2019t move for a light.", hint: "Leave your light in a stone, then walk past the snail." };
-      return { now: "It is your mirror image. There are two rings.", hint: "When you go left, it goes right. Let the pillar hold it back while you walk on, then go to your ring." };
+      if (s2.place === "underroot" && s2.lantern === 0 && closest(walkFrom(s2), HALL.enter).off > 1.01) {
+        return ["Too dark. Fetch a light.", "A stone gives back what you put in.", lightsOut(s2)].filter(Boolean);
+      }
+      if (s2.lantern > 0) return ["The snail won\u2019t move for a light.", "It means the lights you carry, too.", "A stone can look after them for a while."];
+      return ["It is your mirror image. There are two rings.", "When you go left, it goes right.", "The pillar can hold it back while you walk on."];
     }
-    if (!f.barefoot) return { now: "Go and tell Tansy.", hint: "Tansy sits by the big root, on the left in Underroot." };
-    if (!f.wheel && !f.root) return { now: "Only one can have a light: the wheel, or the root.", hint: s2.lantern < 1 && s2.lit.length ? `Your lantern is empty. ${lightsOut(s2)}` : "Mirren\u2019s wheel is at the mill. Tansy\u2019s root is in Underroot. You can only wake one." };
+    if (!f.barefoot) return ["Go and tell Tansy.", "Tansy sits by the big root, on the left in Underroot."];
+    if (!f.wheel && !f.root) {
+      return [
+        "Only one can have a light: the wheel, or the root.",
+        "Mirren\u2019s wheel is at the mill. Tansy\u2019s root is in Underroot.",
+        s2.lantern < 1 && s2.lit.length ? `Your lantern is empty. ${lightsOut(s2)}` : "Take a light to the one you choose."
+      ];
+    }
     if (!f.seen) {
-      if (s2.lantern < 3 && s2.lit.length > 1) return { now: "The ledge above the clearing. Bring three lights.", hint: `You carry ${["none", "one", "two"][s2.lantern]}. ${lightsOut(s2)}` };
-      return { now: "There is a stone on the ledge, above the clearing.", hint: f.wheel ? "A flat stone shows in the pond now, below the cliff. Hop from there." : "The root has grown into the pond, below the cliff. Hop from there." };
+      if (s2.lantern < 3 && s2.lit.length > 1) return ["The ledge above the clearing. Bring three lights.", `You carry ${["none", "one", "two"][s2.lantern]}.`, lightsOut(s2)].filter(Boolean);
+      return ["There is a stone on the ledge, above the clearing.", f.wheel ? "A flat stone shows in the pond now, below the cliff." : "The root has grown into the pond, below the cliff.", "You can hop from there."];
     }
-    if (!f.ladder) return { now: "The ledge has a rope ladder.", hint: "It is rolled up at the right end of the ledge." };
-    if (s2.carvings.length < 6) return { now: `Carvings: ${s2.carvings.length} of 6. Stand still, and see where the moths go.`, hint: `${carvingsLeft(s2)} ${firstStep(s2)}` };
-    return { now: "You found them all.", hint: "The way on is still being written." };
+    if (!f.ladder) return ["The ledge has a rope ladder.", "It is rolled up at the right end of the ledge."];
+    if (s2.carvings.length < 6) return [`Carvings: ${s2.carvings.length} of 6. Stand still, and see where the moths go.`, carvingsLeft(s2), firstStep(s2)].filter(Boolean);
+    return ["You found them all.", "The way on is still being written."];
   }
   function talk(who, s2, met) {
     const f = s2.flags;
@@ -2250,6 +2262,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       travel(way.to, way.land);
       return;
     }
+    if (time - keptAt > 1 || !me.path.length && !follow) keep();
     if (!me.path.length && !follow) arrive();
   }
   function meet() {
@@ -2437,8 +2450,10 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     keep();
     hud();
   }
+  var keptAt = 0;
   function keep() {
     if (away) return;
+    keptAt = time;
     save.state = s;
     store(save);
   }
@@ -3425,9 +3440,15 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     for (const { prev, step: step2 } of w.from.values()) if (prev === key(s.at)) yield step2;
   }
   var noteTimer = 0;
-  function note2(text) {
+  function note2(text, at = 0, of = 0) {
     if (!text) return;
     $("note").textContent = text;
+    if (of) {
+      const row = document.createElement("span");
+      row.className = "steps";
+      row.append(...pips(of, at));
+      $("note").append(row);
+    }
     $("note").classList.add("is-on");
     covered($("note"));
     clearTimeout(noteTimer);
@@ -3543,12 +3564,14 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     $("lantern").setAttribute("aria-label", `Lights in the lantern: ${s.lantern}`);
   }
   var nudged = "";
+  var hinted = 0;
   $("goal").addEventListener("click", () => {
     closeScene();
     if (mode !== "play" || performance.now() < deaf) return;
-    const { now, hint } = goal(s, save.been);
-    note2(nudged === now ? hint : now);
-    nudged = nudged === now ? "" : now;
+    const steps3 = goal(s, save.been);
+    hinted = nudged === steps3[0] ? (hinted + 1) % steps3.length : 0;
+    nudged = steps3[0];
+    note2(steps3[hinted], hinted + 1, steps3.length);
   });
   var opener = null;
   function openPanel(which) {
@@ -3737,6 +3760,9 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
   document.addEventListener("visibilitychange", () => {
     rest(document.hidden);
     if (document.hidden && mode !== "title") keep();
+  });
+  addEventListener("pagehide", () => {
+    if (mode !== "title") keep();
   });
   if (save.seconds >= 1) {
     $("begin").textContent = "Carry on";
