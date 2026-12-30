@@ -3,13 +3,13 @@
 import { basketSvg, flameSvg, goodSvg, hedgeSvg, pageSvg, portraitSvg, pressedFlowerSvg, toolSvg, weatherSvg } from './art.ts';
 import { glasshouse } from './house.ts';
 import { plantSvg } from './plants.ts';
-import { cardAs, CARDS, counted, cropAs, CROPS, GOOD_NAME, GOODS, PAGES, PROCESSED_FROM, STRAIN_AT, STRAINS } from './cards.ts';
+import { cardAs, CARDS, counted, cropAs, CROPS, GOOD_NAME, GOODS, PAGES, PROCESSED_FROM, STRAIN_AT, strainLoses, STRAINS } from './cards.ts';
 import type { CardDef, Good, Strains } from './cards.ts';
 import { dayInfo, daysToGale, forecast, LAST_DAY, SEASON_NAME, WEATHER_NAME, YEARS } from './calendar.ts';
 import {
   BASKET_MAX, bareFrost, basketFull, blockedReason, BLIGHT_MAX, BLIGHT_SAFE, BLOOM_GOAL, canStoke, canTrade, cropOf, deliveryBloom, digging, frostRelief, FROST_MAX, galeBase,
   galePerBlight, giveable, harvestYield, hedgeLeft, HEDGE_POLLEN, hedgeStands, isRipe, orderBloom, PACE, planAhead, planYear, playCost, playsLeft, playsPerDay,
-  showBloom, STOVE_WARMTH, targetsFor, thisYear, today, tonight, walkCost, walkIsEach,
+  showBloom, STOVE_WARMTH, supply, targetsFor, thisYear, today, tonight, walkCost, walkIsEach,
 } from './garden.ts';
 import type { Planter, Run, YearPlan } from './garden.ts';
 import { HOUSE_IDS, HOUSES } from './houses.ts';
@@ -276,7 +276,7 @@ function orderHtml(r: Run, o: Order): string {
   const open = canTrade(r); // the Thaw's orders come ahead, in the Gale's last post
   const fill = ok && open && !basketFull(r);
   return `<button class="order${fill ? ' can-fill' : ''}${open ? '' : ' is-shut'}" type="button" data-fill="${o.id}" data-tip="order:${o.id}" aria-label="${esc(`Order: ${goodsText(o.wants)} for ${pays} Bloom. ${!open ? 'You can fill it from the Thaw.' : ok ? (basketFull(r) ? 'The basket is full.' : 'Tap to fill.') : 'Not enough in the larder yet.'}`)}">
-    <span class="order__wants">${want}</span><span class="order__foot"><span class="order__pay">${pays} Bloom</span>${fill ? '<span class="order__act">Fill</span>' : ''}</span>
+    <span class="order__wants">${want}</span><span class="order__foot"><span class="order__pay">${ok && open && !fill ? 'Basket full' : `${pays} Bloom`}</span>${fill ? '<span class="order__act">Fill</span>' : ''}</span>
   </button>`;
 }
 
@@ -291,6 +291,21 @@ function heldHtml(r: Run, o: Run['held'][number], wide: boolean): string {
   return `<button class="held${trading ? '' : ' is-shut'}${walk && playsLeft(r) === 0 ? ' is-spent' : ''}" type="button" data-deliver="${o.id}" data-tip="held:${o.id}" aria-label="${esc(`Held for ${REGULAR_INFO[o.regular].name}: deliver for ${bloom} Bloom, Frost minus ${relief}, Blight plus 1.${walk ? ' Takes one play.' : ''}`)}">
     ${wide ? `<span class="held__who">${esc(REGULAR_INFO[o.regular].name)}</span>` : act}<span class="held__fx">${effects}</span>${wide ? act : ''}
   </button>`;
+}
+
+// On a phone a regular's column holds two tickets above the hand. With more than
+// that, or in the Gale, the filled ones move up beside the portrait: a button that
+// delivers them one after the other, or, while the regulars are shut in, a word
+// on the regular's own button.
+function upTop(r: Run, id: RegularId, held: Run['held']): string {
+  const info = REGULAR_INFO[id];
+  if (!canTrade(r)) {
+    const sum = held.reduce((n, o) => n + deliveryBloom(r, o), 0);
+    return `<button class="regular__who" type="button" data-tip="regular:${id}" aria-label="${esc(`${info.name}, ${info.title}. ${plural(held.length, 'filled order')} to deliver after the Gale, for ${sum} Bloom`)}">${portraitSvg(id)}<span class="regular__words"><span class="regular__name">${esc(info.name)}</span><span class="regular__title is-waiting">${basketSvg()}+${sum}</span></span></button>`;
+  }
+  const bloom = deliveryBloom(r, held[0]);
+  const walk = walkCost(r) > 0;
+  return `<button class="regular__who is-held${walk && playsLeft(r) === 0 ? ' is-spent' : ''}" type="button" data-deliver="${held[0].id}" data-tip="held:${held[0].id}" aria-label="${esc(`Held for ${info.name}: deliver for ${bloom} Bloom, Frost minus ${frostRelief(bloom, r.frost)}, Blight plus 1.${walk ? ' Takes one play.' : ''}${held.length > 1 ? ` ${held.length} orders are waiting.` : ''}`)}">${portraitSvg(id)}<span class="regular__words"><span class="regular__act">Deliver${walk ? '<i class="play-dot" aria-hidden="true"></i>' : ''}</span><span class="regular__title">+${bloom}${held.length > 1 ? `, 1${NB}of${NB}${held.length}` : `${NB}Bloom`}</span></span></button>`;
 }
 
 // ---- the year's occasion: a line of what it wants, always in view. On a
@@ -315,7 +330,7 @@ export function occasionHtml(r: Run, wide: boolean): string {
   const state = YEAR_STATE[y.state];
   const label = `${ahead ? 'Next' : 'This'} year’s occasion: ${name}. ${y.state === 'open' ? `Wants ${goodsText(y.wants)}; ${goodsText(y.given) || 'nothing'} set aside. ${can ? 'Tap to set aside what you have.' : 'Tap to read it.'}` : state}`;
   return `<button class="occasion is-${y.state}${can ? ' can-give' : ''}" type="button" ${can ? 'data-give' : 'data-plan'} data-tip="occasion" data-coach="year" aria-label="${esc(label)}">
-    <span class="occasion__name">${ahead ? '<small>Next year</small> ' : ''}${esc(name)}</span>${wide ? `<span class="occasion__pays">${esc(pays)}</span>` : ''}
+    <span class="occasion__name">${ahead ? '<small>Next<i> year</i></small> ' : ''}${esc(name)}</span>${wide ? `<span class="occasion__pays">${esc(pays)}</span>` : ''}
     <span class="occasion__wants">${y.state === 'open' ? chips(y.wants, y.given) : `<b>${state}</b>`}</span>${wide && can ? '<span class="order__act">Set aside</span>' : ''}</button>`;
 }
 
@@ -339,10 +354,12 @@ function village(v: View): string {
     const info = REGULAR_INFO[id];
     const list = r.offers[id].slice(0, hides(v, 'second') ? 1 : 2);
     const orders = list.map((o) => orderHtml(r, o));
-    const waiting = v.wide ? [] : r.held.filter((o) => o.regular === id).map((o) => heldHtml(r, o, false));
+    const theirs = v.wide ? [] : r.held.filter((o) => o.regular === id);
+    const up = theirs.length > 0 && (gale || theirs.length + orders.length > 2);
+    const waiting = up ? [] : theirs.map((o) => heldHtml(r, o, false));
     const note = gale ? (waiting.length || orders.length ? '' : r.day < LAST_DAY ? 'Shut in. Orders come on the Gale’s last day.' : 'Shut in by the Gale.') : orders.length || waiting.length ? '' : 'Nothing more this season.';
     return `<article class="regular">
-      <button class="regular__who" type="button" data-tip="regular:${id}" aria-label="${esc(`${info.name}, ${info.title}. Likes ${info.likes}`)}">${portraitSvg(id)}<span class="regular__words"><span class="regular__name">${esc(info.name)}</span><span class="regular__title">${settingOn(r, 'turns') && r.lastServed === id ? 'served last' : esc(info.title.replace('the ', ''))}</span></span></button>
+      ${up ? upTop(r, id, theirs) : `<button class="regular__who" type="button" data-tip="regular:${id}" aria-label="${esc(`${info.name}, ${info.title}. Likes ${info.likes}${orders.length && ordersGo(r) ? '. Last day for these orders' : ''}`)}">${portraitSvg(id)}<span class="regular__words"><span class="regular__name">${esc(info.name)}</span><span class="regular__title">${settingOn(r, 'turns') && r.lastServed === id ? 'served last' : orders.length && ordersGo(r) ? '<b>last day</b>' : esc(info.title.replace('the ', ''))}</span></span></button>`}
       <div class="regular__orders">${note ? `<p class="regular__note">${note}</p>` : ''}${waiting.join('')}${orders.join('')}</div>
     </article>`;
   }).join('');
@@ -355,6 +372,9 @@ function village(v: View): string {
   const basket = `<div class="basket"><h2 class="heading">Basket <span class="heading__count">${r.held.length} of ${BASKET_MAX}</span></h2><div class="basket__list">${held || `<p class="basket__empty">Filled orders wait here. ${walkIsEach(r) ? 'Each delivery' : 'The walk to deliver them'} takes a play.</p>`}</div></div>`;
   return `<section class="village" data-coach="village" aria-label="The village">${hides(v, 'year') ? '' : occasionHtml(r, true)}${regulars}${larder}${tagsInHeader(v) ? '' : pageTags(r)}${report}${basket}</section>`;
 }
+
+// The last day of a season: what is still on offer tomorrow is something else.
+const ordersGo = (r: Run): boolean => canTrade(r) && today(r).dayOfSeason === today(r).seasonLength - 1 && REGULARS.some((id) => r.offers[id].length > 0);
 
 // What this evening will cost, said in time to do something about it.
 function warning(r: Run): string {
@@ -371,6 +391,7 @@ function warning(r: Run): string {
     withers && (few ? `Blight withers ${plural(withers, 'crop')}` : `${withers} ${withers === 1 ? 'withers' : 'wither'}`),
     spoils && (few ? `${plural(spoils, 'fresh good')} ${spoils === 1 ? 'spoils' : 'spoil'}` : `${plural(spoils, 'good')} ${spoils === 1 ? 'spoils' : 'spoil'}`),
   ].filter(Boolean).join(', ');
+  if (!lost && ordersGo(r)) return `Unfilled orders go tonight, with ${gale ? 'High summer' : 'the Thaw'}.`;
   return lost && `${gale ? 'Gale' : 'Salt air'} tonight: ${lost}.`;
 }
 
@@ -461,9 +482,11 @@ function occasionArt(o: OccasionOffer): string {
 }
 
 // What an occasion says of itself: what it wants, what the year is like, what it earns.
-function occasionFacts(o: OccasionOffer): string {
+function occasionFacts(o: OccasionOffer, gets?: Set<Good>): string {
   const rule = YEAR_RULES[o.rule];
-  return `<span class="fact"><b>Wants</b><span class="fact__wants">${Object.entries(o.wants).map(([g, n]) => `<span class="want">${goodSvg(g as Good)}<b>${n}</b> ${esc(GOOD_NAME[g as Good])}</span>`).join('')}</span></span>
+  // Before you take it on: a good that nothing you have can give yet.
+  const none = gets ? (Object.keys(o.wants) as Good[]).filter((g) => !gets.has(g)).map((g) => GOOD_NAME[g]) : [];
+  return `<span class="fact"><b>Wants</b><span class="fact__wants">${Object.entries(o.wants).map(([g, n]) => `<span class="want">${goodSvg(g as Good)}<b>${n}</b> ${esc(GOOD_NAME[g as Good])}</span>`).join('')}${none.length ? `<span class="cost">Nothing you grow now gives ${esc(none.join(' or '))}.</span>` : ''}</span></span>
     <span class="fact"><b>The year</b><span><strong>${esc(rule.name)}.</strong> ${esc(rule.text)}</span></span>
     <span class="fact"><b>${'state' in o && o.state === 'done' ? 'Earned' : 'Earns'}</b><span><strong>${o.bloom}${NB}Bloom.</strong>${o.prize ? ` <strong>${esc(PAGES[o.prize].name)}:</strong> ${esc(PAGES[o.prize].text)}` : ''}</span></span>`;
 }
@@ -478,11 +501,12 @@ function choiceLayer(r: Run, picked: number | null): string {
   if (!choice) return '';
   const post = today(r).season === 'gale'; // the choices a Gale's post brings
   if (choice.kind === 'occasion') {
+    const gets = supply(r);
     return `<div class="layer"><div class="sheet sheet--choice sheet--occasion" role="dialog" aria-modal="true" aria-labelledby="choice-title">
       ${notes(r)}<h1 id="choice-title">Year ${planYear(r)}: which occasion?</h1>
       <p>${post ? 'The post brings the village’s plans for next year. Take one on: from the Thaw you can set its goods aside.' : 'Take one on. Set its goods aside before the Gale to earn it.'}</p>
       <div class="invites">${choice.options.map((o, i) => `<button class="invite${picked === i ? ' is-picked' : ''}" type="button" data-pick="${i}" aria-pressed="${picked === i}">
-        <span class="invite__art">${occasionArt(o)}</span><span class="invite__name">${esc(OCCASIONS[o.id].name)}</span><span class="invite__facts">${occasionFacts(o)}</span></button>`).join('')}</div>
+        <span class="invite__art">${occasionArt(o)}</span><span class="invite__name">${esc(OCCASIONS[o.id].name)}</span><span class="invite__facts">${occasionFacts(o, gets)}</span></button>`).join('')}</div>
       <div class="sheet__btns">${takeButton(picked, (i) => OCCASIONS[choice.options[i].id].name, 'Tap one to pick it')}</div></div></div>`;
   }
   if (choice.kind === 'strain') {
@@ -493,8 +517,9 @@ function choiceLayer(r: Run, picked: number | null): string {
       <div class="choices choices--two">${choice.options.map((id, i) => {
     const as = { [choice.crop]: id };
     const strain = STRAINS[choice.crop].find((x) => x.id === id)!;
+    const loses = strainLoses(choice.crop, strain).map((g) => GOOD_NAME[g]).join(' or ');
     return `<button class="card card--seed${picked === i ? ' is-picked' : ''}" type="button" data-pick="${i}" aria-pressed="${picked === i}"><span class="card__art">${plantSvg(choice.crop, 99, true)}<span class="becomes" aria-hidden="true">→</span>${plantSvg(choice.crop, 99, true, as)}</span>
-        <span class="card__name">${esc(strain.name)}</span><span class="card__text">${esc(strain.text)}<small>${cardShort(CARDS[choice.crop], as)}</small></span></button>`;
+        <span class="card__name">${esc(strain.name)}</span><span class="card__text">${esc(strain.text)}${loses ? ` <b class="cost">No more ${esc(loses)} from it.</b>` : ''}<small>${cardShort(CARDS[choice.crop], as)}</small></span></button>`;
   }).join('')}</div>
       <div class="sheet__btns">${takeButton(picked, (i) => STRAINS[choice.crop].find((x) => x.id === choice.options[i])!.name, 'Tap one to pick it')}</div></div></div>`;
   }

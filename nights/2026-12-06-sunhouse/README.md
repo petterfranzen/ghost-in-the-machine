@@ -15,6 +15,21 @@ focus it, and **?** has the rules on one page.
 
 ## Iterations
 
+- **29 December, the first days.** Year 1 took a week to reach a choice that
+  matters. Now two of the house's own crop stand in the planters on the first
+  morning, one ripe and one two days off, so there is something to pick, an order
+  to aim for, and a strain to choose on day 3. The Walled garden starts with
+  sweet peas. A third blind tester cut the hedge a second time without seeing that
+  it would end the run, and let two strains use up the flowers a wedding asked
+  for. So the big choices now say what they cost: the hedge names its Blight, the
+  goods lost from every harvest and the Frost at the next Gale, and the second cut
+  puts that first; a strain says which good it ends; an occasion says which of its
+  goods nothing you grow gives. The sheet before a Gale tries each thing it names
+  on a copy of the run and plays the night: a move helps if you then own or have
+  earned more than without it, and nothing else is worse. A test follows every
+  suggestion on thousands of such evenings, and tries every move the sheet did
+  not name. On a season's last day the orders say "last day", because what is
+  unfilled goes with the season.
 - **29 December, the Gale post.** The Gale was three days with nothing to decide.
   Now next year comes by post while the lanes are shut: a seed catalogue on its
   first day, next year's occasion on the second, the Thaw's first orders on the
@@ -89,44 +104,42 @@ time". Both took a tool away without giving a decision back, and between them
 they made the top levels of two houses unwinnable, so they are gone. The stove
 works at every level.
 
-**What the levels do.** `node tools/levels.ts 96 1500 all 5000`: the look-ahead
-player, who simulates a week ahead and sees only what a player sees, over 96
+**What the levels do.** `node tools/levels.ts 48 1500`: the look-ahead
+player, who simulates a week ahead and sees only what a player sees, over 48
 runs a row; and the plain player, who follows sensible habits and never plans
 for the rules, over 1500.
 
 | Glasshouse | Level | New rule | Look-ahead | Plain |
 |---|---|---|---|---|
-| Walled garden | 1 | none | 98% | 45% |
-| Walled garden | 2 | Fair shares | 95% | 31% |
-| Walled garden | 3 | The long walk | 96% | 24% |
-| Walled garden | 4 | Salt in the air | 90% | 15% |
-| Walled garden | 5 | Bare beds | 75% | 7% |
-| Walled garden | 6 | Loose panes | 40% | 1% |
-| Sea wall | 1 | none | 96% | 35% |
-| Sea wall | 2 | Fair shares | 94% | 19% |
-| Sea wall | 3 | The long walk | 88% | 17% |
-| Sea wall | 4 | Loose panes | 48% | 2% |
-| North slope | 1 | none | 93% | 16% |
-| North slope | 2 | Fair shares | 86% | 7% |
-| North slope | 3 | The long walk | 84% | 4% |
-| North slope | 4 | Salt in the air | 72% | 3% |
-| North slope | 5 | Bare beds | 46% | 1% |
-| Old ruin | 1 | none | 90% | 15% |
-| Old ruin | 2 | The long walk | 88% | 10% |
-| Old ruin | 3 | Fair shares | 79% | 8% |
-| Old ruin | 4 | Salt in the air | 73% | 4% |
-| Old ruin | 5 | Bare beds | 48% | 2% |
+| Walled garden | 1 | none | 100% | 52% |
+| Walled garden | 2 | Fair shares | 98% | 36% |
+| Walled garden | 3 | The long walk | 96% | 29% |
+| Walled garden | 4 | Salt in the air | 88% | 21% |
+| Walled garden | 5 | Bare beds | 85% | 8% |
+| Walled garden | 6 | Loose panes | 54% | 1% |
+| Sea wall | 1 | none | 96% | 39% |
+| Sea wall | 2 | Fair shares | 96% | 24% |
+| Sea wall | 3 | The long walk | 94% | 18% |
+| Sea wall | 4 | Loose panes | 50% | 2% |
+| North slope | 1 | none | 96% | 25% |
+| North slope | 2 | Fair shares | 85% | 9% |
+| North slope | 3 | The long walk | 88% | 6% |
+| North slope | 4 | Salt in the air | 81% | 6% |
+| North slope | 5 | Bare beds | 58% | 1% |
+| Old ruin | 1 | none | 98% | 14% |
+| Old ruin | 2 | The long walk | 85% | 11% |
+| Old ruin | 3 | Fair shares | 81% | 8% |
+| Old ruin | 4 | Salt in the air | 75% | 6% |
+| Old ruin | 5 | Bare beds | 58% | 3% |
 
 **One target does fit all four glasshouses.** The aim was that the look-ahead
-player wins the top level 35 to 60% of the time, and it holds in each: 40, 48, 46
-and 48%. A second set of 96 seeds (from 1000) gave 50, 48 and 67% for the Walled
-garden, the North slope and the Old ruin, so 45, 47 and 57% over both. A row is
-good to about ten points either way, which is why the 95 and 96% of the Walled
-garden's levels 2 and 3 are the same number; the plain player's column, with
-1500 runs behind it, falls at every step.
+player wins the top level 35 to 60% of the time, and it holds in each: 54, 50, 58
+and 58%. With 48 runs a row that column is good to about fourteen points either
+way, so the North slope's levels 2 and 3 are the same number; the plain player's
+column, with 1500 runs behind it, falls or stands still at every step.
 
 **What it does not do** is give the plain player a chance at the top: that player
-wins 1 to 2% there. The top levels want planning for their rules, and the levels
+wins 1 to 3% there. The top levels want planning for their rules, and the levels
 below are there to learn it on. Most of the climb is in the last two steps.
 
 **Spare seeds and the Gale post (29 December)** leave the odds of level 1 where
@@ -166,7 +179,13 @@ another 144 from seed 2000 for the two highest:
 
 The target is 35 to 60%. The Old ruin's top level is a few points above it for a
 player this good, and the plain player still hardly ever wins there, so it has
-been left alone. The table of every level above is from 26 December.
+been left alone. Both tables here were measured before the first days changed; the table
+of every level above has them in it, and there the Old ruin's top level won 58%.
+
+**The first days (29 December)** make year 1 a little kinder: the plain player
+wins level 1 in 52, 39, 25 and 14% (Walled garden, Sea wall, North slope, Old
+ruin; it was 50, 36, 21 and 15%). A first strain now comes on day 3 in the middle
+run, where it came on day 5 to 7.
 
 ### One account of what is won
 
@@ -361,7 +380,9 @@ now drawn that way.
 - **The village.** Mrs Pell, Mr Aske and Wren are cut-paper profiles. An order
   prints what you have of what it needs ("3 of 5"). On a desktop filled orders
   wait in the basket under the larder; on a phone each regular is a column and a
-  filled order waits in its place there, so nothing is pushed off the screen.
+  filled order waits in its place there. With more than two tickets in a column,
+  or in a Gale, the filled ones move up beside the portrait ("Deliver, +6, 1 of
+  2"), so nothing is pushed off the screen.
 - **Dialogs that say everything.** Drafts and almanac pages print their whole
   text (a cost gets its own line, starting "But"), so no tooltip opens over a
   choice. The tin is a sheet of prints, and the end page opens with the
@@ -424,7 +445,7 @@ reproduces it byte for byte.
   out the level in force. Level 1 is the house as it has always been: no rule of
   its own.
 - **Light the stove** for one play, once a day.
-- **Cut back the hedge** from its bed. A sheet asks you to confirm.
+- **Cut back the hedge** from its bed. A sheet says what it costs, in numbers, and asks you to confirm.
 - **Tap a gauge, a day, a regular or a page** to read what it means. On a
   desktop, hover it. With a keyboard, Tab to it for the tooltip, then press
   Enter for the sheet.
@@ -452,7 +473,7 @@ thing, and no ladder repeats a house's own rule. That split let
 `tools/simulate.ts` play whole runs over the real rules, at any level
 (`npm run sim`, or `node tools/simulate.ts 150 24 walled 4` for one house at one
 level; `node tools/levels.ts [skilled] [sensible] [house|all] [first seed]` for the
-table of levels above). `forecast.ts` is what the Frost gauge says:
+table of levels above; the wins below are from before 29 December). `forecast.ts` is what the Frost gauge says:
 
 | Glasshouse | Player | Win rate | Median days | Est. minutes |
 |---|---|---|---|---|

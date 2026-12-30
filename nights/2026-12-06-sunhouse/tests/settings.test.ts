@@ -18,7 +18,7 @@ import { addBest, BEST_KEY, levelFor, loadBest, loadRun, RUN_KEY, saveRun, winsO
 import { carry, endsTonight, freezesTonight, frostSays, losing, rescue, stoveAlone, tonightAdds, waysToday } from '../src/forecast.ts';
 import { inRun, KEYWORDS, levelSheet, orderTip, regularTip, RULES, ruleLines, tipIn } from '../src/glossary.ts';
 import { offerOccasions } from '../src/year.ts';
-import { makeOffers, REGULARS } from '../src/orders.ts';
+import { emptyLarder, makeOffers, REGULARS } from '../src/orders.ts';
 import { mulberry32 } from '../src/rng.ts';
 
 // A run on its first morning with the year's occasion taken on and the crop on
@@ -484,6 +484,11 @@ test('the evening that ends a run: said beforehand, with what one move would sti
   spent.offers = { baker: [], apothecary: [], florist: [] };
   assert.deepEqual(waysToday(spent), []);
   assert.doesNotMatch(frostSays(spent).how, /can still/);
+  // A crop to pick first, and only then an order to fill: two moves are named as two.
+  const two = summer(29, 0, []);
+  Object.assign(two, { hand: [], larder: emptyLarder(), stokedDay: two.day, years: [], planters: [{ ...two.planters[0], crop: 'sage', growth: 9 }] });
+  two.offers = { baker: [], apothecary: [{ id: 902, regular: 'apothecary', wants: { herbs: 2 }, bloom: 12 }], florist: [] };
+  assert.match(waysToday(two).map((w) => w.what).join(), /^pick the Sage, then fill and deliver .+ order$/);
   // On the last day only a win counts.
   const last = summer(5, 0, [12]);
   Object.assign(last, { day: LAST_DAY, bloom: BLOOM_GOAL - 40 });

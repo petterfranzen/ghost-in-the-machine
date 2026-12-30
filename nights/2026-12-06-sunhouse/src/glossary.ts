@@ -8,7 +8,7 @@ import { SEASON_DAYS, SEASON_NAME, WEATHER_NAME } from './calendar.ts';
 import type { Season, Weather } from './calendar.ts';
 import {
   BASKET_MAX, BLIGHT_MAX, BLIGHT_SAFE, BLIGHT_SEASON_DROP, BLOOM_GOAL, FROST_MAX, FROST_PER_DAY, GALE_JUMP,
-  GALE_JUMP_PER_BLIGHT, HEDGE_FLOOR, HEDGE_GROWTH, HEDGE_POLLEN, HEDGE_YIELD, PACE, STOVE_WARMTH,
+  GALE_JUMP_PER_BLIGHT, hedgeCost, HEDGE_FLOOR, HEDGE_GROWTH, HEDGE_POLLEN, HEDGE_YIELD, PACE, STOVE_WARMTH,
 } from './garden.ts';
 import { REGULAR_INFO } from './orders.ts';
 import type { Order, RegularId } from './orders.ts';
@@ -167,6 +167,17 @@ export const STOVE_TIP: Tip = { title: 'The stove', body: `Takes one play: Frost
 
 export function pageTip(id: string): Tip {
   return { title: `Almanac: ${PAGES[id].name}`, body: PAGES[id].text };
+}
+
+// Asked before the hedge is cut. The second cut costs far more than the first,
+// so it opens with the price and does not read like the first one.
+export function hedgeAsk(run: Run): Tip {
+  const { from, to, floor, less, gale } = hedgeCost(run);
+  const again = run.stats.cleared > 0;
+  const gain = `You gain a planter where crops grow ${HEDGE_GROWTH} faster a day and yield ${HEDGE_YIELD} more of each good.`;
+  const costs = [less > 0 ? `every harvest gives ${less} less of each good` : '', gale > 0 ? `the next Gale adds ${gale} more Frost` : ''].filter(Boolean).join(', and ');
+  const price = `Blight goes from ${from} to ${to}, and never below ${floor} again. ${again ? '' : 'The wildlife leaves for good. '}${costs ? `${costs[0].toUpperCase()}${costs.slice(1)}.` : ''}`.trim();
+  return { title: again ? `Cut the rest, for Blight ${to}?` : 'Clear the hedge?', body: again ? `${price} ${gain}` : `${gain} ${price}`, keywords: HEDGE_TIP.keywords };
 }
 
 export const HEDGE_TIP: Tip = { title: 'The hedge', body: KEYWORDS.Hedge, keywords: keywordsIn('Blight') };

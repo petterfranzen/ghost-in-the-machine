@@ -6,11 +6,11 @@ import type { Good } from './cards.ts';
 import { dayInfo } from './calendar.ts';
 import {
   basketFull, BASKET_MAX, blockedReason, choose, clearHedge, cropOf, deliver, deliveryBloom, digging, endDay, fillOrder, frostRelief, give, giveable, harvest, harvestYield,
-  hedgeAvailable, HEDGE_FLOOR, HEDGE_GROWTH, HEDGE_POLLEN, HEDGE_YIELD, isRipe, needsTarget, newRun, orderBloom, planAhead, playCard, playsLeft, playsPerDay, processMax, showBloom, stoke, STOVE_WARMTH, targetsFor, thisYear, today, walkCost, yearRule,
+  hedgeAvailable, isRipe, needsTarget, newRun, orderBloom, planAhead, playCard, playsLeft, playsPerDay, processMax, showBloom, stoke, STOVE_WARMTH, targetsFor, thisYear, today, walkCost, yearRule,
 } from './garden.ts';
 import type { Choice, Run } from './garden.ts';
 import {
-  barTip, cardTipById, cropTip, GOOD_TIP, goodsText, HEDGE_TIP, levelSheet, occasionTip, orderTip, pageTip, regularTip, SEASON_TIP, STOVE_TIP, tipIn, weatherTip,
+  barTip, cardTipById, cropTip, GOOD_TIP, goodsText, hedgeAsk, HEDGE_TIP, levelSheet, occasionTip, orderTip, pageTip, regularTip, SEASON_TIP, STOVE_TIP, tipIn, weatherTip,
 } from './glossary.ts';
 import type { BarName, Tip } from './glossary.ts';
 import { getStorage, hiddenParts, INTRO_STEPS, loadSeen, newParts, saveSeen } from './intro.ts';
@@ -508,11 +508,8 @@ function tapStove(): void {
 function askHedge(): void {
   if (run.pending.length || coach !== null) return;
   if (!hedgeAvailable(run)) { openSheet('hedge'); return; }
-  const floor = HEDGE_FLOOR[run.stats.cleared];
   sheet = {
-    ...HEDGE_TIP,
-    title: 'Clear the hedge?',
-    body: `You gain a planter where crops grow ${HEDGE_GROWTH} faster a day and yield ${HEDGE_YIELD} more of each good. Blight rises 1 now, and its floor rises ${floor} for the rest of the run.${run.stats.cleared === 0 ? ` The hedge’s wildlife leaves for good: harvests lose their +${HEDGE_POLLEN}.` : ''} Once a year.`,
+    ...hedgeAsk(run),
     action: 'data-hedge-confirm', actionLabel: 'Clear it',
   };
   render();
