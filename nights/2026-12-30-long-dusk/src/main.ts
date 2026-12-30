@@ -1112,7 +1112,10 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && mode === 'panel' && !$('panel').hidden) { closePanel(); return; }
   if (mode !== 'play') return;
   const onButton = document.activeElement instanceof HTMLButtonElement;
-  if (KEYS[e.key]) { e.preventDefault(); down.add(e.key); want = null; hush(); } else if ((e.key === 'Enter' || e.key === ' ') && !onButton) {
+  if (KEYS[e.key]) {
+    e.preventDefault(); down.add(e.key); want = null; hush();
+    if (onButton) stage.focus({ preventScroll: true }); // walking on, so Enter is for the forest again
+  } else if ((e.key === 'Enter' || e.key === ' ') && !onButton) {
     e.preventDefault();
     const near = thingsHere().filter((t) => t.want.kind !== 'way')
       .sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0];
@@ -1381,7 +1384,7 @@ function begin(): void {
   if (isNew) { intro(); return; }
   stage.focus({ preventScroll: true });
   if (isLit(s, 'Z')) openValley(); // left in the middle of the last scene
-  else openScene();
+  else if (!meet()) openScene(); // left in the last step onto the rings
 }
 $('begin').addEventListener('click', () => { if (loud) sound(true, s.place); else keepSound(false); layers(s.lantern); begin(); });
 $('begin-loud').addEventListener('click', () => { setSound(true); begin(); });

@@ -1816,13 +1816,19 @@
       return ["The stone in the river moves the water.", "Lit, you can cross below it. Dark, you can cross above it.", "You can reach it from both sides."];
     }
     if (!f.copy) {
-      if (!been.includes("underroot")) {
-        return isLit(s2, "F") ? ["The moths have left the path.", "Follow it down."] : ["Moths love a lit stone.", "They fill the path down. Give them somewhere else to be.", "There is a stone on the far bank."];
-      }
-      if (s2.place === "underroot" && s2.lantern === 0 && closest(walkFrom(s2), HALL.enter).off > 1.01) {
+      const moths2 = ["Moths love a lit stone.", "They fill the path down. Give them somewhere else to be.", "There is a stone on the far bank."];
+      if (!been.includes("underroot")) return isLit(s2, "F") ? ["The moths have left the path.", "Follow it down."] : moths2;
+      const toHall = (at) => closest(walkFrom({ ...s2, place: "underroot", at }), HALL.enter).off <= 1.01;
+      if (s2.place === "underroot" && s2.lantern === 0 && !toHall(s2.at)) {
         return ["Too dark. Fetch a light.", "A stone gives back what you put in.", lightsOut(s2)].filter(Boolean);
       }
       if (s2.lantern > 0) return ["The snail won\u2019t move for a light.", "It means the lights you carry, too.", "A stone can look after them for a while."];
+      if (s2.place !== "underroot") {
+        if (!isLit(s2, "F")) return moths2;
+        if (!PLACES.underroot.ways.some((w) => toHall(PLACES[w.to].ways.find((v) => v.to === "underroot").land))) return ["Underroot is dark. Bring a light.", "There is a stone down there to put it in.", lightsOut(s2)].filter(Boolean);
+        return ["Go back down to Underroot.", "The snail lets you past when you carry no light."];
+      }
+      if (!inHall(s2.at)) return s2.at[0] >= SNAIL[0] ? ["The snail is out of the way.", "Go on, down and to the left."] : ["There is a way down, by the big root.", "Go and see who lives there."];
       return ["It is your mirror image. There are two rings.", "When you go left, it goes right.", "The pillar can hold it back while you walk on."];
     }
     if (!f.barefoot) return ["Go and tell Tansy.", "Tansy sits by the big root, on the left in Underroot."];
@@ -3232,6 +3238,7 @@
       down.add(e.key);
       want = null;
       hush();
+      if (onButton) stage.focus({ preventScroll: true });
     } else if ((e.key === "Enter" || e.key === " ") && !onButton) {
       e.preventDefault();
       const near = thingsHere().filter((t) => t.want.kind !== "way").sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0];
@@ -3532,7 +3539,7 @@
     }
     stage.focus({ preventScroll: true });
     if (isLit(s, "Z")) openValley();
-    else openScene();
+    else if (!meet()) openScene();
   }
   $("begin").addEventListener("click", () => {
     if (loud) sound(true, s.place);

@@ -1,9 +1,9 @@
 // Every word in the game. There are few, and most of them have to be asked for.
 
 import { step } from './lead.ts';
-import { closest, findCup, isLit, walkFrom } from './rules.ts';
-import { HALL, PLACES, PLACE_ORDER } from './places.ts';
-import type { PlaceId } from './places.ts';
+import { closest, findCup, inHall, isLit, walkFrom } from './rules.ts';
+import { HALL, PLACES, PLACE_ORDER, SNAIL } from './places.ts';
+import type { PlaceId, XY } from './places.ts';
 import type { State } from './rules.ts';
 
 export type Who = 'orrel' | 'mirren' | 'tansy';
@@ -48,14 +48,20 @@ export function goal(s: State, been: readonly string[]): string[] {
     return ['The stone in the river moves the water.', 'Lit, you can cross below it. Dark, you can cross above it.', 'You can reach it from both sides.'];
   }
   if (!f.copy) {
-    if (!been.includes('underroot')) {
-      return isLit(s, 'F') ? ['The moths have left the path.', 'Follow it down.']
-        : ['Moths love a lit stone.', 'They fill the path down. Give them somewhere else to be.', 'There is a stone on the far bank.'];
-    }
-    if (s.place === 'underroot' && s.lantern === 0 && closest(walkFrom(s), HALL.enter).off > 1.01) {
+    const moths = ['Moths love a lit stone.', 'They fill the path down. Give them somewhere else to be.', 'There is a stone on the far bank.'];
+    if (!been.includes('underroot')) return isLit(s, 'F') ? ['The moths have left the path.', 'Follow it down.'] : moths;
+    const toHall = (at: XY): boolean => closest(walkFrom({ ...s, place: 'underroot', at }), HALL.enter).off <= 1.01;
+    if (s.place === 'underroot' && s.lantern === 0 && !toHall(s.at)) {
       return ['Too dark. Fetch a light.', 'A stone gives back what you put in.', lightsOut(s)].filter(Boolean);
     }
     if (s.lantern > 0) return ['The snail won\u2019t move for a light.', 'It means the lights you carry, too.', 'A stone can look after them for a while.'];
+    // Nothing about the hall before you stand in it. Until then, only the way there.
+    if (s.place !== 'underroot') {
+      if (!isLit(s, 'F')) return moths;
+      if (!PLACES.underroot.ways.some((w) => toHall(PLACES[w.to].ways.find((v) => v.to === 'underroot')!.land))) return ['Underroot is dark. Bring a light.', 'There is a stone down there to put it in.', lightsOut(s)].filter(Boolean);
+      return ['Go back down to Underroot.', 'The snail lets you past when you carry no light.'];
+    }
+    if (!inHall(s.at)) return s.at[0] >= SNAIL[0] ? ['The snail is out of the way.', 'Go on, down and to the left.'] : ['There is a way down, by the big root.', 'Go and see who lives there.'];
     return ['It is your mirror image. There are two rings.', 'When you go left, it goes right.', 'The pillar can hold it back while you walk on.'];
   }
   if (!f.barefoot) return ['Go and tell Tansy.', 'Tansy sits by the big root, on the left in Underroot.'];

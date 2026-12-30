@@ -77,7 +77,7 @@ node --test tests/*.test.ts           # rules and saves
 node tools/solve.ts                   # walks every state, fails on a dead end, a lost carving or a trail that misleads
 node tests/play.mjs root              # plays it through by touch, one choice
 node tests/play.mjs wheel out 1280 800  # the other, on a desktop, with pictures
-node tests/return.mjs                 # old saves, the last scene after a reload, hints, boxes, the map
+node tests/return.mjs                 # old saves, the last scene after a reload, hints, keys, boxes, the map
 node tests/hall.mjs                   # the light that copies you: ordinary ways in, and tapping about
 node tests/luck.mjs                   # how far tapping at random gets you with each puzzle
 ```

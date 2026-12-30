@@ -210,6 +210,32 @@ for (const [name, at, tap, more, text] of [
   await t.look(`why-${name}${calm ? '-calm' : ''}`);
   await t.done();
 }
+// After Hint or Map, walking on with the arrows gives Enter back to the forest.
+for (const by of ['goal', 'open-map']) {
+  const t = await open({ place: 'clearing', at: [7, 28], lantern: 3, lit: ['R'] });
+  await t.page.locator(`#${by}`).click();
+  if (by === 'open-map') await t.page.keyboard.press('Escape');
+  await t.page.waitForTimeout(450);
+  await t.page.keyboard.press('ArrowLeft', { delay: 60 });
+  await t.settle();
+  await t.page.keyboard.press('Enter');
+  await t.settle();
+  const s = await t.now();
+  assert.deepEqual(s.carvings, [0], by);
+  assert.equal(s.mode, 'talk', by);
+  await t.done();
+}
+// Left in the last step onto the rings: coming back finishes it.
+{
+  const t = await open({ place: 'underroot', at: [6, 25], copy: [11, 25], lantern: 0, lit: ['A', 'F', 'H'], flags: { shy: true, bait: true, orrel: true, weir: true } });
+  await t.page.waitForTimeout(2500);
+  const s = await t.now();
+  assert.equal(s.flags.copy, true);
+  assert.equal(s.lantern, 1);
+  assert.equal(s.mode, 'play');
+  await t.look('rings-after-reload');
+  await t.done();
+}
 // Sound is offered once.
 {
   const t = await open({ place: 'clearing', at: [12, 16] });

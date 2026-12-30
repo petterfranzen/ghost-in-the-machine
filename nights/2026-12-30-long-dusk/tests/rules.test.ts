@@ -160,6 +160,22 @@ test('the hint says where the lights you put down are', () => {
   assert.equal(lightsOut(late('root')), '');
 });
 
+test('the hint says nothing about the hall before you stand in it', () => {
+  const been = ['clearing', 'mill', 'underroot'];
+  const s: State = { ...fresh(), lit: ['A', 'F', 'H'], flags: { shy: true, bait: true, orrel: true, weir: true } };
+  const hall = /mirror|ring|pillar/;
+  assert.match(goal({ ...s, place: 'underroot', at: [6, 22] }, been).join(' '), hall);
+  assert.match(goal({ ...s, place: 'underroot', at: [19, 1] }, been)[0]!, /snail is out of the way/);
+  assert.match(goal({ ...s, place: 'underroot', at: [6, 17] }, been)[0]!, /by the big root/);
+  assert.match(goal({ ...s, place: 'mill', at: [7, 29] }, been)[0]!, /Go back down/);
+  assert.match(goal({ ...s, place: 'mill', at: [7, 29], lit: ['A', 'C', 'F'] }, been)[0]!, /dark/);
+  assert.match(goal({ ...s, place: 'mill', at: [5, 12], lit: ['A', 'C', 'H'] }, been)[0]!, /Moths/);
+  for (const place of ['clearing', 'mill', 'underroot'] as const) for (const lantern of [0, 1]) {
+    const at = PLACES[place].ways[0]!.at;
+    assert.doesNotMatch(goal({ ...s, place, at, lantern }, been).join(' '), hall, place);
+  }
+});
+
 test('a stone gives back what you put in it, but a gift stays given', () => {
   const s: State = { ...fresh(), lantern: 1 };
   assert.deepEqual(useCup(useCup(s, 'A')!, 'A'), s);
