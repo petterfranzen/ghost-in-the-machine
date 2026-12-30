@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { forget, load, newSave, read, store } from '../src/save.ts';
-import { HALL, PLACES, PLACE_ORDER } from '../src/places.ts';
+import { BALES, HALL, PLACES, PLACE_ORDER } from '../src/places.ts';
 import { across, inHall, tile, walkFrom } from '../src/rules.ts';
 import { goal } from '../src/story.ts';
 
@@ -93,4 +93,19 @@ test('coming back keeps the tile you stood on', () => {
     if (PLACES.clearing.ways.some((v) => v.at.join() === at.join())) continue;
     assert.deepEqual(read(JSON.stringify({ ...save, state: { ...save.state, at } }))!.state.at, at);
   }
+});
+
+test('a walk from before the valley gets its Bales, and keeps everything else', () => {
+  const flags = { shy: true, bait: true, orrel: true, weir: true, copy: true, barefoot: true, root: true, seen: true, ladder: true };
+  const old = { v: 1, been: ['clearing', 'mill', 'underroot'], met: ['tansy'], seconds: 900, state: { place: 'clearing', at: [18, 6], copy: [15, 23], lantern: 3, lit: ['R'], carvings: [0, 1, 2, 3, 4, 5], flags } };
+  const s = read(JSON.stringify(old))!;
+  assert.deepEqual([s.state.at, s.state.lantern, s.state.carvings.length, s.state.bales], [[18, 6], 3, 6, BALES]);
+  assert.equal(s.seen.valley.length, PLACES.valley.rows.length * PLACES.valley.rows[0]!.length);
+  assert.ok(!s.been.includes('valley'));
+});
+
+test('Bales in odd places go back to where they began, and good ones stay put', () => {
+  const at = (bales: unknown): unknown => { const s = newSave(); return read(JSON.stringify({ ...s, state: { ...s.state, bales } }))!.state.bales; };
+  for (const odd of [null, 3, [], [[1, 1]], [[12, 33], [12, 25], [0, 0]], [[12, 33], [12, 25], [99, 99]]]) assert.deepEqual(at(odd), BALES);
+  assert.deepEqual(at([[19, 33], [16, 22], [13, 11]]), [[19, 33], [16, 22], [13, 11]]);
 });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { HALL, PLACES, PLACE_ORDER, MOTH_HOME } from '../src/places.ts';
-import { across, blockedBy, copyStep, fresh, ground, inHall, lamplit, mothsAt, ringsMet, same, sceneOver, steps, tile, useCup } from '../src/rules.ts';
+import { across, blockedBy, copyStep, fresh, ground, inHall, lamplit, mothsAt, pathTo, ringsMet, same, sceneOver, shadow, steps, through, tile, useCup, walkFrom } from '../src/rules.ts';
 import type { XY } from '../src/places.ts';
 import { glimmer, next } from '../src/lead.ts';
 import { goal, lightsOut, talk } from '../src/story.ts';
@@ -128,12 +128,12 @@ test('the trail only ever leads to what can be done now, and following it finish
 
 test('with three lights the trail goes to the top stone before the carving behind it', () => {
   const end = late('root');
-  const s: State = { ...end, flags: { ...end.flags, seen: true, ladder: true }, carvings: [0, 1, 2, 4, 5], place: 'underroot', at: [19, 4] };
+  const s: State = { ...end, flags: { ...end.flags, seen: true, end: true, ladder: true }, carvings: [0, 1, 2, 4, 5, 6, 7], place: 'underroot', at: [19, 4] };
   assert.equal(s.lantern, 3);
   assert.deepEqual(next(s), [16, 7]);
   assert.match(goal(s, PLACE_ORDER)[2]!, /First put a light in the top stone\./);
   assert.deepEqual(next({ ...s, lantern: 2, lit: ['H'] }), [9, 6]);
-  assert.equal(next({ ...s, carvings: [0, 1, 2, 3, 4, 5] }), null);
+  assert.equal(next({ ...s, carvings: [0, 1, 2, 3, 4, 5, 6, 7] }), null);
 });
 
 test('the glimmer closes in on a carving, but never points at it', () => {
@@ -222,4 +222,80 @@ test('without a light you do not walk into the dark', () => {
 test('the way out is the same in both directions', () => {
   for (const id of PLACE_ORDER) for (const v of PLACES[id].ways) assert.ok(PLACES[v.to].ways.some((b) => b.to === id));
   assert.equal(ground({ ...fresh(), flags: { orrel: true } }, 22, 15), 'open');
+});
+
+// ---------------------------------------------------------------- the valley
+
+const inValley = (at: XY, more: Partial<State> = {}): State => ({ ...late('root'), flags: { ...late('root').flags, seen: true }, place: 'valley', at, ...more });
+const use = (s: State, id: string): State => { const t = useCup(s, id); assert.ok(t, id); return t; };
+
+test('every stone in the valley has a tall stone next to it, and its shadow runs over open ground or water', () => {
+  for (const c of PLACES.valley.cups) {
+    const lane = shadow(c.id);
+    assert.ok(lane.length >= 3, c.id);
+    const [dx, dy] = [Math.sign(lane[0]![0] - c.at[0]), Math.sign(lane[0]![1] - c.at[1])];
+    assert.ok([1, 2].some((n) => PLACES.valley.rows[c.at[1] + dy * n]![c.at[0] + dx * n] === 'i'), c.id);
+    for (const [x, y] of lane) assert.match(PLACES.valley.rows[y]![x]!, /[.~]/, `${c.id} ${x},${y}`);
+  }
+  // Nowhere else does a stone throw one.
+  for (const id of ['A', 'C', 'F', 'H', 'Z']) assert.deepEqual(shadow(id), []);
+});
+
+test('a Bale walks to the end of the shadow and stays when the light is taken back', () => {
+  const s = inValley([6, 34]);
+  assert.equal(blockedBy(s, [12, 28]), 'bale');
+  const lit = use(s, 'K');
+  assert.deepEqual([lit.lantern, lit.bales[0]], [2, [19, 33]]);
+  const back = use(lit, 'K');
+  assert.deepEqual([back.lantern, back.bales[0]], [3, [19, 33]]);
+  assert.deepEqual(s.bales[0], [12, 33], 'the state before it is left alone');
+  assert.ok(pathTo(walkFrom(back), [12, 28]).length > 0);
+});
+
+test('a wet Bale is a step and a dry one is in the way', () => {
+  const s = inValley([12, 28]);
+  assert.equal(tile(s, 12, 33), 'bale');
+  assert.equal(tile(s, 12, 25), 'walk');
+  assert.equal(tile(s, 12, 24), 'gap');
+});
+
+test('no water in the valley can be crossed with fewer than all three lights, and none of the ponds without moving a Bale', () => {
+  const past = (s: State, y: number): boolean => [...walkFrom(s).cost.keys()].some((k) => Math.floor(k / 64) <= y);
+  assert.ok(!past(inValley([12, 34], { bales: [[19, 33], [12, 25], [10, 13]], lantern: 2 }), 28));
+  assert.ok(!past(inValley([12, 28]), 18));
+  assert.ok(!past(inValley([12, 17]), 4));
+  // One push is never enough either.
+  for (const id of ['S', 'P', 'Q']) assert.ok(!past(use(use(inValley([12, 28]), id), id), 17), id);
+  for (const id of ['V', 'D', 'J', 'N', 'G', 'B']) assert.ok(!past(use(use(inValley([12, 17]), id), id), 4), id);
+});
+
+test('all lights come along into the valley and out of it, but not the one you gave', () => {
+  const way = PLACES.clearing.ways.find((v) => v.to === 'valley')!;
+  const s: State = { ...late('root'), lantern: 1, lit: ['R', 'A', 'H'], at: [6, 2] };
+  const there = through(s, way);
+  assert.deepEqual([there.place, there.lantern, there.lit], ['valley', 3, ['R']]);
+  const home = through({ ...there, lantern: 2, lit: ['R', 'K'] }, PLACES.valley.ways[0]!);
+  assert.deepEqual([home.place, home.lantern, home.lit], ['clearing', 3, ['R']]);
+  const mill = through(s, PLACES.clearing.ways.find((v) => v.to === 'mill')!);
+  assert.deepEqual([mill.lantern, mill.lit], [1, s.lit], 'elsewhere they stay where they are');
+});
+
+test('the way over the edge is there once you have looked out', () => {
+  assert.notEqual(tile({ ...late('root'), at: [6, 2] }, 6, 1), 'walk');
+  assert.equal(tile({ ...late('root'), flags: { ...late('root').flags, seen: true }, at: [6, 2] }, 6, 1), 'walk');
+});
+
+test('the top of the valley can be reached with either choice', () => {
+  assert.ok(r.valley > 1000);
+  assert.ok(r.first.end! > r.first.seen!);
+});
+
+test('each crossing in the valley has three hints, and none of them names more than one stone', () => {
+  for (const [at, bales] of [[[12, 36], undefined], [[12, 28], [[19, 33], [12, 25], [10, 13]]], [[12, 17], [[19, 33], [16, 22], [10, 13]]]] as [XY, XY[] | undefined][]) {
+    const s = inValley(at, bales ? { bales } : {});
+    const said = goal(s, PLACE_ORDER);
+    assert.equal(said.length, 3);
+    for (const line of said) assert.ok((line.match(/ stone/g) ?? []).length <= 2, line);
+    assert.ok(next(s));
+  }
 });

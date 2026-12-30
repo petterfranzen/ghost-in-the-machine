@@ -11,14 +11,14 @@ const browser = await chromium.launch();
 const url = `file://${fileURLToPath(new URL('../dist/index.html', import.meta.url))}`;
 const flags = { shy: true, bait: true, orrel: true, weir: true, copy: true, barefoot: true, root: true };
 
-async function open(state, { size = [390, 844], met = [], calm = false } = {}) {
+async function open(state, { size = [390, 844], met = [], calm = false, been = ['clearing', 'mill', 'underroot'] } = {}) {
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, hasTouch: true, reducedMotion: calm ? 'reduce' : 'no-preference' });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => { throw e; });
   await page.goto(url);
   await page.evaluate((s) => {
     localStorage.setItem('long-dusk:save', s);
-  }, JSON.stringify({ v: 1, been: ['clearing', 'mill', 'underroot'], met, seconds: 700, state: { copy: [15, 23], lantern: 3, lit: ['R'], carvings: [], flags, ...state } }));
+  }, JSON.stringify({ v: 1, been, met, seconds: 700, state: { copy: [15, 23], lantern: 3, lit: ['R'], carvings: [], flags, ...state } }));
   // The page keeps its own walk when it is hidden, so come back with a clean start.
   await page.reload();
   await page.locator('#begin').click();
@@ -31,6 +31,8 @@ async function open(state, { size = [390, 844], met = [], calm = false } = {}) {
   const look = async (n) => { if (out) await page.screenshot({ path: `${out}/${n}.png` }); };
   return { page, now, note, told, tap, settle, look, done: () => ctx.close() };
 }
+/** Taps through the view from the ledge until it is over. */
+const lookOut = async (t) => { for (let i = 0; i < 200 && (await t.now()).mode !== 'play'; i++) { await t.page.touchscreen.tap(200, 300); await t.page.waitForTimeout(120); } await t.page.waitForTimeout(450); };
 const readAll = async (page) => { for (let i = 0; i < 200 && !(await page.locator('#end-close').isVisible()); i++) { await page.touchscreen.tap(200, 300); await page.waitForTimeout(120); } };
 
 // The first version kept a light in the ledge stone for good.
@@ -40,9 +42,54 @@ const readAll = async (page) => { for (let i = 0; i < 200 && !(await page.locato
   assert.equal((await t.now()).mode, 'play');
   await t.done();
 }
-// Every way of closing the last card ends the scene, and it can be seen again.
-for (const how of ['button', 'escape', 'outside']) {
+// The view from the ledge: leaving in the middle of it is no loss, it gives the light
+// back by itself, and the stone shows it again at once, however long the walk took before.
+{
   const t = await open({ place: 'clearing', at: [9, 3], lantern: 2, lit: ['R', 'Z'], flags: { ...flags, seen: true } });
+  assert.equal((await t.now()).mode, 'valley');
+  await t.page.waitForTimeout(6000); // long enough for a clock that goes back to show
+  await t.page.reload();
+  await t.page.locator('#begin').click();
+  await t.page.waitForTimeout(100);
+  assert.equal((await t.now()).mode, 'valley');
+  await lookOut(t);
+  let s = await t.now();
+  assert.deepEqual([s.mode, s.lantern, s.place], ['play', 3, 'clearing']);
+  assert.ok(!(await t.page.locator('#end-close').isVisible()), 'no card here any more');
+  assert.match(await t.told(), /a way leads down/);
+  await t.tap(9, 2);
+  await t.page.waitForTimeout(500);
+  assert.ok((await t.now()).lit.includes('Z'), 'the stone takes the light again straight away');
+  await t.page.waitForTimeout(1900);
+  assert.equal((await t.now()).mode, 'valley', 'and shows it again');
+  await t.done();
+}
+// Saves from before there was a valley, past the last scene: the way over the edge is there,
+// wherever they stand, and the hint says so.
+for (const [place, at] of [['clearing', [9, 3]], ['mill', [5, 12]], ['underroot', [9, 17]]]) {
+  const t = await open({ place, at, carvings: [0, 1, 2, 3, 4, 5], flags: { ...flags, seen: true, ladder: true } });
+  let s = await t.now();
+  assert.deepEqual([s.mode, s.place, s.lantern, s.bales.length], ['play', place, 3, 3]);
+  await t.page.locator('#goal').click();
+  assert.match(await t.note(), /Go after them/, place);
+  if (place === 'clearing') {
+    await t.page.waitForTimeout(2600);
+    await t.tap(6, 1);
+    for (let i = 0; i < 60 && (await t.now()).place !== 'valley'; i++) await t.page.waitForTimeout(100);
+    await t.page.waitForTimeout(900);
+    s = await t.now();
+    assert.deepEqual([s.place, s.mode], ['valley', 'scene']);
+    await t.page.touchscreen.tap(200, 500);
+    await t.page.waitForTimeout(100);
+    assert.equal((await t.now()).mode, 'play', 'a tap skips the one ahead');
+  }
+  await t.done();
+}
+// Every way of closing the last card goes back to playing.
+const top = { place: 'valley', at: [13, 2], lantern: 3, lit: ['R'], bales: [[19, 33], [16, 22], [10, 7]], flags: { ...flags, seen: true, end: true } };
+const all = ['clearing', 'mill', 'underroot', 'valley'];
+for (const how of ['button', 'escape', 'outside']) {
+  const t = await open(top, { been: all, met: ['ahead'] });
   assert.equal((await t.now()).mode, 'valley', how);
   await readAll(t.page);
   await t.page.reload(); // and leaving at the card is no loss either
@@ -51,30 +98,43 @@ for (const how of ['button', 'escape', 'outside']) {
   await readAll(t.page);
   if (how === 'button') await t.page.locator('#end-close').click();
   if (how === 'escape') await t.page.keyboard.press('Escape');
-  if (how === 'outside') await t.page.waitForTimeout(750); // quick taps through the pictures don't close it
+  if (how === 'outside') await t.page.waitForTimeout(750); // quick taps through the picture don't close it
   if (how === 'outside') await t.page.mouse.click(5, 5);
   await t.page.waitForTimeout(450);
   const s = await t.now();
-  assert.equal(s.mode, 'play', how);
-  assert.equal(s.lantern, 3, how);
+  assert.deepEqual([s.mode, s.lantern], ['play', 3], how);
   assert.ok(await t.page.locator('#open-map').isVisible(), how);
-  await t.tap(9, 2);
-  await t.page.waitForTimeout(2400);
-  assert.equal((await t.now()).mode, 'valley', 'the ledge stone shows it again');
+  await t.page.reload();
+  await t.page.locator('#begin').click();
+  await t.page.waitForTimeout(150);
+  assert.equal((await t.now()).mode, 'play', 'once is enough');
   await t.done();
 }
-// After the ending every stone still answers at once, however long the walk took before it.
-{
-  const t = await open({ place: 'clearing', at: [9, 3], lantern: 3, lit: ['R'], flags: { ...flags, seen: true } });
-  await t.page.waitForTimeout(6000); // long enough for a clock that goes back to show
-  await t.tap(9, 2);
-  await t.page.waitForTimeout(2400);
-  await readAll(t.page);
-  await t.page.locator('#end-close').click();
-  await t.page.waitForTimeout(450);
-  await t.tap(9, 2);
+// Left while a Bale is on its way: it has arrived when you come back, and the light is where you put it.
+for (const calm of [false, true]) {
+  const t = await open({ ...top, at: [6, 34], bales: [[12, 33], [12, 25], [10, 13]], flags: { ...flags, seen: true } }, { been: all, met: ['ahead'], calm });
+  await t.tap(6, 33);
   await t.page.waitForTimeout(500);
-  assert.ok((await t.now()).lit.includes('Z'), 'the stone takes the light again straight away');
+  await t.page.reload();
+  await t.page.locator('#begin').click();
+  await t.page.waitForTimeout(200);
+  const s = await t.now();
+  assert.deepEqual([s.bales[0], s.lit.includes('K'), s.lantern], [[19, 33], true, 2]);
+  await t.look(`bale-after-reload${calm ? '-calm' : ''}`);
+  await t.done();
+}
+// By the keyboard alone: up to the gate stone, a light in, and the light out again.
+{
+  const t = await open({ ...top, at: [6, 35], bales: [[12, 33], [12, 25], [10, 13]], flags: { ...flags, seen: true } }, { been: all, met: ['ahead'] });
+  await t.page.keyboard.press('ArrowUp', { delay: 60 });
+  await t.settle();
+  await t.page.keyboard.press('Enter');
+  for (let i = 0; i < 80 && ((await t.now()).lantern !== 2 || await t.page.evaluate(() => window.longDusk.herding())); i++) await t.page.waitForTimeout(100);
+  assert.deepEqual((await t.now()).bales[0], [19, 33]);
+  await t.page.waitForTimeout(300);
+  await t.page.keyboard.press('Enter');
+  await t.page.waitForTimeout(600);
+  assert.equal((await t.now()).lantern, 3);
   await t.done();
 }
 // Water you stand by talks about water, not about the snail further on.
@@ -251,7 +311,7 @@ for (const by of ['goal', 'open-map']) {
 }
 // Tab stays in the open box, and the names on the map stay apart.
 for (const size of [[844, 390], [667, 375], [568, 320], [390, 844], [360, 640], [320, 568], [1280, 800]]) {
-  const t = await open({ place: 'clearing', at: [12, 16] }, { size });
+  const t = await open({ place: 'clearing', at: [12, 16], flags: { ...flags, seen: true, end: true } }, { size, been: all, met: ['ahead', 'top'] });
   for (const which of ['map', 'menu']) {
     await t.page.locator(`#open-${which}`).click();
     for (let i = 0; i < 6; i++) {
