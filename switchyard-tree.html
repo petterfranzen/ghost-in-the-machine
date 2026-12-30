@@ -2411,8 +2411,8 @@ button:focus-visible,
   line-height: 1.15;
 }
 
-.paid__gift {
-  white-space: nowrap;
+.paid__gift.is-idle b {
+  color: inherit;
 }
 
 .paid__gift b {
@@ -2957,11 +2957,6 @@ button:focus-visible,
 }
 
 @media (max-width: 699px) {
-  /* The heading and the first line of tracks have to share the screen with the sheet. */
-  .frame__idea {
-    display: none;
-  }
-
   .frame__h {
     margin-bottom: 8px;
   }
@@ -3167,12 +3162,62 @@ button:focus-visible,
   /* The tickets share out what room there is. */
   .tickets {
     flex: 1 1 340px;
-    max-height: 540px;
-    grid-auto-rows: minmax(min-content, 1fr);
+    max-height: 400px;
+    grid-auto-rows: auto;
   }
 
   .tickets--two {
     flex: 0 1 250px;
+  }
+
+  /* What the yard paid stands above the tickets, what it can buy below them. */
+  .between .paid {
+    display: contents;
+  }
+
+  .between .paid__head {
+    padding: 8px 12px 10px;
+    background: var(--panel);
+    border-left: 6px solid var(--brass);
+  }
+
+  .between .paid__list {
+    order: 1;
+  }
+
+  .between .page__foot {
+    order: 2;
+  }
+
+  /* The class is a band down the side: a strip across the top costs a ticket its place. */
+  .ticket__card {
+    grid-template-columns: 112px minmax(0, 1fr);
+    border-left: 10px solid var(--band);
+  }
+
+  .ticket__head,
+  .ticket--crew-shoe .ticket__head,
+  .ticket--crew-brake .ticket__head {
+    grid-column: 2;
+    justify-content: flex-start;
+    padding: 5px 14px 0 12px;
+    font-size: 13px;
+    line-height: 14px;
+    letter-spacing: 0.04em;
+    color: #4a4335;
+    background: none;
+    border: 0;
+  }
+
+  .ticket .scene {
+    grid-row: 1 / 3;
+    grid-column: 1;
+    object-fit: cover;
+  }
+
+  .ticket__words {
+    grid-column: 2;
+    padding: 1px 14px 7px 12px;
   }
 
   /* The picture takes the height the words need, never the other way round. */
@@ -3205,7 +3250,7 @@ button:focus-visible,
   }
 
   .tickets {
-    flex-basis: 384px;
+    flex-basis: 280px;
     gap: 7px;
   }
 
@@ -3218,17 +3263,38 @@ button:focus-visible,
   }
 
   .ticket__card {
-    grid-template-columns: 124px minmax(0, 1fr);
+    grid-template-columns: 76px minmax(0, 1fr);
   }
 
-  .ticket__head {
-    font-size: 13px;
-    line-height: 15px;
+  .ticket__words {
+    padding: 5px 12px 6px 10px;
+  }
+
+  .ticket__name {
+    font-size: 19px;
   }
 
   .ticket__text,
   .ticket__but {
-    font-size: 15px;
+    line-height: 1.08;
+  }
+
+  .ticket__head,
+  .ticket__with {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .between .paid__head {
+    padding: 4px 8px 6px;
+  }
+
+  .between .paid__sum {
+    font-size: 22px;
   }
 
   .between__h {
@@ -3427,10 +3493,35 @@ button:focus-visible,
     gap: 10px;
   }
 
+  /* The words of all three have to be seen: the pictures are left out. */
   .ticket .scene {
-    aspect-ratio: auto;
-    height: 100px;
-    object-fit: cover;
+    display: none;
+  }
+
+  .ticket__card {
+    grid-template-rows: auto 1fr;
+  }
+
+  .between .page__head > div:last-child:not(.page__words) {
+    display: none;
+  }
+
+  .between .paid {
+    display: contents;
+  }
+
+  .between .paid__head {
+    padding: 0 0 4px 12px;
+    background: var(--panel);
+    border-left: 6px solid var(--brass);
+  }
+
+  .between .paid__list {
+    order: 1;
+  }
+
+  .between .page__foot {
+    order: 2;
   }
 
   .ticket__words {
@@ -3482,6 +3573,25 @@ button:focus-visible,
     white-space: normal;
     text-overflow: clip;
   }
+}
+
+/* The line's idea takes a row, so the pictures give one up. */
+@media (max-width: 699px) and (min-height: 721px) {
+  .frame__grid {
+    --art: clamp(46px, calc((100dvh - 600px) / 4), 84px);
+  }
+}
+
+/* On a short phone the tracks and the sheet need the room more than the idea does. */
+@media (max-width: 699px) and (max-height: 720px) {
+  .frame__idea {
+    display: none;
+  }
+}
+
+.frame__text i {
+  font-style: normal;
+  font-weight: 700;
 }
 </style>
   </head>
@@ -4207,7 +4317,7 @@ button:focus-visible,
   // src/rules.ts
   var kindRules = () => ({ dmg: 0, rate: 0, cost: 0, splash: 0, reach: 0, targets: 0, first: 0, headStart: false });
   function plainRules() {
-    return {
+    const rules = {
       kind: { shoe: kindRules(), crane: kindRules(), brake: kindRules(), caps: kindRules() },
       skip: 0,
       heat: 0,
@@ -4285,8 +4395,10 @@ button:focus-visible,
       lamp: 0,
       speed: 1,
       thrown: {},
+      without: () => rules,
       cache: /* @__PURE__ */ new Map()
     };
+    return rules;
   }
   var PLAIN = plainRules();
   function everyKind(r, edit) {
@@ -4306,7 +4418,8 @@ button:focus-visible,
       ...base,
       range: near2(base.range + k.reach),
       rate: near2(base.rate * Math.max(0.3, 1 + k.rate)),
-      dmg: Math.round(base.dmg * Math.max(0.2, 1 + k.dmg + (m.level === MAX_LEVEL ? rules.topDmg : rules.lowDmg)))
+      // Not to whole numbers: 4% on a blow of 10 would be nothing at all.
+      dmg: near2(base.dmg * Math.max(0.2, 1 + k.dmg + (m.level === MAX_LEVEL ? rules.topDmg : rules.lowDmg)))
     };
     if (base.splash) out2.splash = near2(base.splash * (1 + k.splash));
     if (base.slow) out2.slow = near2(Math.max(0.2, base.slow + rules.squeeze));
@@ -4379,10 +4492,10 @@ button:focus-visible,
     { key: "steam", line: "express", at: 1, costs: SMALL, sums: [[12], [16], [20]], unit: "+{0}%", needs: ["whistle"], name: "Full steam", text: `After a wave sent early, every machine works {0}% faster for 12 seconds. ${NO_GAIN}`, apply: (r, n) => {
       r.rush += n / 100;
     } },
-    { key: "swept", line: "express", at: 1, costs: SMALL, sums: [[3], [5], [6]], unit: "+{0}", needs: ["whistle"], name: "Swept platforms", text: "Every wave sent early gives the sheds {0} back.", apply: (r, n) => {
+    { key: "swept", line: "express", at: 1, costs: SMALL, sums: [[4], [6], [8]], unit: "+{0}", needs: ["whistle"], name: "Swept platforms", text: "Every wave sent early gives the sheds {0} back.", apply: (r, n) => {
       r.sweep += n;
     } },
-    { key: "latefare", line: "express", at: 2, costs: SMALL, sums: [[40], [43], [45]], from: [EARLY_SECONDS], unit: "{0} s", needs: ["steam", "swept"], name: "Late fare", text: "You have {0} seconds to send a wave early, not 30.", apply: (r, n) => {
+    { key: "latefare", line: "express", at: 2, costs: SMALL, sums: [[10], [13], [15]], unit: "+{0} s", needs: ["steam", "swept"], name: "Late fare", text: "You have {0} seconds more to send a wave early.", apply: (r, n) => {
       r.earlySeconds += n;
     } },
     { key: "head", line: "express", at: 3, costs: DEEP, sums: [[3, 9], [3.5, 10.5], [4, 12]], unit: "+{1}%", needs: ["latefare"], name: "Head of steam", text: `Each wave in a row sent early makes every machine {0}% faster until the yard ends, {1}% at most. A wave not sent early clears it. ${NO_GAIN}`, apply: (r, n) => {
@@ -4399,7 +4512,7 @@ button:focus-visible,
       needs: ["latefare"],
       name: "Non-stop",
       text: `An early wave hurries the machines by {0}% more, and for {1} seconds. ${NO_GAIN}`,
-      but: "At all other times machines work {2}% slower.",
+      but: "Machines work {2}% slower all the time, in the hurry too.",
       apply: (r, n, seconds, slower) => {
         r.rush += n / 100;
         r.rushSeconds += seconds;
@@ -4443,9 +4556,9 @@ button:focus-visible,
         });
       }
     },
-    { key: "spares", line: "gang", at: 0, costs: [1], sums: [[20]], unit: "\u2212{0}%", name: "Spare parts", text: "The first of each machine costs {0}% less.", apply: (r) => {
+    { key: "spares", line: "gang", at: 0, costs: [1], sums: [[25]], unit: "\u2212{0}%", name: "Spare parts", text: "The first of each machine costs {0}% less.", apply: (r) => {
       everyKind(r, (k) => {
-        k.first = 0.2;
+        k.first = 0.25;
       });
     } },
     { key: "shoulder", line: "gang", at: 1, costs: SMALL, sums: [[2, 10], [2.5, 12.5], [3, 15]], unit: "+{1}%", needs: ["spares"], name: "Shoulder to shoulder", text: `Every machine works {0}% faster for each machine next to it: {1}% with five, and no more than that. ${NO_GAIN}`, apply: (r, n) => {
@@ -4482,13 +4595,13 @@ button:focus-visible,
     { key: "sandbags", line: "signals", at: 0, costs: [1], sums: [[1]], unit: "\u2212{0}", name: "Sandbags", text: "Each wagon let through costs the sheds {0} less.", apply: (r) => {
       r.padding += 1;
     } },
-    { key: "sprags", line: "signals", at: 1, costs: SMALL, sums: [[0.2], [0.25], [0.3]], unit: "+{0}", needs: ["sandbags"], name: "Long beams", text: "Brakes reach {0} squares further.", apply: (r, n) => {
+    { key: "sprags", line: "signals", at: 1, costs: SMALL, sums: [[0.2], [0.25], [0.3]], unit: "+{0}", needs: ["sandbags"], name: "Long arms", text: "Brakes reach {0} squares further.", apply: (r, n) => {
       r.kind.brake.reach += n;
     } },
-    { key: "nightshift", line: "signals", at: 1, costs: [2, 3], sums: [[1], [2]], unit: "+{0}", needs: ["sandbags"], name: "Night shift", text: "The sheds get {0} back after every cleared wave.", apply: (r, n) => {
+    { key: "nightshift", line: "signals", at: 1, costs: [2, 3], sums: [[2], [3]], unit: "+{0}", needs: ["sandbags"], name: "Night shift", text: "The sheds get {0} back after every cleared wave.", apply: (r, n) => {
       r.mend += n;
     } },
-    { key: "redlight", line: "signals", at: 2, costs: SMALL, sums: [[2], [2.5], [3]], unit: "{0} s", needs: ["sprags", "nightshift"], name: "Red light", text: "Once a wave, when a wagon comes close to the sheds, every wagon stands still. Seconds: {0}.", apply: (r, n) => {
+    { key: "redlight", line: "signals", at: 2, costs: SMALL, sums: [[2], [3], [4]], unit: "{0} s", needs: ["sprags", "nightshift"], name: "Red light", text: "Once a wave, when a wagon comes close to the sheds, every wagon stands still. Seconds: {0}.", apply: (r, n) => {
       r.signal += n;
     } },
     {
@@ -4512,16 +4625,16 @@ button:focus-visible,
     { key: "coupled", line: "couplings", at: 0, costs: [1], sums: [[12]], unit: "+{0}%", name: "Coupled up", text: `A machine with a different kind of machine next to it works {0}% faster. ${NO_GAIN}`, apply: (r, n) => {
       r.coupled += n / 100;
     } },
-    { key: "sanded", line: "couplings", at: 1, costs: SMALL, sums: [[20], [30], [40]], unit: "+{0}%", needs: ["coupled"], name: "Sanded shoes", text: "Drag shoe next to a brake: its shoes hit a wagon held in that brake {0}% harder.", apply: (r, n) => {
+    { key: "sanded", line: "couplings", at: 1, costs: SMALL, sums: [[20], [30], [40]], unit: "+{0}%", needs: ["coupled"], name: "Sanded shoes", text: "Drag shoe next to a brake: its shoes hit a wagon held in that brake {0}% harder. A brake helps one drag shoe.", apply: (r, n) => {
       r.sanded += n / 100;
     } },
-    { key: "hold", line: "couplings", at: 1, costs: SMALL, sums: [[20], [30], [40]], unit: "+{0}%", needs: ["coupled"], name: "Hold it there", text: "Crane next to a brake: it works {0}% faster while a wagon is held in that brake.", apply: (r, n) => {
+    { key: "hold", line: "couplings", at: 1, costs: SMALL, sums: [[20], [30], [40]], unit: "+{0}%", needs: ["coupled"], name: "Hold it there", text: "Crane next to a brake: it works {0}% faster while a wagon is held in that brake. A brake helps one crane.", apply: (r, n) => {
       r.hold += n / 100;
     } },
-    { key: "weight", line: "couplings", at: 2, costs: SMALL, sums: [[20], [30], [40]], unit: "+{0}%", needs: ["coupled"], name: "Weight on the cap", text: "Crane next to rail caps: it hits {0}% harder on a wagon that a bang has touched in the last 2 seconds.", apply: (r, n) => {
+    { key: "weight", line: "couplings", at: 2, costs: SMALL, sums: [[20], [30], [40]], unit: "+{0}%", needs: ["coupled"], name: "Weight on the cap", text: "Crane next to rail caps: it hits {0}% harder on a wagon that a bang has touched in the last 2 seconds. Rail caps help one crane.", apply: (r, n) => {
       r.weight += n / 100;
     } },
-    { key: "capped", line: "couplings", at: 2, costs: SMALL, sums: [[25], [38], [50]], unit: "{0}%", needs: ["coupled"], name: "Capped shoes", text: "Drag shoe next to rail caps: every third shoe goes off with a bang, {0}% as strong as a cap.", apply: (r, n) => {
+    { key: "capped", line: "couplings", at: 2, costs: SMALL, sums: [[25], [38], [50]], unit: "{0}%", needs: ["coupled"], name: "Capped shoes", text: "Drag shoe next to rail caps: every third shoe goes off with a bang, {0}% as strong as a cap. Rail caps help one drag shoe.", apply: (r, n) => {
       r.capped += n / 100;
     } },
     { key: "fullset", line: "couplings", at: 3, costs: DEEP, sums: [[0.5], [0.6], [0.8]], unit: "+{0}", needs: ["sanded", "hold", "weight", "capped"], ofThem: 2, name: "Full set", text: "One of each of the four machines on a block of two by two squares: all four reach {0} squares further.", apply: (r, n) => {
@@ -4560,6 +4673,82 @@ button:focus-visible,
   var putBack = (thrown, key) => LIST.reduce((left, l) => thrown.includes(l.key) && l.key !== key && met(l, left) ? [...left, l.key] : left, []);
   var trueLevers = (list, tallies) => LEVER_ORDER.filter((k) => list.includes(k)).reduce((thrown, k) => throwLever(thrown, k, tallies), []);
   var talliesFor = (yards) => Math.min(FRAME.yards, yards * PAYS.held);
+  var EARNED_AT = [1, 3, 6, 10, 15, 21, 28, 36];
+  var DEAREST = [0, 1, 6, 11, 23, 28, 29, 34, FRAME.old];
+  var oldTallies = (yards) => Math.max(talliesFor(yards), DEAREST[EARNED_AT.filter((at2) => yards >= at2).length]);
+
+  // src/pairs.ts
+  var PAIRS = {
+    sanded: ["shoe", "brake"],
+    hold: ["crane", "brake"],
+    weight: ["crane", "caps"],
+    capped: ["shoe", "caps"]
+  };
+  var PAIR_ORDER = Object.keys(PAIRS);
+  var touch = (a, b) => (a.col !== b.col || a.row !== b.row) && Math.abs(a.col - b.col) <= 1 && Math.abs(a.row - b.row) <= 1;
+  function match(machines, [helped, helper]) {
+    const taken = /* @__PURE__ */ new Map();
+    const others = machines.filter((m) => m.key === helper);
+    const find = (m, tried) => others.some((o) => {
+      if (tried.has(o.id) || !touch(m.cell, o.cell)) return false;
+      tried.add(o.id);
+      const by = taken.get(o.id);
+      if (by !== void 0 && !find(machines.find((q) => q.id === by), tried)) return false;
+      taken.set(o.id, m.id);
+      return true;
+    });
+    for (const m of machines) if (m.key === helped) find(m, /* @__PURE__ */ new Set());
+    return new Map([...taken].map(([o, m]) => [m, o]));
+  }
+  var isAcross = (state2, a, b) => {
+    const [dc, dr] = [b.col - a.col, b.row - a.row];
+    return Math.abs(dc) + Math.abs(dr) === 2 && dc * dr === 0 && fieldOf(state2.yard).isPath(a.col + dc / 2, a.row + dr / 2);
+  };
+  function blocks(machines) {
+    return machines.flatMap((m) => {
+      const set = machines.filter((o) => [0, 1].includes(o.cell.col - m.cell.col) && [0, 1].includes(o.cell.row - m.cell.row));
+      return set.length === 4 && MACHINE_ORDER.every((k) => set.some((o) => o.key === k)) ? [set.map((o) => o.id)] : [];
+    });
+  }
+  var kept = /* @__PURE__ */ new WeakMap();
+  function linksOf(state2) {
+    const list = state2.machines;
+    const old = kept.get(state2);
+    const last = list.length > 0 ? list[list.length - 1].id : 0;
+    if (old && old.list === list && old.n === list.length && old.last === last) return old;
+    const links = {
+      list,
+      n: list.length,
+      last,
+      pairs: Object.fromEntries(PAIR_ORDER.map((k) => [k, match(list, PAIRS[k])])),
+      across: new Set(list.filter((m) => list.some((o) => isAcross(state2, m.cell, o.cell))).map((m) => m.id)),
+      full: new Set(blocks(list).flat())
+    };
+    kept.set(state2, links);
+    return links;
+  }
+  function partner(state2, m, pair) {
+    const id = linksOf(state2).pairs[pair].get(m.id);
+    return id === void 0 ? void 0 : state2.machines.find((o) => o.id === id);
+  }
+  var reachOf = (state2, m) => statsOf(m, state2.rules).range + (state2.rules.fullSet > 0 && linksOf(state2).full.has(m.id) ? state2.rules.fullSet : 0);
+  var pairsOn = (rules) => PAIR_ORDER.filter((k) => rules[k] > 0);
+  function standing(state2) {
+    const { rules, machines } = state2;
+    if (rules.coupled === 0) return [];
+    const strong = new Set(pairsOn(rules).flatMap((k) => [...linksOf(state2).pairs[k]].map(([a, b]) => a < b ? `${a}-${b}` : `${b}-${a}`)));
+    return machines.flatMap((a, i) => machines.slice(i + 1).filter((b) => a.key !== b.key && touch(a.cell, b.cell)).map((b) => ({ a: a.cell, b: b.cell, strong: strong.has(a.id < b.id ? `${a.id}-${b.id}` : `${b.id}-${a.id}`) })));
+  }
+  function linksAt(state2, cell, key) {
+    if (state2.rules.coupled === 0) return [];
+    const after = [...state2.machines, { id: Infinity, key, cell }];
+    const gained = new Set(pairsOn(state2.rules).flatMap((k) => {
+      const found = match(after, PAIRS[k]);
+      const mine = PAIRS[k][0] === key ? found.get(Infinity) : [...found].find(([, o]) => o === Infinity)?.[0];
+      return mine !== void 0 && found.size > linksOf(state2).pairs[k].size ? [mine] : [];
+    }));
+    return state2.machines.filter((o) => o.key !== key && touch(o.cell, cell)).map((o) => ({ a: cell, b: o.cell, strong: gained.has(o.id) }));
+  }
 
   // src/gave.ts
   var UNITS = {
@@ -4599,6 +4788,7 @@ button:focus-visible,
     sheds: (n) => `${n} for the sheds`,
     seconds: (n) => `${n} s`
   };
+  var SECONDS = { sprags: "of braking", redlight: "at a stand", slow: "more on the rails" };
   var NAME_EVERY = 1.6;
   var NAME_LIFE = 1.8;
   function credit(state2, key, n, at2) {
@@ -4626,22 +4816,22 @@ button:focus-visible,
     sanded: ["sanded"]
   };
   function creditBlow(state2, done, at2, shares, all) {
-    const { thrown } = state2.rules;
+    const { rules } = state2;
     for (const [rule, share] of shares) {
-      const from = FROM[rule].filter((k) => k in thrown);
-      const sum = from.reduce((n, k) => n + thrown[k][0], 0);
-      for (const k of from) credit(state2, k, done * share / all * (thrown[k][0] / sum), at2);
+      const whole2 = rules[rule];
+      for (const k of FROM[rule]) if (k in rules.thrown) credit(state2, k, done * share / all * (1 - rules.without(k)[rule] / whole2), at2);
     }
   }
   function creditOwn(state2, m, done, at2) {
-    const { thrown } = state2.rules;
-    const own = m.level === MAX_LEVEL ? "masterwork" : "rough";
-    for (const k of [own, "five"]) if (k in thrown) credit(state2, k, done * thrown[k][0] / (100 + thrown[k][0]), at2);
+    const { rules } = state2;
+    const top = m.level === MAX_LEVEL;
+    const hits = (r) => 1 + r.kind[m.key].dmg + (top ? r.topDmg : r.lowDmg);
+    for (const k of [top ? "masterwork" : "rough", "five"]) if (k in rules.thrown) credit(state2, k, done * (1 - hits(rules.without(k)) / hits(rules)), at2);
   }
   var whole = (key, n) => {
     const unit = UNITS[key];
     const r = Math.round(n);
-    return unit && r > 0 ? TOLD[unit](r.toLocaleString("en")) : null;
+    return unit && r > 0 ? [TOLD[unit](r.toLocaleString("en")), SECONDS[key]].filter(Boolean).join(" ") : null;
   };
   var gift = (gave, key) => whole(key, gave[key] ?? 0);
   var WEIGH = { damage: 0.05, brass: 1, sheds: 4, seconds: 1.5 };
@@ -4649,6 +4839,83 @@ button:focus-visible,
     const told = gift(gave, key);
     return told ? [{ key, name: LEVERS[key].name, told }] : [];
   }).sort((a, b) => gave[b.key] * WEIGH[UNITS[b.key]] - gave[a.key] * WEIGH[UNITS[a.key]]);
+  var TOLD_OF = 3;
+  var ranWith = (state2, key) => {
+    const row = state2.rules.thrown[LEVERS[key].base];
+    return row !== void 0 && notchesOf(key).some((l) => l.notch >= LEVERS[key].notch && l.row === row);
+  };
+  var PAIR_OF = { sanded: "sanded", hold: "hold", weight: "weight", capped: "capped" };
+  var CALLED = { shoe: "drag shoe", crane: "crane", brake: "brake", caps: "rail caps" };
+  function whyIdle(state2, key) {
+    const { machines, tally, rules, built } = state2;
+    const near = machines.some((m) => machines.some((o) => touch(m.cell, o.cell)));
+    const noHit = "it never came to a hit";
+    const pair = PAIR_OF[key];
+    if (built.length === 0) return "nothing was built";
+    if (pair) {
+      const [helped, helper] = PAIRS[pair];
+      return linksOf(state2).pairs[pair].size > 0 ? noHit : `no ${CALLED[helped]} stood beside ${helper === "brake" ? "a brake" : CALLED[helper]}`;
+    }
+    switch (key) {
+      case "steam":
+      case "nonstop":
+      case "latefare":
+      case "swept":
+      case "head":
+        if (tally.early === 0) return "no wave was sent early";
+        return key === "swept" ? "the sheds were whole each time" : key === "latefare" ? "the waves were sent at once" : "nothing was hit in the hurry";
+      case "whistle":
+        return tally.early > 0 ? "a wagon got through before the second half was paid" : "no wave was sent early";
+      case "tools":
+        return "no mark 2 was bought";
+      case "oldiron":
+        return "no mark 4 was bought";
+      case "masterwork":
+        return machines.some((m) => m.level === MAX_LEVEL) ? noHit : "no machine stood at mark 4";
+      case "oldhands":
+        return `no machine wrecked more than ${VETERAN} wagons`;
+      case "corner":
+        return machines.every((m) => machines.some((o) => touch(m.cell, o.cell))) ? "every machine had another next to it" : noHit;
+      case "shoulder":
+        return near ? noHit : "no machine had another next to it";
+      case "coupled":
+        return near ? "no two different machines that hit stood side by side" : "no machine had another next to it";
+      case "spares":
+        return "it saved less than one brass";
+      case "daylabour":
+        return rules.crowding === rules.without(key).crowding ? "your ticket Big crew already stops the rise" : "no second machine of a kind was built";
+      case "across":
+        return linksOf(state2).across.size > 0 ? noHit : "no two machines stood straight across the rails";
+      case "sandbags":
+        return "no wagon got through";
+      case "sprags":
+        return built.includes("brake") ? "no wagon was held that far out" : "no brake was built";
+      case "nightshift":
+        return tally.cleared > 0 ? "the sheds were whole each time" : "no wave was cleared";
+      case "redlight":
+        return "no wagon came close to the sheds";
+      case "fullset":
+        return linksOf(state2).full.size > 0 ? "nothing was hit that far out" : "no block of all four machines stood";
+      default:
+        return noHit;
+    }
+  }
+  function tell(state2, key) {
+    const { name: name2 } = LEVERS[key];
+    const row = state2.rules.thrown[key];
+    const always = {
+      float: `gave ${row[0]} brass to start with`,
+      timbers: `made room for ${row[0]} more in the sheds`,
+      second: "lets you change the tickets once more"
+    };
+    if (always[key]) return { key, name: name2, told: always[key] };
+    const told = gift(state2.tally.gave, key);
+    return told ? { key, name: name2, told } : { key, name: name2, told: `did nothing: ${whyIdle(state2, key)}`, idle: true };
+  }
+  function report(state2, newest) {
+    const first = [...new Set(newest.filter((k) => ranWith(state2, k)).map((k) => LEVERS[k].base).reverse())].slice(0, TOLD_OF);
+    return [...first.map((k) => tell(state2, k)), ...gifts(state2.tally.gave).filter((g) => !first.includes(g.key))].slice(0, TOLD_OF);
+  }
 
   // src/rng.ts
   function makeRng(seed2) {
@@ -4835,24 +5102,15 @@ button:focus-visible,
     const p = cellCentre(machine.cell.col, machine.cell.row);
     mark(state2, "build", p.x, p.y);
   }
-  function creditBuild(state2, key, cost, at2) {
-    const { thrown, crowding, kind } = state2.rules;
-    const crowd = CROWD[key] * state2.machines.filter((m) => m.key === key).length;
-    if (!state2.built.includes(key) && kind[key].first < 1) credit(state2, "spares", cost * kind[key].first / (1 - kind[key].first), at2);
-    if (thrown.daylabour) credit(state2, "daylabour", cost * crowd * thrown.daylabour[0] / 100 / (1 + crowd * crowding), at2);
-    if (thrown.allhands) credit(state2, "allhands", cost * thrown.allhands[0] / 100 / (1 + kind[key].cost), at2);
-  }
-  function creditMark(state2, m, cost) {
-    const { thrown, markCost, mark2Cost, mark4Cost } = state2.rules;
-    const [key, share] = m.spec ? ["oldiron", 1 + markCost + mark4Cost] : ["tools", 1 + markCost + mark2Cost];
-    if (thrown[key]) credit(state2, key, cost * thrown[key][0] / 100 / share, cellCentre(m.cell.col, m.cell.row));
+  function creditPrice(state2, levers, cost, at2, price) {
+    for (const lever of levers) if (lever in state2.rules.thrown) credit(state2, lever, (price({ ...state2, rules: state2.rules.without(lever) }) ?? cost) - cost, at2);
   }
   function build(state2, cell, key) {
     const spec = MACHINES[key];
     const cost = costOf(state2, key);
     if (state2.phase === "over" || state2.brass < cost || machineAt(state2, cell) || noRoom(state2)) return false;
     state2.brass -= cost;
-    creditBuild(state2, key, cost, cellCentre(cell.col, cell.row));
+    creditPrice(state2, ["spares", "daylabour", "allhands"], cost, cellCentre(cell.col, cell.row), (s) => costOf(s, key));
     const { apprentice, kind } = state2.rules;
     const level = apprentice || kind[key].headStart && !state2.built.includes(key) ? 2 : 1;
     const m = { id: state2.nextId, key, spec: null, aim: null, cell, level, cooldown: 0, spent: cost, work: 0, wrecks: 0, turns: 0, bell: 0 };
@@ -4870,7 +5128,7 @@ button:focus-visible,
     const machine = machineById(state2, id);
     const cost = machine ? upgradeCostFor(machine, state2.rules) : null;
     if (!machine || cost === null || state2.phase === "over" || state2.brass < cost) return false;
-    creditMark(state2, machine, cost);
+    creditPrice(state2, ["tools", "oldiron"], cost, cellCentre(machine.cell.col, machine.cell.row), (s) => upgradeCostFor(machine, s.rules));
     pay(state2, machine, cost);
     const { name: name2 } = wordsOf(machine);
     state2.hint = canEvolve(machine) ? `${name2} is at mark 2. Next it can become one of two things.` : `${name2} is at mark ${machine.level}.`;
@@ -4924,20 +5182,21 @@ button:focus-visible,
     const lamp = lampBearer(state2);
     return !lamp || Math.max(Math.abs(lamp.cell.col - cell.col), Math.abs(lamp.cell.row - cell.row)) <= LAMP_REACH;
   }
-  function mendSheds(state2, n, lever) {
-    const was = state2.condition;
-    state2.condition = Math.max(was, Math.min(state2.rules.sheds, was + n));
-    credit(state2, lever, state2.condition - was, fieldOf(state2.yard).sheds);
+  function mendSheds(state2, how, lever) {
+    const { rules } = state2;
+    const room2 = Math.max(0, rules.sheds - state2.condition);
+    const n = Math.min(room2, rules[how]);
+    state2.condition += n;
+    credit(state2, lever, n - Math.min(room2, rules.without(lever)[how]), fieldOf(state2.yard).sheds);
   }
   function sendWave(state2) {
     if (state2.paused || !canSend(state2)) return false;
     const bonus = earlyBonus(state2);
     const { rules } = state2;
     const { sheds } = fieldOf(state2.yard);
-    credit(state2, "latefare", bonus - earlyBonus(state2, EARLY_SECONDS), sheds);
     if (bonus > 0) {
       if (rules.rush > 0) state2.rushUntil = state2.elapsed + rules.rushSeconds;
-      mendSheds(state2, rules.sweep, "swept");
+      if (rules.sweep > 0) mendSheds(state2, "sweep", "swept");
     }
     const had = state2.head;
     state2.head = bonus > 0 ? Math.min(HEAD_MOST, had + 1) : 0;
@@ -4945,6 +5204,8 @@ button:focus-visible,
     state2.buffers = rules.buffers;
     state2.signal = rules.signal > 0;
     const stake = stakeOf(state2, bonus);
+    const less = "latefare" in rules.thrown ? earlyBonus(state2, rules.without("latefare").earlySeconds) : bonus;
+    credit(state2, "latefare", bonus - stake - (less - stakeOf(state2, less)), sheds);
     state2.brass += bonus - stake;
     state2.tally.early += bonus - stake;
     const spawns = planWave(dealFor(state2, state2.wave), fieldOf(state2.yard).routes.length);
@@ -5124,79 +5385,6 @@ button:focus-visible,
     }
     state2.selected = null;
     state2.hint = placeHint(state2, spec, touch2, cost);
-  }
-
-  // src/pairs.ts
-  var PAIRS = {
-    sanded: ["shoe", "brake"],
-    hold: ["crane", "brake"],
-    weight: ["crane", "caps"],
-    capped: ["shoe", "caps"]
-  };
-  var PAIR_ORDER = Object.keys(PAIRS);
-  var touch = (a, b) => (a.col !== b.col || a.row !== b.row) && Math.abs(a.col - b.col) <= 1 && Math.abs(a.row - b.row) <= 1;
-  function match(machines, [helped, helper]) {
-    const taken = /* @__PURE__ */ new Map();
-    const others = machines.filter((m) => m.key === helper);
-    const find = (m, tried) => others.some((o) => {
-      if (tried.has(o.id) || !touch(m.cell, o.cell)) return false;
-      tried.add(o.id);
-      const by = taken.get(o.id);
-      if (by !== void 0 && !find(machines.find((q) => q.id === by), tried)) return false;
-      taken.set(o.id, m.id);
-      return true;
-    });
-    for (const m of machines) if (m.key === helped) find(m, /* @__PURE__ */ new Set());
-    return new Map([...taken].map(([o, m]) => [m, o]));
-  }
-  var isAcross = (state2, a, b) => {
-    const [dc, dr] = [b.col - a.col, b.row - a.row];
-    return Math.abs(dc) + Math.abs(dr) === 2 && dc * dr === 0 && fieldOf(state2.yard).isPath(a.col + dc / 2, a.row + dr / 2);
-  };
-  function blocks(machines) {
-    return machines.flatMap((m) => {
-      const set = machines.filter((o) => [0, 1].includes(o.cell.col - m.cell.col) && [0, 1].includes(o.cell.row - m.cell.row));
-      return set.length === 4 && MACHINE_ORDER.every((k) => set.some((o) => o.key === k)) ? [set.map((o) => o.id)] : [];
-    });
-  }
-  var kept = /* @__PURE__ */ new WeakMap();
-  function linksOf(state2) {
-    const list = state2.machines;
-    const old = kept.get(state2);
-    const last = list.length > 0 ? list[list.length - 1].id : 0;
-    if (old && old.list === list && old.n === list.length && old.last === last) return old;
-    const links = {
-      list,
-      n: list.length,
-      last,
-      pairs: Object.fromEntries(PAIR_ORDER.map((k) => [k, match(list, PAIRS[k])])),
-      across: new Set(list.filter((m) => list.some((o) => isAcross(state2, m.cell, o.cell))).map((m) => m.id)),
-      full: new Set(blocks(list).flat())
-    };
-    kept.set(state2, links);
-    return links;
-  }
-  function partner(state2, m, pair) {
-    const id = linksOf(state2).pairs[pair].get(m.id);
-    return id === void 0 ? void 0 : state2.machines.find((o) => o.id === id);
-  }
-  var reachOf = (state2, m) => statsOf(m, state2.rules).range + (state2.rules.fullSet > 0 && linksOf(state2).full.has(m.id) ? state2.rules.fullSet : 0);
-  var pairsOn = (rules) => PAIR_ORDER.filter((k) => rules[k] > 0);
-  function standing(state2) {
-    const { rules, machines } = state2;
-    if (rules.coupled === 0) return [];
-    const strong = new Set(pairsOn(rules).flatMap((k) => [...linksOf(state2).pairs[k]].map(([a, b]) => a < b ? `${a}-${b}` : `${b}-${a}`)));
-    return machines.flatMap((a, i) => machines.slice(i + 1).filter((b) => a.key !== b.key && touch(a.cell, b.cell)).map((b) => ({ a: a.cell, b: b.cell, strong: strong.has(a.id < b.id ? `${a.id}-${b.id}` : `${b.id}-${a.id}`) })));
-  }
-  function linksAt(state2, cell, key) {
-    if (state2.rules.coupled === 0) return [];
-    const after = [...state2.machines, { id: Infinity, key, cell }];
-    const gained = new Set(pairsOn(state2.rules).flatMap((k) => {
-      const found = match(after, PAIRS[k]);
-      const mine = PAIRS[k][0] === key ? found.get(Infinity) : [...found].find(([, o]) => o === Infinity)?.[0];
-      return mine !== void 0 && found.size > linksOf(state2).pairs[k].size ? [mine] : [];
-    }));
-    return state2.machines.filter((o) => o.key !== key && touch(o.cell, cell)).map((o) => ({ a: cell, b: o.cell, strong: gained.has(o.id) }));
   }
 
   // src/paint.ts
@@ -5445,8 +5633,8 @@ button:focus-visible,
   }
   var landed = () => {
   };
-  var onStamp = (tell2) => {
-    landed = tell2;
+  var onStamp = (tell3) => {
+    landed = tell3;
   };
   function stamp(ctx2, scale, name2, x, y, box, paint2) {
     if (scale !== stampScale) {
@@ -6757,7 +6945,7 @@ button:focus-visible,
     const near = inReach(state2, m);
     if (rules.thrown.sprags) {
       const p = machinePoint(m);
-      const was = (reachOf(state2, m) - rules.thrown.sprags[0]) * TILE;
+      const was = (reachOf(state2, m) - rules.kind.brake.reach + rules.without("sprags").kind.brake.reach) * TILE;
       if (near.some((w) => apart(p, spot(state2, w)) > was)) credit(state2, "sprags", dt, p);
     }
     for (const w of near) {
@@ -6884,7 +7072,7 @@ button:focus-visible,
       for (const t of state2.trains) t.stake = 0;
       state2.hint = `${/^[aeiou]/i.test(spec.name) ? "An" : "A"} ${spec.name.toLowerCase()} got through, and with it the ${lost} brass still to come for sending early.`;
     }
-    credit(state2, "sandbags", biteOf(w.key) - bite, at2);
+    credit(state2, "sandbags", biteOf(w.key, state2.rules.without("sandbags").padding) - bite, at2);
     mark(state2, "leak", at2.x, at2.y);
     pop(state2, at2, `\u2212${bite}`, "#d96a5a");
   }
@@ -6923,7 +7111,7 @@ button:focus-visible,
     state2.signal = false;
     state2.haltUntil = state2.elapsed + state2.rules.signal;
     const { sheds } = fieldOf(state2.yard);
-    credit(state2, "redlight", state2.rules.signal, sheds);
+    credit(state2, "redlight", state2.rules.signal - state2.rules.without("redlight").signal, sheds);
     mark(state2, "halt", sheds.x, sheds.y);
     state2.hint = "Signals at red. Everything on the rails stands still.";
   }
@@ -6937,7 +7125,7 @@ button:focus-visible,
     const order = [...state2.wagons].sort((a, b) => toGo(state2, stands(a)) - toGo(state2, stands(b)));
     const single = fieldOf(state2.yard).routes.length === 1;
     const first = order.find((w) => w.hp > 0 && !w.lift);
-    if (first && !halted && state2.rules.thrown.slow) credit(state2, "slow", dt * state2.rules.thrown.slow[0] / 100, spot(state2, first));
+    if (first && !halted && state2.rules.thrown.slow) credit(state2, "slow", dt * (1 - state2.rules.speed / state2.rules.without("slow").speed), spot(state2, first));
     let front = [];
     for (const w of order) {
       if (w.lift) {
@@ -6975,7 +7163,7 @@ button:focus-visible,
       state2.tally.early += train.stake;
       state2.tally.cleared = train.n;
       credit(state2, "whistle", train.stake, fieldOf(state2.yard).sheds);
-      if (rules.mend > 0) mendSheds(state2, rules.mend, "nightshift");
+      if (rules.mend > 0) mendSheds(state2, "mend", "nightshift");
       if (leg && train.n >= leg.waves) return hold(state2);
       if (!leg && train.n > state2.best) {
         state2.best = train.n;
@@ -7564,7 +7752,7 @@ button:focus-visible,
     return { n, name: `${themeFor(seed2, grade).name}${side ? ` + ${side.name.toLowerCase()}` : ""}`, groups };
   }
   var TOLD2 = [
-    ["damage", (s) => s.dmg ? String(s.dmg) : null],
+    ["damage", (s) => s.dmg ? String(Math.round(s.dmg)) : null],
     ["wagons a throw", (s) => s.targets ? String(s.targets) : null],
     ["share of strength", (s) => s.bite ? `${Math.round(s.bite * 100)}%` : null],
     ["speed left", (s) => s.slow ? `${Math.round(s.slow * 100)}%` : null],
@@ -8586,10 +8774,10 @@ button:focus-visible,
       class: 3,
       kind: null,
       pairs: ["strongbox", "fitters"],
-      text: "Sending a wave early pays twice as much, for 45 seconds instead of 30.",
+      text: "Sending a wave early pays twice as much, and you have 15 seconds more to do it.",
       apply: (r) => {
         r.early += 1;
-        r.earlySeconds = 45;
+        r.earlySeconds += 15;
       }
     },
     {
@@ -8721,6 +8909,14 @@ button:focus-visible,
     for (const key of shift2.picks) UPGRADES[key]?.apply(r);
     for (const key of shift2.habits) CREW_HABITS[key]?.apply(r);
     for (const kind of MACHINE_ORDER) if (rankOf(shift2.learned[kind]) >= FOREMAN) r.kind[kind].headStart = true;
+    const { grade, levers, picks, habits, learned } = shift2;
+    const was = { grade, levers: [...levers], picks: [...picks], habits: [...habits], learned: { ...learned } };
+    const kept2 = /* @__PURE__ */ new Map();
+    r.without = (base) => {
+      const known2 = kept2.get(base) ?? rulesFor({ ...was, levers: was.levers.filter((k) => LEVERS[k]?.base !== base) });
+      kept2.set(base, known2);
+      return known2;
+    };
     return r;
   }
   var shedsAt = (shift2, rules = rulesFor(shift2)) => Math.max(1, rules.sheds - shift2.worn);
@@ -8782,10 +8978,12 @@ button:focus-visible,
     const clash = shift2?.picks.find((p) => LEVERS[key].bars?.includes(p));
     return why ?? (clash ? `Your ticket ${UPGRADES[clash].name} leaves no room for it on this shift.` : null);
   }
-  function addLever(shift2, key, tallies) {
-    if (shift2.levers.includes(key) || heldBack(shift2, shift2.levers, key, tallies)) return false;
+  var joined = (shift2, frame2) => LEVER_ORDER.reduce((have, k) => !frame2.includes(k) || have.includes(k) || heldBack(shift2, have, k, Infinity) ? have : [...have, k], shift2.levers);
+  function bring(shift2, frame2) {
+    const levers = joined(shift2, frame2);
+    if (levers.length === shift2.levers.length) return false;
     const before = rulesFor(shift2).deals;
-    shift2.levers = [...shift2.levers, key];
+    shift2.levers = levers;
     if (shift2.stage !== "choose") return true;
     shift2.rerolls += rulesFor(shift2).deals - before;
     const good = shift2.offer.filter((k) => mayOffer(shift2, k));
@@ -8876,7 +9074,7 @@ button:focus-visible,
     const owed = shift2.leg - shift2.paid;
     if (owed <= 0) return false;
     career2.yards += owed;
-    bank(career2, talliesFor(owed));
+    career2.tallies = Math.max(career2.tallies, oldTallies(career2.yards) - PAYS.firstWin * career2.firsts.length);
     shift2.paid = shift2.leg;
     return true;
   }
@@ -8894,9 +9092,38 @@ button:focus-visible,
     const opened2 = Math.min(asGrade(got.opened), wins);
     const firsts = Array.isArray(got.firsts) ? [...new Set(got.firsts.filter((g) => typeof g === "number" && Number.isInteger(g) && g >= 0 && asGrade(g) === g))].slice(0, wins) : Array.from({ length: Math.max(opened2, wins > 0 ? 1 : 0) }, (_, g) => g);
     const wanted = trueLevers(leversIn(got), Infinity);
-    const tallies = typeof got.tallies === "number" && Number.isInteger(got.tallies) && got.tallies >= 0 ? Math.min(got.tallies, FRAME.old) : Math.min(FRAME.old, Math.max(talliesFor(yards), spent(wanted) - PAYS.firstWin * firsts.length));
+    const tallies = typeof got.tallies === "number" && Number.isInteger(got.tallies) && got.tallies >= 0 ? Math.min(got.tallies, FRAME.old) : Math.min(FRAME.old, Math.max(oldTallies(yards), spent(wanted)) - PAYS.firstWin * firsts.length);
     const levers = trueLevers(wanted, purse({ tallies, firsts }));
-    return { shifts, wins, furthest: count(got.furthest, LEGS.length * 5), yards, tallies, firsts, levers, ...opened2 > 0 ? { opened: opened2 } : {} };
+    const newest = words(got.newest).filter((k) => levers.includes(k));
+    return {
+      shifts,
+      wins,
+      furthest: count(got.furthest, LEGS.length * 5),
+      yards,
+      tallies,
+      firsts,
+      levers,
+      ...opened2 > 0 ? { opened: opened2 } : {},
+      ...newest.length > 0 ? { newest, told: got.told === true } : {}
+    };
+  }
+  function throwFor(career2, key) {
+    const levers = throwLever(career2.levers, key, purse(career2));
+    return levers === career2.levers ? career2 : { ...career2, levers, newest: [...career2.told ? [] : career2.newest ?? [], key], told: false };
+  }
+  function throwNow(career2, going, key) {
+    if (career2.levers.includes(key) || heldBack(going, career2.levers, key, purse(career2))) return null;
+    const next2 = throwFor(career2, key);
+    if (going) bring(going, next2.levers);
+    return next2;
+  }
+  var keepOnly = (career2, levers) => ({ ...career2, levers, ...career2.newest ? { newest: career2.newest.filter((k) => levers.includes(k)) } : {} });
+  function toldOf(career2, ran) {
+    if (!career2.newest || career2.told) return;
+    const left = career2.newest.filter((k) => !ran(k));
+    if (left.length === career2.newest.length) return;
+    career2.told = left.length === 0;
+    if (left.length > 0) career2.newest = left;
   }
   var writeCareer = (career2) => JSON.stringify({ v: VERSION, notches: true, ...career2 });
   function readShift(text) {
@@ -8998,7 +9225,7 @@ button:focus-visible,
     row.setAttribute("aria-hidden", "true");
     return row;
   };
-  function paintPaid(box, page, paid2, gave, open2) {
+  function paintPaid(box, page, paid2, gifts2, open2) {
     const { levers, purse: purse2, tallies } = page;
     const free = inHand(page);
     const got = paid2 ? paid2.held + paid2.lost + paid2.win : 0;
@@ -9011,8 +9238,8 @@ button:focus-visible,
     const all = node("button", `act paid__all${list.length > 0 ? " has-free" : ""}`, "All levers");
     all.type = "button";
     all.addEventListener("click", () => open2());
-    const did = paid2 ? gifts(gave) : [];
-    const words2 = [(got > 0 || did.length === 0) && why && why[0].toUpperCase() + why.slice(1), say2].filter(Boolean).join(" ");
+    const did2 = paid2 ? gifts2 : [];
+    const words2 = [(got > 0 || did2.length === 0) && why && why[0].toUpperCase() + why.slice(1), say2].filter(Boolean).join(" ");
     const head = node(
       "div",
       "paid__head",
@@ -9027,7 +9254,8 @@ button:focus-visible,
       b.addEventListener("click", () => open2(l.key));
       return b;
     };
-    if (did.length > 0) head.append(node("p", "paid__did", "", node("span", "", "In this yard:"), ...did.slice(0, 3).map((g) => node("span", "paid__gift", "", node("b", "", g.name), ` ${g.told}`))));
+    if (did2.length > 0) head.append(node("p", "paid__did", "", node("span", "", "In this yard:"), ...did2.map((g) => node("span", `paid__gift${g.idle ? " is-idle" : ""}`, "", node("b", "", g.name), ` ${g.told}`))));
+    else if (paid2 && levers.length > 0) head.append(node("p", "paid__did", "Your levers did nothing in this yard."));
     const row = node("div", "paid__list", "", ...list.map((l) => one(l, "free")), ...short ? [one(short, "short")] : []);
     row.hidden = row.childElementCount === 0;
     box.replaceChildren(head, row);
@@ -9121,12 +9349,13 @@ button:focus-visible,
       const sum = node("span", "frame__sum", "", ...top && top !== l ? [node("s", "", top.sum), shape("frame__to", "M3 12h16", "M13 6l6 6-6 6")] : [], l.sum);
       words2.replaceChildren(
         node("span", "frame__name", "", node("b", "", l.name), ...all.length > 1 ? [pips(all.filter((o) => levers.includes(o.key)).length, all.length)] : [], sum),
-        node("span", "frame__text", l.text)
+        node("span", "frame__text", "", ...top && top !== l ? [node("i", "", "Next notch: ")] : [], l.text)
       );
       if (l.but) words2.append(node("span", "frame__but", "", node("i", "", "But"), ` ${l.but}`));
       if (l.bars) words2.append(node("span", "frame__lock", `Not dealt beside it: ${l.bars.map((k) => UPGRADES[k].name).join(", ")}.`));
+      if (l.base === "daylabour" && going?.picks.includes("bigcrew")) words2.append(node("span", "frame__lock", `Your ticket ${UPGRADES.bigcrew.name} already stops the rise on this shift.`));
       if (lock) words2.append(node("span", "frame__lock", lock));
-      else if (!on && going) words2.append(node("span", "frame__lock", "It works from the next yard."));
+      else if (!on && going) words2.append(node("span", "frame__lock", joined(going, [...levers, l.key]).includes(l.key) ? "It works from the next yard." : "This shift has other levers, so it works from the next shift."));
       const back = el("#frame-back");
       back.hidden = !top || going !== null;
       if (top) {
@@ -9999,6 +10228,7 @@ button:focus-visible,
   var newGrade = null;
   var gradeNow = () => wished ?? openedBy(career);
   var paid = null;
+  var did = [];
   var frameFrom = null;
   var slip = { text: "", until: 0 };
   var met2 = 0;
@@ -10056,11 +10286,11 @@ button:focus-visible,
     }
   }
   var SLIP = 9e3;
-  function tell(text) {
+  function tell2(text) {
     slip = { text, until: performance.now() + SLIP };
   }
   function paintNews() {
-    if (state.seen.length > met2 && state.phase === "wave") tell(state.hint);
+    if (state.seen.length > met2 && state.phase === "wave") tell2(state.hint);
     met2 = state.seen.length;
     if (state.paused && slip.text) slip.until = Math.max(slip.until, performance.now() + 1e3);
     say(news, !panel.hidden && performance.now() < slip.until ? slip.text : "");
@@ -10472,6 +10702,8 @@ button:focus-visible,
     settled = true;
     behind = { sheds: state.condition, full: state.rules.sheds };
     paid = { ...payYard(career, state), win: 0 };
+    did = report(state, career.newest ?? []);
+    toldOf(career, (key) => ranWith(state, key));
     closeLeg(shift, state);
     if (shift.stage === "won") paid.win = payWin(career, shift.grade);
     if (shift.stage === "choose") writeStore(CAREER_KEY, writeCareer(career));
@@ -10507,7 +10739,7 @@ button:focus-visible,
       next: gradeNow(),
       worker: top && top.work > 0 ? { name: `${wordsOf(top).name}, mark ${top.level}`, text: record(top), pic: machinePicture(top.key, 72, top.spec, top.level) } : null
     });
-    paintPaid(el("#end-paid"), purseNow(), paid, state.tally.gave, (key) => openFrame(end, key));
+    paintPaid(el("#end-paid"), purseNow(), paid, did, (key) => openFrame(end, key));
     turnTo(end);
     el("#end-again").focus();
   }
@@ -10520,7 +10752,7 @@ button:focus-visible,
     if (!shift) return;
     const going = shift;
     turnTo(between);
-    paintPaid(el("#between-paid"), purseNow(), paid, state.tally.gave, (key) => openFrame(between, key));
+    paintPaid(el("#between-paid"), purseNow(), paid, did, (key) => openFrame(between, key));
     paintChoices(going, behind, {
       promote: (key) => {
         if (!promote(going, key)) return;
@@ -10595,7 +10827,7 @@ button:focus-visible,
     enterYard();
   }
   var goingNow = () => shift && (shift.stage === "yard" || shift.stage === "choose") ? shift : null;
-  var purseNow = () => ({ levers: goingNow()?.levers ?? career.levers, purse: purse(career), tallies: career.tallies, going: goingNow() });
+  var purseNow = () => ({ levers: career.levers, purse: purse(career), tallies: career.tallies, going: goingNow() });
   function openFrame(from, key) {
     frameFrom = from;
     const at2 = key ?? suggested(purseNow(), 1)[0]?.key;
@@ -10605,26 +10837,25 @@ button:focus-visible,
     el("#frame-close").focus({ preventScroll: true });
   }
   function paintLevers() {
-    const save = (levers) => {
-      career = { ...career, levers };
+    const save = (next2) => {
+      career = next2;
       writeStore(CAREER_KEY, writeCareer(career));
       paintLevers();
     };
     paintLines(purseNow(), {
       add: (key) => {
         const going = goingNow();
-        if (going) {
-          if (!addLever(going, key, purse(career))) return;
-          keepShift();
-        }
+        const next2 = throwNow(career, going, key);
+        if (!next2) return;
+        if (going) keepShift();
         swing(key);
-        save(going ? [...going.levers] : throwLever(career.levers, key, purse(career)));
+        save(next2);
         chime("lever");
         el("#frame-lines [data-looking]").focus({ preventScroll: true });
       },
       back: (levers) => {
         chime("clank");
-        save(levers);
+        save(keepOnly(career, levers));
         el("#frame-lines [data-looking]").focus({ preventScroll: true });
       }
     });
@@ -10918,7 +11149,7 @@ button:focus-visible,
     if (hurryTold !== state.run) {
       hurryTold = state.run;
       state.hint = `Only the engine${state.wagons.length > 1 ? "s are" : " is"} left, so time runs quicker. A tap slows it. Build ahead: cranes and caps still bite.`;
-      tell(state.hint);
+      tell2(state.hint);
     }
     return now - Math.max(aloneSince, touched) > CALM;
   }
