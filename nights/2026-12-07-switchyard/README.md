@@ -194,7 +194,7 @@ after it. The page after a yard shows up to three of them. The rail between the 
 
 ```mermaid
 flowchart LR
-  A[Play a yard] --> B{Held?}
+  A[Play a yard] --> B{Defended?}
   B -- yes --> C[2 tokens]
   B -- no --> D{6 waves cleared?}
   D -- yes --> I[1 token]
