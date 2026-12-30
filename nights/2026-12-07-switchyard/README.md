@@ -11,7 +11,7 @@ itself** goes on until the sheds are full, with nothing carried over; its **Best
 most waves you have cleared there.
 
 It is about choices. Every machine turns into one of two things, you tell it which
-wagon to go for, and you may send the next wave before the last one is done, for
+wagon to go for, and the waves come by themselves, one into the next; you may send one sooner, for
 extra brass, if you can hold both.
 
 ## The language, and why
@@ -49,6 +49,7 @@ node tools/shifts.ts 60 career 0   # twelve shifts in a row from an empty lever 
 node tools/shifts.ts 60 builds 32  # whole frames of that many tallies, each around one line, on all four turns
 node tools/shifts.ts 60 levers 2,5 # each line of the lever frame, two levers deep and thrown to its end
 node tools/shifts.ts 60 lever      # what each lever does by itself
+node tools/pace.ts 60              # seconds a yard takes, and how much of waves 1 to 4 is quiet
 ```
 
 The sound was measured the same way the yard is drawn: twenty machines on the
@@ -87,8 +88,8 @@ yard, a different roll of it. The simulator uses the same seeds.
 | **Mark 2, 3, 4** | Improves it. At mark 3 you pick one of two: the first tap explains, the second buys. |
 | **Scrap** | Refunds 60% of everything you put in. |
 | **Long press the yard** | Shows every machine's reach at once, until you let go. |
-| **Send wave** | Sends the wave shown above it. Once the last wagon is on the rails you can send the next, for a bonus that runs out in 30 seconds. With the lever Whistle up, half the bonus is paid at once and half only if no wagon at all gets through before the wave is cleared. |
-| **Pause** or **P** (Space too, when no button has focus) | Holds everything still and quiet. You can still look, build, upgrade and aim; no wave can be sent until you resume. Leaving the tab during a wave pauses it. The Ledger and the Depot hold the yard while they are open; P in the Ledger keeps it paused after you close it. |
+| **Wave 4 in 21 s** | Waves come by themselves, and this button is the clock. Once the last wagon of a wave is on the rails the next wave is 30 seconds away, or 3 to 8 seconds once the rails are empty. A tap sends it at once, for a bonus that runs out just as the wave would have come. A shift's first yard waits for its first machine; the later ones start in 25 seconds, or at a tap. An open page, Pause and a hidden tab hold the clock. With the lever Whistle up, half the bonus is paid at once and half only if no wagon at all gets through before the wave is cleared. |
+| **Pause** or **P** (Space too, when no button has focus) | Holds everything still and quiet. You can still look, build, upgrade and aim; the clock to the next wave stands still and none can be sent until you resume. Leaving the tab pauses it too, whenever wagons roll or the clock runs. The Ledger and the Depot hold the yard while they are open; P in the Ledger keeps it paused after you close it. |
 | **2x** | Runs the same rules twice as fast. When only an engine is left and no machine can reach it, time runs quicker by itself until one can; any tap or key slows it again. |
 | **Sound** | The yard's sounds, made in the browser: each machine, each thing that happens. Off until you turn it on, and then remembered. |
 | **Arrow keys on the yard** | Move from square to square; Enter builds the machine in hand, Shift+Enter keeps it. |
@@ -147,10 +148,10 @@ the ones before it and adds one:
 
 | Turn | The rule it adds | Beginner | Average | Strong |
 | --- | --- | --- | --- | --- |
-| **Day turn** | None. The sheds are whole again in every yard. | 16% | 59% | 93% |
-| **Late turn** | The menders go home early: between two yards the sheds get back only a third of what they lost. | 3% | 30% | 74% |
-| **Night turn** | It is dark. The first machine you build in a yard carries the lamp: more than two squares from it, machines work a fifth slower. | 1% | 27% | 48% |
-| **Frost turn** | The pay office is shut: a cleared wave pays only what your tickets add. Wrecks and sending early still pay. | 0% | 16% | 37% |
+| **Day turn** | None. The sheds are whole again in every yard. | 17% | 49% | 90% |
+| **Late turn** | The menders go home early: between two yards the sheds get back only a third of what they lost. | 4% | 30% | 70% |
+| **Night turn** | It is dark. The first machine you build in a yard carries the lamp: more than two squares from it, machines work a fifth slower. | 1% | 22% | 48% |
+| **Frost turn** | The pay office is shut: a cleared wave pays only what your tickets add. Wrecks and sending early still pay. | 0% | 13% | 38% |
 
 The figures are shifts won by the simulator's three players, 200 each and with no levers,
 `node tools/shifts.ts 200 grades`. A shift keeps its turn when you leave it and come back. A save
@@ -227,18 +228,18 @@ Shifts won, 60 careers a row, `node tools/shifts.ts 60 career 0` to `3`:
 
 | Turn, player | 1 | 2 | 3 | 4 | 5 | 6 | 8 | 10 | 12 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Day, beginner | 25% | 37% | 52% | 72% | 78% | 83% | 68% | 75% | 80% |
-| Late, beginner | 10% | 25% | 30% | 45% | 68% | 68% | 55% | 62% | 70% |
-| Night, beginner | 2% | 8% | 13% | 27% | 32% | 42% | 45% | 42% | 50% |
-| Frost, beginner | 2% | 2% | 3% | 7% | 10% | 27% | 27% | 22% | 25% |
-| Day, average | 77% | 85% | 95% | 98% | 90% | 93% | 95% | 90% | 83% |
-| Late, average | 57% | 58% | 78% | 90% | 83% | 87% | 85% | 83% | 73% |
-| Night, average | 52% | 53% | 83% | 85% | 77% | 75% | 75% | 70% | 73% |
-| Frost, average | 30% | 38% | 65% | 70% | 63% | 65% | 63% | 67% | 63% |
-| Day, strong | 92% | 93% | 100% | 100% | 97% | 98% | 98% | 98% | 97% |
-| Late, strong | 82% | 93% | 98% | 100% | 97% | 98% | 98% | 98% | 97% |
-| Night, strong | 70% | 90% | 95% | 95% | 95% | 93% | 93% | 98% | 93% |
-| Frost, strong | 53% | 78% | 88% | 97% | 95% | 90% | 90% | 87% | 93% |
+| Day, beginner | 30% | 32% | 45% | 72% | 78% | 78% | 68% | 67% | 83% |
+| Late, beginner | 7% | 20% | 28% | 38% | 57% | 58% | 50% | 55% | 67% |
+| Night, beginner | 5% | 7% | 8% | 17% | 33% | 42% | 38% | 37% | 42% |
+| Frost, beginner | 0% | 2% | 2% | 5% | 18% | 20% | 25% | 17% | 28% |
+| Day, average | 72% | 83% | 97% | 97% | 87% | 92% | 93% | 87% | 83% |
+| Late, average | 60% | 55% | 80% | 87% | 80% | 87% | 80% | 78% | 70% |
+| Night, average | 50% | 47% | 72% | 87% | 72% | 70% | 67% | 72% | 72% |
+| Frost, average | 28% | 22% | 57% | 67% | 63% | 62% | 60% | 57% | 68% |
+| Day, strong | 92% | 93% | 100% | 100% | 97% | 98% | 98% | 97% | 97% |
+| Late, strong | 78% | 93% | 100% | 100% | 97% | 98% | 98% | 97% | 97% |
+| Night, strong | 70% | 85% | 92% | 97% | 95% | 93% | 92% | 97% | 93% |
+| Frost, strong | 57% | 85% | 85% | 98% | 93% | 93% | 90% | 92% | 93% |
 
 With 60 a row, up to 13 points either way is chance.
 
@@ -247,18 +248,18 @@ A full frame around each line, on the Day · Late · Night · Frost turn, 100 sh
 
 | Frame of 32 tallies | Beginner | Average | Strong |
 | --- | --- | --- | --- |
-| Nothing | 11% · 1% · 0% · 1% | 54% · 30% · 31% · 19% | 86% · 68% · 46% · 32% |
-| Express | 46% · 38% · 26% · 11% | 88% · 85% · 82% · 75% | 97% · 96% · 92% · 91% |
-| Express, no end | 60% · 51% · 35% · 15% | 95% · 92% · 84% · 77% | 98% · 98% · 95% · 96% |
-| Skeleton crew | 87% · 66% · 42% · 25% | 94% · 93% · 88% · 69% | 99% · 97% · 93% · 90% |
-| Skeleton crew, no end | 58% · 33% · 21% · 11% | 88% · 83% · 71% · 58% | 97% · 90% · 89% · 82% |
-| Big gang | 66% · 30% · 14% · 7% | 94% · 87% · 70% · 61% | 98% · 96% · 92% · 87% |
-| Big gang, no end | 73% · 48% · 24% · 11% | 99% · 91% · 55% · 47% | 100% · 100% · 95% · 95% |
-| Signals | 57% · 47% · 31% · 15% | 91% · 87% · 86% · 74% | 99% · 98% · 96% · 92% |
-| Signals, no end | 72% · 52% · 36% · 29% | 98% · 97% · 97% · 96% | 99% · 99% · 97% · 95% |
-| Couplings | 54% · 26% · 11% · 7% | 97% · 89% · 90% · 79% | 97% · 92% · 88% · 83% |
+| Nothing | 9% · 3% · 1% · 0% | 51% · 29% · 25% · 17% | 81% · 69% · 49% · 40% |
+| Express | 33% · 23% · 14% · 15% | 87% · 83% · 83% · 72% | 95% · 95% · 90% · 90% |
+| Express, no end | 64% · 44% · 24% · 24% | 92% · 91% · 80% · 79% | 98% · 97% · 97% · 95% |
+| Skeleton crew | 88% · 69% · 46% · 31% | 91% · 86% · 77% · 69% | 100% · 98% · 92% · 88% |
+| Skeleton crew, no end | 56% · 35% · 20% · 10% | 91% · 82% · 66% · 55% | 97% · 91% · 88% · 80% |
+| Big gang | 61% · 34% · 11% · 4% | 93% · 81% · 65% · 57% | 98% · 96% · 94% · 86% |
+| Big gang, no end | 78% · 51% · 26% · 12% | 100% · 94% · 53% · 41% | 100% · 100% · 95% · 94% |
+| Signals | 60% · 49% · 33% · 16% | 89% · 86% · 82% · 63% | 98% · 97% · 93% · 92% |
+| Signals, no end | 71% · 60% · 42% · 32% | 96% · 96% · 92% · 93% | 98% · 98% · 96% · 95% |
+| Couplings | 55% · 24% · 14% · 6% | 97% · 92% · 86% · 69% | 96% · 93% · 84% · 87% |
 
-The lines are not equal. By day the average player wins with any of them, 87 to 99 in a hundred.
+The lines are not equal. By day the average player wins with any of them, 87 to 100 in a hundred.
 A beginner does best with few machines: **Five and no more** makes them improve what they have.
 On the harder turns they are further apart: the night's one lamp is hard on a big gang, and frost,
 which stops the pay for cleared waves, leaves Express its pay for sending early. The simulator
@@ -312,7 +313,7 @@ plate, vans, engines and late waves.
 | Runaway engine | Wave 7 and every fifth after. Cannot be lifted or held, and takes 18 of the 100 sheds. |
 
 The first three waves are always the same kind. After that the seed gives each wave
-a theme, and the page shows it before you send it. From wave 8 a wave brings a second
+a theme, and the page shows it before it comes. From wave 8 a wave brings a second
 kind of trouble as well, and from wave 12 its bunches come in pairs (from wave 5 where
 there are two ways down), so one good answer stops being enough.
 
@@ -326,11 +327,12 @@ corner cells for each way down, and hills, in `src/yards.ts`.
 
 `tools/simulate.ts` plays the same `step()` with some twenty ways of playing:
 careless, sensible, skilled, one kind of machine only, each specialisation alone, good and
-bad aims, always and never calling early. `tools/search.ts` looks for the strongest
-one. `tests/balance.test.ts` keeps the promises: a first run ends around waves 10 to
-15 in every yard, carelessness costs sheds from about wave 5, no single machine will
-do, what machines aim at matters in every yard, and a skilled player still runs out of
-yard.
+bad aims, sending early and never doing it. They play against the clock like you: a machine,
+an improvement or an aim takes them a few seconds, and the wagons roll meanwhile.
+`tools/search.ts` looks for the strongest one. `tests/balance.test.ts` keeps the promises: a
+first run ends around waves 9 to 13 in every yard, carelessness costs sheds from about wave 5,
+no single machine will do, what machines aim at matters in every yard, and a skilled player
+still runs out of yard.
 
 Every sound is made rather than loaded. `src/sound/kit.ts` keeps a recipe for
 each one — a couple of oscillators or a burst of noise through a band, a note to
@@ -528,7 +530,7 @@ tallies, and the deeper levers cost more.
 Someone who had never seen it then played it blind. They wanted one more go, but found the levers
 too many at once and their words like homework. So the first yard now offers three plain levers,
 also on a phone; a tap in the frame only reads, and the button throws; no ticket looks chosen
-before you choose; and the bonus for sending early stands on the button also between waves.
+before you choose; and the bonus for sending early stands on the button all the time it can be had.
 
 That first version still had two faults. A lever cost one tally and then five, so after most yards
 there was nothing to buy; and the frame was a page of text boxes. So the prices became 1 to 3 and
@@ -552,10 +554,20 @@ could not see the third ticket on a phone. So the frame is never written from th
 after a yard always tells of the newest lever, and on a phone all three tickets and the levers for
 sale are in sight together. Five of the old levers got back the strength they had.
 
+**30 Dec 2026 — the day rolls on.** The owner played it and said: "it shouldn't pause between
+waves". So the game no longer stops for a tap. The Send button became the clock: which wave is
+next, in how many seconds, and what sending it now pays, which reaches nothing just as the wave
+comes by itself. Once the rails are empty the wait is cut to a few seconds, shortest after the
+first waves, where every tester had named dead time. Only a shift's very first wave waits, for a
+machine to meet it. An automatic send never counts as sending early, so the Express levers still ask
+for a tap. The simulated players used to think for free between waves, so they were given a
+hand that needs time. That showed a cost: a newcomer who never taps early now earns nothing for it,
+and fell two waves short in the single yards. Those pay 5 more brass a wave, which puts it back.
+
 ## What I would do next
 
-- Give **waves 1 to 4** of a yard something to threaten, or make them go faster. In most yards
-  only wave 5 hurts. Look at the **cap layer** at the same time: it may be too strong.
+- Give **waves 1 to 4** of a yard something to threaten. The wait between them is short now, but
+  in most yards still only wave 5 hurts. Look at the **cap layer** at the same time: it may be too strong.
 - Plainer words on the **lever frame** and the tickets: a first-time player could not tell what
   "Not dealt beside it" meant, or why some levers do nothing for brakes that only slow.
 - Something to *do* against the last **engine** once it has rolled past every machine. Now it is

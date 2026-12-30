@@ -160,7 +160,7 @@ Marks: **old** = an existing lever, same key, same effect. **P** = changes how y
 | Whistle up (old) | Sending a wave early pays twice as much. | 1 | none | P Q |
 | Full steam (old) | After a wave sent early, every machine works 20% faster for 12 seconds. | 2 | Whistle up | P |
 | Swept platforms (old) | Every wave sent early gives the sheds 8 back. | 2 | Whistle up | P |
-| Late fare (old) | You have 45 seconds to send a wave early, not 30. | 2 | Full steam or Swept platforms | P |
+| Late fare (old) | The clock to each wave, and the brass for sending it early, runs 45 seconds, not 30. | 2 | Full steam or Swept platforms | P |
 | Head of steam | Each wave in a row sent early makes every machine 4% faster for the rest of the yard, 12% at most; a wave not sent early clears it. | 3 | Late fare | P Q |
 | Double header | Once a yard, send the next two waves together; the second pays its early brass three times over. | 3 | Late fare | P Q |
 | Non-stop (old, end) | An early wave hurries the machines by 25% more, for 24 seconds. *But at all other times machines work 5% slower.* | 4 | Late fare | P |
@@ -308,15 +308,15 @@ sheet at the bottom, inside the thumb's reach, as now. Swiping sideways changes 
 |  ||  20% faster...  |  Sheds get 8.. |
 |  |/---------------                   |
 | ( )= Late fare                    2  |
-|  ||  45 seconds to send early.       |
+|  ||  A slower clock, paid longer.    |
 |  |+-( )= Head of steam            3  |
 |  |+-( )= Double header            3  |
 | ( )= NON-STOP  the end            4  |
 |      but: 5% slower otherwise        |
 |--------------------------------------|
 | Late fare                            |
-| You have 45 seconds to send a wave   |
-| early, not 30.                       |
+| The clock to each wave, and the brass|
+| for sending early, runs 45 s, not 30.|
 | [ Put back ]  [ THROW IT - 2 tallies]|
 +--------------------------------------+
 ```
