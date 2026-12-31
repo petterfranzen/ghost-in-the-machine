@@ -69,21 +69,25 @@ each glasshouse won 35 to 60% of the time by the player who looks ahead.
 
 **Petter's direction** (23 Dec): "very fun now, slightly on the more difficult
 side", with more roguelike growth between levels. The shift, its tickets, the
-crews and the lever frame came from that.
+crews and the levers came from that. (30 Dec): "it shouldn't pause between
+waves", and "go for 12 waves, 5 is not enough time to upgrade towers (endless mode
+should also be added with some more rare trains at later levels)". All three are in:
+a shift is four yards of twelve waves that come by themselves, a defended yard opens
+in Endless, and five rare wagons turn up there and late in a shift.
 
 **Next, in order:**
 
-1. The quiet waves. A blind tester on 29 Dec: "waves 1 to 4 of most yards. I
-   spent everything, then watched 10 to 25 seconds at 2x. In most yards only wave
-   5 hurt." And: "Waves 1 to 4 need to threaten something or go faster". The
-   yard now says at its start which engines wave 5 brings, so there is something
-   to save for; the waves themselves are not retuned yet. Look at the cap layer in
-   the same round: the tester guessed that it is too strong.
-2. A sanded wagon takes more damage from drag shoes, shown on the wagon, so
+1. Hear how twelve waves play, from Petter and a blind tester. Waves 1 to 4 were the
+   quiet part before. They follow closer now, but the rails are still empty for about
+   a quarter of that time for an average player. Look at the cap layer in the same
+   round: a tester guessed that it is too strong.
+2. Levers with fewer steps that change a rule, in place of three small ones. After
+   twelve waves have been played for a while.
+3. A sanded wagon takes more damage from drag shoes, shown on the wagon, so
    that two machines work together.
-3. Signals you set: a machine that holds a wagon until you let it go.
-4. A scrap yard: some stopped wagons stay on the ballast as obstacles.
-5. A trailing wagon that drops brass, for a small decision in the middle of a
+4. Signals you set: a machine that holds a wagon until you let it go.
+5. A scrap yard: some stopped wagons stay on the ballast as obstacles.
+6. A trailing wagon that drops brass, for a small decision in the middle of a
    wave.
 
 **Balance to hold:** without levers, a beginner sometimes wins a shift, an
