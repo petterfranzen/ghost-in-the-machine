@@ -363,6 +363,23 @@ for (const size of [[844, 390], [667, 375], [568, 320], [390, 844], [360, 640], 
   assert.deepEqual(await stars(v), ['valley']);
   await v.look('star-valley');
   await v.done();
+  // What the water shows is also said, only when it changes. All three: the pond answers, whatever you carry.
+  for (const calm of [false, true]) {
+    const p = await open({ place: 'clearing', at: [11, 30], lantern: 0, lit: ['R'], flags: { ...flags, seen: true } }, { calm });
+    await p.tap(11, 28); await p.settle();
+    assert.match(await p.told(), /full of small lights/);
+    await p.done();
+    const q = await open({ place: 'clearing', at: [11, 30], lantern: 2, lit: ['R'], flags: { ...flags, seen: true } }, { calm });
+    await q.tap(11, 28); await q.settle();
+    assert.match(await q.told(), /still and dark/);
+    await q.done();
+    const all = await open({ place: 'clearing', at: [11, 28], lantern: 3, lit: ['R'], stars: ['underroot', 'mill', 'valley'], flags: { ...flags, seen: true } }, { calm });
+    await all.page.waitForTimeout(300);
+    assert.match(await all.told(), /lines of light/);
+    const is = await all.now();
+    assert.deepEqual([is.lantern, is.lit, is.stars.length], [3, ['R'], 3], 'only something to look at');
+    await all.done();
+  }
 }
 await browser.close();
 console.log('coming back, stars, old saves, hints, boxes and the map: fine');

@@ -375,9 +375,10 @@ export function slab(g: Ctx, x: number, y: number, found: boolean, t: number): v
   });
   g.drawImage(c, x - 7, y - 17);
   if (!found && t % 2.6 < 0.5) {
-    g.fillStyle = '#f6e7bd';
+    // A slanting gleam across the stone, warm. A cross would look like a star.
+    g.fillStyle = '#efb562';
     const k = Math.floor((t % 2.6) * 6);
-    g.fillRect(x + 3, y - 15 + k, 1, 3); g.fillRect(x + 2, y - 14 + k, 3, 1);
+    for (let i = 0; i < 5; i++) g.fillRect(x + 4 - i, y - 15 + k * 2 + i, 2, 1);
   }
 }
 
@@ -542,7 +543,7 @@ export function star(g: Ctx, x: number, y: number, see: number, big = false): vo
   if (!big) { g.globalAlpha = see * 0.45; g.fillStyle = '#a9c4ee'; g.fillRect(x - 1, y, 3, 1); g.fillRect(x, y - 1, 1, 3); }
   g.globalAlpha = 1;
 }
-const STAR = [150, 190, 255] as const;
+export const STAR = [150, 190, 255] as const;
 
 export function spark(g: Ctx, x: number, y: number, r = 14): void {
   g.globalCompositeOperation = 'lighter';

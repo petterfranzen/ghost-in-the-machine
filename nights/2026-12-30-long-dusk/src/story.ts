@@ -224,7 +224,16 @@ export const TOLD = {
   ladderDown: 'The rope ladder is down.',
   brambles: 'Thorns block the path.',
   open: 'The thorns open.',
-  star: 'You stand in still water with no light. A star comes up in it, and stays.',
+  star: 'A star comes up in the water, shines round your feet, and stays.',
+  waterLights: 'The water here is still, and full of small lights.',
+  waterDark: 'The water here is still and dark.',
+  puddleDark: 'A puddle, just big enough to stand in. It is dark.',
+  puddleLight: (dx: number, dy: number): string => {
+    const steps = [[Math.abs(dx), dx < 0 ? 'left' : 'right'], [Math.abs(dy), dy < 0 ? 'up' : 'down']].filter(([n]) => n).map(([n, to]) => `${n} ${to}`);
+    return `A puddle, just big enough to stand in, with one small light in it${steps.length ? `: ${steps.join(', ')}` : ''}.`;
+  },
+  puddleStar: 'The star is still in its puddle.',
+  joined: 'Three stars shine in the pond. Thin lines of light join them, and small lights come up all around.',
 };
 export const carry = (n: number): string => `You carry ${['no lights', 'one light', 'two lights', 'three lights', 'four lights'][n]}.`;
 export const wide = (need: number, have: number): string => `That gap takes ${need} lights. You carry ${have}.`;

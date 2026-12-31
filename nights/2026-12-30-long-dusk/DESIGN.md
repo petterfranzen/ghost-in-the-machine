@@ -51,8 +51,17 @@ pond, whatever you carry.
 - Underroot's puddle lies on the way through, behind the snail who only lets you pass in the
   dark, so everybody gets that star and has something to wonder about. The mill's is below
   the moths. The valley's asks you to hop out on your last light and leave it there.
-- The stars open nothing yet, so nobody misses out. What they do where the sun is tied is
-  open.
+- A star that stays shines up round your feet for a moment. With reduced motion it is the
+  same light and the same rings, standing still.
+- With all three, the first pond answers: when you come near, thin lines of light join them
+  and the small stars come up too, even with a full lantern. It is only something to look
+  at. The stars open nothing yet, so nobody misses out, and what they do where the sun is
+  tied is still open.
+- A cross of cold light is always a star. The carvings glint with a warm, slanting gleam
+  and the moss near them glimmers in round, yellow-green dots.
+- A screen reader is told what the water looks like (dark, or full of small lights) when you
+  stop beside it, and again when that changes. It gets the same clue as the eye and never
+  the reason.
 
 **Who you meet.** Orrel, a boulder who rests loudly and knows more than they say.
 Mirren, a heron and baker who has been about to open for a hundred years. Tansy,

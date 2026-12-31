@@ -1,5 +1,5 @@
 import {
-  T, WARM, PALE, boulder, brambles, carving, cup, doorway, either, flatStone, ladder, lampRoot, millHouse, moths, mushrooms,
+  T, WARM, PALE, STAR, boulder, brambles, carving, cup, doorway, either, flatStone, ladder, lampRoot, millHouse, moths, mushrooms,
   paint, person, ring, shoes, slab, smallDoor, snail, snore, star, puddle, thoughts, spark, valley, walker, wheel, handAt,
 } from './art.ts';
 import type { Facing, Thought } from './art.ts';
@@ -198,7 +198,45 @@ function landed(): void {
   const way = PLACES[s.place].ways.find((v) => same(v.at, s.at));
   if (way) { travel(way); return; }
   if (time - keptAt > 1 || (!me.path.length && !follow)) keep();
-  if (!me.path.length && !follow) arrive();
+  if (!me.path.length && !follow) {
+    const said = $('told').textContent;
+    arrive();
+    if ($('told').textContent === said) stillWater();
+  }
+}
+
+/** What a look at the water shows, for those who have it read to them. Again only when it has changed. */
+const waterSaid = new Map<string, string>();
+function stillWater(): void {
+  const say = (what: string, text: string): boolean => {
+    if (waterSaid.get(what) === text) return false;
+    waterSaid.set(what, text);
+    told(text);
+    return true;
+  };
+  const near = (x: number, y: number): boolean => Math.abs(x - s.at[0]) + Math.abs(y - s.at[1]) <= 3;
+  const star = STARS.find((q) => q.place === s.place && near(...q.at));
+  if (star) {
+    const here = s.stars.includes(s.place);
+    if (say(`${s.place} puddle`, here ? TOLD.puddleStar : s.lantern ? TOLD.puddleDark : TOLD.puddleLight(star.at[0] - s.at[0], star.at[1] - s.at[1]))) return;
+  }
+  const rows = PLACES[s.place].rows;
+  if (!rows.some((row, y) => [...row].some((_, x) => near(x, y) && isStill(x, y)))) return;
+  say(`${s.place} water`, !s.lantern || (s.place === 'clearing' && s.stars.length === STARS.length) ? TOLD.waterLights : TOLD.waterDark);
+}
+/** The brook in the clearing and all the water at the mill run, and running water shows nothing. */
+const isStill = (x: number, y: number): boolean => s.place !== 'mill' && ground(s, x, y) === '~' && !(s.place === 'clearing' && y >= 20 && y <= 22);
+
+/** With all three, the pond answers: lines of light join them. 0 to 1, from when you come near. */
+let joined = 0;
+function join(dt: number): void {
+  if (s.place !== 'clearing' || s.stars.length < STARS.length) { joined = 0; return; }
+  if (!joined) {
+    if (mode !== 'play' || Math.hypot(me.x - POND[0]![0], me.y - POND[0]![1]) > 6) return;
+    blip.star(3);
+    told(TOLD.joined);
+  }
+  joined = calm.matches ? 1 : Math.min(1, joined + dt / 4);
 }
 
 /** Standing in a star's puddle without a light: from now on it is there for good. */
@@ -206,7 +244,7 @@ function starStays(): void {
   const p = starHere(s);
   if (!p) return;
   s = { ...s, stars: [...s.stars, p] };
-  risen = calm.matches ? -99 : time;
+  risen = time;
   told(TOLD.star);
   blip.star(s.stars.length);
   keep();
@@ -722,6 +760,7 @@ function update(dt: number): void {
   flies = flies.filter((f) => f.t < 1);
   for (const f of there) f.then?.();
   empty = calm.matches ? (s.lantern ? 0 : 1) : Math.max(0, Math.min(1, empty + (s.lantern ? -dt * 1.6 : dt * 0.8)));
+  join(dt);
   if (thought && (thought.t += dt) > 3) thought = null;
   if (gone && (gone.t += dt) > 1.4) gone = null;
   if (look2 && (look2.left -= dt) <= 0) look2 = null;
@@ -1062,6 +1101,7 @@ function render(): void {
     for (let y = 0; y < p.rows.length; y++) for (let x = 0; x < p.rows[0]!.length; x++) if (p.rows[y]![x] === 'm') g.drawImage(glow(30, PALE, 0.3), mid(x) - 30, y * T - 24);
     g.globalCompositeOperation = 'source-over';
   }
+  starshine(mid);
   for (const v of p.ways) exit(v.at, p.rows[0]!.length, p.rows.length);
   const bob = (i: number): number => (calm.matches ? 0 : Math.round(Math.sin(time * 1.8 + i) * 2));
   if (s.place === 'clearing') {
@@ -1212,9 +1252,9 @@ function glimmers(): void {
       const t = ground(s, Math.floor(x / T), Math.floor(y / T));
       if (t === '#' || t === 'H' || t === 'X') continue;
       g.globalAlpha = Math.sin(k * Math.PI);
-      g.fillStyle = i % 3 ? '#d9c8f2' : '#f6ecff';
+      g.fillStyle = i % 3 ? '#c9d86f' : '#eef0a0'; // round and mossy: a cross is a star
       g.fillRect(x, y, 2, 2);
-      if (k > 0.35 && k < 0.65) { g.fillRect(x - 1, y, 4, 1); g.fillRect(x, y - 1, 1, 4); }
+      if (k > 0.35 && k < 0.65) { g.fillRect(x - 1, y, 4, 2); g.fillRect(x, y - 1, 2, 4); }
       g.globalAlpha = 1;
     }
   }
@@ -1224,11 +1264,11 @@ function glimmers(): void {
 function starlight(x0: number, y0: number, x1: number, y1: number, mid: (x: number) => number): void {
   const p = PLACES[s.place];
   const wink = (x: number, y: number): number => (calm.matches ? 0.85 : 0.75 + Math.sin(time * (0.7 + hash(x, y, 21)) + x * 3 + y) * 0.25);
-  if (empty > 0 && s.place !== 'mill') {
+  const see = Math.max(empty, joined);
+  if (see > 0) {
     for (let y = Math.max(0, y0); y < Math.min(p.rows.length, y1); y++) for (let x = Math.max(0, x0); x < Math.min(p.rows[0]!.length, x1); x++) {
-      // The brook in the clearing runs, and running water shows nothing.
-      if (ground(s, x, y) !== '~' || hash(x, y, 20) > 0.3 || (s.place === 'clearing' && y >= 20 && y <= 22)) continue;
-      star(g, x * T + 3 + Math.floor(hash(x, y, 22) * 10), y * T + 3 + Math.floor(hash(x, y, 23) * 10), empty * wink(x, y));
+      if (hash(x, y, 20) > 0.3 || !isStill(x, y)) continue;
+      star(g, x * T + 3 + Math.floor(hash(x, y, 22) * 10), y * T + 3 + Math.floor(hash(x, y, 23) * 10), see * wink(x, y));
     }
   }
   for (const { place, at } of STARS) {
@@ -1237,20 +1277,48 @@ function starlight(x0: number, y0: number, x1: number, y1: number, mid: (x: numb
     puddle(g, mid(at[0]), y);
     const see = s.stars.includes(place) ? 1 : empty;
     if (see > 0) star(g, mid(at[0]), y, see * wink(at[0], at[1]), true);
-    const k = (time - risen) / 2.2;
-    if (k < 1 && same(at, s.at)) {
-      // Rings on the water, going out from where you stand.
-      g.fillStyle = '#d5e4ff';
-      for (const lag of [0, 0.25]) {
-        const r = (k - lag) * 34;
-        if (r <= 0) continue;
-        g.globalAlpha = 0.8 * (1 - k);
-        for (let a = 0; a < 6.283; a += 0.14) g.fillRect(Math.round(mid(at[0]) + Math.cos(a) * r), Math.round(y + Math.sin(a) * r * 0.55), 1, 1);
+  }
+  if (joined) {
+    const at = POND.map(([x, y]) => [mid(x), y * T + 8] as const);
+    const long = at.map((a, i) => Math.hypot(at[(i + 1) % 3]![0] - a[0], at[(i + 1) % 3]![1] - a[1]));
+    const all = long.reduce((a, b) => a + b);
+    const gleam = calm.matches || joined < 1 ? -99 : (time * 14) % all; // a glint that goes round
+    let n = 0;
+    at.forEach((a, i) => {
+      const b = at[(i + 1) % 3]!;
+      for (let d = 0; d < long[i]! && n < joined * all; d++, n++) {
+        const near = Math.max(0, 1 - Math.abs(n - gleam) / 6);
+        g.globalAlpha = 0.5 + near * 0.5;
+        g.fillStyle = near > 0.5 ? '#f4f8ff' : '#a9c4ee';
+        g.fillRect(Math.round(a[0] + ((b[0] - a[0]) * d) / long[i]!), Math.round(a[1] + ((b[1] - a[1]) * d) / long[i]!), 1, 1);
       }
-      g.globalAlpha = 1;
-    }
+    });
+    g.globalAlpha = 1;
   }
   if (s.place === 'clearing') POND.forEach((at, i) => { if (s.stars.includes(STARS[i]!.place)) star(g, mid(at[0]), at[1] * T + 8, wink(at[0], at[1]), true); });
+}
+
+/** A star has just come to stay: it shines up round your feet for a moment. Without motion it only shines. */
+function starshine(mid: (x: number) => number): void {
+  const k = (time - risen) / 3.2;
+  const at = STARS.find((q) => q.place === s.place)?.at;
+  if (k >= 1 || !at || s.stars[s.stars.length - 1] !== s.place) return;
+  const x = mid(at[0]);
+  const y = at[1] * T + 9;
+  const see = Math.min(1, (1 - k) * 2) * (calm.matches ? 1 : Math.min(1, k * 8));
+  g.globalCompositeOperation = 'lighter';
+  g.globalAlpha = see;
+  g.drawImage(glow(44, STAR, 0.5), x - 44, y - 48);
+  g.drawImage(glow(20, STAR, 0.4), x - 20, y - 22);
+  g.globalCompositeOperation = 'source-over';
+  g.fillStyle = '#d5e4ff';
+  for (const lag of [0, 0.22]) {
+    const r = calm.matches ? 14 + lag * 40 : (k - lag) * 44;
+    if (r <= 0) continue;
+    g.globalAlpha = see * (calm.matches ? 0.8 : Math.max(0, 1 - r / 44));
+    for (let a = 0; a < 6.283; a += 0.05) g.fillRect(Math.round(x + Math.cos(a) * r), Math.round(y + Math.sin(a) * r * 0.55), 2, 1);
+  }
+  g.globalAlpha = 1;
 }
 
 function glint(x: number, y: number): void {
@@ -1666,7 +1734,7 @@ function begin(): void {
   mode = 'play';
   const isNew = save.seconds < 1;
   keep();
-  if (isNew) { intro(); return; }
+  if (isNew) { intro(); stillWater(); return; }
   stage.focus({ preventScroll: true });
   if (isLit(s, 'Z')) openView('ledge'); // left in the middle of a scene
   else if (s.flags.end && !save.met.includes('top')) openView('top');
