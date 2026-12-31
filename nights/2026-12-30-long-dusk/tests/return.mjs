@@ -363,6 +363,13 @@ for (const size of [[844, 390], [667, 375], [568, 320], [390, 844], [360, 640], 
   assert.deepEqual(await stars(v), ['valley']);
   await v.look('star-valley');
   await v.done();
+  // Somebody new hears about the pond beside the start, which the eye sees at once.
+  const fresh = await browser.newPage();
+  await fresh.goto(v.page.url());
+  await fresh.locator('#begin').click();
+  await fresh.waitForTimeout(300);
+  assert.match(await fresh.locator('#told').textContent(), /full of small lights/);
+  await fresh.close();
   // What the water shows is also said, only when it changes. All three: the pond answers, whatever you carry.
   for (const calm of [false, true]) {
     const p = await open({ place: 'clearing', at: [11, 30], lantern: 0, lit: ['R'], flags: { ...flags, seen: true } }, { calm });

@@ -207,14 +207,14 @@ function landed(): void {
 
 /** What a look at the water shows, for those who have it read to them. Again only when it has changed. */
 const waterSaid = new Map<string, string>();
-function stillWater(): void {
+function stillWater(reach = 3): void {
   const say = (what: string, text: string): boolean => {
     if (waterSaid.get(what) === text) return false;
     waterSaid.set(what, text);
     told(text);
     return true;
   };
-  const near = (x: number, y: number): boolean => Math.abs(x - s.at[0]) + Math.abs(y - s.at[1]) <= 3;
+  const near = (x: number, y: number): boolean => Math.abs(x - s.at[0]) + Math.abs(y - s.at[1]) <= reach;
   const star = STARS.find((q) => q.place === s.place && near(...q.at));
   if (star) {
     const here = s.stars.includes(s.place);
@@ -1734,7 +1734,7 @@ function begin(): void {
   mode = 'play';
   const isNew = save.seconds < 1;
   keep();
-  if (isNew) { intro(); stillWater(); return; }
+  if (isNew) { intro(); stillWater(6); return; }
   stage.focus({ preventScroll: true });
   if (isLit(s, 'Z')) openView('ledge'); // left in the middle of a scene
   else if (s.flags.end && !save.met.includes('top')) openView('top');

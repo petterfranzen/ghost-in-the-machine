@@ -2754,14 +2754,14 @@
     }
   }
   var waterSaid = /* @__PURE__ */ new Map();
-  function stillWater() {
+  function stillWater(reach2 = 3) {
     const say2 = (what, text) => {
       if (waterSaid.get(what) === text) return false;
       waterSaid.set(what, text);
       told(text);
       return true;
     };
-    const near = (x, y) => Math.abs(x - s.at[0]) + Math.abs(y - s.at[1]) <= 3;
+    const near = (x, y) => Math.abs(x - s.at[0]) + Math.abs(y - s.at[1]) <= reach2;
     const star2 = STARS.find((q) => q.place === s.place && near(...q.at));
     if (star2) {
       const here2 = s.stars.includes(s.place);
@@ -4553,7 +4553,7 @@
     keep();
     if (isNew) {
       intro();
-      stillWater();
+      stillWater(6);
       return;
     }
     stage.focus({ preventScroll: true });
