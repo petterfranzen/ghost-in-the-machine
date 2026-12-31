@@ -77,7 +77,7 @@ Licence).
 
 | File | What it does |
 | --- | --- |
-| `src/places.ts` | The four maps as text, with stones, ways, people, carvings and stars |
+| `src/places.ts` | The four maps as text, with stones, ways, people, carvings and the rest |
 | `src/rules.ts` | Every rule, with no screen or clock in it |
 | `src/story.ts` | Every word in the game |
 | `src/plan.ts` | What can be done from here, and the shortest way to what comes next |
@@ -91,17 +91,17 @@ Licence).
 ```sh
 bash build.sh                         # writes dist/, which is what the site serves
 node --test tests/*.test.ts           # rules and saves
-node tools/solve.ts                   # walks every state, fails on a dead end, a lost carving or star, or a trail that misleads
+node tools/solve.ts                   # walks every state, fails on a dead end, anything lost, or a trail that misleads
 node tests/play.mjs root              # plays it through by touch, one choice
 node tests/play.mjs wheel out 1280 800  # the other, on a desktop, with pictures
-node tests/return.mjs                 # old saves, the last scene after a reload, stars, hints, keys, boxes, the map
+node tests/return.mjs                 # old saves, the last scene after a reload, hints, keys, boxes, the map
 node tests/hall.mjs                   # the light that copies you: ordinary ways in, and tapping about
 node tests/luck.mjs                   # how far tapping at random gets you with each puzzle
 ```
 
 The `.mjs` tests need Playwright and a Chromium. Add `calm` last to play
 with reduced motion. The solver looks past the endings too. It finds 14,322 states, 2,104
-of them in the valley, no dead end, and all eight carvings and three stars within
-reach from every one of them. It also follows the moths from each state, 28,703 with the places they pass, to see
+of them in the valley, no dead end, and all eight carvings (and the one more thing)
+within reach from every one of them. It also follows the moths from each state, 28,703 with the places they pass, to see
 that every step can be done. The shortest way to the ledge is 18 moves with the root and 20
 with the wheel. The valley takes 17 more with either.

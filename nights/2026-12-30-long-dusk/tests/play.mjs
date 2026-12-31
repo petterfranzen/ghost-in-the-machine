@@ -53,7 +53,7 @@ async function tap(x, y, wait = true) {
     if (!free) for (const c of PLACES[(await state()).place].cups) {
       if (c.at[0] === x && c.at[1] === y) continue;
       const [px, py] = await page.evaluate(([a, b]) => window.longDusk.screen(a, b), c.at);
-      if (Math.abs(px - cx) < 50 && Math.abs(py - cy) < 50) cy = py - 50 > 110 ? py - 50 : py + 50;
+      if (Math.abs(px - cx) < 60 && Math.abs(py - cy) < 60) cy = py - 60 > 110 ? py - 60 : py + 60;
     }
     await page.touchscreen.tap(cx, cy);
     if (!wait) return;
