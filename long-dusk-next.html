@@ -1479,10 +1479,9 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     });
     g2.drawImage(c, x - 7, y - 17);
     if (!found && t % 2.6 < 0.5) {
-      g2.fillStyle = "#f6e7bd";
+      g2.fillStyle = "#efb562";
       const k = Math.floor(t % 2.6 * 6);
-      g2.fillRect(x + 3, y - 15 + k, 1, 3);
-      g2.fillRect(x + 2, y - 14 + k, 3, 1);
+      for (let i = 0; i < 5; i++) g2.fillRect(x + 4 - i, y - 15 + k * 2 + i, 2, 1);
     }
   }
   function snail(g2, x, y, shy2) {
@@ -2708,7 +2707,16 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     ladderDown: "The rope ladder is down.",
     brambles: "Thorns block the path.",
     open: "The thorns open.",
-    star: "You stand in still water with no light. A star comes up in it, and stays."
+    star: "A star comes up in the water, shines round your feet, and stays.",
+    waterLights: "The water here is still, and full of small lights.",
+    waterDark: "The water here is still and dark.",
+    puddleDark: "A puddle, just big enough to stand in. It is dark.",
+    puddleLight: (dx, dy) => {
+      const steps3 = [[Math.abs(dx), dx < 0 ? "left" : "right"], [Math.abs(dy), dy < 0 ? "up" : "down"]].filter(([n]) => n).map(([n, to]) => `${n} ${to}`);
+      return `A puddle, just big enough to stand in, with one small light in it${steps3.length ? `: ${steps3.join(", ")}` : ""}.`;
+    },
+    puddleStar: "The star is still in its puddle.",
+    joined: "Three stars shine in the pond. Thin lines of light join them, and small lights come up all around."
   };
   var carry = (n) => `You carry ${["no lights", "one light", "two lights", "three lights", "four lights"][n]}.`;
   var wide = (need, have) => `That gap takes ${need} lights. You carry ${have}.`;
@@ -2901,13 +2909,49 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       return;
     }
     if (time - keptAt > 1 || !me.path.length && !follow2) keep();
-    if (!me.path.length && !follow2) arrive();
+    if (!me.path.length && !follow2) {
+      const said = $("told").textContent;
+      arrive();
+      if ($("told").textContent === said) stillWater();
+    }
+  }
+  var waterSaid = /* @__PURE__ */ new Map();
+  function stillWater() {
+    const say2 = (what, text) => {
+      if (waterSaid.get(what) === text) return false;
+      waterSaid.set(what, text);
+      told(text);
+      return true;
+    };
+    const near = (x, y) => Math.abs(x - s.at[0]) + Math.abs(y - s.at[1]) <= 3;
+    const star2 = STARS.find((q) => q.place === s.place && near(...q.at));
+    if (star2) {
+      const here2 = s.stars.includes(s.place);
+      if (say2(`${s.place} puddle`, here2 ? TOLD.puddleStar : s.lantern ? TOLD.puddleDark : TOLD.puddleLight(star2.at[0] - s.at[0], star2.at[1] - s.at[1]))) return;
+    }
+    const rows = PLACES[s.place].rows;
+    if (!rows.some((row, y) => [...row].some((_, x) => near(x, y) && isStill(x, y)))) return;
+    say2(`${s.place} water`, !s.lantern || s.place === "clearing" && s.stars.length === STARS.length ? TOLD.waterLights : TOLD.waterDark);
+  }
+  var isStill = (x, y) => s.place !== "mill" && ground(s, x, y) === "~" && !(s.place === "clearing" && y >= 20 && y <= 22);
+  var joined = 0;
+  function join(dt) {
+    if (s.place !== "clearing" || s.stars.length < STARS.length) {
+      joined = 0;
+      return;
+    }
+    if (!joined) {
+      if (mode !== "play" || Math.hypot(me.x - POND[0][0], me.y - POND[0][1]) > 6) return;
+      blip.star(3);
+      told(TOLD.joined);
+    }
+    joined = calm.matches ? 1 : Math.min(1, joined + dt / 4);
   }
   function starStays() {
     const p = starHere(s);
     if (!p) return;
     s = { ...s, stars: [...s.stars, p] };
-    risen = calm.matches ? -99 : time;
+    risen = time;
     told(TOLD.star);
     blip.star(s.stars.length);
     keep();
@@ -3552,6 +3596,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     flies = flies.filter((f) => f.t < 1);
     for (const f of there) f.then?.();
     empty = calm.matches ? s.lantern ? 0 : 1 : Math.max(0, Math.min(1, empty + (s.lantern ? -dt * 1.6 : dt * 0.8)));
+    join(dt);
     if (thought && (thought.t += dt) > 3) thought = null;
     if (gone && (gone.t += dt) > 1.4) gone = null;
     if (look2 && (look2.left -= dt) <= 0) look2 = null;
@@ -3926,6 +3971,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
       for (let y = 0; y < p.rows.length; y++) for (let x = 0; x < p.rows[0].length; x++) if (p.rows[y][x] === "m") g.drawImage(glow(30, PALE, 0.3), mid(x) - 30, y * T - 24);
       g.globalCompositeOperation = "source-over";
     }
+    starshine(mid);
     for (const v of p.ways) exit(v.at, p.rows[0].length, p.rows.length);
     const bob = (i) => calm.matches ? 0 : Math.round(Math.sin(time * 1.8 + i) * 2);
     if (s.place === "clearing") {
@@ -4092,11 +4138,11 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
         const t = ground(s, Math.floor(x / T), Math.floor(y / T));
         if (t === "#" || t === "H" || t === "X") continue;
         g.globalAlpha = Math.sin(k * Math.PI);
-        g.fillStyle = i % 3 ? "#d9c8f2" : "#f6ecff";
+        g.fillStyle = i % 3 ? "#c9d86f" : "#eef0a0";
         g.fillRect(x, y, 2, 2);
         if (k > 0.35 && k < 0.65) {
-          g.fillRect(x - 1, y, 4, 1);
-          g.fillRect(x, y - 1, 1, 4);
+          g.fillRect(x - 1, y, 4, 2);
+          g.fillRect(x, y - 1, 2, 4);
         }
         g.globalAlpha = 1;
       }
@@ -4105,33 +4151,61 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
   function starlight(x0, y0, x1, y1, mid) {
     const p = PLACES[s.place];
     const wink = (x, y) => calm.matches ? 0.85 : 0.75 + Math.sin(time * (0.7 + hash(x, y, 21)) + x * 3 + y) * 0.25;
-    if (empty > 0 && s.place !== "mill") {
+    const see = Math.max(empty, joined);
+    if (see > 0) {
       for (let y = Math.max(0, y0); y < Math.min(p.rows.length, y1); y++) for (let x = Math.max(0, x0); x < Math.min(p.rows[0].length, x1); x++) {
-        if (ground(s, x, y) !== "~" || hash(x, y, 20) > 0.3 || s.place === "clearing" && y >= 20 && y <= 22) continue;
-        star(g, x * T + 3 + Math.floor(hash(x, y, 22) * 10), y * T + 3 + Math.floor(hash(x, y, 23) * 10), empty * wink(x, y));
+        if (hash(x, y, 20) > 0.3 || !isStill(x, y)) continue;
+        star(g, x * T + 3 + Math.floor(hash(x, y, 22) * 10), y * T + 3 + Math.floor(hash(x, y, 23) * 10), see * wink(x, y));
       }
     }
     for (const { place, at } of STARS) {
       if (place !== s.place) continue;
       const y = at[1] * T + 9;
       puddle(g, mid(at[0]), y);
-      const see = s.stars.includes(place) ? 1 : empty;
-      if (see > 0) star(g, mid(at[0]), y, see * wink(at[0], at[1]), true);
-      const k = (time - risen) / 2.2;
-      if (k < 1 && same(at, s.at)) {
-        g.fillStyle = "#d5e4ff";
-        for (const lag of [0, 0.25]) {
-          const r = (k - lag) * 34;
-          if (r <= 0) continue;
-          g.globalAlpha = 0.8 * (1 - k);
-          for (let a = 0; a < 6.283; a += 0.14) g.fillRect(Math.round(mid(at[0]) + Math.cos(a) * r), Math.round(y + Math.sin(a) * r * 0.55), 1, 1);
+      const see2 = s.stars.includes(place) ? 1 : empty;
+      if (see2 > 0) star(g, mid(at[0]), y, see2 * wink(at[0], at[1]), true);
+    }
+    if (joined) {
+      const at = POND.map(([x, y]) => [mid(x), y * T + 8]);
+      const long = at.map((a, i) => Math.hypot(at[(i + 1) % 3][0] - a[0], at[(i + 1) % 3][1] - a[1]));
+      const all = long.reduce((a, b) => a + b);
+      const gleam = calm.matches || joined < 1 ? -99 : time * 14 % all;
+      let n = 0;
+      at.forEach((a, i) => {
+        const b = at[(i + 1) % 3];
+        for (let d = 0; d < long[i] && n < joined * all; d++, n++) {
+          const near = Math.max(0, 1 - Math.abs(n - gleam) / 6);
+          g.globalAlpha = 0.5 + near * 0.5;
+          g.fillStyle = near > 0.5 ? "#f4f8ff" : "#a9c4ee";
+          g.fillRect(Math.round(a[0] + (b[0] - a[0]) * d / long[i]), Math.round(a[1] + (b[1] - a[1]) * d / long[i]), 1, 1);
         }
-        g.globalAlpha = 1;
-      }
+      });
+      g.globalAlpha = 1;
     }
     if (s.place === "clearing") POND.forEach((at, i) => {
       if (s.stars.includes(STARS[i].place)) star(g, mid(at[0]), at[1] * T + 8, wink(at[0], at[1]), true);
     });
+  }
+  function starshine(mid) {
+    const k = (time - risen) / 3.2;
+    const at = STARS.find((q) => q.place === s.place)?.at;
+    if (k >= 1 || !at || s.stars[s.stars.length - 1] !== s.place) return;
+    const x = mid(at[0]);
+    const y = at[1] * T + 9;
+    const see = Math.min(1, (1 - k) * 2) * (calm.matches ? 1 : Math.min(1, k * 8));
+    g.globalCompositeOperation = "lighter";
+    g.globalAlpha = see;
+    g.drawImage(glow(44, STAR, 0.5), x - 44, y - 48);
+    g.drawImage(glow(20, STAR, 0.4), x - 20, y - 22);
+    g.globalCompositeOperation = "source-over";
+    g.fillStyle = "#d5e4ff";
+    for (const lag of [0, 0.22]) {
+      const r = calm.matches ? 14 + lag * 40 : (k - lag) * 44;
+      if (r <= 0) continue;
+      g.globalAlpha = see * (calm.matches ? 0.8 : Math.max(0, 1 - r / 44));
+      for (let a = 0; a < 6.283; a += 0.05) g.fillRect(Math.round(x + Math.cos(a) * r), Math.round(y + Math.sin(a) * r * 0.55), 2, 1);
+    }
+    g.globalAlpha = 1;
   }
   function glint(x, y) {
     for (let i = 0; i < 2; i++) {
@@ -4641,6 +4715,7 @@ button.is-main:focus-visible, button.is-main:active { background: #ffe9bd; }
     keep();
     if (isNew) {
       intro();
+      stillWater();
       return;
     }
     stage.focus({ preventScroll: true });
