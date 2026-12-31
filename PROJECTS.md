@@ -73,7 +73,7 @@ crews and the levers came from that. (30 Dec): "it shouldn't pause between
 waves", and "go for 12 waves, 5 is not enough time to upgrade towers (endless mode
 should also be added with some more rare trains at later levels)". All three are in:
 a shift is four yards of twelve waves that come by themselves, a defended yard opens
-in Endless, and five rare wagons turn up late.
+in Endless, and five rare wagons turn up there and late in a shift.
 
 **Next, in order:**
 
