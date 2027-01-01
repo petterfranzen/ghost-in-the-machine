@@ -180,6 +180,8 @@ jobs:
           [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8790/healthz)" = 200 ]
           # A missing slash is put right without naming this server's own port or scheme.
           night=$(basename "$(dirname "$(ls -d nights/*/dist | tail -1)")")
+          curl -sI "http://127.0.0.1:8790/$night/" | grep -i "^location: /${night:11}/"
+          night=${night:11} # its address here has no date
           curl -sI "http://127.0.0.1:8790/$night" | grep -i "^location: /$night/"
           for page in / /saves.js "/$night/" /nothing-here; do
             curl -sI "http://127.0.0.1:8790$page" > /tmp/head

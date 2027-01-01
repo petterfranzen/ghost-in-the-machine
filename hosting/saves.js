@@ -7,8 +7,9 @@
   var GAMES = /*GAMES*/{}/*END*/;
   var OLD = 'https://petterfranzen.github.io';
   var ASIDE = 'moved.aside.'; // + the game: its saves that are not in play, [{ at, save }]
-  var ANSWERED = 'moved.answered'; // marks of the saves the player has said yes or no to
-  var FROM = 'moved.from'; // for this tab only: whether the saves came from the old address
+  var ANSWERED = 'moved.answered'; // marks of the saves the player has said yes to, and, with NO after it, no to
+  var NO = '-';
+  var FROM = 'moved.from'; // for this tab only: a mark of the address that came from the old address
   var MOST = 150000; // characters in the address. Every save there is, several times over.
   // Settings and marks that come by themselves. A game with only these has no save yet.
   var SMALL = /[.-](sound|fast|theme|mode|seed|toured|seen)$/;
@@ -116,20 +117,47 @@
   }
   function swap(store, game, save) { change(store, swapped(store, game, save)); }
 
-  // The games that came with something to ask about: not here already, not answered before.
-  function news(store, saves) {
+  // Of these games, the ones whose save is not here yet, in play or aside, and never got a yes.
+  function waiting(store, saves, games) {
     var answered = readList(store, ANSWERED);
-    return Object.keys(saves).filter(function (game) {
+    return games.filter(function (game) {
       var save = saves[game];
-      return isStarted(save) && !same(save, readGame(store, game)) && answered.indexOf(mark(game, save)) < 0
+      return !same(save, readGame(store, game)) && answered.indexOf(mark(game, save)) < 0
         && !readAside(store, game).some(function (one) { return same(one.save, save); });
     });
   }
-  function answer(store, saves, yes) {
-    var games = news(store, saves), changes = [];
-    var answered = readList(store, ANSWERED).concat(games.map(function (game) { return mark(game, saves[game]); })).slice(-200);
-    if (yes) games.forEach(function (game) { changes = changes.concat(swapped(store, game, saves[game])); });
+  // The games that came with something to ask about: also never got a no.
+  function news(store, saves) {
+    var answered = readList(store, ANSWERED);
+    return waiting(store, saves, Object.keys(saves)).filter(function (game) {
+      return isStarted(saves[game]) && answered.indexOf(mark(game, saves[game]) + NO) < 0;
+    });
+  }
+  // Games that came with settings only, and have nothing here. Not worth a question of their own.
+  function settings(store, saves) {
+    return Object.keys(saves).filter(function (game) {
+      return !isStarted(saves[game]) && !Object.keys(readGame(store, game)).length;
+    });
+  }
+  // `shown` is what the player saw when answering: { here: { game: the save that was here }, settings: [game] }.
+  // An answer is about that and nothing else. If a save here is no longer the one that was shown,
+  // a yes changes nothing, and the games to ask about again are returned.
+  function answer(store, saves, shown, yes) {
+    var games = waiting(store, saves, Object.keys(shown.here)), changes = [];
+    if (yes && games.some(function (game) { return !same(readGame(store, game), shown.here[game]); })) return games;
+    var answered = readList(store, ANSWERED).concat(games.map(function (game) { return mark(game, saves[game]) + (yes ? '' : NO); })).slice(-200);
+    if (yes) {
+      var quiet = settings(store, saves).filter(function (game) { return shown.settings.indexOf(game) >= 0; });
+      games.concat(quiet).forEach(function (game) { changes = changes.concat(swapped(store, game, saves[game])); });
+    }
     change(store, changes.concat([[ANSWERED, JSON.stringify(answered)]]));
+    return [];
+  }
+
+  // Whether this very address, and no other, came from the old address in this tab.
+  function markFrom(packed) { return mark(FROM, { packed: packed }); }
+  function cameFromOld(packed) {
+    try { return sessionStorage.getItem(FROM) === markFrom(packed); } catch (e) { return false; }
   }
 
   function gameAt(path) {
@@ -139,8 +167,8 @@
   }
 
   var api = {
-    GAMES: GAMES, MOST: MOST, ANSWERED: ANSWERED, FROM: FROM, readGame: readGame, readAll: readAll, isStarted: isStarted, same: same,
-    pack: pack, unpack: unpack, readList: readList, readAside: readAside, swap: swap, news: news, answer: answer, gameAt: gameAt,
+    GAMES: GAMES, MOST: MOST, ANSWERED: ANSWERED, cameFromOld: cameFromOld, readGame: readGame, readAll: readAll, isStarted: isStarted, same: same,
+    pack: pack, unpack: unpack, readList: readList, readAside: readAside, swap: swap, news: news, settings: settings, answer: answer, gameAt: gameAt,
   };
   window.movedSaves = api;
   if (document.currentScript && document.currentScript.hasAttribute('data-only-tools')) return;
@@ -152,7 +180,7 @@
   if (!ask) { history.replaceState(history.state, '', location.pathname + location.search + (got ? got.hash : '')); return; }
   var from = '';
   try { from = new URL(document.referrer).origin; } catch (e) { /* not told */ }
-  try { sessionStorage.setItem(FROM, from === OLD ? 'old' : ''); } catch (e) { /* the page then says it does not know */ }
+  try { if (from === OLD) sessionStorage.setItem(FROM, markFrom(packed)); } catch (e) { /* the page then says it does not know */ }
   window.stop(); // the game must not start, and save, behind the question
   location.replace('/saves/?back=' + encodeURIComponent(location.pathname + location.search) + '#save=' + packed);
 })();

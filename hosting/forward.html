@@ -26,7 +26,8 @@
 (function () {
   var BASE = '__BASE__', NEW = '__NEW__';
   var path = location.pathname.indexOf(BASE) === 0 ? location.pathname.slice(BASE.length) : '/';
-  var to = NEW + (path || '/') + location.search;
+  // The new address has the games under their names alone.
+  var to = NEW + (path || '/').replace(/^\/\d{4}-\d\d-\d\d-/, '/') + location.search;
   var go = document.getElementById('go');
   var moved = window.movedSaves, all = {};
   try { all = moved.readAll(window.localStorage); } catch (e) { /* no storage, so no saves */ }
