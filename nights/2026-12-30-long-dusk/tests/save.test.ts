@@ -3,6 +3,7 @@ import { beforeEach, test } from 'node:test';
 import { forget, load, newSave, read, store } from '../src/save.ts';
 import { BALES, HALL, PLACES, PLACE_ORDER } from '../src/places.ts';
 import { across, inHall, tile, walkFrom } from '../src/rules.ts';
+import { flood, plan } from '../src/plan.ts';
 import { goal } from '../src/story.ts';
 
 const shelf = new Map<string, string>();
@@ -118,4 +119,32 @@ test('a walk from before the stars has none, and only real ones are kept', () =>
   assert.deepEqual(read(JSON.stringify(s))!.state.stars, ['mill']);
   s.state.stars = 'mill!';
   assert.deepEqual(read(JSON.stringify(s))!.state.stars, []);
+});
+
+test('wherever you stood at the mill before it was rebuilt, with your lights wherever they were, you can go on', () => {
+  const shy = { shy: true, bait: true, orrel: true };
+  const stages: [Record<string, boolean>, number][] = [[shy, 2], [{ ...shy, weir: true }, 3], [{ ...shy, weir: true, copy: true }, 4], [{ ...shy, weir: true, copy: true, barefoot: true }, 4]];
+  const sets = (of: string[]): string[][] => of.reduce<string[][]>((all, id) => [...all, ...all.map((l) => [...l, id])], [[]]);
+  for (const [flags, n] of stages) for (const lit of sets(['C', 'E', 'F'])) for (const place of ['clearing', 'mill', 'underroot'] as const) {
+    const all = ['A', ...lit];
+    if (all.length > n) continue;
+    const { rows, ways } = PLACES[place];
+    const rooms = new Set<number>();
+    for (let y = 0; y < rows.length; y++) for (let x = 0; x < rows[0]!.length; x++) {
+      if (place !== 'mill' && (rooms.size || !ways.some((w) => w.to === 'mill' && w.at[0] === x && w.at[1] === y))) continue;
+      const s = newSave();
+      delete s.maps;
+      s.state = { ...s.state, place, at: [x, y], lantern: n - all.length, lit: all, flags };
+      const t = read(JSON.stringify(s))!.state;
+      assert.equal(tile(t, t.at[0], t.at[1]), 'walk', `${x},${y} ${lit}`);
+      assert.equal(t.lantern + t.lit.length, n, 'no light goes missing');
+      const id = Math.min(...flood(t));
+      if (rooms.has(id)) continue;
+      rooms.add(id);
+      assert.ok(plan(t, (u) => !!u.flags.wheel || !!u.flags.root)?.length, `no way on from ${place} ${x},${y} with ${lit} and ${Object.keys(flags)}`);
+    }
+  }
+  const now = newSave();
+  now.state = { ...now.state, place: 'mill', at: [7, 20], lantern: 1, lit: ['A', 'F'], flags: { ...shy, weir: true } };
+  assert.deepEqual(read(JSON.stringify(now))!.state.at, [7, 20], 'only once');
 });

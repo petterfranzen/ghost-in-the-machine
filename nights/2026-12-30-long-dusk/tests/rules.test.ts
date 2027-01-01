@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { HALL, PLACES, PLACE_ORDER, MOTH_HOME, POND, STARS, VALLEY_STEPS } from '../src/places.ts';
-import { across, blockedBy, copyStep, fresh, ground, inHall, key, lamplit, mothsAt, pathTo, ringsMet, same, sceneOver, shadow, starHere, steps, through, tile, useCup, walkFrom } from '../src/rules.ts';
+import { HALL, PLACES, PLACE_ORDER, MOTHS, POND, STARS, VALLEY_STEPS } from '../src/places.ts';
+import { across, blockedBy, closest, copyStep, fresh, ground, inHall, key, lamplit, mothsAt, pathTo, ringsMet, same, sceneOver, shadow, starHere, steps, through, tile, useCup, walkFrom } from '../src/rules.ts';
 import type { XY } from '../src/places.ts';
 import { glimmer, next } from '../src/lead.ts';
 import { goal, lightsOut, talk } from '../src/story.ts';
@@ -54,9 +54,9 @@ test('the ledge stone gives its light back once the scene is over', () => {
 
 test('the game can say what is in the way', () => {
   const s: State = { ...fresh(), place: 'underroot', at: [16, 14] };
-  assert.equal(blockedBy({ ...s, lantern: 1 }, [9, 14]), 'snail');
+  assert.equal(blockedBy({ ...s, lantern: 1 }, [9, 14]), 'moths');
   assert.equal(blockedBy({ ...s, at: [19, 1] }, [18, 14]), 'dark');
-  const m: State = { ...late('root'), place: 'mill', at: [7, 29] };
+  const m: State = { ...fresh(), place: 'mill', lantern: 1, at: [7, 29] };
   assert.equal(blockedBy(m, [7, 25]), 'moths');
   assert.equal(blockedBy({ ...m, at: [7, 20] }, [7, 28]), 'moths');
 });
@@ -65,8 +65,8 @@ test('an empty lantern at the door of Underroot sends you for a light, and says 
   const s: State = { ...fresh(), place: 'underroot', at: [19, 1], lit: ['A', 'C', 'F'], flags: { shy: true, bait: true, orrel: true, weir: true } };
   const g = goal(s, ['clearing', 'mill', 'underroot']);
   assert.match(g[0]!, /Fetch a light/);
-  assert.match(g[2]!, /river .*at the mill/);
-  assert.match(goal({ ...s, lantern: 1 }, ['underroot'])[0]!, /snail/);
+  assert.match(g[2]!, /bridge .*at the mill/);
+  assert.match(goal({ ...s, at: [16, 14], lantern: 1 }, ['underroot'])[0]!, /Moths again/);
 });
 
 const hall = (at: XY, copy: XY = across(at)): State => ({ ...fresh(), place: 'underroot', at, copy });
@@ -157,7 +157,7 @@ test('nobody talks for longer than two short lines', () => {
 
 test('the hint says where the lights you put down are', () => {
   assert.equal(lightsOut({ ...fresh(), place: 'underroot', lit: ['H', 'A'] }), 'You left lights in the brook stone in the clearing and the top stone here.');
-  assert.equal(lightsOut({ ...fresh(), lit: ['F'] }), 'You left one in the far bank stone at the mill.');
+  assert.equal(lightsOut({ ...fresh(), lit: ['F'] }), 'You left one in the reed stone at the mill.');
   assert.equal(lightsOut(late('root')), '');
 });
 
@@ -166,11 +166,13 @@ test('the hint says nothing about the hall before you stand in it', () => {
   const s: State = { ...fresh(), lit: ['A', 'F', 'H'], flags: { shy: true, bait: true, orrel: true, weir: true } };
   const hall = /mirror|ring|pillar/;
   assert.match(goal({ ...s, place: 'underroot', at: [6, 22] }, been).join(' '), hall);
-  assert.match(goal({ ...s, place: 'underroot', at: [19, 1] }, been)[0]!, /snail is out of the way/);
+  assert.match(goal({ ...s, place: 'underroot', at: [19, 1] }, been)[0]!, /moths have left the doorway/);
   assert.match(goal({ ...s, place: 'underroot', at: [6, 17] }, been)[0]!, /by the big root/);
   assert.match(goal({ ...s, place: 'mill', at: [7, 29] }, been)[0]!, /Go back down/);
   assert.match(goal({ ...s, place: 'mill', at: [7, 29], lit: ['A', 'C', 'F'] }, been)[0]!, /dark/);
   assert.match(goal({ ...s, place: 'mill', at: [5, 12], lit: ['A', 'C', 'H'] }, been)[0]!, /Moths/);
+  assert.match(goal({ ...s, place: 'mill', at: [5, 12], lit: ['A', 'E', 'H'] }, been)[0]!, /on the ford/);
+  assert.match(goal({ ...s, place: 'mill', at: [15, 18], lit: ['A', 'F', 'H'] }, been)[0]!, /in the reeds/);
   for (const place of ['clearing', 'mill', 'underroot'] as const) for (const lantern of [0, 1]) {
     const at = PLACES[place].ways[0]!.at;
     assert.doesNotMatch(goal({ ...s, place, at, lantern }, been).join(' '), hall, place);
@@ -194,16 +196,29 @@ test('giving a light away brings the others home', () => {
 
 test('moths go to the nearest lit stone, and leave when the wheel turns', () => {
   const s: State = { ...fresh(), place: 'mill' };
-  assert.deepEqual(mothsAt(s), MOTH_HOME);
-  assert.deepEqual(mothsAt({ ...s, lit: ['F'] }), [18, 23]);
-  assert.deepEqual(mothsAt({ ...s, lit: ['E', 'F'] }), [7, 26]);
+  assert.deepEqual(mothsAt(s), MOTHS.mill!.home);
+  assert.deepEqual(mothsAt({ ...s, lit: ['F'] }), [16, 24]);
+  assert.deepEqual(mothsAt({ ...s, lit: ['E'] }), [11, 21]);
+  assert.deepEqual(mothsAt({ ...s, lit: ['E', 'F'] }), [16, 24]);
   assert.equal(mothsAt(late('wheel')), null);
 });
 
-test('the snail only moves for an empty lantern', () => {
-  const s: State = { ...fresh(), place: 'underroot', lit: ['I'] };
-  assert.equal(tile({ ...s, lantern: 1 }, 13, 14), 'snail');
-  assert.equal(tile(s, 13, 14), 'walk');
+test('the moths in the doorway of Underroot follow the same rule', () => {
+  const s: State = { ...fresh(), place: 'underroot', lantern: 1 };
+  assert.equal(tile(s, 13, 14), 'moths');
+  assert.equal(tile({ ...s, lit: ['A', 'F'] }, 13, 14), 'moths', 'stones somewhere else are too far away');
+  assert.equal(tile({ ...s, lit: ['I'] }, 13, 14), 'walk');
+  assert.equal(mothsAt(late('root')), null);
+});
+
+test('the lit ford at the mill can be crossed from both sides, and the yard is cut in two until the wheel turns', () => {
+  const s: State = { ...fresh(), place: 'mill', at: [5, 12], lantern: 1, lit: ['C'] };
+  assert.ok(closest(walkFrom(s), [16, 13]).off < 1);
+  assert.ok(closest(walkFrom(s), [7, 20]).off > 1, 'no way round over the yard');
+  const t: State = { ...s, at: [15, 21], lit: ['E', 'F'] };
+  assert.ok(closest(walkFrom(t), [7, 29]).off < 1, 'over the lower ford and down the lane');
+  const w: State = { ...late('wheel'), place: 'mill', at: [5, 12] };
+  for (const at of [[7, 20], [16, 13], [15, 21], [7, 29]] as const) assert.ok(closest(walkFrom(w), at).off < 1, String(at));
 });
 
 test('barefoot crosses gaps as wide as the lights you carry, and no wider', () => {

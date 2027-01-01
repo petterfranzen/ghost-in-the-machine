@@ -19,6 +19,17 @@ steps: the first only points, the next ones tell more, none gives the answer awa
 **What a puzzle has to do.** Show its rule before it can be solved, take more than one
 deliberate step once you know it, and not be solved by walking in or tapping about.
 
+**The mill, where you first have to think.** Two fords cross the river, each open only
+while its stone is lit, and moths sit in the lane you need. They go to the lit stone nearest
+to them. So a light does two jobs at once: it opens a way and it draws the moths, and you
+have to work out where it does both without blocking you. Every stone can be taken back, and
+the far bank always has a way home, so trying something costs nothing. Underroot asks it once
+more with moths in a doorway and two stones.
+
+**What matters stays.** Anything that moves either tells you something or can be used. What
+only looked like a puzzle has gone: a snail that stepped aside in the dark, a lantern that
+swung by itself, a light that flew in for no reason.
+
 **What grows on you.** Two things, and neither is a bigger number for its own
 sake:
 
@@ -48,9 +59,8 @@ pond, whatever you carry.
 - The game says nothing about it: no hint, no moth, no mark on the map, no button.
 - It turns the one rule around. Everywhere else a light you carry is your reach. Here you
   have to be without one.
-- Underroot's puddle lies on the way through, behind the snail who only lets you pass in the
-  dark, so everybody gets that star and has something to wonder about. The mill's is below
-  the moths. The valley's asks you to hop out on your last light and leave it there.
+- Underroot's puddle lies on the way through, right behind the moths in the doorway, so
+  everybody walks past it and has something to wonder about. The mill's is below the moths. The valley's asks you to hop out on your last light and leave it there.
 - A star that stays shines up round your feet for a moment. With reduced motion it is the
   same light and the same rings, standing still.
 - With all three, the first pond answers: when you come near, thin lines of light join them

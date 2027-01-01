@@ -2,8 +2,8 @@
 
 import { step } from './lead.ts';
 import { flood } from './plan.ts';
-import { closest, findCup, inHall, isLit, key, same, walkFrom } from './rules.ts';
-import { BALES, HALL, PLACES, PLACE_ORDER, SNAIL, VALLEY_BANKS, VALLEY_STEPS } from './places.ts';
+import { closest, findCup, inHall, isLit, key, mothsAt, same, walkFrom } from './rules.ts';
+import { BALES, HALL, MOTHS, PLACES, PLACE_ORDER, VALLEY_BANKS, VALLEY_STEPS } from './places.ts';
 import type { PlaceId, XY } from './places.ts';
 import type { State } from './rules.ts';
 
@@ -46,6 +46,9 @@ export function firstStep(s: State): string {
   return 'You can walk to the one here.';
 }
 
+/** Can you walk to the way down from where you stand at the mill? */
+const lane = (s: State): boolean => s.place === 'mill' && closest(walkFrom(s), PLACES.mill.ways[1]!.at).off < 1;
+
 /** What Hint says, one step for each tap. The first only points at something, the ones after
  *  it tell more about that, and none of them gives the whole answer away. */
 export function goal(s: State, been: readonly string[]): string[] {
@@ -56,23 +59,26 @@ export function goal(s: State, been: readonly string[]): string[] {
   if (!f.orrel) return ['The biggest stone is asleep.', 'A light would wake it.', 'You have two lights. The moss over the brook needs one of them.'];
   if (!f.weir) {
     if (!been.includes('mill')) return ['The thorns have opened.', 'Take the path to the right of the big stone.'];
-    return ['The stone in the river moves the water.', 'Lit, you can cross below it. Dark, you can cross above it.', 'You can reach it from both sides.'];
+    return ['The bridge stone moves the water.', 'Lit, the ford below it dries. Dark, the one up at the weir does.', 'You can reach the stone from both banks.'];
   }
   if (!f.copy) {
-    const moths = ['Moths love a lit stone.', 'They fill the path down. Give them somewhere else to be.', 'There is a stone on the far bank.'];
-    if (!been.includes('underroot')) return isLit(s, 'F') ? ['The moths have left the path.', 'Follow it down.'] : moths;
+    const moths = isLit(s, 'E') && !isLit(s, 'F') ? ['Now they sit on the ford.', 'They go to the lit stone that is nearest to them.', 'There is another stone, in the reeds on the right.']
+      : ['Moths fill the path down.', 'They love a lit stone.', 'There are two more stones down the river.'];
+    const down = !isLit(s, 'F') ? moths : lane(s) ? ['The moths have left the path.', 'Follow it down.'] : ['The moths are in the reeds now.', 'The ford stone can be reached from both banks.'];
+    if (!been.includes('underroot')) return down;
     const toHall = (at: XY): boolean => closest(walkFrom({ ...s, place: 'underroot', at }), HALL.enter).off <= 1.01;
     if (s.place === 'underroot' && s.lantern === 0 && !toHall(s.at)) {
       return ['Too dark. Fetch a light.', 'A stone gives back what you put in.', lightsOut(s)].filter(Boolean);
     }
-    if (s.lantern > 0) return ['The snail won\u2019t move for a light.', 'It means the lights you carry, too.', 'A stone can look after them for a while.'];
     // Nothing about the hall before you stand in it. Until then, only the way there.
     if (s.place !== 'underroot') {
-      if (!isLit(s, 'F')) return moths;
+      if (s.place === 'mill' && !lane(s)) return down;
       if (!PLACES.underroot.ways.some((w) => toHall(PLACES[w.to].ways.find((v) => v.to === 'underroot')!.land))) return ['Underroot is dark. Bring a light.', 'There is a stone down there to put it in.', lightsOut(s)].filter(Boolean);
-      return ['Go back down to Underroot.', 'The snail lets you past when you carry no light.'];
+      return ['Go back down to Underroot.', 'The moths have left the doorway.'];
     }
-    if (!inHall(s.at)) return s.at[0] >= SNAIL[0] ? ['The snail is out of the way.', 'Go on, down and to the left.'] : ['There is a way down, by the big root.', 'Go and see who lives there.'];
+    const door = MOTHS.underroot!.home;
+    if (s.at[0] >= door[0] && same(mothsAt(s)!, door)) return ['Moths again, in the small doorway.', 'They love a lit stone.'];
+    if (!inHall(s.at)) return s.at[0] >= door[0] ? ['The moths have left the doorway.', 'Go on, down and to the left.'] : ['There is a way down, by the big root.', 'Go and see who lives there.'];
     return ['It is your mirror image. There are two rings.', 'When you go left, it goes right.', 'The pillar can hold it back while you walk on.'];
   }
   if (!f.barefoot) return ['Go and tell Tansy.', 'Tansy sits by the big root, on the left in Underroot.'];
@@ -194,8 +200,7 @@ export const TOLD = {
   asleep: 'A very old stone, fast asleep, with a hole for a light in its forehead.',
   empty: 'It has a hole for a light. Your lantern is empty.',
   dark: 'It is too dark there with an empty lantern.',
-  snail: 'The snail in the doorway does not move for anyone who carries a light.',
-  moths: 'Moths fill the path. They like lit stones better.',
+  moths: 'Moths fill the way. They like lit stones better.',
   mothsGone: 'The moths have flown to the lit stone.',
   water: 'Too wide to step over.',
   tooWide: 'Too wide, even with all your lights. A light in a stone might help.',

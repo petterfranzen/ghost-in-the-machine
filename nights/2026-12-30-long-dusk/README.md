@@ -22,7 +22,7 @@ around it, and a light you carry is your own reach.**
 
 ```mermaid
 flowchart TD
-  A[Stillmoss Clearing<br>two lights, a bridge, Orrel wakes] --> B[Trundle Mill<br>a stone that moves the river, moths, a light on the dam]
+  A[Stillmoss Clearing<br>two lights, a bridge, Orrel wakes] --> B[Trundle Mill<br>two fords, moths that follow your light, a light on the dam]
   B --> C[Underroot<br>the light that copies you]
   C --> D[Barefoot<br>moss grows under you on still water]
   D -->|the hollow tree is now a shortcut| A
@@ -100,8 +100,8 @@ node tests/luck.mjs                   # how far tapping at random gets you with 
 ```
 
 The `.mjs` tests need Playwright and a Chromium. Add `calm` last to play
-with reduced motion. The solver looks past the endings too. It finds 14,322 states, 2,104
+with reduced motion. The solver looks past the endings too. It finds 13,783 states, 2,104
 of them in the valley, no dead end, and all eight carvings (and the one more thing)
-within reach from every one of them. It also follows the moths from each state, 28,703 with the places they pass, to see
-that every step can be done. The shortest way to the ledge is 18 moves with the root and 20
+within reach from every one of them. It also follows the moths from each state, 27,940 with the places they pass, to see
+that every step can be done. The shortest way to the ledge is 18 moves with the root and 19
 with the wheel. The valley takes 17 more with either.

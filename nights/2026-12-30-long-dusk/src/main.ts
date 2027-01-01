@@ -1,12 +1,12 @@
 import {
   T, WARM, PALE, STAR, boulder, brambles, carving, cup, doorway, either, flatStone, ladder, lampRoot, millHouse, moths, mushrooms,
-  paint, person, ring, shoes, slab, smallDoor, snail, snore, star, puddle, thoughts, spark, valley, walker, wheel, handAt,
+  paint, person, ring, shoes, slab, smallDoor, snore, star, puddle, thoughts, spark, valley, walker, wheel, handAt,
 } from './art.ts';
 import type { Facing, Thought } from './art.ts';
 import { glimmer, next as onward } from './lead.ts';
 import { drawMap, TALL, WIDE } from './map.ts';
 import { glow, hash, sheet } from './pixels.ts';
-import { BALES, HALL, PLACES, PLACE_ORDER, POND, SNAIL, STARS } from './places.ts';
+import { BALES, HALL, PLACES, PLACE_ORDER, POND, STARS } from './places.ts';
 import type { Way, XY } from './places.ts';
 import {
   BAITED, WEIR, beside, blockedBy, canGive, catchLight, closest, copyStep, findCup, ground, inHall, isLit, key, lamplit,
@@ -39,6 +39,8 @@ let VW = 195;
 let VH = 422;
 let scale = 2;
 let cam = { x: 0, y: 0 };
+let eye = { x: 0, y: 0 }; // the same in whole pixels: what is drawn
+let stood = { x: 0, y: 0 }; // where the walker was drawn with it
 let dark = sheet(1, 1);
 
 function resize(): void {
@@ -86,6 +88,15 @@ function aim(k: number): void {
   if (cover) ty = Math.max(ty, me.y * T + 26 - cover / scale);
   cam.x += (tx - cam.x) * k;
   cam.y += (ty - cam.y) * k;
+  // Following the walker, the distance between the two is what counts, and it only changes
+  // when it is well past half a pixel: rounded apart they tremble against each other for
+  // as long as the walk lasts.
+  const keep = (was: number, is: number): number => (Math.abs(is - was) < 0.85 ? was : Math.round(is));
+  const near = (c: number, free: boolean, at: number, was: number, stood: number): number => (free ? Math.round(at) - keep(stood - was, at - c) : keep(was, c));
+  const mine = ex === me.x && ey === me.y;
+  eye.x = near(cam.x, mine && Math.abs(tx - (ex * T + 8 - VW / 2)) < 0.01, me.x * T, eye.x, stood.x);
+  eye.y = near(cam.y, mine && Math.abs(ty - (ey * T + 4 - VH / 2)) < 0.01, me.y * T, eye.y, stood.y);
+  stood = { x: Math.round(me.x * T), y: Math.round(me.y * T) };
 }
 
 const HALL_EYE: XY = [9.5, 23];
@@ -103,7 +114,7 @@ const me = {
 let still = 0;
 type Want =
   | { kind: 'cup' | 'person'; id: string; at: XY } | { kind: 'carving'; id: number; at: XY }
-  | { kind: 'light'; id: LooseLight; at: XY } | { kind: 'way' | 'ladder' | 'snail' | 'moths' | 'brambles' | 'bale'; at: XY }
+  | { kind: 'light'; id: LooseLight; at: XY } | { kind: 'way' | 'ladder' | 'moths' | 'brambles' | 'bale'; at: XY }
   | { kind: 'ground'; at: XY };
 let want: Want | null = null;
 let pads: { x: number; y: number; t: number }[] = [];
@@ -118,8 +129,6 @@ let givenAt = -99; // when the wheel or the root got its light
 let bumped = -9;
 let gone: { x: number; y: number; t: number } | null = null; // the copycat, on its way out
 let empty = s.lantern ? 0 : 1; // how far your eyes have got used to having no light of your own
-let sway = 0;
-let swayV = 0;
 let looked = 0; // seconds spent looking for the carvings that are left here
 let time = 0;
 let turn = 0;
@@ -127,7 +136,6 @@ let quiet = 0; // seconds since something last got further
 const shy = { x: SHY_START[0] as number, y: SHY_START[1] as number };
 const bait = { x: OVER_BROOK[0] as number, y: OVER_BROOK[1] as number };
 const copy = { x: s.copy[0] as number, y: s.copy[1] as number };
-const slug = { x: SNAIL[0] as number, y: SNAIL[1] as number };
 const swarm = { x: 0, y: 0 };
 
 function stop(): void { me.path = []; want = null; follow = null; }
@@ -273,7 +281,6 @@ function arrive(): void {
   }
   if (t.kind === 'moths') { think('moths', TOLD.moths); return; }
   if (t.kind === 'bale') { think('bale', TOLD.bale); return; }
-  if (t.kind === 'snail') { think('snail', TOLD.snail); return; }
   if (t.kind === 'brambles') { told(TOLD.brambles); blip.no(); puff([t.at[0], t.at[1]], 8, 'spark', 0.6); glance([11, 13]); return; }
   if (t.kind === 'light') { if (t.id === 'bait' && !isLit(s, 'A')) think('stone', TOLD.over); else if (t.id === 'weir' && !near) think('water', TOLD.water); return; }
   if (t.kind === 'ladder') {
@@ -304,7 +311,6 @@ function why(at: XY): void {
   const by = blockedBy(s, at);
   if (by === 'moths') { think('moths', TOLD.moths); return; }
   if (by === 'bale') { think('bale', TOLD.bale); return; }
-  if (by === 'snail') { think('snail', TOLD.snail); return; }
   if (by === 'dark' || (s.lantern === 0 && !lamplit(s, at[0], at[1]))) { think('empty', TOLD.dark); return; }
   if (s.flags.barefoot) {
     const need = strideFor(s, at);
@@ -397,11 +403,9 @@ function put(at: XY): void {
   silence();
   const m = mothsAt(s);
   if (m) [swarm.x, swarm.y] = m;
-  [slug.x, slug.y] = snailHome();
   [copy.x, copy.y] = s.copy;
   if (isLit(s, 'A')) [bait.x, bait.y] = BAITED; else [bait.x, bait.y] = OVER_BROOK;
 }
-const snailHome = (): XY => (s.lantern > 0 ? SNAIL : [11.4, 12.6]);
 
 // --------------------------------------------------------- what things do
 
@@ -474,9 +478,11 @@ function useStone(id: string): void {
   changed(c.at, lit ? 0 : 0.42);
   told(carry(s.lantern));
   if (s.place === 'valley') cast(id, was, lit);
-  if (s.place === 'mill') {
-    const to = mothsAt(s);
-    if (to && swarmed && !same(to, swarmed)) { glance([(to[0] + swarmed[0]) / 2, to[1]], 2.2); told(TOLD.mothsGone); }
+  const to = mothsAt(s);
+  if (to && swarmed && !same(to, swarmed)) {
+    // Look at where they were and where they go, if the two of them are out of sight.
+    glance([(to[0] + swarmed[0]) / 2, (to[1] + swarmed[1]) / 2], 2.2);
+    told(TOLD.mothsGone);
   }
   if (id === 'Z') { setTimeout(() => openView('ledge'), calm.matches ? 0 : 1700); mode = 'panel'; }
 }
@@ -691,11 +697,8 @@ function chat(id: Who): void {
   if (id === 'orrel' && !s.flags.orrel) {
     if (!s.lantern) { think('empty', TOLD.asleep); blip.no(); return; }
     s = useCup(s, 'O')!;
-    // It opens its eyes when the light arrives, and gives it back.
-    late['O'] = calm.matches ? 0 : time + 0.5;
-    const brow: XY = [11, 12.4];
-    fly([me.x, me.y - 0.3], brow, true, () => { bloom(brow); blip.great(); fly(brow, [me.x, me.y - 0.4], true, () => blip.caught(1), 0.6, 1.4); }, 0.5);
-    if (calm.matches) { bloom(brow); blip.great(); }
+    bloom([11, 12.4]);
+    blip.great();
     changed();
     say(id, ORREL_WAKES, 0.9);
     setTimeout(() => { if (s.place === 'clearing') { glance([19, 15], 2); told(TOLD.open); repaint([20, 15]); blip.place(2); } }, calm.matches ? 0 : 5200);
@@ -800,10 +803,6 @@ function update(dt: number): void {
     }
     lights(dt);
   }
-  // The lantern swings after the hand, and settles when you stop.
-  const pull = me.step ? (s.at[0] - me.from[0]) * -2.4 + Math.sin(me.phase * 6.283) * 1.2 : 0;
-  swayV += ((pull - sway) * 90 - swayV * 7) * dt;
-  sway = calm.matches ? 0 : Math.max(-4, Math.min(4, sway + swayV * dt));
   const ease = (o: { x: number; y: number }, to: XY, v: number): void => {
     const d = Math.hypot(to[0] - o.x, to[1] - o.y);
     const k = d <= v * dt ? 1 : (v * dt) / d;
@@ -811,7 +810,6 @@ function update(dt: number): void {
     o.y += (to[1] - o.y) * k;
   };
   ease(copy, s.copy, PACE);
-  ease(slug, snailHome(), 2.4);
   const m = mothsAt(s);
   if (m) ease(swarm, m, 7);
   ease(bait, isLit(s, 'A') ? BAITED : OVER_BROOK, 5);
@@ -821,6 +819,8 @@ function update(dt: number): void {
 /** The light by the pond backs off from anyone moving, and is curious about anyone standing still. */
 function lights(dt: number): void {
   if (s.place !== 'clearing') return;
+  // Orrel wakes from the light you carry, once you stop beside them.
+  if (!s.flags.orrel && s.lantern && !me.step && still > 0.2 && Math.hypot(me.x - 11, me.y - 14) < 2.6) { stop(); chat('orrel'); }
   if (!s.flags.shy) {
     const dx = shy.x - me.x;
     const dy = shy.y - me.y;
@@ -844,7 +844,7 @@ const hunting = (): boolean => !!s.flags.ladder && !!s.flags.end && s.carvings.l
 function drift(dt: number): void {
   const here = PLACES[s.place].carvings.some((c) => !s.carvings.includes(c.id));
   if (s.flags.seen && here) looked += dt;
-  if (me.step || still < (hunting() ? 2.5 : 9) || (!hunting() && quiet < 25)) { heading = null; return; }
+  if (me.step || still < (hunting() ? 2.5 : 5) || (!hunting() && quiet < 12)) { heading = null; return; }
   if (!heading) heading = onward(s, [shy.x, shy.y]);
   if (!heading) return;
   drifted -= dt;
@@ -918,8 +918,8 @@ function render(): void {
     if (view === 'top') horizon(g, VW, VH, calm.matches ? 0 : time, calm.matches); else valley(g, VW, VH, time - valleyAt, vista);
     return;
   }
-  const cx = Math.round(cam.x);
-  const cy = Math.round(cam.y);
+  const cx = eye.x;
+  const cy = eye.y;
   const p = PLACES[s.place];
   g.fillStyle = s.place === 'underroot' ? '#150f13' : s.place === 'valley' ? '#1d1328' : '#10171a';
   g.fillRect(0, 0, VW, VH);
@@ -989,7 +989,7 @@ function render(): void {
   if (s.flags.barefoot && s.place === 'underroot') shoes(g, mid(7) + 11, foot(14) + 1);
   // The light falls on the ground first. Only a little of it goes over the things that stand there,
   // so that the walker keeps their colours in the middle of it.
-  const hx = mid(me.x) + handAt(me.face) + Math.round(sway * 0.6);
+  const hx = mid(me.x) + handAt(me.face);
   const hy = foot(me.y) - 9 - me.lift - perch();
   const lampR = 26 + s.lantern * 14;
   // At the top, you shut your lantern too.
@@ -1009,7 +1009,7 @@ function render(): void {
     else things.push({ y: foot(c.at[1]), draw: () => cup(g, mid(c.at[0]), foot(c.at[1]) + 2, c.id.charCodeAt(0), lit) });
   }
   if (s.place === 'valley') valleyThings(things, mid, foot);
-  for (const n of p.people) if (n.id !== 'other') things.push({ y: foot(n.at[1]), draw: () => person(g, n.id, mid(n.at[0]), foot(n.at[1]) + (n.id === 'orrel' ? 2 : 0), time, !!s.flags.orrel && !(late['O']! > time)) });
+  for (const n of p.people) if (n.id !== 'other') things.push({ y: foot(n.at[1]), draw: () => person(g, n.id, mid(n.at[0]), foot(n.at[1]) + (n.id === 'orrel' ? 2 : 0), time, !!s.flags.orrel) });
   for (const c of p.carvings) things.push({ y: foot(c.at[1]) - 2, draw: () => slab(g, mid(c.at[0]), foot(c.at[1]) - 1, s.carvings.includes(c.id), time + c.id) });
   if (s.place === 'clearing') {
     if (!s.flags.orrel) for (const y of [15.4]) things.push({ y: foot(y), draw: () => { brambles(g, mid(20.6), foot(y)); brambles(g, mid(21.8), foot(y) - 2); } });
@@ -1017,7 +1017,6 @@ function render(): void {
   }
   if (s.place === 'mill') {
     things.push({ y: 9 * T, draw: () => millHouse(g, 3 * T, 9 * T, panes()) });
-    if (mothsAt(s)) things.push({ y: foot(swarm.y) + 1, draw: () => moths(g, mid(swarm.x), foot(swarm.y), time, calm.matches) });
     if (panes() > 1 && !calm.matches) {
       for (let i = 0; i < 6; i++) {
         const k = (time * 0.12 + i / 6) % 1;
@@ -1026,7 +1025,6 @@ function render(): void {
     }
   }
   if (s.place === 'underroot') {
-    things.push({ y: foot(slug.y) - 4, draw: () => snail(g, mid(slug.x), foot(slug.y) + 3, s.lantern > 0) });
     if (s.flags.wheel) for (let i = 0; i < 3; i++) {
       // The hum of the wheel, coming down through the lamp-root.
       const k = calm.matches ? (i + 1) / 4 : (time * 0.28 + i / 3) % 1;
@@ -1034,6 +1032,7 @@ function render(): void {
     }
     [4, 6, 8, 10].forEach((x, i) => things.push({ y: 0, draw: () => smallDoor(g, mid(x), 13 * T, !(s.flags.root && time > givenAt + 0.7 + i * 0.45), calm.matches ? 0 : time + i * 1.7, !!s.flags.wheel) }));
   }
+  if (mothsAt(s)) things.push({ y: foot(swarm.y) + 1, draw: () => moths(g, mid(swarm.x), foot(swarm.y), time, calm.matches) });
   const feet = foot(me.y);
   things.push({ y: feet + (perch() ? 4 : 0), draw: () => { if (seated()) sitting(g, mid(me.x), feet, me.face, false, 'none'); else walker(g, mid(me.x), feet, me.face, me.phase, !!me.step || !!rest2, me.lift + perch(), !!s.flags.barefoot); } });
   if (demo) {
@@ -1341,7 +1340,9 @@ function exit(at: XY, W: number, H: number): void {
   g.globalCompositeOperation = 'lighter';
   g.drawImage(glow(26, [190, 170, 230], 0.45), at[0] * T + 8 - 26, at[1] * T + 8 - 26);
   g.globalCompositeOperation = 'source-over';
-  if (near) return;
+  // Nor half under the title or the buttons: all of it shows, or none.
+  const up = y - eye.y;
+  if (near || up < 8 + 52 / scale || up > VH - 8 - 68 / scale) return;
   for (const [edge, colour] of [[1, '#1a1524'], [0, '#ffe7b8']] as const) {
     g.fillStyle = colour;
     for (let i = 0; i < 6; i++) {
@@ -1360,7 +1361,7 @@ let follow: { sx: number; sy: number } | null = null;
 let press: { id: number; sx: number; sy: number; t: number } | null = null;
 
 const world = (sx: number, sy: number): [number, number] =>
-  [(sx / scale + Math.round(cam.x)) / T - 0.5, (sy / scale + Math.round(cam.y)) / T - 0.5];
+  [(sx / scale + eye.x) / T - 0.5, (sy / scale + eye.y) / T - 0.5];
 
 function thingsHere(): { want: Want; x: number; y: number; r: number }[] {
   const p = PLACES[s.place];
@@ -1378,13 +1379,12 @@ function thingsHere(): { want: Want; x: number; y: number; r: number }[] {
   }
   if (s.place === 'mill') {
     if (!s.flags.weir) add({ kind: 'light', id: 'weir', at: WEIR });
-    const m = mothsAt(s);
-    if (m) add({ kind: 'moths', at: m }, 1.3);
   }
+  const m = mothsAt(s);
+  if (m) add({ kind: 'moths', at: m }, 1.3);
   if (s.place === 'valley') for (const b of s.bales) if (tile(s, b[0], b[1]) === 'bale') add({ kind: 'bale', at: b }, 1.2, -0.3);
   if (s.place === 'underroot') {
     if (!s.flags.copy) add({ kind: 'light', id: 'copy', at: s.copy });
-    if (s.lantern) add({ kind: 'snail', at: SNAIL }, 1.3);
   }
   return out;
 }
@@ -1558,15 +1558,17 @@ function speech(dt: number): void {
   if (q.i < 0) return;
   const el = $('say');
   const half = el.offsetWidth / 2 + 8;
-  const x = ((q.at[0] + 0.5) * T - cam.x) * scale;
+  const x = ((q.at[0] + 0.5) * T - eye.x) * scale;
   // Under their feet when you don't stand there, so that doors and houses stay in sight.
   const under = q.who !== 'orrel' && q.who !== 'other' && me.y < q.at[1] + 0.6;
-  const y = ((q.at[1] + 1) * T - (under ? 0 : HEAD[q.who]) - cam.y) * scale;
+  const y = ((q.at[1] + 1) * T - (under ? 0 : HEAD[q.who]) - eye.y) * scale;
   el.classList.toggle('is-under', under);
   const left = Math.max(half, Math.min(innerWidth - half, x));
   el.style.left = `${left}px`;
   el.style.top = `${Math.max(118, y)}px`;
   el.style.setProperty('--tip', `${x - left}px`);
+  // No words hanging at the edge when the picture has moved on from whoever said them.
+  el.style.visibility = Math.abs(x - left) > half - 20 ? 'hidden' : '';
 }
 
 function openTalk(which: 'pic' | 'choice'): void {
@@ -1835,6 +1837,6 @@ Object.assign(window, {
     state: () => ({ ...s, mode, busy: !!me.step || me.path.length > 0, shy: [shy.x, shy.y], me: [me.x, me.y], heading, looked }),
     herding: () => herding().length,
     ways: () => PLACES[s.place].ways.map((v) => v.at),
-    screen: (x: number, y: number) => [((x + 0.5) * T - Math.round(cam.x)) * scale, ((y + 0.5) * T - Math.round(cam.y)) * scale],
+    screen: (x: number, y: number) => [((x + 0.5) * T - eye.x) * scale, ((y + 0.5) * T - eye.y) * scale],
   },
 });

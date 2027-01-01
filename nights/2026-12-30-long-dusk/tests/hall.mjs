@@ -15,7 +15,7 @@ async function open(state) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => { throw e; });
   await page.goto(url);
-  await page.evaluate((s) => localStorage.setItem('long-dusk:save', s), JSON.stringify({ v: 1, been: ['clearing', 'mill', 'underroot'], met: ['tansy'], seconds: 500, state: { place: 'underroot', at: [6, 17], copy: [13, 21], lantern: 0, lit: ['A', 'F', 'H'], carvings: [], flags: before, ...state } }));
+  await page.evaluate((s) => localStorage.setItem('long-dusk:save', s), JSON.stringify({ v: 1, maps: 2, been: ['clearing', 'mill', 'underroot'], met: ['tansy'], seconds: 500, state: { place: 'underroot', at: [6, 17], copy: [13, 21], lantern: 0, lit: ['A', 'F', 'H'], carvings: [], flags: before, ...state } }));
   await page.reload();
   await page.locator('#begin').click();
   await page.waitForTimeout(200);

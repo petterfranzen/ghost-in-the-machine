@@ -14,13 +14,15 @@ export interface Save {
   been: PlaceId[];
   met: string[];
   seconds: number;
+  /** 2 since the mill was rebuilt; older saves don't have it. */
+  maps?: 2;
 }
 
 const blank = (id: PlaceId): string => '0'.repeat(PLACES[id].rows.length * PLACES[id].rows[0]!.length);
 
 export const newSave = (): Save => ({
   v: 1, state: fresh(), seen: { clearing: blank('clearing'), mill: blank('mill'), underroot: blank('underroot'), valley: blank('valley') },
-  been: ['clearing'], met: [], seconds: 0,
+  been: ['clearing'], met: [], seconds: 0, maps: 2,
 });
 
 const xy = (v: unknown): boolean => Array.isArray(v) && v.length === 2 && v.every(Number.isInteger);
@@ -43,6 +45,13 @@ export function read(text: string | null): Save | null {
     // The ledge stone used to keep its light for good, and that put a carving out
     // of reach. Whoever has walked on since the last scene gets the light back.
     if (isLit(state, 'Z') && (state.place !== 'clearing' || state.at[1] > 3 || state.flags.ladder)) state = sceneOver(state);
+    // The mill is rebuilt. Until the choice, the lights from its stones and the ones below
+    // go back in the lantern, and whoever was in there or below starts again at its door.
+    if (got.maps !== 2 && state.place !== 'valley' && !state.flags.root && !state.flags.wheel) {
+      const back = state.lit.filter((id) => id !== 'A');
+      state = { ...state, lantern: state.lantern + back.length, lit: state.lit.filter((id) => id === 'A') };
+      if (state.place !== 'clearing') { state.place = 'mill'; state.at = PLACES.clearing.ways.find((w) => w.to === 'mill')!.land; }
+    }
     // If a map has changed since, stand on the nearest tile that still holds.
     if (tile(state, state.at[0], state.at[1]) !== 'walk') {
       const way = PLACES[state.place].ways[0]!;

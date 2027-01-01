@@ -118,6 +118,9 @@ const clearing: Place = {
   glows: [],
 };
 
+// The river is the way: a light in a stone out in the water dries the ford below
+// it, and both of those stones can be worked from either bank. So every crossing
+// is made with a light you get back on the other side.
 const mill: Place = {
   id: 'mill',
   name: 'Trundle Mill',
@@ -133,21 +136,21 @@ const mill: Place = {
     '###HHHHHH~~~~~~.......####',
     '###HHHHHHW~~~~~.......####',
     '###.......~~~.........####',
-    '###.......~~~.........####',
-    '0:........=C=.........####',
-    '###.......~~~.........####',
-    '###.......~~~.......o.####',
-    '###..o....~~~.........####',
-    '###.......~~~.........####',
-    '###.......ccc.........####',
-    '###.......ccc.........####',
-    '###.......~~~.........####',
-    '###.......~~~...oo....####',
-    '###.......~~~.........####',
-    '####......~~~~........####',
-    '#####......~~~~.......####',
-    '#####.......~~~.......####',
-    '#####..E....~~~..F....####',
+    '###.......~~~........#####',
+    '0:........=C=.......######',
+    '###.......~~~......#######',
+    '###.......ccc......#######',
+    '###..o....~~~.....########',
+    '###.......~~~.....########',
+    '###.......~~~.....########',
+    '###rrrrrrr~~~.....########',
+    '###.......~~~.....########',
+    '###.......=E=.....########',
+    '###.......~~~...oo########',
+    '###.......eee.....########',
+    '####......~~~~.....#######',
+    '#####......~~~~.....######',
+    '#####.......~~~F.....#####',
     '#####.......~~~.......####',
     '####ooo.oooo~~~~~~~~~~####',
     '####ooo.oooo~~~~~~~~~~####',
@@ -158,11 +161,14 @@ const mill: Place = {
   shifts: {
     c: { cup: 'C', off: 'water', on: 'bed' },
     d: { cup: 'C', off: 'bed', on: 'water' },
+    e: { cup: 'E', off: 'water', on: 'bed' },
+    // What the mill doesn't use runs across the yard, until the wheel takes it all.
+    r: { flag: 'wheel', off: 'water', on: 'bed' },
   },
   cups: [
-    { id: 'C', at: [11, 11], name: 'river stone' },
-    { id: 'E', at: [7, 24], name: 'path stone' },
-    { id: 'F', at: [17, 24], name: 'far bank stone' },
+    { id: 'C', at: [11, 11], name: 'bridge stone' },
+    { id: 'E', at: [11, 19], name: 'ford stone' },
+    { id: 'F', at: [15, 24], name: 'reed stone' },
     { id: 'W', at: [9, 8], gift: 'wheel', name: 'mill wheel' },
   ],
   ways: [
@@ -305,7 +311,7 @@ export const PLACE_ORDER: PlaceId[] = ['clearing', 'mill', 'underroot', 'valley'
  * three places one lies in a puddle you can stand in, and then it stays.
  */
 export const STARS: { place: PlaceId; at: XY }[] = [
-  { place: 'underroot', at: [12, 14] }, // right behind the snail, who asks the same of you
+  { place: 'underroot', at: [12, 14] }, // right behind the moths in the doorway
   { place: 'mill', at: [7, 28] }, // below the moths
   { place: 'valley', at: [10, 12] }, // where you only get with a light to leave behind
 ];
@@ -315,10 +321,14 @@ export const POND: XY[] = [[8, 27], [7, 29], [9, 29]];
 /** Where the walker comes in. */
 export const START: { place: PlaceId; at: XY } = { place: 'clearing', at: [11, 32] };
 
-export const SNAIL: XY = [13, 14];
-export const MOTH_HOME: XY = [7, 27];
-/** Where the moths settle by each stone they can see. */
-export const MOTH_PERCH: Record<string, XY> = { E: [7, 26], F: [18, 23] };
+/**
+ * Where moths sit in the way, and where they settle by each stone they can see
+ * from there. One rule in both places: they go to the nearest lit stone.
+ */
+export const MOTHS: Partial<Record<PlaceId, { home: XY; perch: Record<string, XY> }>> = {
+  mill: { home: [7, 27], perch: { E: [11, 21], F: [16, 24] } },
+  underroot: { home: [13, 14], perch: { I: [18, 13], H: [17, 6] } },
+};
 
 /**
  * The copycat's hall in Underroot: two halves with a pool between them. You

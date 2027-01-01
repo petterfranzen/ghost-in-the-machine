@@ -1,7 +1,7 @@
 // Everything that decides what you can do. No drawing and no clock, so the
 // solver in tools/solve.ts walks the same world as the player.
 
-import { BALES, HALL, LAMP_REACH, MOTH_HOME, MOTH_PERCH, MOTH_SIGHT, NEAR_STONE, PLACES, SNAIL, STARS, START } from './places.ts';
+import { BALES, HALL, LAMP_REACH, MOTHS, MOTH_SIGHT, NEAR_STONE, PLACES, STARS, START } from './places.ts';
 import type { Cup, Ground, PlaceId, Way, XY } from './places.ts';
 
 export type Flag =
@@ -47,21 +47,23 @@ export function ground(s: State, x: number, y: number): Ground | string {
   if (!shift) return ch;
   for (const f in shift.by) if (s.flags[f as Flag]) return shift.by[f]!;
   let on = shift.cup ? isLit(s, shift.cup) : !!s.flags[shift.flag as Flag];
-  // With the wheel turning, the race runs low and the ford is always dry.
-  if (s.place === 'mill' && s.flags.wheel) on = ch === 'c';
+  // With the wheel turning, the river runs low and every ford is dry.
+  if (s.place === 'mill' && s.flags.wheel) on = ch !== 'd';
   return on ? shift.on : shift.off;
 }
 
 const GAPS = new Set(['~', '_', 'water', 'hollow']);
 const FLOOR = new Set(['.', ':', '=', 'n', 'moss', 'bed', 'stone', 'root', 'ladder', 'open']);
 
+/** Where the moths of this place are, if it has any and they are still up. */
 export function mothsAt(s: State): XY | null {
-  if (s.flags.wheel) return null;
-  let best: XY = MOTH_HOME;
+  const m = MOTHS[s.place];
+  if (!m || s.flags.root || s.flags.wheel) return null;
+  let best = m.home;
   let near = Infinity;
-  for (const c of PLACES.mill.cups) {
-    const d = far(c.at, MOTH_HOME);
-    if (isLit(s, c.id) && d <= MOTH_SIGHT && d < near && MOTH_PERCH[c.id]) { near = d; best = MOTH_PERCH[c.id]!; }
+  for (const c of cupsHere(s)) {
+    const d = far(c.at, m.home);
+    if (isLit(s, c.id) && d <= MOTH_SIGHT && d < near && m.perch[c.id]) { near = d; best = m.perch[c.id]!; }
   }
   return best;
 }
@@ -74,7 +76,7 @@ export function lamplit(s: State, x: number, y: number): boolean {
   return p.cups.some((c) => isLit(s, c.id) && far(c.at, [x, y]) <= LAMP_REACH);
 }
 
-export type Tile = 'walk' | 'gap' | 'solid' | 'dark' | 'snail' | 'moths' | 'bale';
+export type Tile = 'walk' | 'gap' | 'solid' | 'dark' | 'moths' | 'bale';
 
 export function tile(s: State, x: number, y: number): Tile {
   const g = ground(s, x, y);
@@ -84,8 +86,8 @@ export function tile(s: State, x: number, y: number): Tile {
   const at: XY = [x, y];
   if (!FLOOR.has(g) && !/\d/.test(g)) return 'solid';
   if (p.cups.some((c) => same(c.at, at)) || p.people.some((n) => same(n.at, at))) return 'solid';
-  if (s.place === 'mill') { const m = mothsAt(s); if (m && same(m, at)) return 'moths'; }
-  if (s.place === 'underroot' && s.lantern > 0 && same(SNAIL, at)) return 'snail';
+  const m = mothsAt(s);
+  if (m && same(m, at)) return 'moths';
   if (s.lantern === 0 && !lamplit(s, x, y)) return 'dark';
   return 'walk';
 }
@@ -184,8 +186,8 @@ export function strideFor(s: State, goal: XY): number | null {
 }
 
 /** The one thing that keeps you from a tile, if it isn't the width of a gap. */
-export function blockedBy(s: State, goal: XY): 'dark' | 'snail' | 'moths' | 'bale' | null {
-  for (const k of ['dark', 'snail', 'moths', 'bale'] as const) if (closest(walkFrom(s, undefined, k), goal).off <= 1.01) return k;
+export function blockedBy(s: State, goal: XY): 'dark' | 'moths' | 'bale' | null {
+  for (const k of ['dark', 'moths', 'bale'] as const) if (closest(walkFrom(s, undefined, k), goal).off <= 1.01) return k;
   return null;
 }
 

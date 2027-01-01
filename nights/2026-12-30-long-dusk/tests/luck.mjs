@@ -14,8 +14,8 @@ const THINGS = [
   ['the light over the brook', { at: [13, 26], lantern: 1, flags: f('shy') }, (s) => s.flags.bait],
   ['waking Orrel', { at: [16, 25], lantern: 1, lit: ['A'], flags: f('shy', 'bait') }, (s) => s.flags.orrel],
   ['the light on the weir', { place: 'mill', at: [3, 11], lantern: 1, lit: ['A'], flags: f('shy', 'bait', 'orrel') }, (s) => s.flags.weir],
-  ['the moths in the lane', { place: 'mill', at: [11, 5], lantern: 1, lit: ['A', 'F'], flags: f('shy', 'bait', 'orrel', 'weir') }, (s) => s.place === 'underroot'],
-  ['the snail', { place: 'underroot', at: [18, 9], lantern: 1, lit: ['A', 'F'], flags: f('shy', 'bait', 'orrel', 'weir') }, (s) => s.place === 'underroot' && s.at[0] < 13 && s.at[1] > 11],
+  ['the fords and the moths', { place: 'mill', at: [11, 5], lantern: 2, lit: ['A'], flags: f('shy', 'bait', 'orrel', 'weir') }, (s) => s.place === 'underroot'],
+  ['the moths in the doorway', { place: 'underroot', at: [18, 9], lantern: 1, lit: ['A', 'F'], flags: f('shy', 'bait', 'orrel', 'weir') }, (s) => s.place === 'underroot' && s.at[0] < 13 && s.at[1] > 11],
   ['the light that copies you', { place: 'underroot', at: [6, 17], lantern: 0, lit: ['A', 'F', 'H'], flags: f('shy', 'bait', 'orrel', 'weir') }, (s) => s.flags.copy],
   ['the choice', { place: 'underroot', at: [7, 15], lantern: 4, flags: f(...most) }, (s) => s.flags.root || s.flags.wheel],
   ['the ledge', { place: 'clearing', at: [12, 16], lantern: 3, lit: ['R'], flags: f(...most, 'root') }, (s) => s.flags.seen],
@@ -34,7 +34,7 @@ async function once(state, done) {
   const page = await ctx.newPage();
   await page.clock.install();
   await page.goto(url);
-  await page.evaluate((s) => localStorage.setItem('long-dusk:save', s), JSON.stringify({ v: 1, been: ['clearing', 'mill', 'underroot'], met: ['orrel', 'mirren', 'tansy', 'ahead'], seconds: 500, state: { place: 'clearing', copy: [13, 21], lit: [], carvings: [], flags: {}, ...state } }));
+  await page.evaluate((s) => localStorage.setItem('long-dusk:save', s), JSON.stringify({ v: 1, maps: 2, been: ['clearing', 'mill', 'underroot'], met: ['orrel', 'mirren', 'tansy', 'ahead'], seconds: 500, state: { place: 'clearing', copy: [13, 21], lit: [], carvings: [], flags: {}, ...state } }));
   await page.reload();
   await page.locator('#begin').click();
   await page.clock.runFor(4000);

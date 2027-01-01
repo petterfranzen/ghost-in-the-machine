@@ -18,7 +18,7 @@ async function open(state, { size = [390, 844], met = [], calm = false, been = [
   await page.goto(url);
   await page.evaluate((s) => {
     localStorage.setItem('long-dusk:save', s);
-  }, JSON.stringify({ v: 1, been, met, seconds: 700, state: { copy: [15, 23], lantern: 3, lit: ['R'], carvings: [], flags, ...state } }));
+  }, JSON.stringify({ v: 1, maps: 2, been, met, seconds: 700, state: { copy: [15, 23], lantern: 3, lit: ['R'], carvings: [], flags, ...state } }));
   // The page keeps its own walk when it is hidden, so come back with a clean start.
   await page.reload();
   await page.locator('#begin').click();
@@ -137,14 +137,14 @@ for (const calm of [false, true]) {
   assert.equal((await t.now()).lantern, 3);
   await t.done();
 }
-// Water you stand by talks about water, not about the snail further on.
+// Water you stand by talks about water, not about the moths further on.
 {
   const { root, ...before } = flags;
   const t = await open({ place: 'underroot', at: [9, 17], lantern: 1, lit: ['H', 'I'], flags: before });
   await t.tap(10, 17);
   await t.page.waitForTimeout(200);
   assert.match(await t.told(), /light/i);
-  assert.doesNotMatch(await t.told(), /snail/i);
+  assert.doesNotMatch(await t.told(), /moth/i);
   assert.deepEqual((await t.now()).at, [9, 17]);
   await t.look('water-answers');
   await t.done();
@@ -169,15 +169,15 @@ for (const calm of [false, true]) {
   await t.look(`lake-back${calm ? '-calm' : ''}`);
   await t.done();
 }
-// After the root the moths are back in the lane.
+// The moths are back in the lane if their stone goes dark behind you.
 {
-  const t = await open({ place: 'underroot', at: [19, 2] });
+  const t = await open({ place: 'underroot', at: [19, 2], lantern: 2, lit: ['A'], flags: { shy: true, bait: true, orrel: true, weir: true } }, { met: ['stone'] });
   await t.tap(19, 0);
   await t.page.waitForTimeout(1300);
   await t.page.waitForTimeout(300);
   await t.tap(7, 24);
   await t.settle();
-  assert.match(await t.told(), /Moths fill the path/);
+  assert.match(await t.told(), /Moths fill the way/);
   assert.equal(await t.note(), '', 'a picture, not a sentence');
   await t.look('moths-behind');
   await t.done();
@@ -202,7 +202,7 @@ for (const calm of [false, true]) {
   assert.equal(await t.note(), 'A stone gives back what you put in.');
   await t.look(`empty-hint${calm ? '-calm' : ''}`);
   await t.page.locator('#goal').click();
-  assert.match(await t.note(), /river/);
+  assert.match(await t.note(), /bridge and reed stones at the mill/);
   assert.equal(await t.page.locator('#note .is-found').count(), 3);
   await t.page.locator('#goal').click();
   assert.match(await t.note(), /Fetch a light/, 'and round again');
@@ -245,13 +245,13 @@ for (const how of ['stood', 'walking', 'killed']) {
   assert.equal((await t.now()).mode, 'play');
   await t.done();
 }
-// Behind the snail.
+// Moths in the small doorway of Underroot.
 {
   const t = await open({ place: 'underroot', at: [16, 14], lantern: 1, lit: ['A', 'F'], flags: { shy: true, bait: true, orrel: true, weir: true } });
   await t.tap(12, 15);
   await t.settle();
-  assert.match(await t.told(), /snail/);
-  await t.look('snail');
+  assert.match(await t.told(), /Moths fill the way/);
+  await t.look('doorway');
   await t.done();
 }
 // Every picture of what is missing or in the way.

@@ -382,21 +382,6 @@ export function slab(g: Ctx, x: number, y: number, found: boolean, t: number): v
   }
 }
 
-export function snail(g: Ctx, x: number, y: number, shy: boolean): void {
-  const c = drawn('snail', 34, 30, (k) => {
-    k.fillStyle = '#8d7a6b'; k.fillRect(3, 23, 28, 5); k.fillRect(1, 25, 32, 3);
-    k.fillStyle = '#a8947f'; k.fillRect(4, 22, 24, 1); k.fillRect(26, 14, 6, 12);
-    lump(k, 15, 13, 12, 12, ['#3f2c33', '#5a3d43', '#7a5450', '#99705f', '#b98f73'], 4, 0.05);
-    k.fillStyle = '#4a333a';
-    for (let a = 0; a < 15; a += 0.12) k.fillRect(Math.round(15 + Math.cos(a) * (10 - a * 0.62)), Math.round(13 + Math.sin(a) * (10 - a * 0.62)), 1, 1);
-  });
-  g.drawImage(c, x - 17, y - 27);
-  g.fillStyle = '#a8947f';
-  const up = shy ? 2 : 7;
-  g.fillRect(x + 10, y - 13 - up, 1, up); g.fillRect(x + 14, y - 13 - up, 1, up);
-  g.fillStyle = '#16131a'; g.fillRect(x + 10, y - 14 - up, 1, 1); g.fillRect(x + 14, y - 14 - up, 1, 1);
-}
-
 export function moths(g: Ctx, x: number, y: number, t: number, still: boolean): void {
   for (let i = 0; i < 22; i++) {
     const a = i * 2.4;
@@ -587,7 +572,7 @@ export function snore(g: Ctx, x: number, y: number, t: number): void {
   }
 }
 
-export type Thought = 'moths' | 'snail' | 'later' | 'stone' | 'water' | 'empty' | 'wide' | 'wheel' | 'root' | 'bale';
+export type Thought = 'moths' | 'later' | 'stone' | 'water' | 'empty' | 'wide' | 'wheel' | 'root' | 'bale';
 
 const flame = (g: Ctx, x: number, y: number, lit: boolean): void => {
   if (lit) { g.fillStyle = '#c9762f'; g.fillRect(x - 3, y - 2, 6, 5); g.fillRect(x - 2, y - 4, 4, 8); g.fillStyle = '#ffe9a8'; g.fillRect(x - 1, y - 2, 2, 4); return; }
@@ -626,7 +611,7 @@ export function either(g: Ctx, here: 'wheel' | 'root'): void {
 }
 
 export function thoughts(g: Ctx, x: number, y: number, what: Thought, need: number, have: number, t: number): void {
-  const w = what === 'wide' ? 12 + need * 11 : what === 'snail' || what === 'moths' || what === 'bale' ? 46 : 28;
+  const w = what === 'wide' ? 12 + need * 11 : what === 'moths' || what === 'bale' ? 46 : 28;
   const h = 22;
   const top = y - h - 4 + (t > 0 && t < 0.12 ? 2 : 0);
   const l = x - (w >> 1);
@@ -656,12 +641,7 @@ export function thoughts(g: Ctx, x: number, y: number, what: Thought, need: numb
     flame(g, x + 15, m, true); cross(x + 15);
     return;
   }
-  // Two pictures: the snail and a lantern it won't have, or a lit stone and the moths it draws.
-  if (what === 'snail') {
-    g.save(); g.translate(x - 11, m + 8); g.scale(0.5, 0.5); snail(g, 0, 0, false); g.restore();
-    lamp(g, x + 12, m, true); cross(x + 12);
-    return;
-  }
+  // A lit stone and the moths it draws.
   g.fillStyle = '#4b5158'; g.fillRect(x + 6, m - 6, 13, 14); g.fillRect(x + 8, m - 8, 9, 2);
   flame(g, x + 12, m, true);
   for (const [i, dx, dy] of [[0, -16, -4], [1, -10, 2], [2, -4, -2], [3, -15, 5]] as const) {
