@@ -219,9 +219,21 @@ export interface Cap extends Place {
   stats: Stats;
 }
 
+/** What a blow did to one wagon, for the drawing and the sound. */
+export interface Hit {
+  /** The wagon. */
+  id: number;
+  /** 0 to 1: how much of the wagon's whole strength it took. A wreck is always 1. */
+  power: number;
+  /** Most of it slid off: plate, a plough ahead, or a ghost no brake has hold of. */
+  glance: boolean;
+  /** It broke some plate off. */
+  cracked: boolean;
+}
+
 /** Something that just happened at a place, for the drawing to show. */
 export interface Mark {
-  kind: 'spark' | 'thud' | 'bang' | 'derail' | 'wreck' | 'leak' | 'build' | 'set' | 'stop' | 'halt' | 'boost';
+  kind: 'spark' | 'thud' | 'bang' | 'derail' | 'wreck' | 'leak' | 'build' | 'set' | 'stop' | 'halt' | 'boost' | 'lay';
   x: number;
   y: number;
   /** Radius of a bang, in yard pixels. */
@@ -230,6 +242,12 @@ export interface Mark {
   golden: boolean;
   /** Seconds since it happened. */
   age: number;
+  /** The machine that did it, what it is, and where the blow came from. Only the
+   *  drawing and the sound read these: no rule does. */
+  by: number;
+  look: MachineKey | SpecKey | null;
+  from: Vec | null;
+  hits: Hit[];
 }
 
 /** One wagon waiting to roll on at a set time after its wave began. */

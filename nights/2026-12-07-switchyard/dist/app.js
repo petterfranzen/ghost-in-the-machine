@@ -1119,8 +1119,8 @@
   function creditBlow(state2, done, at2, shares, all) {
     const { rules } = state2;
     for (const [rule, share] of shares) {
-      const whole3 = rules[rule];
-      for (const k of FROM[rule]) if (k in rules.thrown) credit(state2, k, done * share / all * (1 - rules.without(k)[rule] / whole3), at2);
+      const whole4 = rules[rule];
+      for (const k of FROM[rule]) if (k in rules.thrown) credit(state2, k, done * share / all * (1 - rules.without(k)[rule] / whole4), at2);
     }
   }
   function creditOwn(state2, m, done, at2) {
@@ -1405,8 +1405,8 @@
   }
   function nextRun(state2) {
     if (state2.phase !== "over") return;
-    const { best: best2, seen, habits, yard: yard2 } = state2;
-    Object.assign(state2, newGame(state2.seed, state2.run + 1, { best: best2, seen, habits, yard: yard2 }));
+    const { best: best2, seen: seen2, habits, yard: yard2 } = state2;
+    Object.assign(state2, newGame(state2.seed, state2.run + 1, { best: best2, seen: seen2, habits, yard: yard2 }));
   }
   function openYard(state2, yard2, best2) {
     Object.assign(state2, newGame(state2.seed, state2.run + 1, { best: best2, seen: state2.seen, habits: state2.habits, yard: yard2 }));
@@ -1460,7 +1460,9 @@
     return true;
   }
   function mark(state2, kind, x, y, more = {}) {
-    state2.marks.push({ kind, x, y, r: 0, wagon: null, golden: false, age: 0, ...more });
+    const made2 = { kind, x, y, r: 0, wagon: null, golden: false, age: 0, by: 0, look: null, from: null, hits: [], ...more };
+    state2.marks.push(made2);
+    return made2;
   }
   function pay(state2, machine, cost) {
     state2.brass -= cost;
@@ -1558,12 +1560,12 @@
   var WEIGHTS = ["loss", "wagon", "sign", "other"];
   var READING_TIME = 5;
   var reading = (state2) => state2.placing !== null || state2.reading !== null || state2.inspecting !== null;
-  function news(state2, text, weight = "other", later = text) {
+  function news(state2, text, weight2 = "other", later = text) {
     if (!reading(state2)) {
       state2.hint = text;
-      delete state2.waiting[weight];
+      delete state2.waiting[weight2];
       delete state2.waiting.other;
-    } else if (later) state2.waiting[weight] = later;
+    } else if (later) state2.waiting[weight2] = later;
   }
   function sayWaiting(state2) {
     if (reading(state2) || state2.elapsed < state2.nextWaiting) return;
@@ -1807,6 +1809,124 @@
     state2.hint = placeHint(state2, spec, touch2, cost);
   }
 
+  // src/motion.ts
+  var QUICK = 0.12;
+  var MOVE = 0.18;
+  var COUNT = 2 * QUICK;
+  var BUILD = 0.52;
+  var EASE = "cubic-bezier(0.33, 1, 0.68, 1)";
+  var hold01 = (t) => t < 0 ? 0 : t > 1 ? 1 : t;
+  var part = (t, from, to) => hold01((t - from) / (to - from));
+  var easeOut = (t) => 1 - (1 - hold01(t)) ** 3;
+  var falling = (t) => hold01(t) ** 2;
+  var settling = (t, len = 0.16) => t <= 0 || t >= len ? 0 : Math.sin(t / len * Math.PI * 2) * (1 - t / len) * 1.3;
+  var WORK_SECONDS = { raise: BUILD, better: 0.36, turn: 0.5, gone: 0.34 };
+  var kept2 = (p) => ({ ...p, m: { ...p.m } });
+  var Works = class {
+    constructor() {
+      this.going = [];
+      this.known = /* @__PURE__ */ new Map();
+    }
+    /** Take the yard as it is, with nothing to show for it: a new yard, or a saved one. */
+    adopt(now) {
+      this.going.length = 0;
+      this.known = new Map(now.map((p) => [p.id, kept2(p)]));
+    }
+    /** Is a machine not in the still picture for now? */
+    busy(id) {
+      return this.going.some((w) => w.id === id && w.kind !== "gone");
+    }
+    /** Let `dt` seconds of the clock on the wall go by, then look for differences.
+     *  Finished work stays until `clear` is called. */
+    follow(now, dt) {
+      for (const w of this.going) w.age += dt;
+      for (const p of now) {
+        const old = this.known.get(p.id);
+        if (!old) this.start("raise", p, null);
+        else if (old.look !== p.look) this.start("turn", p, old.m);
+        else if (old.level !== p.level) this.start("better", p, old.m);
+        else continue;
+        this.known.set(p.id, kept2(p));
+      }
+      if (this.known.size === now.length) return;
+      for (const old of [...this.known.values()]) {
+        if (now.some((p) => p.id === old.id)) continue;
+        this.start("gone", old, null);
+        this.known.delete(old.id);
+      }
+    }
+    /** Is there finished work to put away? */
+    get done() {
+      return this.going.some((w) => w.age >= WORK_SECONDS[w.kind]);
+    }
+    clear() {
+      for (let i = this.going.length - 1; i >= 0; i -= 1) if (this.going[i].age >= WORK_SECONDS[this.going[i].kind]) this.going.splice(i, 1);
+    }
+    start(kind, p, was) {
+      const at2 = this.going.findIndex((w) => w.id === p.id);
+      if (at2 >= 0) this.going.splice(at2, 1);
+      this.going.push({ kind, id: p.id, age: 0, m: p.m, was });
+    }
+  };
+  var Glide = class {
+    constructor() {
+      this.at = /* @__PURE__ */ new Map();
+      /** Is everything where it should be? */
+      this.still = true;
+    }
+    /** One step: `want` holds what should be showing now. What it no longer holds fades. */
+    step(want, dt) {
+      for (const [k, v] of want) {
+        const g = this.at.get(k);
+        if (!g) this.at.set(k, { v, to: v, show: dt === Infinity ? 1 : 0 });
+        else {
+          g.to = v;
+          g.v = Math.abs(g.v - v) < 5e-3 || dt === Infinity ? v : g.v + (v - g.v) * Math.min(1, dt / MOVE * 3);
+          g.show = Math.min(1, g.show + dt / MOVE);
+        }
+      }
+      for (const [k, g] of this.at) {
+        if (want.has(k)) continue;
+        g.show -= dt / QUICK;
+        if (g.show <= 0) this.at.delete(k);
+      }
+      this.still = [...this.at].every(([k, g]) => want.get(k) === g.v && g.show === 1);
+    }
+    /** What is showing: its name, its number now, where that is going, and how much of it there is, 0 to 1. */
+    all() {
+      return [...this.at].map(([key, g]) => ({ key, v: g.v, to: g.to, show: easeOut(g.show) }));
+    }
+    clear() {
+      this.at.clear();
+      this.still = true;
+    }
+  };
+  var Count = class {
+    constructor() {
+      this.from = 0;
+      this.to = Number.NaN;
+      this.at = 0;
+    }
+    /** What to show `now`, in ms. The first number, and one that is not to be counted to, is there at once. */
+    show(want, now, count2 = true) {
+      const v = this.value(now);
+      if (!count2 || Number.isNaN(this.to)) {
+        this.from = this.to = want;
+        return want;
+      }
+      if (want !== this.to) {
+        this.from = v;
+        this.to = want;
+        this.at = now;
+      }
+      return this.value(now);
+    }
+    value(now) {
+      const t = Math.min(1, Math.max(0, (now - this.at) / (1e3 * COUNT)));
+      return Math.round(this.from + (this.to - this.from) * easeOut(t));
+    }
+  };
+
   // src/paint.ts
   var C = {
     ground: "#D9BC8C",
@@ -2019,6 +2139,49 @@
     c.fill();
   }
 
+  // src/punch.ts
+  var smooth = (t) => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
+  var COCKED = -3;
+  var DRIVE = 8;
+  function stroke(left, period) {
+    if (left <= 0) return COCKED;
+    const k = Math.min(1, period / 0.6);
+    const since = Math.max(0, period - left);
+    if (since < 0.05 * k) return COCKED + (DRIVE - COCKED) * (since / (0.05 * k));
+    const back = DRIVE * (1 - smooth((since - 0.05 * k) / (0.2 * k)));
+    return back + COCKED * smooth(1 - left / (0.2 * k));
+  }
+  var KNOCK = 0.34;
+  function knock(age) {
+    if (age < 0 || age >= KNOCK) return 0;
+    if (age < 0.04) return age / 0.04;
+    const t = age - 0.04;
+    return Math.exp(-13 * t) * Math.cos(20 * t) * (1 - smooth((age - KNOCK + 0.08) / 0.08));
+  }
+  var press = (age) => age < 0 || age > 0.24 ? 0 : age < 0.04 ? age / 0.04 : 1 - smooth((age - 0.04) / 0.2);
+  function knocks(marks) {
+    const best2 = /* @__PURE__ */ new Map();
+    for (const mark2 of marks) {
+      if (mark2.age >= KNOCK) continue;
+      for (const hit of mark2.hits) {
+        const much = (hit.glance ? 0.1 : 0.3 + hit.power) * (1 - mark2.age / KNOCK);
+        const was = best2.get(hit.id);
+        if (!was || much > was.much) best2.set(hit.id, { mark: mark2, hit, much });
+      }
+    }
+    return best2;
+  }
+  function bleed(was, share, dt) {
+    if (share >= was.from) return { from: share, held: 0.2 };
+    if (was.held > 0) return { from: was.from, held: was.held - dt };
+    return { from: Math.max(share, was.from - (0.25 + 3 * (was.from - share)) * dt), held: 0 };
+  }
+  var hardest = (m) => ({
+    power: m.hits.reduce((most, h) => Math.max(most, h.power), 0),
+    glance: m.hits.length > 0 && m.hits.every((h) => h.glance),
+    cracked: m.hits.some((h) => h.cracked)
+  });
+
   // src/stamps.ts
   var stampScale = 0;
   var stamps = /* @__PURE__ */ new Map();
@@ -2044,12 +2207,12 @@
     c.setTransform(scale, 0, 0, scale, 1 - want.x * scale, 1 - want.y * scale);
     paint2(c);
     if (!want.loose) return { img: all, box: { x: want.x - 1 / scale, y: want.y - 1 / scale, w: all.width / scale, h: all.height / scale } };
-    const part = used(c, all.width, all.height);
+    const part2 = used(c, all.width, all.height);
     const img = document.createElement("canvas");
-    img.width = part.w;
-    img.height = part.h;
-    img.getContext("2d").drawImage(all, -part.x, -part.y);
-    return { img, box: { x: want.x + (part.x - 1) / scale, y: want.y + (part.y - 1) / scale, w: part.w / scale, h: part.h / scale } };
+    img.width = part2.w;
+    img.height = part2.h;
+    img.getContext("2d").drawImage(all, -part2.x, -part2.y);
+    return { img, box: { x: want.x + (part2.x - 1) / scale, y: want.y + (part2.y - 1) / scale, w: part2.w / scale, h: part2.h / scale } };
   }
   var landed = () => {
   };
@@ -2335,7 +2498,7 @@
     return { x: c * long + d * across2, y: d * long + c * across2 };
   };
   function drawWagon(ctx2, key, at2, ang, golden, scale = 0) {
-    const whole3 = (c, turn) => {
+    const whole4 = (c, turn) => {
       wagonShadow(c, key, { x: 0, y: 0 }, turn);
       c.rotate(turn);
       wagonBody(c, key, golden, litSide(turn));
@@ -2345,18 +2508,34 @@
       const [step3, turn] = nearest(ang);
       const { x, y } = extent(turn, l / 2 + 4, w / 2 + (key === "plough" ? 5 : EDGE));
       const box = { x: -x, y: -y, w: 2 * x + LIGHT.x * h, h: 2 * y + LIGHT.y * h };
-      stamp(ctx2, scale, `${key}|${golden}|${step3}`, at2.x, at2.y, box, (c) => whole3(c, turn));
+      stamp(ctx2, scale, `${key}|${golden}|${step3}`, at2.x, at2.y, box, (c) => whole4(c, turn));
       return;
     }
     ctx2.save();
     ctx2.translate(at2.x, at2.y);
-    whole3(ctx2, ang);
+    whole4(ctx2, ang);
     ctx2.restore();
   }
-  function drawHealth(ctx2, at2, share, scale = 0) {
+  function drawFlash(ctx2, key, at2, ang, size) {
+    const { l, w } = WAGON[key];
+    ctx2.save();
+    ctx2.translate(at2.x, at2.y);
+    ctx2.rotate(ang);
+    ctx2.fillStyle = "rgba(255,248,226,0.72)";
+    ctx2.beginPath();
+    ctx2.roundRect(-l / 2 * size, -w / 2 * size, l * size, w * size, 4);
+    ctx2.fill();
+    ctx2.restore();
+  }
+  function drawHealth(ctx2, at2, share, scale = 0, from = share) {
     if (scale > 0) {
-      const part = Math.max(1, Math.ceil(share * 30));
-      return stamp(ctx2, scale, `bar|${part}`, at2.x, at2.y, { x: -16, y: -23, w: 32, h: 6 }, (c) => drawHealth(c, { x: 0, y: 0 }, part / 30));
+      const part2 = Math.max(1, Math.ceil(share * 30));
+      stamp(ctx2, scale, `bar|${part2}`, at2.x, at2.y, { x: -16, y: -23, w: 32, h: 6 }, (c) => drawHealth(c, { x: 0, y: 0 }, part2 / 30));
+      if (from * 30 > part2) {
+        ctx2.fillStyle = "#FFF8E2";
+        ctx2.fillRect(at2.x - 15 + part2, at2.y - 22, from * 30 - part2, 4);
+      }
+      return;
     }
     ctx2.fillStyle = C.navy;
     ctx2.beginPath();
@@ -2460,6 +2639,10 @@
     c.fill();
   }
   function drawMachineBase(c, m, p) {
+    drawSlate(c, m, p);
+    drawFittings(c, m, p);
+  }
+  function drawSlate(c, m, p) {
     cast(c, 4, () => c.roundRect(p.x - 21, p.y - 21, 42, 42, 6));
     c.fillStyle = C.slate;
     c.beginPath();
@@ -2480,6 +2663,8 @@
       c.fillStyle = i < m.level ? C.brass : C.navy;
       c.fillRect(p.x - 15 + i * 8, p.y + 15.5, 6, 3);
     }
+  }
+  function drawFittings(c, m, p) {
     c.save();
     c.translate(p.x, p.y + PIVOT);
     const look = m.spec ?? m.key;
@@ -2607,15 +2792,15 @@
       c.fillRect(-11, -1.8, 22, 3.6);
     }
   }
-  function drawMachineTop(c, m, p, aim, scale = 0, kick = 0) {
+  function drawMachineTop(c, m, p, aim, scale = 0, push = 0, sway2 = 0) {
     const look = m.spec ?? m.key;
     if (m.key === "crane") return drawCrane(c, m.spec, p, aim, JIB, 1);
     const box = TOP_BOX[look];
     if (!box) return;
-    const turn = look === "charge" ? 0 : aim;
-    const push = look === "charge" ? 0 : kick * 5;
-    const x = p.x + Math.cos(turn) * push;
-    const y = p.y + PIVOT + Math.sin(turn) * push + (look === "charge" ? 3 - kick * 3 : 0);
+    const plunger = look === "charge";
+    const turn = plunger ? 0 : aim + sway2;
+    const x = p.x + (plunger ? 0 : Math.cos(turn) * push);
+    const y = p.y + PIVOT + (plunger ? 1 + push * 0.6 : Math.sin(turn) * push);
     if (scale > 0) {
       const [step3, at2] = nearest(turn);
       const far = Math.hypot(Math.max(-box.x, box.x + box.w), Math.max(-box.y, box.y + box.h));
@@ -2629,6 +2814,19 @@
     c.rotate(turn);
     machineTop(c, look);
     c.restore();
+  }
+  function drawBrakeRods(c, spec, p, grip) {
+    const big = spec === "clasp";
+    const far = (big ? 13 : 11) + 6 * grip;
+    const y = p.y + PIVOT;
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      const [w, h] = dx ? [5, 12] : [12, 5];
+      c.fillStyle = C.navy;
+      c.fillRect(p.x + dx * far - w / 2 - 1, y + dy * far - h / 2 - 1, w + 2, h + 2);
+      c.fillStyle = big ? C.red : C.cream;
+      c.fillRect(p.x + dx * far - w / 2, y + dy * far - h / 2, w, h);
+    }
+    disc(c, p.x - 1, y - 1, (big ? 4 : 3) + 2.5 * grip, grip > 0.5 ? C.brass : C.navy);
   }
   function drawLoad(c, spec, at2, h) {
     const size = 1 + 0.45 * h;
@@ -2837,23 +3035,8 @@
   }
 
   // src/fx.ts
-  var spread = (m) => m.kind === "bang" ? m.r + 8 : m.kind === "halt" ? 190 : m.kind === "wreck" ? 78 : 46;
+  var spread = (m) => m.kind === "bang" ? m.r + 8 : m.kind === "halt" ? 190 : m.kind === "wreck" ? m.wagon === "loco" ? 104 : 92 : 56;
   var out = (age, len) => 1 - (1 - Math.min(1, age / len)) ** 2.4;
-  function sparks(c, at2, age, n, far, len, colour, seed2) {
-    if (age > len) return;
-    const t = out(age, len);
-    c.strokeStyle = colour;
-    c.lineCap = "round";
-    c.lineWidth = 2.4 * (1 - t) + 0.6;
-    c.beginPath();
-    for (let i = 0; i < n; i += 1) {
-      const a = hash(seed2 + i, 3) * Math.PI * 2;
-      const r = far * (0.5 + 0.5 * hash(seed2 + i, 4));
-      c.moveTo(at2.x + Math.cos(a) * r * t * 0.6, at2.y + Math.sin(a) * r * t * 0.6);
-      c.lineTo(at2.x + Math.cos(a) * r * t, at2.y + Math.sin(a) * r * t);
-    }
-    c.stroke();
-  }
   function ring(c, at2, r, width, colour) {
     c.strokeStyle = colour;
     c.lineWidth = width;
@@ -2897,6 +3080,87 @@
     }
     c.globalAlpha = 1;
   }
+  function shower(c, at2, age, n, far, len, way, wide, tones, seed2) {
+    if (age > len) return;
+    const t = out(age, len);
+    c.lineCap = "round";
+    for (const [colour, more] of [[tones[0], 1.8], [tones[1], 0]]) {
+      c.strokeStyle = colour;
+      c.lineWidth = 2.6 * (1 - t) + 0.7 + more * (1 - t);
+      c.beginPath();
+      for (let i = 0; i < n; i += 1) {
+        const a = way + wide * (2 * hash(seed2 + i, 3) - 1);
+        const r = far * (0.45 + 0.55 * hash(seed2 + i, 4));
+        c.moveTo(at2.x + Math.cos(a) * r * t * 0.55, at2.y + Math.sin(a) * r * t * 0.55);
+        c.lineTo(at2.x + Math.cos(a) * r * t, at2.y + Math.sin(a) * r * t);
+      }
+      c.stroke();
+    }
+  }
+  function flash(c, at2, age, r, len = 0.07) {
+    if (age > len) return;
+    c.fillStyle = "#FFF8E2";
+    c.beginPath();
+    for (let i = 0; i < 12; i += 1) {
+      const a = i * Math.PI / 6;
+      const far = i % 2 ? r * 0.5 : r;
+      c.lineTo(at2.x + Math.cos(a) * far, at2.y + Math.sin(a) * far);
+    }
+    c.fill();
+  }
+  function shards(c, at2, age, way, seed2) {
+    const len = 0.45;
+    if (age > len) return;
+    const t = out(age, len);
+    c.globalAlpha = Math.min(1, (len - age) * 7);
+    for (let i = 0; i < 5; i += 1) {
+      const a = way + 1.5 * (i / 2 - 1) + 0.5 * (hash(seed2, i) - 0.5);
+      const far = 10 + (24 + 12 * hash(seed2 + 1, i)) * t;
+      c.save();
+      c.translate(at2.x + Math.cos(a) * far, at2.y + Math.sin(a) * far);
+      c.rotate(a + t * 6 * (hash(seed2 + 2, i) - 0.5));
+      c.fillStyle = C.navy;
+      c.fillRect(-5, -3.5, 10, 7);
+      c.fillStyle = i % 2 ? "#C3CED3" : "#F2F6F7";
+      c.fillRect(-4, -2.5, 8, 5);
+      c.restore();
+    }
+    c.globalAlpha = 1;
+  }
+  function chevron(c, at2, way, size) {
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    for (const [colour, width] of [["#14252D", 8], ["#F2B632", 4.5]]) {
+      c.strokeStyle = colour;
+      c.lineWidth = width;
+      c.beginPath();
+      for (const [x, y] of [[-size * 0.6, -size], [size * 0.5, 0], [-size * 0.6, size]]) {
+        c.lineTo(at2.x + Math.cos(way) * x - Math.sin(way) * y, at2.y + Math.sin(way) * x + Math.cos(way) * y);
+      }
+      c.stroke();
+    }
+  }
+  function drawJaws(c, at2, half, ang, open2) {
+    c.save();
+    c.translate(at2.x, at2.y);
+    c.rotate(ang);
+    c.lineCap = "square";
+    c.lineJoin = "miter";
+    for (const [colour, width] of [["#14252D", 7], [C.red, 4]]) {
+      c.strokeStyle = colour;
+      c.lineWidth = width;
+      c.beginPath();
+      for (const side of [-1, 1]) {
+        const x = side * (half + 5 + 12 * open2);
+        c.moveTo(x - side * 7, -13);
+        c.lineTo(x, -13);
+        c.lineTo(x, 13);
+        c.lineTo(x - side * 7, 13);
+      }
+      c.stroke();
+    }
+    c.restore();
+  }
   function star(c, at2, r) {
     c.beginPath();
     for (let i = 0; i < 16; i++) {
@@ -2929,16 +3193,22 @@
       c.stroke();
     }
   }
-  function stillMark(c, at2, m) {
+  function stillMark(c, at2, m, way) {
     if (m.kind === "boost") {
       if (m.age < 0.3) star(c, at2, 20);
       return;
     }
-    if (m.age > 0.16) return;
-    c.fillStyle = m.kind === "bang" ? "rgba(245,233,207,0.45)" : "rgba(245,233,207,0.7)";
+    if (m.age > 0.2 || m.kind === "lay") return;
+    const { power, glance } = hardest(m);
+    c.fillStyle = m.kind === "bang" ? "rgba(245,233,207,0.45)" : "rgba(245,233,207,0.75)";
+    if (glance && m.kind !== "bang") return c.fillRect(at2.x - 7, at2.y - 2, 14, 4);
+    const r = m.hits.length > 0 ? 6 + 9 * power : 10;
+    if (m.kind === "derail") return chevron(c, at2, way, 9);
+    if (m.kind === "thud" || m.kind === "set") return c.fillRect(at2.x - r, at2.y - r, 2 * r, 2 * r);
     c.beginPath();
-    c.arc(at2.x, at2.y, m.kind === "bang" ? m.r : 12, 0, Math.PI * 2);
+    c.arc(at2.x, at2.y, m.kind === "bang" ? m.r : r, 0, Math.PI * 2);
     c.fill();
+    if (m.kind === "bang") ring(c, at2, m.r, 3, C.red);
   }
   function drawHeat(c, at2, half, ang, flicker) {
     c.save();
@@ -2967,8 +3237,85 @@
     c.fillRect(at2.x - 7.5, at2.y - 2.5, 15, 5);
     c.globalAlpha = 1;
   }
-  function drawMark(c, at2, m, reduced2) {
-    if (reduced2) return stillMark(c, at2, m);
+  function strikeMark(c, at2, m, way, room2, seed2) {
+    const { age } = m;
+    const { power, glance, cracked } = hardest(m);
+    if (glance) {
+      shower(c, at2, age, 3, 26, 0.2, way + (seed2 % 2 ? 1.1 : -1.1), 0.25, ["#5B6A72", "#F2F6F7"], seed2);
+    } else if (m.look === "clasp") {
+      for (const side of [-1, 1]) shower(c, at2, age, Math.round(5 * room2), 22 + 10 * power, 0.24, way + side * (Math.PI / 2), 0.5, ["#A53323", "#FFE7A3"], seed2 + side);
+    } else {
+      const p = m.hits.length > 0 ? power : 0.15;
+      flash(c, at2, age, 9 + 15 * p);
+      shower(c, at2, age, Math.round((5 + 10 * p) * room2), 24 + 28 * p, 0.2 + 0.14 * p, way, 0.85, ["#B9551F", "#FFF0B8"], seed2);
+      if (p > 0.6 && age < 0.2) {
+        c.globalAlpha = 1 - age / 0.2;
+        ring(c, at2, 10 + 24 * out(age, 0.2), 3, "#FFF8E2");
+        c.globalAlpha = 1;
+      }
+    }
+    if (cracked) shards(c, at2, age, way, seed2);
+  }
+  function weightMark(c, at2, m, scene, room2, seed2) {
+    const { age } = m;
+    const { power, glance, cracked } = hardest(m);
+    const ball = m.look === "ball";
+    if (m.look === "grab") {
+      if (age < 0.36) {
+        const t = out(age, 0.36);
+        const rail = scene.rail ?? 0;
+        c.fillStyle = "#F3E3C0";
+        c.globalAlpha = 0.85 * (1 - age / 0.36);
+        for (const side of [-1, 1]) for (const off of [-1, 1]) for (let i = 1; i < 4; i += 1) {
+          const [x, y] = [side * (14 + 9 * i * t), off * (12 + 3 * t)];
+          c.beginPath();
+          c.arc(at2.x + Math.cos(rail) * x - Math.sin(rail) * y, at2.y + Math.sin(rail) * x + Math.cos(rail) * y, (6 - i) * (0.5 + 0.5 * t), 0, Math.PI * 2);
+          c.fill();
+        }
+        c.globalAlpha = 1;
+      }
+      return;
+    }
+    const p = glance ? 0 : m.hits.length > 0 ? power : 0.3;
+    const len = 0.24 + 0.12 * p;
+    const far = glance ? 20 : (ball ? 34 : 26) + 12 * p;
+    if (!glance) puffs(c, at2, age, 0.45, Math.round((ball ? 9 : 7) * room2), far - 6, 6 + 4 * p, "#F3E3C0", seed2);
+    if (age < len) {
+      c.globalAlpha = 1 - (age / len) ** 2;
+      const r = 11 + (far - 11) * out(age, len);
+      ring(c, at2, r, (glance ? 2.5 : (ball ? 7 : 5) + 2 * p) * (1 - 0.6 * (age / len)), C.navy);
+      ring(c, at2, r, (glance ? 1.2 : (ball ? 4.5 : 3) + 1.5 * p) * (1 - 0.6 * (age / len)), "#FFF8E2");
+      c.globalAlpha = 1;
+    }
+    if (cracked) shards(c, at2, age, 0.4, seed2);
+  }
+  function bangMark(c, at2, m, room2, seed2) {
+    const { age } = m;
+    const big = m.look === "charge";
+    const { power } = hardest(m);
+    const quick = big ? 0.2 : 0.13;
+    const grow = out(age, quick);
+    const fade2 = age < quick ? 1 : Math.max(0, 1 - (age - quick) / 0.28);
+    if (fade2 > 0) {
+      c.globalAlpha = fade2 * (0.3 + 0.2 * power);
+      c.fillStyle = age < 0.07 ? "#FFFFFF" : "#FFD98A";
+      c.beginPath();
+      c.arc(at2.x, at2.y, m.r * grow, 0, Math.PI * 2);
+      c.fill();
+      c.globalAlpha = fade2;
+      ring(c, at2, m.r * grow, big ? 5 : 3, C.red);
+      if (big) ring(c, at2, m.r * 0.62 * out(Math.max(0, age - 0.05), quick), 4, "#FFF8E2");
+      c.globalAlpha = 1;
+    }
+    flash(c, at2, age, (big ? 30 : 17) * (0.7 + 0.5 * power), big ? 0.12 : 0.08);
+    shower(c, at2, age, Math.round((big ? 14 : 8) * room2), m.r * 0.95, 0.24, 0, Math.PI, [C.redDim, "#FFF0B8"], seed2);
+    if (big) puffs(c, at2, Math.max(0, age - 0.08), 0.5, Math.round(8 * room2), m.r * 0.62, m.r * 0.2, C.cream, seed2);
+    else puffs(c, at2, Math.max(0, age - 0.05), 0.36, Math.round(5 * room2), m.r * 0.5, m.r * 0.16, C.cream, seed2);
+  }
+  function drawMark(c, at2, m, reduced2, scene = {}) {
+    const way = scene.way ?? -0.7;
+    const room2 = scene.room ?? 1;
+    if (reduced2) return stillMark(c, at2, m, way);
     const { age } = m;
     if (m.kind === "stop") return drawStop(c, { x: at2.x, y: at2.y - 24 - 6 * out(age, 0.2) }, age < 0.45 ? 1 : Math.max(0, 1 - (age - 0.45) / 0.25));
     if (m.kind === "halt") {
@@ -2986,38 +3333,163 @@
       return;
     }
     const seed2 = Math.round(m.x * 3 + m.y * 7);
-    if (m.kind === "spark") sparks(c, at2, age, 7, 24, 0.22, "#FFE7A3", seed2);
+    if (m.kind === "spark") strikeMark(c, at2, m, way, room2, seed2);
     if (m.kind === "derail") {
-      sparks(c, at2, age, 12, 34, 0.3, "#FFE7A3", seed2);
-      if (age < 0.2) ring(c, at2, 8 + 90 * age, 3, C.brass);
+      strikeMark(c, at2, m, way, room2, seed2);
+      if (age < 0.3 && !hardest(m).glance) chevron(c, { x: at2.x + Math.cos(way) * 26 * out(age, 0.12), y: at2.y + Math.sin(way) * 26 * out(age, 0.12) }, way, 9);
     }
-    if (m.kind === "thud" || m.kind === "set") {
-      if (age < 0.3) {
-        c.globalAlpha = 1 - age / 0.3;
-        ring(c, at2, 10 + 26 * out(age, 0.3), 4 * (1 - age / 0.3) + 1, "#FFF3D6");
-        c.globalAlpha = 1;
-      }
-      puffs(c, at2, age, 0.42, 7, 26, 7, "#EBD9B4", seed2);
-    }
+    if (m.kind === "thud" || m.kind === "set") weightMark(c, at2, m, scene, room2, seed2);
+    if (m.kind === "lay" && age < 0.14) ring(c, at2, 20 - 12 * (age / 0.14), 2.5, C.red);
     if (m.kind === "build") puffs(c, at2, age, 0.4, 9, 32, 6, "#EBD9B4", seed2);
-    if (m.kind === "bang") {
-      const grow = out(age, 0.16);
-      const fade = age < 0.16 ? 1 : Math.max(0, 1 - (age - 0.16) / 0.28);
-      if (fade > 0) {
-        c.globalAlpha = fade * 0.42;
-        c.fillStyle = age < 0.07 ? "#FFFFFF" : "#FFE1A0";
-        c.beginPath();
-        c.arc(at2.x, at2.y, m.r * grow, 0, Math.PI * 2);
-        c.fill();
-        c.globalAlpha = fade;
-        ring(c, at2, m.r * grow, 3, C.red);
+    if (m.kind === "bang") bangMark(c, at2, m, room2, seed2);
+    if (m.kind === "wreck") {
+      flash(c, at2, age, 30, 0.08);
+      if (age < 0.26) {
+        c.globalAlpha = 1 - age / 0.26;
+        ring(c, at2, 14 + 42 * out(age, 0.26), 4, "#FFF8E2");
         c.globalAlpha = 1;
       }
-      puffs(c, at2, Math.max(0, age - 0.08), 0.5, 8, m.r * 0.62, m.r * 0.2, C.cream, seed2);
-    }
-    if (m.kind === "wreck") {
       puffs(c, at2, age, 0.4, 5, 24, 13, C.cream, seed2);
-      pieces(c, at2, age, m, seed2);
+      const on = m.wagon === "loco" ? 30 * out(age, 0.5) : 20 * out(age, 0.4);
+      pieces(c, scene.rolling ? { x: at2.x + scene.rolling.x * on, y: at2.y + scene.rolling.y * on } : at2, age, m, seed2);
+    }
+  }
+
+  // src/works.ts
+  var WORK_ROOM = 48;
+  var SLATE = 0.12;
+  var FITTED = 0.25;
+  var WORKING = 0.38;
+  var DUST = "#EBD9B4";
+  function lifted(c, p, size, alpha, draw) {
+    if (alpha <= 0) return;
+    c.save();
+    c.globalAlpha *= alpha;
+    c.translate(p.x, p.y);
+    c.scale(size, size);
+    c.translate(-p.x, -p.y);
+    draw();
+    c.restore();
+  }
+  function shade(c, p, half, up) {
+    c.fillStyle = C.shadow;
+    c.globalAlpha = 0.5 * (1 - 0.5 * up);
+    c.beginPath();
+    c.roundRect(p.x - half + 14 * up, p.y - half + 14 * up, half * 2, half * 2, 6);
+    c.fill();
+    c.globalAlpha = 1;
+  }
+  function working(c, m, p, aim, k) {
+    if (m.key === "crane") return drawCrane(c, m.spec, p, aim - 1.5 * (1 - easeOut(k)), 6 + (JIB - 6) * easeOut(k), k < 0.9 ? null : 1);
+    if (m.key === "brake") {
+      if (m.spec !== "sand" && k > 0 && k < 1) drawBrakeRods(c, m.spec, p, Math.sin(k * Math.PI));
+      return;
+    }
+    const look = m.spec ?? m.key;
+    if (look === "shoe" || look === "twin" || look === "derail") {
+      const back = 24 * (1 - falling(k));
+      lifted(c, p, 1, Math.min(1, k * 4), () => drawMachineTop(c, m, { x: p.x - Math.cos(aim) * back, y: p.y - Math.sin(aim) * back }, aim));
+      return;
+    }
+    lifted(c, { x: p.x, y: p.y + PIVOT }, 1.6 - 0.6 * falling(k), Math.min(1, k * 4), () => drawMachineTop(c, m, p, aim + (look === "charge" ? 0 : 4.5 * (1 - easeOut(k)))));
+  }
+  function bolts(c, p, t) {
+    for (const [i, [x, y]] of [[-17, -17], [17, 17], [17, -17], [-17, 17]].entries()) {
+      const k = part(t, i * 0.03, i * 0.03 + 0.09);
+      if (k <= 0 || k >= 1) continue;
+      c.fillStyle = k < 0.5 ? C.cream : C.brass;
+      c.beginPath();
+      c.arc(p.x + x, p.y + y, 4.5 * (1 - k) + 1, 0, Math.PI * 2);
+      c.fill();
+    }
+  }
+  function bar(c, m, p, t) {
+    const k = part(t, 0, 0.16);
+    if (k >= 1) return;
+    const x = p.x - 12 + (m.level - 1) * 8;
+    const grow = 1 + 1.3 * (1 - easeOut(k));
+    c.fillStyle = k < 0.45 ? "#FFF8E2" : C.brass;
+    c.fillRect(x - 3 * grow, p.y + 17 - 1.5 * grow, 6 * grow, 3 * grow);
+  }
+  var extras = (c, m, p, veteran) => {
+    if (m.aim) drawBadge(c, m.aim, p);
+    if (veteran) drawStripe(c, p);
+  };
+  function drawWorkBase(c, w, p, veteran) {
+    const { age: t, m } = w;
+    if (w.kind === "raise") {
+      const down = falling(t / SLATE);
+      if (down < 1) shade(c, p, 21, 1 - down);
+      if (t > SLATE) puffs(c, p, t - SLATE, 0.3, 9, 31, 6, DUST, m.id * 7);
+      lifted(c, p, 1.34 - 0.34 * down - 0.05 * settling(t - SLATE), 0.55 + 0.45 * down, () => drawSlate(c, m, p));
+      const k2 = part(t, 0.1, FITTED);
+      lifted(c, p, 1.5 - 0.5 * falling(k2) - 0.07 * settling(t - FITTED), Math.min(1, k2 * 3), () => drawFittings(c, m, p));
+      if (t > WORKING) extras(c, m, p, veteran);
+      return;
+    }
+    if (w.kind === "better") {
+      if (t > 0.16) puffs(c, p, t - 0.16, 0.2, 7, 29, 5, DUST, m.id * 7 + m.level);
+      lifted(c, p, 1 - 0.05 * settling(t - 0.16), 1, () => drawSlate(c, t < 0.16 && w.was ? w.was : m, p));
+      lifted(c, p, hop(t), 1, () => drawFittings(c, m, p));
+      if (t > 0.16) bar(c, m, p, t - 0.16);
+      return extras(c, m, p, veteran);
+    }
+    if (w.kind === "turn") {
+      const old = w.was;
+      const after = t > 0.16;
+      lifted(c, p, 1 - 0.06 * settling(t - 0.3), 1, () => drawSlate(c, after ? m : old, p));
+      if (after) {
+        const k2 = part(t, 0.16, 0.3);
+        lifted(c, p, 1.55 - 0.55 * falling(k2), Math.min(1, k2 * 3), () => drawFittings(c, m, p));
+        if (t > 0.3) puffs(c, p, t - 0.3, 0.2, 9, 32, 6, DUST, m.id * 7 + 3);
+      }
+      return extras(c, m, p, veteran);
+    }
+    const k = part(t, 0.1, WORK_SECONDS.gone);
+    if (t > 0.1) puffs(c, p, t - 0.1, 0.24, 7, 26, 5, DUST, m.id * 7 + 5);
+    lifted(c, p, 1 - 0.35 * easeOut(k), 1 - k, () => drawSlate(c, m, p));
+  }
+  var hop = (t) => t < 0.16 ? 1 + 0.2 * Math.sin((t / 0.16) ** 0.7 * Math.PI) : 1 - 0.08 * settling(t - 0.16);
+  function drawWorkTop(c, w, p, aim) {
+    const { age: t, m } = w;
+    if (w.kind === "raise") {
+      if (t > 0.18) working(c, m, p, aim, m.key === "brake" ? part(t, 0.2, BUILD - 0.06) : part(t, 0.18, WORKING));
+      if (t > WORKING && t < WORKING + 0.1 && m.key !== "brake") ring(c, p, 16 + 12 * part(t, WORKING, WORKING + 0.1), 2, "rgba(255,248,226,0.6)");
+      return bolts(c, p, t - 0.33);
+    }
+    if (w.kind === "better") {
+      lifted(c, p, hop(t), 1, () => working(c, m, p, aim, 1));
+      if (t > 0.16 && t < 0.28) ring(c, p, 20 + 12 * part(t, 0.16, 0.28), 3 * (1 - part(t, 0.16, 0.28)) + 0.5, C.brass);
+      return;
+    }
+    if (w.kind === "turn") {
+      const up2 = part(t, 0, 0.2);
+      if (up2 < 1) lifted(c, p, 1 + 0.55 * easeOut(up2), 1 - up2, () => {
+        drawFittings(c, w.was, p);
+        working(c, w.was, p, aim, 1);
+      });
+      if (t > 0.24) working(c, m, p, aim, part(t, 0.24, 0.4));
+      if (t > 0.3 && t < 0.46) {
+        c.globalAlpha = 1 - part(t, 0.3, 0.46);
+        ring(c, p, 24 + 16 * easeOut(part(t, 0.3, 0.46)), 4, C.brass);
+        c.globalAlpha = 1;
+      }
+      return bolts(c, p, t - 0.32);
+    }
+    const up = part(t, 0, 0.2);
+    if (up < 1) lifted(c, p, 1 + 0.5 * easeOut(up), 1 - up, () => {
+      drawFittings(c, m, p);
+      working(c, m, p, aim, 1);
+    });
+    for (let i = 0; i < 3; i += 1) {
+      const k = part(t, 0.06 + i * 0.04, 0.26 + i * 0.04);
+      if (k <= 0 || k >= 1) continue;
+      c.globalAlpha = 1 - falling(k);
+      c.fillStyle = C.brass;
+      c.beginPath();
+      c.arc(p.x - 9 + i * 9, p.y - 26 * easeOut(k), 4, 0, Math.PI * 2);
+      c.fill();
+      c.globalAlpha = 1;
     }
   }
 
@@ -3170,6 +3642,18 @@
     return done;
   }
   var caught = (state2, w) => w.slow < 0.95 || state2.elapsed < w.heldUntil;
+  var GLANCE = 0.35;
+  var HARD = 0.34;
+  function note(m, w, before2, weight2, cracked = false) {
+    const lost = before2 - w.hp;
+    if (before2 <= 0) return;
+    const glance = w.hp > 0 && lost < GLANCE * weight2 && lost < 0.2 * w.maxHp;
+    m.hits.push({ id: w.id, power: w.hp <= 0 ? 1 : Math.min(1, Math.sqrt(lost / w.maxHp / HARD)), glance, cracked });
+  }
+  var made = (state2, by) => {
+    const m = machineById(state2, by);
+    return m ? { by, look: m.spec ?? m.key, from: machinePoint(m) } : { by };
+  };
   function hurt(state2, w, amount, by) {
     let hit = Math.max(1, amount);
     if (w.sheltered) hit *= SHELTERED;
@@ -3267,9 +3751,9 @@
     if (m) thank(state2, m, w, done, helped, all, from);
     w.last = how === "blow" ? null : how;
     if (rules.rust > 0) w.armor = Math.max(0, w.armor - rules.rust);
-    if (rules.flash && w.heat >= FLASH_AT * w.maxHp) flash(state2, w, by);
+    if (rules.flash && w.heat >= FLASH_AT * w.maxHp) flash2(state2, w, by);
   }
-  function flash(state2, w, by) {
+  function flash2(state2, w, by) {
     const dmg = w.heat * 1.5;
     w.heat = 0;
     bang(state2, spot(state2, w), { range: 0, rate: 0, dmg, splash: FLASH_REACH }, by, w.id, true);
@@ -3303,14 +3787,17 @@
   function bang(state2, at2, stats, by, under, again = false) {
     const { rules } = state2;
     const r = (stats.splash ?? 0) * TILE;
-    mark(state2, "bang", at2.x, at2.y, { r });
+    const boom = mark(state2, "bang", at2.x, at2.y, { r, ...again ? { by } : made(state2, by), from: at2 });
     const inTurn = rules.shove > 0 ? [...state2.wagons].sort((a, b) => a.dist - b.dist) : [...state2.wagons];
     for (const w of inTurn) {
       if (!open(state2, w)) continue;
       const full = w.id === under;
       if (!full && apart(at2, spot(state2, w)) > r) continue;
       w.bangedAt = state2.elapsed;
-      blow(state2, w, stats.dmg * (full ? 1 : rules.spread), by, "bang", 0, stats.from);
+      const before2 = w.hp;
+      const weight2 = stats.dmg * (full ? 1 : rules.spread);
+      blow(state2, w, weight2, by, "bang", 0, stats.from);
+      note(boom, w, before2, weight2);
       if (again) continue;
       shove(state2, w, rules.shove);
       if (rules.smoke > 0) w.dragUntil = Math.max(w.dragUntil, state2.elapsed + rules.smoke);
@@ -3328,21 +3815,24 @@
     const { stats } = s;
     if (stats.splash) return bang(state2, { x: s.tx, y: s.ty }, stats, s.by, s.targetId);
     const kind = s.kind === "crane" ? "thud" : stats.bite ? "derail" : "spark";
-    mark(state2, kind, s.tx, s.ty);
+    const hit = mark(state2, kind, s.tx, s.ty, { ...made(state2, s.by), look: s.spec ?? s.kind, ...s.skipped ? { from: { x: s.x, y: s.y } } : {} });
     const w = state2.wagons.find((o) => o.id === s.targetId);
     if (!w || !open(state2, w)) return;
+    const plate2 = w.armor;
     if (stats.crack) w.armor = Math.max(0, w.armor - stats.crack);
-    if (s.kind === "crane") craneLands(state2, w, stats, s.by);
-    else shoeLands(state2, w, s);
+    if (s.kind === "crane") craneLands(state2, w, stats, s.by, hit, w.armor < plate2);
+    else shoeLands(state2, w, s, hit);
   }
   var grips = (state2, w) => state2.leg ? 1 : heavyFor(w.wave);
   var shareOfWhole = (state2, w, share, by) => hurt(state2, w, w.maxHp * share * grips(state2, w) * (w.key === "loco" ? LOCO_BITE : 1), by);
-  function shoeLands(state2, w, s) {
+  function shoeLands(state2, w, s, hit) {
     const { rules } = state2;
     const { stats, by } = s;
     if (rules.heat > 0) w.heat += stats.dmg * rules.heat;
+    const before2 = w.hp;
     blow(state2, w, stats.dmg, by, "blow", rules.pierce);
     if (stats.bite) shareOfWhole(state2, w, stats.bite, by);
+    note(hit, w, before2, stats.dmg);
     if (s.fourth && !s.skipped) {
       if (rules.tip > 0) {
         shareOfWhole(state2, w, rules.tip, by);
@@ -3363,12 +3853,17 @@
     const less = { ...stats, dmg: stats.dmg * rules.skip, bite: stats.bite ? stats.bite * rules.skip : void 0 };
     state2.shots.push({ ...s, x: here.x, y: here.y, tx: q.x, ty: q.y, targetId: next2.o.id, stats: less, skipped: true });
   }
-  function craneLands(state2, w, stats, by) {
+  function craneLands(state2, w, stats, by, hit, cracked = false) {
     const { rules } = state2;
     const at2 = spot(state2, w);
-    blow(state2, w, stats.dmg, by, "crane");
+    const struck = (o, weight2, broke2 = false) => {
+      const before2 = o.hp;
+      blow(state2, o, weight2, by, "crane");
+      note(hit, o, before2, weight2, broke2);
+    };
+    struck(w, stats.dmg, cracked);
     if (rules.swing > 0) {
-      for (const o of state2.wagons) if (o !== w && open(state2, o) && apart(at2, spot(state2, o)) <= SWING_REACH * TILE) blow(state2, o, stats.dmg * rules.swing, by, "crane");
+      for (const o of state2.wagons) if (o !== w && open(state2, o) && apart(at2, spot(state2, o)) <= SWING_REACH * TILE) struck(o, stats.dmg * rules.swing);
     }
     if (rules.finish > 0) {
       for (const o of state2.wagons) {
@@ -3410,8 +3905,9 @@
     if (stats.hold) {
       target.heldUntil = state2.elapsed + stats.hold * grips(state2, target);
       target.heldBy.push(m.id);
+      const before2 = target.hp;
       blow(state2, target, stats.dmg, m.id);
-      mark(state2, "spark", q.x, q.y);
+      note(mark(state2, "spark", q.x, q.y, made(state2, m.id)), target, before2, stats.dmg);
       return;
     }
     state2.shots.push({
@@ -3438,6 +3934,8 @@
     }));
     if (!free) return false;
     state2.caps.push({ id: state2.nextId, route: free.route, dist: free.dist, by: m.id, stats });
+    const p = field.pointAt(free);
+    mark(state2, "lay", p.x, p.y, made(state2, m.id));
     state2.nextId += 1;
     return true;
   }
@@ -3596,8 +4094,8 @@
     w.dist = lift.to;
     w.lift = null;
     const at2 = spot(state2, w);
-    mark(state2, "set", at2.x, at2.y);
-    if (m) craneLands(state2, w, statsOf(m, state2.rules), m.id);
+    const down = mark(state2, "set", at2.x, at2.y, made(state2, lift.by));
+    if (m) craneLands(state2, w, statsOf(m, state2.rules), m.id, down);
   }
   function advance(state2, w, front, dt) {
     const from = w.dist;
@@ -3726,8 +4224,8 @@
     if (state2.phase === "wave") {
       const flying = state2.shots;
       state2.shots = [];
-      const still2 = flying.filter((s) => advanceShot(state2, s, dt));
-      state2.shots = [...still2, ...state2.shots];
+      const still3 = flying.filter((s) => advanceShot(state2, s, dt));
+      state2.shots = [...still3, ...state2.shots];
       tickEchoes(state2);
       tickWagons(state2, dt);
       if (!overrun(state2)) clearWaves(state2);
@@ -3742,12 +4240,21 @@
   var FLEETING = /* @__PURE__ */ new Set(["rush", "head", "hold"]);
   var TURN_RATE = 8;
   var poses = /* @__PURE__ */ new Map();
+  var losses = /* @__PURE__ */ new Map();
+  var works = new Works();
+  var rings = new Glide();
+  var seen = /* @__PURE__ */ new Map();
+  var arriving = [];
+  var heading = /* @__PURE__ */ new WeakMap();
+  var wall = 0;
   var clock = 0;
   var lastRun = "";
   var ground = null;
   var still = null;
   var groundKey = "";
   var stillKey = "";
+  var before = null;
+  var fade = 1;
   var patches = new Patches(1, 1);
   function sheet(old, w, h, frame2) {
     const canvas2 = old ?? document.createElement("canvas");
@@ -3886,14 +4393,42 @@
     c.fill();
   }
   var armed = (state2) => state2.placing !== null && state2.brass >= costOf(state2, state2.placing);
-  function readyStill(state2, frame2, w, h) {
+  var isVeteran = (state2, m) => state2.rules.veteran > 0 && m.wrecks >= VETERAN;
+  function paintOnRails(c, state2, field, m, wide, k, mark2) {
+    if (m.key !== "brake" || k <= 0) return;
+    for (const s of stretches(state2, m.cell, reachOf(state2, m), wide)) {
+      const cut = Math.round(s.line.length / 2 * (1 - k));
+      const line3 = cut > 0 ? s.line.slice(cut, s.line.length - cut) : s.line;
+      if (line3.length < 2) continue;
+      mark2?.(line3);
+      beneath(c, coverAt(field, s.at[0]), wide, () => m.spec === "sand" ? drawSand(c, line3) : drawBeams(c, line3, 15.5, m.spec === "clasp", otherRails(field, s.at[0].route, wide)));
+    }
+  }
+  function keepStill(w, h) {
+    const old = still;
+    if (!before || before.width !== w || before.height !== h) {
+      before = document.createElement("canvas");
+      before.width = w;
+      before.height = h;
+      fade = 1;
+    }
+    const c = before.getContext("2d", { alpha: false });
+    c.globalAlpha = easeOut(fade);
+    c.drawImage(old, 0, 0);
+    c.globalAlpha = 1;
+    fade = 0;
+  }
+  function readyStill(state2, frame2, w, h, soft) {
     const { wide } = frame2;
     const field = fieldOf(state2.yard);
     const size = `${state2.yard}|${wide}|${w}|${h}`;
     const lit2 = armed(state2) ? "all" : state2.selected ? `${state2.selected.col},${state2.selected.row}` : "";
     const lamp = lampFor(state2.condition / SHED_CONDITION);
-    const built = `${size}|${lit2}|${lamp}|${state2.machines.map((m) => `${m.spec ?? m.key}${m.cell.col},${m.cell.row}:${m.level}${m.aim}`).join(" ")}|${state2.rules.lamp > 0}`;
+    const ready = state2.machines.filter((m) => !works.busy(m.id));
+    const built = `${size}|${lit2}|${lamp}|${state2.machines.map((m) => `${m.spec ?? m.key}${m.cell.col},${m.cell.row}:${m.level}${m.aim}${works.busy(m.id)}`).join(" ")}|${state2.rules.lamp > 0}`;
     if (built === stillKey) return false;
+    if (soft && still && size === groundKey) keepStill(w, h);
+    else fade = 1;
     if (size !== groundKey) {
       const [canvas3, c2] = sheet(ground, w, h, frame2);
       ground = canvas3;
@@ -3909,20 +4444,14 @@
       if ((lit2 === "all" || picked2) && !machineAt(state2, cell)) paintPlot(c, centre(cell, wide), true);
     }
     if (state2.rules.lamp > 0) paintNight(c, state2, frame2);
-    for (const m of state2.machines) {
-      if (m.spec === "sand") for (const s of stretches(state2, m.cell, reachOf(state2, m), wide)) beneath(c, coverAt(field, s.at[0]), wide, () => drawSand(c, s.line));
-    }
-    for (const m of state2.machines) {
-      if (m.key === "brake" && m.spec !== "sand") for (const s of stretches(state2, m.cell, reachOf(state2, m), wide)) {
-        beneath(c, coverAt(field, s.at[0]), wide, () => drawBeams(c, s.line, 15.5, m.spec === "clasp", otherRails(field, s.at[0].route, wide)));
-      }
-    }
-    for (const m of state2.machines) {
+    const raised = (cell) => works.going.some((k) => k.kind === "raise" && k.m.cell.col === cell.col && k.m.cell.row === cell.row);
+    for (const sand of [true, false]) for (const m of state2.machines) if (m.spec === "sand" === sand && !raised(m.cell)) paintOnRails(c, state2, field, m, wide, 1);
+    for (const m of ready) {
       drawMachineBase(c, m, centre(m.cell, wide));
       if (m.aim) drawBadge(c, m.aim, centre(m.cell, wide));
-      if (state2.rules.veteran > 0 && m.wrecks >= VETERAN) drawStripe(c, centre(m.cell, wide));
+      if (isVeteran(state2, m)) drawStripe(c, centre(m.cell, wide));
     }
-    for (const l of standing(state2)) drawLink(c, centre(l.a, wide), centre(l.b, wide), l.strong);
+    for (const l of standing(state2)) if (!raised(l.a) && !raised(l.b)) drawLink(c, centre(l.a, wide), centre(l.b, wide), l.strong);
     paintShedLamp(c, place2(field.sheds, wide), wide, lamp, doors(field, wide));
     patches = new Patches(w, h);
     stillKey = built;
@@ -3940,10 +4469,10 @@
     if (step3 < -Math.PI) step3 += Math.PI * 2;
     return from + Math.max(-max, Math.min(max, step3));
   }
-  var atRest = (p) => Math.abs(p.reach - JIB) < 0.4 && p.h > 0.98;
+  var atRest = (p) => Math.abs(p.reach - JIB) < 0.4 && p.h > 0.98 && p.grips.every((g) => g.shut === 0);
   var poseOf = (m) => {
     let pose = poses.get(m.id);
-    if (!pose) poses.set(m.id, pose = { aim: m.key === "crane" ? -0.6 : 0, reach: JIB, h: 1 });
+    if (!pose) poses.set(m.id, pose = { aim: m.key === "crane" ? -0.6 : 0, reach: JIB, h: 1, grips: [] });
     return pose;
   };
   var starts = /* @__PURE__ */ new WeakMap();
@@ -3989,6 +4518,7 @@
         pose.h = t < 0.55 ? 1 : 1 - ((t - 0.55) / 0.45) ** 2;
         return pose;
       }
+      if (dt !== Infinity && state2.marks.some((k) => k.by === m.id && k.kind === "thud" && k.age < (m.spec === "ball" ? 0.14 : 0.08))) return Object.assign(pose, { h: 0 });
       pose.reach += (JIB - pose.reach) * Math.min(1, dt * 12);
       pose.h += (1 - pose.h) * Math.min(1, dt * 7);
     }
@@ -4007,9 +4537,27 @@
       return lift * 7;
     });
   }
-  function paintReach(c, state2, cell, range, wide, at2, solid = false) {
-    const r = range * TILE;
+  var pickedMachine = (state2) => state2.inspecting === null ? void 0 : machineById(state2, state2.inspecting);
+  function ghostCell(state2, frame2) {
+    const cell = frame2.hover ?? state2.selected;
+    return shown(state2) && cell && fieldOf(state2.yard).canPlant(cell.col, cell.row) && !machineAt(state2, cell) ? cell : null;
+  }
+  function reaches(state2, frame2) {
+    const want = /* @__PURE__ */ new Map();
+    const on = (kind, cell2, range) => want.set(`${kind},${cell2.col},${cell2.row}`, range);
+    if (state2.showRanges) for (const m of state2.machines) on("all", m.cell, reachOf(state2, m));
+    const picked2 = pickedMachine(state2);
+    if (picked2) on("all", picked2.cell, reachOf(state2, picked2));
+    if (picked2 && frame2.nextRange) on("next", picked2.cell, frame2.nextRange);
+    const cell = ghostCell(state2, frame2);
+    const key = shown(state2);
+    if (cell && key) on("all", cell, statsOf({ key, spec: null, level: 1 }, state2.rules).range);
+    return want;
+  }
+  function paintReach(c, state2, cell, ring2, range, wide, at2, show2, solid) {
+    const r = ring2 * TILE * (0.8 + 0.2 * show2);
     const p = at2(centre(cell, wide), r + 6);
+    c.globalAlpha = show2;
     c.beginPath();
     c.arc(p.x, p.y, r, 0, Math.PI * 2);
     if (!solid) {
@@ -4021,8 +4569,8 @@
     c.setLineDash(solid ? [] : [8, 6]);
     c.stroke();
     c.setLineDash([]);
-    if (solid) return;
-    c.globalAlpha = 0.7;
+    c.globalAlpha = 0.7 * show2;
+    if (solid) return void (c.globalAlpha = 1);
     c.strokeStyle = C.brass;
     c.lineWidth = 5;
     c.lineCap = c.lineJoin = "round";
@@ -4034,11 +4582,10 @@
     c.globalAlpha = 1;
   }
   function paintGhost(c, state2, frame2, at2) {
-    const cell = frame2.hover ?? state2.selected;
+    const cell = ghostCell(state2, frame2);
     const key = shown(state2);
-    if (!key || !cell || !fieldOf(state2.yard).canPlant(cell.col, cell.row) || machineAt(state2, cell)) return;
+    if (!key || !cell) return;
     const ghost = { key, spec: null, level: 1 };
-    paintReach(c, state2, cell, statsOf(ghost, state2.rules).range, frame2.wide, at2);
     if (state2.rules.lamp > 0 && state2.machines.length === 0) {
       const box = lightBox(cell, frame2.wide);
       at2({ x: box.x + box.w / 2, y: box.y + box.h / 2 }, box.w / 2 + 2, box.h / 2 + 2);
@@ -4058,7 +4605,8 @@
     drawMachineTop(c, ghost, p, -0.6);
     c.globalAlpha = 1;
   }
-  function paintMoving(ctx2, state2, reduced2, frame2, dt, scale) {
+  function paintMoving(ctx2, state2, reduced2, frame2, dt, passed, scale) {
+    var _a;
     const { wide } = frame2;
     const field = fieldOf(state2.yard);
     onStamp((x0, y0, x1, y1) => patches.mark(x0, y0, x1, y1));
@@ -4079,15 +4627,37 @@
       for (let y = -r + 5; y < r; y += 10) at2({ x: p.x, y: p.y + y }, Math.sqrt(Math.max(0, r * r - Math.max(0, Math.abs(y) - 5) ** 2)), 5);
       return p;
     };
+    const busy = /* @__PURE__ */ new Map();
+    for (const k of works.going) {
+      if (k.kind !== "gone") busy.set(k.id, k);
+      const p = at2(centre(k.m.cell, wide), WORK_ROOM);
+      if (k.kind === "raise") paintOnRails(ctx2, state2, field, k.m, wide, easeOut(part(k.age, 0.22, 0.44)), (line3) => along(line3.filter((_, i) => i % 2 === 0 || i === line3.length - 1), 20));
+      drawWorkBase(ctx2, k, p, isVeteran(state2, k.m));
+      if (k.kind === "raise" && k.age > WORKING) for (const l of standing(state2)) {
+        if (![l.a, l.b].some((c) => c.col === k.m.cell.col && c.row === k.m.cell.row)) continue;
+        const [a, b] = [centre(l.a, wide), centre(l.b, wide)];
+        at2({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, 22);
+        drawLink(ctx2, a, b, l.strong);
+      }
+    }
+    const struck = reduced2 ? /* @__PURE__ */ new Map() : knocks(state2.marks);
+    let spare = 6;
+    const live = state2.marks.filter((m) => m.age < 0.4).length;
+    const room2 = live > 24 ? 0.35 : live > 12 ? 0.55 : 1;
     for (const m of state2.machines) {
-      if (m.key !== "brake" || m.spec === "sand") continue;
-      const inside = inReach(state2, m).filter((w) => !w.oiled);
-      if (inside.length === 0) continue;
-      for (const s of stretches(state2, m.cell, reachOf(state2, m), wide)) {
+      if (m.key !== "brake" || m.spec === "sand" || busy.get(m.id)?.kind === "raise") continue;
+      const inside = state2.phase === "wave" ? inReach(state2, m).filter((w) => !w.oiled && w.key !== "mail") : [];
+      const pose = poseOf(m);
+      for (const [i, s] of stretches(state2, m.cell, reachOf(state2, m), wide).entries()) {
         const [a, b] = [s.at[0], s.at[s.at.length - 1]];
-        if (!inside.some((w) => w.route === a.route && w.dist >= a.dist - 0.2 && w.dist <= b.dist + 0.2)) continue;
-        along(s.line.filter((_, i) => i % 2 === 0 || i === s.line.length - 1), 19);
-        beneath(ctx2, coverAt(field, a), wide, () => drawBeams(ctx2, s.line, 12.5, m.spec === "clasp", otherRails(field, a.route, wide)));
+        const ids = inside.filter((w) => w.route === a.route && w.dist >= a.dist - 0.2 && w.dist <= b.dist + 0.2).map((w) => w.id);
+        const grip = (_a = pose.grips)[i] ?? (_a[i] = { shut: 0, nip: 0, ids: [] });
+        grip.nip = ids.some((id) => !grip.ids.includes(id)) && !reduced2 ? 1 : Math.max(0, grip.nip - dt / 0.2);
+        grip.ids = ids;
+        grip.shut = ids.length > 0 ? Math.min(1, grip.shut + dt / 0.09) : Math.max(0, grip.shut - dt / 0.16);
+        if (grip.shut === 0) continue;
+        along(s.line.filter((_, i2) => i2 % 2 === 0 || i2 === s.line.length - 1), 19);
+        beneath(ctx2, coverAt(field, a), wide, () => drawBeams(ctx2, s.line, 15.5 - 3 * grip.shut - 2.2 * grip.nip, m.spec === "clasp", otherRails(field, a.route, wide)));
       }
     }
     for (const cap of state2.caps) {
@@ -4104,8 +4674,10 @@
         paintSignal(ctx2, p, bearing(p, onRails(state2, { route, dist: dist + 0.1 }, wide)), route === next2);
       });
     }
-    const tipped = state2.marks.filter((m) => m.kind === "derail" && m.age < 0.35);
     const spot2 = /* @__PURE__ */ new Map();
+    const angles = /* @__PURE__ */ new Map();
+    const dragged = [];
+    const beamed = new Set(state2.machines.flatMap((m) => m.key === "brake" ? poseOf(m).grips.flatMap((g) => g.ids) : []));
     const rolling = state2.wagons.filter((w) => !w.lift).sort((a, b) => a.dist - b.dist);
     for (const w of rolling) {
       const p = onRails(state2, w, wide);
@@ -4115,27 +4687,116 @@
       const nose = { x: Math.cos(ang) * half, y: Math.sin(ang) * half };
       const over2 = coverAt(field, w);
       if (over2.some((box) => buried(p, Math.abs(nose.x) + 26, Math.abs(nose.y) + 26, place2(box.a, wide), place2(box.b, wide)))) continue;
-      if (!reduced2 && tipped.length > 0) {
-        const q = field.pointAt(w);
-        const hit = tipped.find((m) => Math.hypot(m.x - q.x, m.y - q.y) < 22);
-        if (hit) ang += 0.3 * Math.sin(hit.age / 0.35 * Math.PI);
+      const rail = ang;
+      angles.set(w.id, rail);
+      const q = { ...p };
+      let size = 1;
+      let lit2 = false;
+      const blow2 = struck.get(w.id);
+      if (blow2) {
+        const { mark: m, hit } = blow2;
+        const how = hit.glance ? 0.1 : 0.35 + 0.65 * hit.power;
+        const back = knock(m.age) * how * (w.key === "loco" ? 0.6 : 1);
+        if (m.kind === "thud" || m.kind === "set") size -= 0.17 * how * press(m.age);
+        else if (m.from) {
+          const way = m.kind === "bang" && Math.hypot(m.x - field.pointAt(w).x, m.y - field.pointAt(w).y) < 6 ? rail + (w.id % 2 ? 1.57 : -1.57) : bearing(place2(m.from, wide), p);
+          q.x += Math.cos(way) * 7 * back;
+          q.y += Math.sin(way) * 7 * back;
+          if (m.kind === "bang") size += (m.look === "charge" ? 0.2 : 0.11) * how * press(m.age);
+        }
+        if (m.kind === "derail" && !hit.glance) ang += (0.2 + 0.2 * hit.power) * Math.sin(Math.min(1, m.age / 0.34) * Math.PI);
+        else if (hit.power > 0.5) ang += (w.id % 2 ? 0.16 : -0.16) * back;
+        lit2 = m.age < 0.07 && (hit.cracked || hit.power > 0.55);
       }
+      const held2 = state2.elapsed < w.heldUntil || state2.elapsed < state2.haltUntil;
+      const last2 = seen.get(w.id);
+      const stopped = held2 ? last2?.held ? last2.stopped + dt : 0 : 9;
+      if (held2 && !reduced2 && stopped < 0.4) {
+        const run = (w.key === "loco" ? 4 : 6) * Math.exp(-8 * stopped) * Math.sin(stopped * 24);
+        q.x += Math.cos(rail) * run;
+        q.y += Math.sin(rail) * run;
+      }
+      seen.set(w.id, { w, p, ang: rail, held: held2, stopped });
+      const special = (Math.abs(size - 1) > 0.015 || lit2) && spare > 0;
+      if (special) spare -= 1;
+      if (!reduced2 && w.slow < 0.97 && dragged.length < 10 && !(state2.elapsed < w.heldUntil)) dragged.push({ p, rail, half, much: 1 - w.slow, id: w.id, sand: !beamed.has(w.id) });
       if (w.key === "ghost" && !caught(state2, w)) ctx2.globalAlpha = 0.5;
-      drawWagon(ctx2, w.key, p, ang, w.golden, scale);
+      if (special) {
+        at2(q, half * size + 16);
+        ctx2.save();
+        ctx2.translate(q.x, q.y);
+        ctx2.scale(size, size);
+        drawWagon(ctx2, w.key, { x: 0, y: 0 }, ang, w.golden);
+        ctx2.restore();
+        if (lit2) drawFlash(ctx2, w.key, q, ang, size);
+      } else drawWagon(ctx2, w.key, q, ang, w.golden, scale);
       ctx2.globalAlpha = 1;
+      if (state2.elapsed < w.heldUntil) {
+        const shut = reduced2 ? void 0 : state2.marks.find((m) => m.look === "clasp" && m.age < 0.1 && m.hits.some((h) => h.id === w.id));
+        drawJaws(ctx2, at2(p, half + 24), half, rail, shut ? 1 - shut.age / 0.1 : 0);
+      }
       if (w.heat > 0.01 * w.maxHp) drawHeat(ctx2, at2(p, half + 12), half, ang, reduced2 ? 0 : state2.elapsed + w.id);
       hide(ctx2, over2, wide, p, Math.abs(nose.x) + 30, Math.abs(nose.y) + 30);
+    }
+    for (const a of arriving) {
+      const k = part(a.age, 0, MOVE);
+      const on = 26 * easeOut(k);
+      const p = at2({ x: a.p.x + Math.cos(a.ang) * on, y: a.p.y + Math.sin(a.ang) * on }, halfLength(a.w.key) + 16);
+      if (k < 1) {
+        ctx2.save();
+        ctx2.globalAlpha = 1 - falling(k);
+        ctx2.translate(p.x, p.y);
+        ctx2.scale(1 - 0.3 * k, 1 - 0.3 * k);
+        drawWagon(ctx2, a.w.key, { x: 0, y: 0 }, a.ang, a.w.golden);
+        ctx2.restore();
+      }
+      if (a.age > 0.1) puffs(ctx2, at2(a.p, 44), a.age - 0.1, 0.32, 7, 30, a.w.key === "loco" ? 10 : 7, "#EBD9B4", a.w.id);
+    }
+    if (dragged.length > 0) {
+      ctx2.lineCap = "round";
+      for (const [colour, width, sand] of [["rgba(20,37,45,0.55)", 4, false], ["#FFF0B8", 2, false], ["rgba(96,70,38,0.4)", 9, true], ["#F3E2B6", 6, true]]) {
+        ctx2.strokeStyle = colour;
+        ctx2.lineWidth = width;
+        ctx2.beginPath();
+        for (const { p, rail, half, much, id, sand: ploughs } of dragged) {
+          if (ploughs !== sand) continue;
+          const [cx, sy] = [Math.cos(rail), Math.sin(rail)];
+          if (colour[0] === "r") at2(p, half + 30);
+          for (const side of [-9, 9]) {
+            const beat = (state2.elapsed * 7 + id * 0.37 + (side > 0 ? 0.5 : 0)) % 1;
+            const from = -half - 2 - 6 * beat;
+            const to = from - (4 + 18 * much) * (1 - beat);
+            ctx2.moveTo(p.x + cx * from - sy * side, p.y + sy * from + cx * side);
+            ctx2.lineTo(p.x + cx * to - sy * side, p.y + sy * to + cx * side);
+          }
+        }
+        ctx2.stroke();
+      }
     }
     const cranes = [];
     for (const m of state2.machines) {
       const pose = settle(state2, m, wide, dt);
+      if (busy.has(m.id)) continue;
       if (m.key === "crane") {
         cranes.push({ m, pose });
         continue;
       }
       const stats = statsOf(m, state2.rules);
-      const kick = reduced2 || stats.rate === 0 || m.cooldown === 0 ? 0 : Math.max(0, 1 - (1 / (stats.rate * pace(state2, m)) - m.cooldown) / 0.16);
-      drawMachineTop(ctx2, m, centre(m.cell, wide), pose.aim, scale, kick);
+      if (m.key === "brake") {
+        const tight = pose.grips.reduce((most, g) => Math.max(most, g.shut - 0.35 * g.nip), 0);
+        if (m.spec !== "sand" && tight > 0) drawBrakeRods(ctx2, m.spec, at2(centre(m.cell, wide), 25), tight);
+        continue;
+      }
+      const push = reduced2 || stats.rate === 0 ? 0 : stroke(m.cooldown, 1 / (stats.rate * pace(state2, m)));
+      const sway2 = m.spec === "twin" && push > 0 ? (m.turns % 2 ? 0.3 : -0.3) * push / DRIVE : 0;
+      drawMachineTop(ctx2, m, centre(m.cell, wide), pose.aim, scale, push, sway2);
+    }
+    for (const k of works.going) if (k.m.key !== "crane") drawWorkTop(ctx2, k, centre(k.m.cell, wide), poses.get(k.id)?.aim ?? -0.6);
+    for (const id of losses.keys()) if (!state2.wagons.some((w) => w.id === id)) losses.delete(id);
+    for (const w of state2.wagons) {
+      const share = Math.max(0, w.hp / w.maxHp);
+      const was = losses.get(w.id) ?? { from: share, held: 0 };
+      losses.set(w.id, bleed(was, share, was.held > 0 ? passed : dt));
     }
     const hills = hillBoxes(field);
     const hurt2 = rolling.filter((w) => w.hp > 0 && w.hp < w.maxHp && !hills.some((box) => within(field.pointAt(w), box))).sort((a, b) => b.dist - a.dist);
@@ -4143,7 +4804,7 @@
     hurt2.forEach((w, i) => {
       const p = spot2.get(w.id);
       const y = p.y - lifts[i];
-      drawHealth(ctx2, { x: p.x, y }, w.hp / w.maxHp, scale);
+      drawHealth(ctx2, { x: p.x, y }, w.hp / w.maxHp, scale, losses.get(w.id)?.from);
     });
     for (const { m, pose } of cranes) {
       const p = centre(m.cell, wide);
@@ -4173,6 +4834,7 @@
       }
       drawCrane(ctx2, m.spec, p, pose.aim, pose.reach, pose.h, scale);
     }
+    for (const k of works.going) if (k.m.key === "crane") drawWorkTop(ctx2, k, centre(k.m.cell, wide), poses.get(k.id)?.aim ?? -0.6);
     if (state2.phase === "wave") for (const m of state2.machines) {
       if (m.key !== "brake" && hurries(state2, m).some(([rule]) => FLEETING.has(rule))) drawHurry(ctx2, at2(centre(m.cell, wide), 34), reduced2 ? 0 : state2.elapsed + m.id);
     }
@@ -4182,8 +4844,7 @@
       at2({ x: p.x + 17, y: p.y - 17 }, 9);
       drawLamp(ctx2, p);
     }
-    if (state2.showRanges) for (const m of state2.machines) paintReach(ctx2, state2, m.cell, reachOf(state2, m), wide, at2);
-    const picked2 = state2.inspecting === null ? void 0 : machineById(state2, state2.inspecting);
+    const picked2 = pickedMachine(state2);
     if (picked2) {
       const p = at2(centre(picked2.cell, wide), 30);
       ctx2.strokeStyle = C.cream;
@@ -4191,8 +4852,10 @@
       ctx2.beginPath();
       ctx2.roundRect(p.x - 26, p.y - 26, 52, 52, 9);
       ctx2.stroke();
-      paintReach(ctx2, state2, picked2.cell, reachOf(state2, picked2), wide, at2);
-      if (frame2.nextRange) paintReach(ctx2, state2, picked2.cell, frame2.nextRange, wide, at2, true);
+    }
+    for (const { key, v, to, show: show2 } of rings.all()) {
+      const [kind, col, row] = key.split(",");
+      paintReach(ctx2, state2, { col: +col, row: +row }, v, to, wide, at2, show2, kind === "next");
     }
     paintGhost(ctx2, state2, frame2, at2);
     for (const s of state2.shots) {
@@ -4201,7 +4864,13 @@
       drawShot(ctx2, { ...s, ...at2(place2(s, wide), 18), tx: to.x, ty: to.y });
     }
     for (const s of state2.shots) if (s.kind === "crane" && !machineById(state2, s.by)) drawLoad(ctx2, s.spec, at2(place2({ x: s.tx, y: s.ty }, wide), 40), s.fall / FALL_SECONDS);
-    for (const m of state2.marks) if (m.kind !== "leak") drawMark(ctx2, round(place2(m, wide), spread(m)), m, reduced2);
+    for (const m of state2.marks) {
+      if (m.kind === "leak" || m.age > 0.6) continue;
+      const p = place2(m, wide);
+      if (m.kind === "build" && works.going.some((k) => Math.hypot(centre(k.m.cell, wide).x - p.x, centre(k.m.cell, wide).y - p.y) < 4)) continue;
+      const way = m.from && Math.hypot(m.from.x - m.x, m.from.y - m.y) > 1 ? bearing(place2(m.from, wide), p) : void 0;
+      drawMark(ctx2, round(p, spread(m)), m, reduced2, { way, rail: m.hits[0] && angles.get(m.hits[0].id), room: room2, rolling: heading.get(m) ?? void 0 });
+    }
     if (state2.marks.some((m) => m.kind === "leak" && m.age < 0.14)) {
       const shed = at2(place2(field.sheds, wide), 32);
       ctx2.fillStyle = "rgba(255,246,220,0.65)";
@@ -4237,35 +4906,79 @@
     state2.brass >= 0 && armed(state2)
   ].join("|");
   var lastRest = "";
-  function render(ctx2, state2, reduced2, frame2) {
-    const dt = reduced2 ? Infinity : Math.max(0, Math.min(0.1, state2.elapsed - clock));
+  var whole2 = false;
+  function followWagons(state2, wide, reduced2, passed) {
+    for (let i = arriving.length - 1; i >= 0; i -= 1) if ((arriving[i].age += passed) > 0.45) arriving.splice(i, 1);
+    for (const m of state2.marks) {
+      if (m.kind !== "wreck" || reduced2 || heading.has(m)) continue;
+      const p = place2(m, wide);
+      const was = [...seen.values()].find((s) => s.w.key === m.wagon && Math.hypot(s.p.x - p.x, s.p.y - p.y) < 20 && !state2.wagons.includes(s.w));
+      heading.set(m, was && !was.held ? { x: Math.cos(was.ang), y: Math.sin(was.ang) } : null);
+    }
+    const routes = fieldOf(state2.yard).routes;
+    const through = state2.marks.some((m) => m.kind === "leak" && m.age < 0.12);
+    for (const [id, s] of seen) {
+      if (state2.wagons.some((w) => w.id === id)) continue;
+      seen.delete(id);
+      if (!reduced2 && through && s.w.hp > 0 && s.w.dist >= routes[s.w.route].length - 0.3 && arriving.length < 6) arriving.push({ ...s, age: 0 });
+    }
+  }
+  function render(ctx2, state2, reduced2, frame2, now = performance.now()) {
+    const passed = Math.max(0, Math.min(0.1, state2.elapsed - clock));
+    const dt = reduced2 ? Infinity : passed;
     clock = state2.elapsed;
+    const tick = Math.max(0, Math.min(0.05, (now - wall) / 1e3));
+    wall = now;
     const run = `${state2.yard}|${state2.run}`;
-    if (run !== lastRun) poses.clear();
+    const plans = state2.machines.map((m) => ({ id: m.id, look: m.spec ?? m.key, level: m.level, m }));
+    const other = run !== lastRun;
+    if (other) {
+      poses.clear();
+      losses.clear();
+      seen.clear();
+      arriving.length = 0;
+      rings.clear();
+    }
     lastRun = run;
+    if (other || reduced2) works.adopt(plans);
+    else works.follow(plans, tick);
+    rings.step(reaches(state2, frame2), reduced2 ? Infinity : tick);
+    followWagons(state2, frame2.wide, reduced2, passed);
     const { width: w, height: h } = ctx2.canvas;
-    const fresh2 = readyStill(state2, frame2, w, h);
-    const moving = state2.phase === "wave" || state2.pops.length > 0 || state2.marks.length > 0 || [...poses.values()].some((p) => !atRest(p));
+    fade = Math.min(1, fade + tick / MOVE);
+    const joins = works.done && fade === 1;
+    if (joins) works.clear();
+    const fresh2 = readyStill(state2, frame2, w, h, !joins && !other && !reduced2);
+    const moving = state2.phase === "wave" || state2.pops.length > 0 || state2.marks.length > 0 || works.going.length > 0 || arriving.length > 0 || fade < 1 || !rings.still || [...poses.values()].some((p) => !atRest(p));
     const rest = moving ? "" : restKey(state2, frame2);
     if (!fresh2 && !moving && rest === lastRest) return;
     lastRest = rest;
     const picture2 = still;
     ctx2.setTransform(1, 0, 0, 1, 0, 0);
     ctx2.imageSmoothingEnabled = false;
-    if (fresh2) ctx2.drawImage(picture2, 0, 0);
-    else patches.drain((x, y, pw, ph) => ctx2.drawImage(picture2, x, y, pw, ph, x, y, pw, ph));
+    if (fade < 1) {
+      ctx2.drawImage(before, 0, 0);
+      ctx2.globalAlpha = easeOut(fade);
+      ctx2.drawImage(picture2, 0, 0);
+      ctx2.globalAlpha = 1;
+      whole2 = true;
+    } else if (fresh2 || whole2) {
+      ctx2.drawImage(picture2, 0, 0);
+      patches = new Patches(w, h);
+      whole2 = false;
+    } else patches.drain((x, y, pw, ph) => ctx2.drawImage(picture2, x, y, pw, ph, x, y, pw, ph));
     ctx2.imageSmoothingEnabled = true;
     const scale = w / frame2.lw;
     ctx2.setTransform(scale, 0, 0, h / frame2.lh, BLEED * scale, BLEED * scale);
-    paintMoving(ctx2, state2, reduced2, frame2, dt, scale);
+    paintMoving(ctx2, state2, reduced2, frame2, dt, passed, scale);
   }
 
   // src/endless.ts
   var ENDLESS_KEY = "switchyard.endless";
-  function readOpen(saved2, before) {
-    if (saved2 === "") return before ? [...YARD_ORDER] : [];
-    const kept3 = saved2.split(",");
-    return YARD_ORDER.filter((key) => kept3.includes(key));
+  function readOpen(saved2, before2) {
+    if (saved2 === "") return before2 ? [...YARD_ORDER] : [];
+    const kept4 = saved2.split(",");
+    return YARD_ORDER.filter((key) => kept4.includes(key));
   }
   var writeOpen = (open2) => open2.join(",") || "none";
 
@@ -4417,6 +5130,20 @@
     smoke: { w: [["box", 90], ["skate", 150]], hit: [["build", 90, 80], ["build", 124, 86], ["build", 150, 78]], m: [["caps", 34]] }
   };
   var AGE = { spark: 0.08, derail: 0.08, thud: 0.12, bang: 0.12, wreck: 0.14, build: 0.12 };
+  var BY = { spark: "shoe", derail: "derail", thud: "crane", bang: "caps" };
+  var still2 = (kind, x, y, r = 0) => ({
+    kind,
+    x,
+    y,
+    r,
+    wagon: kind === "wreck" ? "box" : null,
+    golden: false,
+    age: AGE[kind] ?? 0.1,
+    by: 0,
+    look: BY[kind] ?? null,
+    from: null,
+    hits: [{ id: 0, power: 0.6, glance: false, cracked: false }]
+  });
   function arrow(c, [x0, y0, x1, y1]) {
     const a = Math.atan2(y1 - y0, x1 - x0);
     const mid = { x: x1 - Math.cos(a) * 9, y: y1 - Math.sin(a) * 9 };
@@ -4472,8 +5199,7 @@
     }
     for (const [m, x, spec, level] of s.m ?? []) drawMachine(c, { key: m, spec: spec ?? null, level: level ?? 1 }, { x, y: UP }, 0.9);
     for (const [kind, x, y, r] of s.hit ?? []) {
-      const mark2 = { kind, x, y, r: r ?? 0, wagon: kind === "wreck" ? "box" : null, golden: false, age: AGE[kind] ?? 0.1 };
-      drawMark(c, { x, y }, mark2, false);
+      drawMark(c, { x, y }, still2(kind, x, y, r), false);
     }
     for (const x of s.stop ?? []) drawStop(c, { x, y: RAIL - 40 }, 1);
     if (s.lamp) {
@@ -4736,7 +5462,7 @@
     for (const [key, x, y, level, spec] of p.m ?? []) drawMachine(c, { key, spec: spec ?? null, level: level ?? 1 }, { x, y }, 0.9);
     if (p.stripe) drawStripe(c, { x: p.stripe[0], y: p.stripe[1] });
     for (const [x0, y0, x1, y1] of p.link ?? []) drawLink(c, { x: x0, y: y0 }, { x: x1, y: y1 }, true);
-    for (const [kind, x, y, r] of p.hit ?? []) drawMark(c, { x, y }, { kind, x, y, r: r ?? 0, wagon: kind === "wreck" ? "box" : null, golden: false, age: AGE[kind] ?? 0.1 }, false);
+    for (const [kind, x, y, r] of p.hit ?? []) drawMark(c, { x, y }, still2(kind, x, y, r), false);
     for (const [x, y] of p.coins ?? []) coin(c, x, y);
     for (const a of p.go ?? []) arrow(c, a);
     p.own?.(c);
@@ -5406,9 +6132,9 @@
     return turn ? ` ${TURNS2[turn.name].what} come from wave ${turn.at}.` : "";
   }
   function raresOf(seed2, leg) {
-    const before = LEGS.slice(0, leg).reduce((n, l) => n + (l.rareAt?.length ?? 0), 0);
+    const before2 = LEGS.slice(0, leg).reduce((n, l) => n + (l.rareAt?.length ?? 0), 0);
     const order = rareOrder(seed2);
-    return Object.fromEntries((LEGS[leg].rareAt ?? []).map((at2, i) => [at2, order[before + i]]));
+    return Object.fromEntries((LEGS[leg].rareAt ?? []).map((at2, i) => [at2, order[before2 + i]]));
   }
   function signsOf(leg, yard2, rare = {}) {
     const { turn, waves } = LEGS[leg];
@@ -5468,10 +6194,10 @@
     for (const kind of MACHINE_ORDER) if (rankOf(shift2.learned[kind]) >= FOREMAN) r.kind[kind].headStart = true;
     const { grade, levers, picks, habits, learned } = shift2;
     const was = { grade, levers: [...levers], picks: [...picks], habits: [...habits], learned: { ...learned } };
-    const kept3 = /* @__PURE__ */ new Map();
+    const kept4 = /* @__PURE__ */ new Map();
     r.without = (base) => {
-      const known2 = kept3.get(base) ?? rulesFor({ ...was, levers: was.levers.filter((k) => LEVERS[k]?.base !== base) });
-      kept3.set(base, known2);
+      const known2 = kept4.get(base) ?? rulesFor({ ...was, levers: was.levers.filter((k) => LEVERS[k]?.base !== base) });
+      kept4.set(base, known2);
       return known2;
     };
     return r;
@@ -5542,10 +6268,10 @@
   function bring(shift2, frame2) {
     const levers = joined(shift2, frame2);
     if (levers.length === shift2.levers.length) return false;
-    const before = rulesFor(shift2).deals;
+    const before2 = rulesFor(shift2).deals;
     shift2.levers = levers;
     if (shift2.stage !== "choose") return true;
-    shift2.rerolls += rulesFor(shift2).deals - before;
+    shift2.rerolls += rulesFor(shift2).deals - before2;
     const good = shift2.offer.filter((k) => mayOffer(shift2, k));
     if (good.length < shift2.offer.length) shift2.offer = deal(shift2, good);
     return true;
@@ -5563,12 +6289,12 @@
     return kind === null || shift2.used.includes(kind);
   };
   function deal(shift2, keep = []) {
-    const seen = shift2.passed;
-    const rng = makeRng(`${shift2.seed}|offer|${shift2.leg}|${shift2.picks.length}|${seen.length}`);
+    const seen2 = shift2.passed;
+    const rng = makeRng(`${shift2.seed}|offer|${shift2.leg}|${shift2.picks.length}|${seen2.length}`);
     const out2 = [...keep];
     while (out2.length < OFFERED) {
       const strange = out2.some((k) => !suits(shift2, k));
-      const open2 = UPGRADE_ORDER.filter((k) => mayOffer(shift2, k) && !out2.includes(k) && !seen.includes(k) && (!strange || suits(shift2, k)));
+      const open2 = UPGRADE_ORDER.filter((k) => mayOffer(shift2, k) && !out2.includes(k) && !seen2.includes(k) && (!strange || suits(shift2, k)));
       if (open2.length === 0) break;
       const weights2 = open2.map((k) => {
         const c = CHANCE[UPGRADES[k].class];
@@ -5839,14 +6565,14 @@
     all.type = "button";
     all.addEventListener("click", () => open2());
     const did2 = paid2 ? gifts2 : [];
-    const words2 = [(got > 0 || did2.length === 0) && why && why[0].toUpperCase() + why.slice(1), say2].filter(Boolean).join(" ");
+    const words3 = [(got > 0 || did2.length === 0) && why && why[0].toUpperCase() + why.slice(1), say2].filter(Boolean).join(" ");
     const head = node(
       "div",
       "paid__head",
       "",
       node("p", "paid__got", "", node("b", "paid__sum", got > 0 ? `+${plural(got, "token")}` : `${plural(free, "token")} to spend`), ...free > 0 ? [node("span", "paid__have", "", discs(free), ...got > 0 ? [`${free} to spend`] : [])] : []),
       all,
-      ...words2 ? [node("p", "paid__why", words2)] : []
+      ...words3 ? [node("p", "paid__why", words3)] : []
     );
     const one = (l, state2) => {
       const b = plate(LEVERS[l.base], levers, state2, 124);
@@ -5889,8 +6615,8 @@
   var across = (row, l) => row.length > 1 ? row.indexOf(l) === 0 ? 25 : 75 : 50;
   function stretch(d, how, fresh2) {
     const g = svg("g", { class: `track track--${how}${fresh2 ? " is-fresh" : ""}` });
-    for (const part of how === "bed" ? ["sleepers"] : how === "laid" ? ["sleepers", "rails", "between"] : ["sleepers", "rails", "between", "brass"]) {
-      g.append(svg("path", { d, class: `track__${part}`, "vector-effect": "non-scaling-stroke", pathLength: 100 }));
+    for (const part2 of how === "bed" ? ["sleepers"] : how === "laid" ? ["sleepers", "rails", "between"] : ["sleepers", "rails", "between", "brass"]) {
+      g.append(svg("path", { d, class: `track__${part2}`, "vector-effect": "non-scaling-stroke", pathLength: 100 }));
     }
     return g;
   }
@@ -5945,23 +6671,23 @@
       }
       for (const c of chips) c.setAttribute("aria-pressed", String(c.dataset.line === line2));
       for (const s of sections) s.classList.toggle("is-open", s.dataset.line === line2);
-      const words2 = el("#frame-words");
+      const words3 = el("#frame-words");
       const sum = node("span", "frame__sum", "", ...top && top !== l ? [node("s", "", top.sum), shape("frame__to", "M3 12h16", "M13 6l6 6-6 6")] : [], l.sum);
-      words2.replaceChildren(
+      words3.replaceChildren(
         node("span", "frame__name", "", node("b", "", l.name), ...all.length > 1 ? [pips(all.filter((o) => levers.includes(o.key)).length, all.length)] : [], sum),
         node("span", "frame__text", "", ...top && top !== l ? [node("i", "", "Next step: ")] : [], l.text)
       );
-      if (l.but) words2.append(node("span", "frame__but", "", node("i", "", "But"), ` ${l.but}`));
-      if (l.bars) words2.append(node("span", "frame__lock", `While you have it, these tickets cannot come up: ${l.bars.map((k) => UPGRADES[k].name).join(", ")}.`));
-      if (l.base === "daylabour" && going?.picks.includes("bigcrew")) words2.append(node("span", "frame__lock", `Your ticket ${UPGRADES.bigcrew.name} already keeps the price the same in this shift.`));
-      if (lock) words2.append(node("span", "frame__lock", lock));
-      else if (!on && going) words2.append(node("span", "frame__lock", joined(going, [...levers, l.key]).includes(l.key) ? "It works from the next yard." : "This shift has other levers, so it works from the next shift."));
+      if (l.but) words3.append(node("span", "frame__but", "", node("i", "", "But"), ` ${l.but}`));
+      if (l.bars) words3.append(node("span", "frame__lock", `While you have it, these tickets cannot come up: ${l.bars.map((k) => UPGRADES[k].name).join(", ")}.`));
+      if (l.base === "daylabour" && going?.picks.includes("bigcrew")) words3.append(node("span", "frame__lock", `Your ticket ${UPGRADES.bigcrew.name} already keeps the price the same in this shift.`));
+      if (lock) words3.append(node("span", "frame__lock", lock));
+      else if (!on && going) words3.append(node("span", "frame__lock", joined(going, [...levers, l.key]).includes(l.key) ? "It works from the next yard." : "This shift has other levers, so it works from the next shift."));
       const back = el("#frame-back");
       back.hidden = !top || going !== null;
       if (top) {
         const after = putBack(levers, top.key);
         const along = [...new Set(levers.filter((k) => k !== top.key && !after.includes(k)).map((k) => LEVERS[k].name))];
-        if (!back.hidden && along.length > 0) words2.append(node("span", "frame__lock", `A refund takes ${along.length > 1 ? `${along.slice(0, -1).join(", ")} and ` : ""}${along[along.length - 1]} with it.`));
+        if (!back.hidden && along.length > 0) words3.append(node("span", "frame__lock", `A refund takes ${along.length > 1 ? `${along.slice(0, -1).join(", ")} and ` : ""}${along[along.length - 1]} with it.`));
         back.textContent = "Refund";
         back.setAttribute("aria-label", all.length > 1 ? "Refund one step" : "Refund this lever");
         back.onclick = () => change.back(after);
@@ -5977,14 +6703,14 @@
       cells.find((c) => c.dataset.key === looking)?.scrollIntoView({ block: "nearest" });
     };
     el("#frame-chips").replaceChildren(...LINES.map((l) => {
-      const whole3 = WHOLE.filter((o) => o.line === l.key);
-      const n = whole3.filter((o) => levers.includes(o.key)).length;
-      const can = whole3.some((o) => stateOf(o) === "free");
-      const chip = node("button", `chip${can ? " has-free" : ""}`, "", shape("chip__sign", ...SIGN[l.key]), pips(n, whole3.length));
+      const whole4 = WHOLE.filter((o) => o.line === l.key);
+      const n = whole4.filter((o) => levers.includes(o.key)).length;
+      const can = whole4.some((o) => stateOf(o) === "free");
+      const chip = node("button", `chip${can ? " has-free" : ""}`, "", shape("chip__sign", ...SIGN[l.key]), pips(n, whole4.length));
       chip.type = "button";
       chip.dataset.line = l.key;
-      chip.setAttribute("aria-label", `${l.name}, ${n} of ${whole3.length} bought${can ? ", something to buy" : ""}`);
-      chip.addEventListener("click", () => look((whole3.find((o) => stateOf(o) === "free") ?? whole3[0]).key));
+      chip.setAttribute("aria-label", `${l.name}, ${n} of ${whole4.length} bought${can ? ", something to buy" : ""}`);
+      chip.addEventListener("click", () => look((whole4.find((o) => stateOf(o) === "free") ?? whole4[0]).key));
       chips.push(chip);
       return chip;
     }));
@@ -6109,10 +6835,10 @@
     button.setAttribute("role", "radio");
     const card = node("span", "ticket__card");
     const head = node("span", "ticket__head", "", node("span", "", t.head[0]), node("span", "", t.head[1]));
-    const words2 = node("span", "ticket__words", "", node("b", "ticket__name", t.name), node("span", "ticket__text", t.text));
-    if (t.but) words2.append(node("span", "ticket__but", t.but));
-    if (t.with) words2.append(node("span", "ticket__with", t.with));
-    card.append(head, scenePicture(t.key), words2);
+    const words3 = node("span", "ticket__words", "", node("b", "ticket__name", t.name), node("span", "ticket__text", t.text));
+    if (t.but) words3.append(node("span", "ticket__but", t.but));
+    if (t.with) words3.append(node("span", "ticket__with", t.with));
+    card.append(head, scenePicture(t.key), words3);
     button.append(card);
     button.addEventListener("click", () => choose2(t.key));
     button.addEventListener("dblclick", take2);
@@ -6206,12 +6932,12 @@
     const list = node("ul", "crews");
     for (const kind of MACHINE_ORDER) {
       const rank = rankOf(learned[kind]);
-      const bar = node("span", "crews__bar");
+      const bar2 = node("span", "crews__bar");
       const fill = node("span", "crews__fill");
       fill.style.transform = `scaleX(${progress(learned[kind]).toFixed(3)})`;
       fill.style.background = EDGE2[kind];
-      bar.append(fill);
-      const item = node("li", "crews__one", "", machinePicture(kind, 44), node("b", "", CREW[kind]), node("span", "crews__rank", RANKS[rank]), bar);
+      bar2.append(fill);
+      const item = node("li", "crews__one", "", machinePicture(kind, 44), node("b", "", CREW[kind]), node("span", "crews__rank", RANKS[rank]), bar2);
       list.append(item);
     }
     const both = document.createDocumentFragment();
@@ -6291,7 +7017,7 @@
   var isLoose = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
   var alike = (a, b) => typeof a === typeof b && Array.isArray(a) === Array.isArray(b) && a === null === (b === null);
   var MAYBE = { sinceOut: "number", emptyAt: "number", opens: "object" };
-  function whole2(got, fresh2) {
+  function whole3(got, fresh2) {
     for (const key of Object.keys(fresh2)) {
       if (key === "rules" || key === "leg" || key === "selected" || key === "placing" || key === "reading" || key === "inspecting") continue;
       const kind = MAYBE[key];
@@ -6307,8 +7033,9 @@
       const levers = trueLevers(got.levers.filter((k) => typeof k === "string" && shift2.levers.includes(k)), Infinity);
       const fresh2 = openLeg({ ...shift2, levers });
       const was = got.state;
-      if (!whole2(was, fresh2) || was.seed !== fresh2.seed || was.yard !== fresh2.yard) return null;
-      const state2 = { ...fresh2, ...was, rules: fresh2.rules, leg: fresh2.leg, paused: true, selected: null, placing: null, reading: null, inspecting: null };
+      if (!whole3(was, fresh2) || was.seed !== fresh2.seed || was.yard !== fresh2.yard) return null;
+      const marks = was.marks.filter((m) => isLoose(m) && Array.isArray(m.hits));
+      const state2 = { ...fresh2, ...was, marks, rules: fresh2.rules, leg: fresh2.leg, paused: true, selected: null, placing: null, reading: null, inspecting: null };
       if (!sound(state2)) return null;
       const trial = structuredClone({ ...state2, rules: null });
       const running = { ...trial, rules: fresh2.rules, paused: false };
@@ -6544,7 +7271,13 @@
     stop: "clank",
     halt: "early",
     // The blow it goes with is heard already.
-    boost: null
+    boost: null,
+    lay: null
+  };
+  var weight = (m) => {
+    if (m.hits.length === 0) return 1;
+    if (m.hits.every((h) => h.glance)) return 1.22;
+    return 1.06 - 0.2 * Math.max(...m.hits.map((h) => h.power));
   };
   var TOUCHED = 0.85;
   var BRAKED = 0.9;
@@ -6576,31 +7309,31 @@
     }
     /** Marks are what a shot, a crane's load or a wagon did on arriving. */
     landings(state2, cues) {
-      const seen = /* @__PURE__ */ new Set();
+      const seen2 = /* @__PURE__ */ new Set();
       for (const m of state2.marks) {
-        seen.add(m);
+        seen2.add(m);
         if (this.marks.has(m)) continue;
         const key = LANDING[m.kind];
-        if (key) cues.push({ key, pitch: m.wagon ? WAGON_PITCH[m.wagon] : 1 });
+        if (key) cues.push({ key, pitch: m.wagon ? WAGON_PITCH[m.wagon] : weight(m) });
       }
-      this.marks = seen;
+      this.marks = seen2;
     }
     /** A fresh shot is a machine letting go of whatever it throws. */
     firing(state2, cues) {
-      const seen = /* @__PURE__ */ new Set();
+      const seen2 = /* @__PURE__ */ new Set();
       for (const s of state2.shots) {
-        seen.add(s);
+        seen2.add(s);
         if (!this.shots.has(s)) cues.push({ key: s.kind, pitch: s.spec ? SPEC_PITCH[s.spec] : 1 });
       }
-      this.shots = seen;
+      this.shots = seen2;
     }
     /** A machine going in, a mark better, or a machine made into its own kind. */
     building(state2, cues) {
       for (const m of state2.machines) {
-        const before = this.machines.get(m.id);
-        if (!before) cues.push({ key: "build", pitch: 1 });
-        else if (m.spec !== before.spec) cues.push({ key: "evolve", pitch: 1 });
-        else if (m.level > before.level) cues.push({ key: "upgrade", pitch: 1 });
+        const before2 = this.machines.get(m.id);
+        if (!before2) cues.push({ key: "build", pitch: 1 });
+        else if (m.spec !== before2.spec) cues.push({ key: "evolve", pitch: 1 });
+        else if (m.level > before2.level) cues.push({ key: "upgrade", pitch: 1 });
       }
       this.machines = new Map(state2.machines.map((m) => [m.id, { spec: m.spec, level: m.level }]));
     }
@@ -6611,14 +7344,14 @@
       const touching = /* @__PURE__ */ new Set();
       for (const w of state2.wagons) {
         moved.set(w.id, w.dist);
-        const before = this.wagons.get(w.id);
+        const before2 = this.wagons.get(w.id);
         const rolling = w.hp > 0 && !w.lift && state2.elapsed >= w.heldUntil;
         if (rolling && w.slow < BRAKED) {
           braking.add(w.id);
           if (!this.braking.has(w.id)) cues.push({ key: "brake", pitch: WAGON_PITCH[w.key] });
         }
         const want = WAGONS[w.key].speed * w.slow * dt;
-        const held2 = before !== void 0 && rolling && want > STILL && w.dist - before < want * TOUCHED;
+        const held2 = before2 !== void 0 && rolling && want > STILL && w.dist - before2 < want * TOUCHED;
         if (!held2) continue;
         touching.add(w.id);
         if (!this.touching.has(w.id)) cues.push({ key: "clank", pitch: WAGON_PITCH[w.key] });
@@ -6684,21 +7417,21 @@
       const recipe = RECIPES[key];
       if (!recipe) return;
       const at2 = this.ctx.currentTime + 2e-3;
-      for (const part of recipe.parts) this.part(at2, part, play, pitch);
+      for (const part2 of recipe.parts) this.part(at2, part2, play, pitch);
       if (recipe.grain) this.grain(at2, recipe.grain, play, pitch);
     }
     /** One oscillator with a short fall: the tone of a sound. */
-    part(at2, part, play, pitch) {
+    part(at2, part2, play, pitch) {
       const mul = pitch * play.pitch;
-      const start = at2 + (part.at ?? 0);
-      const fall = part.fall / Math.max(0.7, mul);
+      const start = at2 + (part2.at ?? 0);
+      const fall = part2.fall / Math.max(0.7, mul);
       const osc = this.ctx.createOscillator();
-      osc.type = part.wave;
-      osc.frequency.setValueAtTime(Math.max(30, part.hz * mul), start);
-      if (part.to) osc.frequency.exponentialRampToValueAtTime(Math.max(30, part.to * mul), start + fall);
+      osc.type = part2.wave;
+      osc.frequency.setValueAtTime(Math.max(30, part2.hz * mul), start);
+      if (part2.to) osc.frequency.exponentialRampToValueAtTime(Math.max(30, part2.to * mul), start + fall);
       const gain = this.ctx.createGain();
       gain.gain.setValueAtTime(1e-4, start);
-      gain.gain.exponentialRampToValueAtTime(Math.max(2e-4, part.gain * play.gain), start + 6e-3);
+      gain.gain.exponentialRampToValueAtTime(Math.max(2e-4, part2.gain * play.gain), start + 6e-3);
       gain.gain.exponentialRampToValueAtTime(1e-4, start + fall);
       osc.connect(gain);
       gain.connect(this.out);
@@ -6765,20 +7498,20 @@
       return this.live.filter((v) => v.until > now).length;
     }
     /** May this sound play now? Null when it should be skipped instead. */
-    ask(now, key, span, weight = "plain") {
+    ask(now, key, span, weight2 = "plain") {
       this.live = this.live.filter((v) => v.until > now);
-      if (weight === "minor" && this.live.length >= BUSY) return null;
-      if (weight === "key") {
+      if (weight2 === "minor" && this.live.length >= BUSY) return null;
+      if (weight2 === "key") {
         if (this.live.length >= CROWDED && !this.yield()) return null;
       } else {
         if (this.live.length >= VOICES) return null;
-        const gap = weight === "minor" ? GAP * 3 : GAP;
+        const gap = weight2 === "minor" ? GAP * 3 : GAP;
         if (this.live.some((v) => v.key === key && now - v.at < gap)) return null;
       }
       const pitch = 0.94 + this.rnd() * 0.12;
       const gain = 0.62 + this.rnd() * 0.38;
       const held2 = span * (0.86 + this.rnd() * 0.28);
-      this.live.push({ key, at: now, until: now + held2, weight });
+      this.live.push({ key, at: now, until: now + held2, weight: weight2 });
       return { gain, pitch, span: held2 };
     }
     /** An important sound makes room by dropping the least of what is ringing. */
@@ -6847,10 +7580,10 @@
       localStorage.setItem(key, value);
     } catch {
     }
-    if (last.has(key)) note(key);
+    if (last.has(key)) note2(key);
   }
   var last = /* @__PURE__ */ new Map();
-  var note = (key) => {
+  var note2 = (key) => {
     const text = readStore(key, "");
     last.set(key, text);
     return text;
@@ -6881,13 +7614,13 @@
     }
   }
   var state = newGame(seed, 0, { yard: lastYard, best, habits: savedHabits() });
-  var shift = readShift(note(SHIFT_KEY));
-  var career = readCareer(note(CAREER_KEY));
+  var shift = readShift(note2(SHIFT_KEY));
+  var career = readCareer(note2(CAREER_KEY));
   if (shift && payOwed(career, shift)) {
     writeStore(CAREER_KEY, writeCareer(career));
     writeStore(SHIFT_KEY, writeShift(shift));
   }
-  note(YARD_KEY);
+  note2(YARD_KEY);
   var shiftLeg = 0;
   var settled = false;
   var behind = null;
@@ -6926,15 +7659,29 @@
   function flag(node2, name2, on) {
     if (node2.classList.contains(name2) !== on) node2.classList.toggle(name2, on);
   }
+  var counts = { brass: new Count(), sheds: new Count() };
+  var countedIn = -1;
+  var wavesIn = 0;
+  var words2 = (text) => text.replace(/\d+/g, "");
+  function soften(node2, from) {
+    if (!reduced) node2.animate([from, {}], { duration: 1e3 * MOVE, easing: EASE });
+  }
   function paintHud() {
     say(hud.bestLabel, state.leg ? "Yard" : "Best");
     say(hud.best, state.leg && shift ? `${Math.min(shiftLeg + 1, LEGS.length)}/${LEGS.length}` : String(state.best));
     say(hud.wave, state.leg ? `${Math.min(state.wave, state.leg.waves)}/${state.leg.waves}` : String(state.wave));
-    say(hud.brass, String(state.brass));
-    say(hud.sheds, String(state.condition));
+    const now = performance.now();
+    const same2 = countedIn === state.run && !reduced;
+    countedIn = state.run;
+    if (hud.brass.dataset.is !== String(state.brass)) hud.brass.dataset.is = String(state.brass);
+    say(hud.brass, String(counts.brass.show(state.brass, now, same2)));
+    say(hud.sheds, String(counts.sheds.show(state.condition, now, same2)));
+    if (same2 && wavesIn !== state.wave) soften(hud.wave, { transform: "scale(1.25)" });
+    wavesIn = state.wave;
     flag(hud.sheds, "is-low", state.condition <= 35);
     flag(hud.sheds, "is-hit", state.marks.some((m) => m.kind === "leak" && m.age < 0.4));
     reread(state);
+    if (words2(hint.textContent ?? "") !== words2(state.hint)) soften(hint, { opacity: 0 });
     say(hint, state.hint);
   }
   function able(node2, on) {
@@ -7023,7 +7770,7 @@
   }
   function paintSend() {
     const can = canSend(state) && !state.paused;
-    const ready = can && !settling();
+    const ready = can && !settling2();
     const left = wagonsLeft(state);
     const bonus = earlyBonus(state);
     if (sendBtn.disabled !== !can) sendBtn.disabled = !can;
@@ -7048,7 +7795,7 @@
     if (pauseBtn.disabled !== off) pauseBtn.disabled = off;
     say(pausedNote, state.paused ? "Paused" : "");
     const wait = off || !state.paused ? "" : heldBySheet ? "The yard waits while this is open." : "Paused. The yard stays still when you close this.";
-    for (const note2 of sheetNotes) say(note2, wait);
+    for (const note3 of sheetNotes) say(note3, wait);
   }
   var heldBySheet = false;
   function openSheet(sheet3) {
@@ -7089,6 +7836,7 @@
     const key = `${state.yard}|${state.run}|${nextWave(state)}`;
     if (next.dataset.shows === key) return;
     next.dataset.shows = key;
+    for (const node2 of [nextName, nextList]) soften(node2, { opacity: 0, transform: "translateX(12px)" });
     if (allSent(state)) {
       say(nextName, "No more waves here. This was the last.");
       nextList.replaceChildren();
@@ -7200,13 +7948,13 @@
     button.type = "button";
     button.className = "choice";
     button.hidden = true;
-    const part = (cls) => {
+    const part2 = (cls) => {
       const span = document.createElement("span");
       span.className = `choice__${cls}`;
       button.append(span);
       return span;
     };
-    const parts = { button, pic: part("pic"), name: part("name"), cost: part("cost"), brief: part("brief") };
+    const parts = { button, pic: part2("pic"), name: part2("name"), cost: part2("cost"), brief: part2("brief") };
     button.addEventListener("click", () => {
       const spec = button.dataset.spec;
       const id = state.inspecting;
@@ -7236,16 +7984,16 @@
     return list;
   }
   function buildLedger() {
-    const heading = (text2) => {
+    const heading2 = (text2) => {
       const h = document.createElement("h2");
       h.className = "panel__h";
       h.textContent = text2;
       return h;
     };
-    const text = (words2) => {
+    const text = (words3) => {
       const p = document.createElement("p");
       p.className = "panel__p";
-      p.textContent = words2;
+      p.textContent = words3;
       return p;
     };
     const machines = MACHINE_ORDER.flatMap((key) => [
@@ -7266,23 +8014,23 @@
     const rare = new Set(RARE);
     const wagons = rows(Object.keys(WAGONS).filter((key) => !rare.has(key)));
     wagons.splice(1, 0, { pic: wagonPicture("skate", 56, true), name: "Brass skate", tag: `${WAGONS.skate.hp * 3} hp`, role: "One comes with every fifth wave. It is three times as strong as a skate, and pays eight times as much brass." });
-    const old = oldBest > 0 ? [heading("Before the rework"), text(`Your best was ${oldBest} waves. The rules are new, so Best counts from the start again.`)] : [];
+    const old = oldBest > 0 ? [heading2("Before the rework"), text(`Your best was ${oldBest} waves. The rules are new, so Best counts from the start again.`)] : [];
     const mine = document.createElement("div");
     mine.id = "ledger-shift";
     el("#ledger-body").append(
       mine,
-      heading("How the yard works"),
+      heading2("How the yard works"),
       text(`Every machine can be raised to level 2. At level 3 you choose one of two forms for it, and it keeps that form. Level ${MAX_LEVEL} is the top. Each extra machine of the same kind costs more than the one before.`),
       text("Wagons cannot pass each other, so fast ones get stuck behind slow ones. A second brake on the same rail does not slow a wagon further."),
       text("Waves come by themselves. When the last wagon of a wave is on the rails, the countdown to the next wave starts. It runs faster when the rails are empty. If you send the wave before that, you get extra brass: the sooner, the more."),
-      heading("Machines you build"),
+      heading2("Machines you build"),
       ledgerRows(machines),
-      heading("What rolls down the rails"),
+      heading2("What rolls down the rails"),
       ledgerRows(wagons),
-      heading("Rare wagons"),
+      heading2("Rare wagons"),
       text(`You meet these from wave ${RARE_FROM} in Endless, and near the end of a shift. More of them come the longer you last.`),
       ledgerRows(rows(RARE)),
-      heading("Late in Endless"),
+      heading2("Late in Endless"),
       text(HEAVY_SAY),
       ...old
     );
@@ -7300,12 +8048,17 @@
   var turnTimer = 0;
   var opened = -Infinity;
   var DOUBLE_TAP = 600;
-  var settling = () => performance.now() - opened < DOUBLE_TAP;
+  var settling2 = () => performance.now() - opened < DOUBLE_TAP;
   var tap = { x: 0, y: 0, at: -Infinity };
   var TAP_REACH = 48;
   var landed2 = -Infinity;
   var LANDED = 500;
   function dropSecondTap(event) {
+    if (event.target.closest("[hidden], .is-away")) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (event.detail === 0) return;
     const now = performance.now();
     if (now - landed2 < LANDED) {
@@ -7313,7 +8066,7 @@
       event.stopPropagation();
       return;
     }
-    if (settling() && now - tap.at < DOUBLE_TAP && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) <= TAP_REACH) {
+    if (settling2() && now - tap.at < DOUBLE_TAP && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) <= TAP_REACH) {
       event.preventDefault();
       event.stopPropagation();
       return;
@@ -7349,23 +8102,23 @@
   }
   var openedWith = [];
   var KEEP_EVERY = 3e3;
-  var kept2 = 0;
+  var kept3 = 0;
   function keepYard() {
-    kept2 = performance.now();
+    kept3 = performance.now();
     if (catchUp()) return;
     if (begun && !settled && shift?.stage === "yard" && worthKeeping(state)) writeStore(YARD_KEY, writeYard(state, openedWith));
   }
-  var leftYard = () => shift ? readYard(note(YARD_KEY), shift) : null;
+  var leftYard = () => shift ? readYard(note2(YARD_KEY), shift) : null;
   function takeIn() {
-    if (elsewhere(CAREER_KEY)) career = noLess(readCareer(note(CAREER_KEY)), career);
+    if (elsewhere(CAREER_KEY)) career = noLess(readCareer(note2(CAREER_KEY)), career);
     openYards = readOpen(writeOpen([...openYards, ...readOpen(readStore(ENDLESS_KEY, "none"), false)]), false);
   }
   function catchUp() {
     takeIn();
     const playing = begun && state.leg !== null && !settled;
     if (!elsewhere(SHIFT_KEY) && !(playing && elsewhere(YARD_KEY))) return false;
-    shift = readShift(note(SHIFT_KEY));
-    note(YARD_KEY);
+    shift = readShift(note2(SHIFT_KEY));
+    note2(YARD_KEY);
     if (shift && payOwed(career, shift)) {
       writeStore(CAREER_KEY, writeCareer(career));
       writeStore(SHIFT_KEY, writeShift(shift));
@@ -7445,11 +8198,11 @@
   function endShift() {
     if (!shift) return;
     furthestYet = shift.waves > career.furthest;
-    const before = openedBy(career);
+    const before2 = openedBy(career);
     career = { ...career, shifts: career.shifts + 1, wins: career.wins + Number(shift.stage === "won"), furthest: Math.max(career.furthest, shift.waves) };
     const { grade } = shift;
-    if (shift.stage === "won") career.opened = Math.max(before, Math.min(grade + 1, TOP_GRADE));
-    newGrade = openedBy(career) > before ? openedBy(career) : null;
+    if (shift.stage === "won") career.opened = Math.max(before2, Math.min(grade + 1, TOP_GRADE));
+    newGrade = openedBy(career) > before2 ? openedBy(career) : null;
     wished = newGrade === null ? grade : null;
     writeStore(CAREER_KEY, writeCareer(career));
   }
@@ -7792,7 +8545,7 @@
       if (event.repeat) event.preventDefault();
     });
     sendBtn.addEventListener("click", () => {
-      if (settling()) return;
+      if (settling2()) return;
       sendWave(state);
       paint();
     });
@@ -7874,12 +8627,12 @@
     return { wide, lw: w, lh: h };
   }
   function sway() {
-    const hits = reduced ? [] : state.marks.filter((m) => m.kind === "leak" && m.age < 0.22).map((m) => 1 - m.age / 0.22);
+    const hits = reduced ? [] : state.marks.filter((m) => (m.kind === "leak" || m.kind === "wreck" && m.wagon === "loco") && m.age < 0.22).map((m) => (m.kind === "leak" ? 1 : 0.5) * (1 - m.age / 0.22));
     const by = 4 * Math.max(0, ...hits);
     const to = by === 0 ? "" : `translate(${(Math.sin(state.elapsed * 48) * by).toFixed(1)}px, ${(Math.cos(state.elapsed * 41) * by).toFixed(1)}px)`;
     if (canvas.style.transform !== to) canvas.style.transform = to;
   }
-  var QUICK = 4;
+  var QUICK2 = 4;
   var CALM = 2500;
   var touched = 0;
   var aloneSince = 0;
@@ -7906,16 +8659,16 @@
     if (document.hidden) return void requestAnimationFrame((t) => frame(t, last2));
     let speed = fast ? 2 : 1;
     if (!tour.hidden && state.phase === "rest" && state.sinceOut === null) speed = 0;
-    if (hurry(now)) speed = QUICK;
+    if (hurry(now)) speed = QUICK2;
     for (let i = 0; i < speed; i += 1) {
       step(state, dt);
-      if (speed === QUICK && !engineAlone(state)) speed = i + 1;
+      if (speed === QUICK2 && !engineAlone(state)) speed = i + 1;
     }
     if (wantsSound && !state.paused) hear(dt * speed);
     render(ctx, state, reduced, { ...board, hover, nextRange: nextRange() });
     sway();
     paint();
-    if (now - kept2 > KEEP_EVERY) keepYard();
+    if (now - kept3 > KEEP_EVERY) keepYard();
     requestAnimationFrame((t) => frame(t, last2));
   }
   var board = fit();

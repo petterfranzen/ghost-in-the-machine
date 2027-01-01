@@ -11,7 +11,7 @@ import { allSent, biteOf, canSend, lit, machineById, mark, mendSheds, news, sayW
 import { linksOf, partner, reachOf } from './pairs.ts';
 import { PLAIN, VETERAN } from './rules.ts';
 import type { GameState } from './state.ts';
-import type { Cap, Machine, MachineKey, Place, Shot, Spawn, Stats, Train, Vec, Wagon } from './types.ts';
+import type { Cap, Machine, MachineKey, Mark, Place, Shot, Spawn, Stats, Train, Vec, Wagon } from './types.ts';
 
 const SHOT_SPEED = 400;
 /** How long a crane's load takes to come down, and a lift to swing round. */
@@ -182,6 +182,26 @@ function wear(state: GameState, w: Wagon, amount: number, by: number): number {
 /** Does a brake have it, so that a ghost wagon can be hit? */
 export const caught = (state: GameState, w: Wagon): boolean => w.slow < 0.95 || state.elapsed < w.heldUntil;
 
+/** A blow that lands less than this share of its weight slid off. */
+const GLANCE = 0.35;
+/** Taking this share of a wagon's strength at once is as hard as a blow looks. */
+const HARD = 0.34;
+
+/** Note on a mark what a blow did to a wagon: `before` is the strength it had, `weight`
+ *  what the blow might have taken. For the drawing and the sound only. */
+function note(m: Mark, w: Wagon, before: number, weight: number, cracked = false): void {
+  const lost = before - w.hp;
+  if (before <= 0) return;
+  const glance = w.hp > 0 && lost < GLANCE * weight && lost < 0.2 * w.maxHp;
+  m.hits.push({ id: w.id, power: w.hp <= 0 ? 1 : Math.min(1, Math.sqrt(lost / w.maxHp / HARD)), glance, cracked });
+}
+
+/** Which machine a mark is the work of. */
+const made = (state: GameState, by: number): Partial<Mark> => {
+  const m = machineById(state, by);
+  return m ? { by, look: m.spec ?? m.key, from: machinePoint(m) } : { by };
+};
+
 /** One hit, less what the wagon's kind or a plough ahead of it takes off. */
 function hurt(state: GameState, w: Wagon, amount: number, by: number): number {
   let hit = Math.max(1, amount);
@@ -346,7 +366,7 @@ function shove(state: GameState, w: Wagon, by: number): void {
 function bang(state: GameState, at: Vec, stats: Stats, by: number, under: number, again = false): void {
   const { rules } = state;
   const r = (stats.splash ?? 0) * TILE;
-  mark(state, 'bang', at.x, at.y, { r });
+  const boom = mark(state, 'bang', at.x, at.y, { r, ...(again ? { by } : made(state, by)), from: at });
   // From the back, so that a whole bunch goes back together.
   const inTurn = rules.shove > 0 ? [...state.wagons].sort((a, b) => a.dist - b.dist) : [...state.wagons];
   for (const w of inTurn) {
@@ -354,7 +374,10 @@ function bang(state: GameState, at: Vec, stats: Stats, by: number, under: number
     const full = w.id === under;
     if (!full && apart(at, spot(state, w)) > r) continue;
     w.bangedAt = state.elapsed;
-    blow(state, w, stats.dmg * (full ? 1 : rules.spread), by, 'bang', 0, stats.from);
+    const before = w.hp;
+    const weight = stats.dmg * (full ? 1 : rules.spread);
+    blow(state, w, weight, by, 'bang', 0, stats.from);
+    note(boom, w, before, weight);
     if (again) continue;
     shove(state, w, rules.shove);
     if (rules.smoke > 0) w.dragUntil = Math.max(w.dragUntil, state.elapsed + rules.smoke);
@@ -374,12 +397,13 @@ function land(state: GameState, s: Shot): void {
   const { stats } = s;
   if (stats.splash) return bang(state, { x: s.tx, y: s.ty }, stats, s.by, s.targetId);
   const kind = s.kind === 'crane' ? 'thud' : stats.bite ? 'derail' : 'spark';
-  mark(state, kind, s.tx, s.ty);
+  const hit = mark(state, kind, s.tx, s.ty, { ...made(state, s.by), look: s.spec ?? s.kind, ...(s.skipped ? { from: { x: s.x, y: s.y } } : {}) });
   const w = state.wagons.find((o) => o.id === s.targetId);
   if (!w || !open(state, w)) return;
+  const plate = w.armor;
   if (stats.crack) w.armor = Math.max(0, w.armor - stats.crack);
-  if (s.kind === 'crane') craneLands(state, w, stats, s.by);
-  else shoeLands(state, w, s);
+  if (s.kind === 'crane') craneLands(state, w, stats, s.by, hit, w.armor < plate);
+  else shoeLands(state, w, s, hit);
 }
 
 /** How much of a derail, a brake or powder still works on this wagon. All of it in a shift. */
@@ -388,12 +412,14 @@ const grips = (state: GameState, w: Wagon): number => (state.leg ? 1 : heavyFor(
 const shareOfWhole = (state: GameState, w: Wagon, share: number, by: number): number =>
   hurt(state, w, w.maxHp * share * grips(state, w) * (w.key === 'loco' ? LOCO_BITE : 1), by);
 
-function shoeLands(state: GameState, w: Wagon, s: Shot): void {
+function shoeLands(state: GameState, w: Wagon, s: Shot, hit: Mark): void {
   const { rules } = state;
   const { stats, by } = s;
   if (rules.heat > 0) w.heat += stats.dmg * rules.heat;
+  const before = w.hp;
   blow(state, w, stats.dmg, by, 'blow', rules.pierce);
   if (stats.bite) shareOfWhole(state, w, stats.bite, by);
+  note(hit, w, before, stats.dmg);
   if (s.fourth && !s.skipped) {
     if (rules.tip > 0) {
       shareOfWhole(state, w, rules.tip, by);
@@ -416,12 +442,17 @@ function shoeLands(state: GameState, w: Wagon, s: Shot): void {
   state.shots.push({ ...s, x: here.x, y: here.y, tx: q.x, ty: q.y, targetId: next.o.id, stats: less, skipped: true });
 }
 
-function craneLands(state: GameState, w: Wagon, stats: Stats, by: number): void {
+function craneLands(state: GameState, w: Wagon, stats: Stats, by: number, hit: Mark, cracked = false): void {
   const { rules } = state;
   const at = spot(state, w);
-  blow(state, w, stats.dmg, by, 'crane');
+  const struck = (o: Wagon, weight: number, broke = false): void => {
+    const before = o.hp;
+    blow(state, o, weight, by, 'crane');
+    note(hit, o, before, weight, broke);
+  };
+  struck(w, stats.dmg, cracked);
   if (rules.swing > 0) {
-    for (const o of state.wagons) if (o !== w && open(state, o) && apart(at, spot(state, o)) <= SWING_REACH * TILE) blow(state, o, stats.dmg * rules.swing, by, 'crane');
+    for (const o of state.wagons) if (o !== w && open(state, o) && apart(at, spot(state, o)) <= SWING_REACH * TILE) struck(o, stats.dmg * rules.swing);
   }
   if (rules.finish > 0) {
     for (const o of state.wagons) {
@@ -477,8 +508,9 @@ function strike(state: GameState, m: Machine, target: Wagon): void {
   if (stats.hold) {
     target.heldUntil = state.elapsed + stats.hold * grips(state, target);
     target.heldBy.push(m.id);
+    const before = target.hp;
     blow(state, target, stats.dmg, m.id);
-    mark(state, 'spark', q.x, q.y);
+    note(mark(state, 'spark', q.x, q.y, made(state, m.id)), target, before, stats.dmg);
     return;
   }
   state.shots.push({
@@ -497,6 +529,8 @@ function layCap(state: GameState, m: Machine, stats: Stats): boolean {
   }));
   if (!free) return false;
   state.caps.push({ id: state.nextId, route: free.route, dist: free.dist, by: m.id, stats });
+  const p = field.pointAt(free);
+  mark(state, 'lay', p.x, p.y, made(state, m.id));
   state.nextId += 1;
   return true;
 }
@@ -673,8 +707,8 @@ function tickLift(state: GameState, w: Wagon, dt: number): void {
   w.dist = lift.to;
   w.lift = null;
   const at = spot(state, w);
-  mark(state, 'set', at.x, at.y);
-  if (m) craneLands(state, w, statsOf(m, state.rules), m.id);
+  const down = mark(state, 'set', at.x, at.y, made(state, lift.by));
+  if (m) craneLands(state, w, statsOf(m, state.rules), m.id, down);
 }
 
 /** Roll as far as its speed and the wagon in front allow. */

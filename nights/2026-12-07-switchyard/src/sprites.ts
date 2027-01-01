@@ -303,11 +303,30 @@ export function drawWagon(ctx: CanvasRenderingContext2D, key: WagonKey, at: Vec,
   ctx.restore();
 }
 
-/** A wagon's health bar, drawn only once it has taken a hit. */
-export function drawHealth(ctx: CanvasRenderingContext2D, at: Vec, share: number, scale = 0): void {
+/** A wagon lit up for a blink by a hard blow. */
+export function drawFlash(ctx: CanvasRenderingContext2D, key: WagonKey, at: Vec, ang: number, size: number): void {
+  const { l, w } = WAGON[key];
+  ctx.save();
+  ctx.translate(at.x, at.y);
+  ctx.rotate(ang);
+  ctx.fillStyle = 'rgba(255,248,226,0.72)';
+  ctx.beginPath();
+  ctx.roundRect((-l / 2) * size, (-w / 2) * size, l * size, w * size, 4);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** A wagon's health bar, drawn only once it has taken a hit. What it had a moment
+ *  ago, `from`, stays pale beside what is left. */
+export function drawHealth(ctx: CanvasRenderingContext2D, at: Vec, share: number, scale = 0, from = share): void {
   if (scale > 0) {
     const part = Math.max(1, Math.ceil(share * 30));
-    return stamp(ctx, scale, `bar|${part}`, at.x, at.y, { x: -16, y: -23, w: 32, h: 6 }, (c) => drawHealth(c, { x: 0, y: 0 }, part / 30));
+    stamp(ctx, scale, `bar|${part}`, at.x, at.y, { x: -16, y: -23, w: 32, h: 6 }, (c) => drawHealth(c, { x: 0, y: 0 }, part / 30));
+    if (from * 30 > part) {
+      ctx.fillStyle = '#FFF8E2';
+      ctx.fillRect(at.x - 15 + part, at.y - 22, from * 30 - part, 4);
+    }
+    return;
   }
   ctx.fillStyle = C.navy;
   ctx.beginPath();
@@ -437,6 +456,12 @@ export function drawLamp(c: Ctx, p: Vec): void {
  * and whatever the moving part sits on. It goes in the still picture.
  */
 export function drawMachineBase(c: Ctx, m: Look & { level: number }, p: Vec): void {
+  drawSlate(c, m, p);
+  drawFittings(c, m, p);
+}
+
+/** The slate a machine stands on, with its brass bars. */
+export function drawSlate(c: Ctx, m: Look & { level: number }, p: Vec): void {
   cast(c, 4, () => c.roundRect(p.x - 21, p.y - 21, 42, 42, 6));
   c.fillStyle = C.slate;
   c.beginPath();
@@ -458,6 +483,10 @@ export function drawMachineBase(c: Ctx, m: Look & { level: number }, p: Vec): vo
     c.fillStyle = i < m.level ? C.brass : C.navy;
     c.fillRect(p.x - 15 + i * 8, p.y + 15.5, 6, 3);
   }
+}
+
+/** What is bolted to the slate for the moving part to sit on. */
+export function drawFittings(c: Ctx, m: Look, p: Vec): void {
   c.save();
   c.translate(p.x, p.y + PIVOT);
   const look = m.spec ?? m.key;
@@ -599,17 +628,18 @@ function machineTop(c: Ctx, look: MachineKey | SpecKey): void {
 
 /**
  * The turning part of a machine on its base. `aim` is the angle to the wagon it is
- * striking (0 is right), `kick` how far through its stroke it is, 1 to 0.
+ * striking (0 is right), `push` how far along it the part has moved, `sway` how
+ * far it is knocked round.
  */
-export function drawMachineTop(c: Ctx, m: Look, p: Vec, aim: number, scale = 0, kick = 0): void {
+export function drawMachineTop(c: Ctx, m: Look, p: Vec, aim: number, scale = 0, push = 0, sway = 0): void {
   const look = m.spec ?? m.key;
   if (m.key === 'crane') return drawCrane(c, m.spec, p, aim, JIB, 1);
   const box = TOP_BOX[look];
   if (!box) return;
-  const turn = look === 'charge' ? 0 : aim;
-  const push = look === 'charge' ? 0 : kick * 5;
-  const x = p.x + Math.cos(turn) * push;
-  const y = p.y + PIVOT + Math.sin(turn) * push + (look === 'charge' ? 3 - kick * 3 : 0);
+  const plunger = look === 'charge';
+  const turn = plunger ? 0 : aim + sway;
+  const x = p.x + (plunger ? 0 : Math.cos(turn) * push);
+  const y = p.y + PIVOT + (plunger ? 1 + push * 0.6 : Math.sin(turn) * push);
   if (scale > 0) {
     const [step, at] = nearest(turn);
     const far = Math.hypot(Math.max(-box.x, box.x + box.w), Math.max(-box.y, box.y + box.h));
@@ -623,6 +653,21 @@ export function drawMachineTop(c: Ctx, m: Look, p: Vec, aim: number, scale = 0, 
   c.rotate(turn);
   machineTop(c, look);
   c.restore();
+}
+
+/** The four rods of a brake, pushed out by its cylinder: `grip` is 0 slack, 1 tight. */
+export function drawBrakeRods(c: Ctx, spec: SpecKey | null, p: Vec, grip: number): void {
+  const big = spec === 'clasp';
+  const far = (big ? 13 : 11) + 6 * grip;
+  const y = p.y + PIVOT;
+  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+    const [w, h] = dx ? [5, 12] : [12, 5];
+    c.fillStyle = C.navy;
+    c.fillRect(p.x + dx * far - w / 2 - 1, y + dy * far - h / 2 - 1, w + 2, h + 2);
+    c.fillStyle = big ? C.red : C.cream;
+    c.fillRect(p.x + dx * far - w / 2, y + dy * far - h / 2, w, h);
+  }
+  disc(c, p.x - 1, y - 1, (big ? 4 : 3) + 2.5 * grip, grip > 0.5 ? C.brass : C.navy);
 }
 
 /** What hangs from a crane's hook, at `h` above the rails: 1 is up at the jib. */

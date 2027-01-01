@@ -59,7 +59,9 @@ export function readYard(text: string | null, shift: Shift): Left | null {
     const fresh = openLeg({ ...shift, levers });
     const was = got.state;
     if (!whole(was, fresh) || was.seed !== fresh.seed || was.yard !== fresh.yard) return null;
-    const state = { ...fresh, ...was, rules: fresh.rules, leg: fresh.leg, paused: true, selected: null, placing: null, reading: null, inspecting: null } as GameState;
+    // A mark is only for the drawing. One from before marks said what they hit can't be drawn.
+    const marks = (was.marks as unknown[]).filter((m) => isLoose(m) && Array.isArray(m.hits));
+    const state = { ...fresh, ...was, marks, rules: fresh.rules, leg: fresh.leg, paused: true, selected: null, placing: null, reading: null, inspecting: null } as GameState;
     if (!sound(state)) return null;
     // Try it for a moment: one that would stop the game is no use.
     const trial = structuredClone({ ...state, rules: null });

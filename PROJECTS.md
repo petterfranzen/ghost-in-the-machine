@@ -74,6 +74,9 @@ waves", and "go for 12 waves, 5 is not enough time to upgrade towers (endless mo
 should also be added with some more rare trains at later levels)". All three are in:
 a shift is four yards of twelve waves that come by themselves, a defended yard opens
 in Endless, and five rare wagons turn up there and late in a shift.
+(1 Jan): "the towers need to have a bit more impact to show they are working", then "needs
+a little polish to make everything smoother, tower construction could be a rapid
+building of the tower". Both are in, without a change to the balance.
 
 **Next, in order:**
 

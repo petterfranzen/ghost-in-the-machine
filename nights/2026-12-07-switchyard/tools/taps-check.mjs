@@ -59,6 +59,9 @@ const aria = (tab) => tab.evaluate(() => ({
   speed: document.querySelector('#speed').getAttribute('aria-checked'),
 }));
 
+/** Put away by the game. It may still be fading, and a tap must go through it then. */
+const shut = (tab, sel) => tab.locator(sel).evaluate((n) => n.hidden);
+
 // 1. A second tap left over from a double tap on Take (phone).
 {
   const at = '390x844 double tap: ';
@@ -71,7 +74,7 @@ const aria = (tab) => tab.evaluate(() => ({
   const before = await aria(tab);
   await tab.mouse.dblclick(x, y, { delay: 30 });
   await tab.waitForTimeout(80);
-  ok(await tab.isHidden('#between'), `${at}the page closes under the second tap`);
+  ok(await shut(tab, '#between'), `${at}the page closes under the second tap`);
   const after = await aria(tab);
   // The page holds the clock behind it, and lets go as it closes: a tap on Pause would hold it still.
   ok(before.paused === 'Paused' && after.paused === '' && before.sound === after.sound && before.speed === after.speed, `${at}Sound, Pause and 2x are untouched (${JSON.stringify(before)} -> ${JSON.stringify(after)})`);
@@ -100,7 +103,7 @@ for (const button of ['#ledger-btn', '#yards-btn']) {
   if (spot) {
     await tab.mouse.dblclick(spot.x, spot.y, { delay: 30 });
     await tab.waitForTimeout(80);
-    ok(await tab.isHidden('#depot') && await tab.isHidden('#ledger'), `${at}the yard opens and nothing opens over it`);
+    ok(await shut(tab, '#depot') && await shut(tab, '#ledger'), `${at}the yard opens and nothing opens over it`);
     await tab.clock.runFor(700);
     await tab.mouse.click(spot.x, spot.y);
     ok(await tab.isVisible('#depot') || await tab.isVisible('#ledger'), `${at}a tap there a moment later opens it`);
@@ -171,7 +174,7 @@ for (const [sel, name] of [['#sound', 'sound'], ['#pause', 'paused'], ['#speed',
   await tab.clock.runFor(700); // let the board settle before reaching for a control
   await tab.click('#speed');
   const t0 = Date.now();
-  for (let i = 0; i < 5000 && await tab.isHidden('#over'); i += 1) {
+  for (let i = 0; i < 5000 && await shut(tab, '#over'); i += 1) {
     // Press Send in the page itself: a frozen clock makes Playwright's own
     // actionability wait for an enabled button that will never come.
     await tab.evaluate(() => { const b = document.querySelector('#send'); if (b && !b.disabled) b.click(); });
@@ -205,7 +208,7 @@ for (const [w, h, finger] of [[390, 844, true], [390, 844, false], [1280, 800, f
   }
   const press = (x, y) => (finger ? tab.touchscreen.tap(x, y) : tab.mouse.click(x, y));
   const middle = async (sel) => { const b = await tab.locator(sel).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
-  const brassNow = async () => Number((await text(tab, '#hud-brass')).replace(/\D/g, ''));
+  const brassNow = async () => Number(await tab.locator('#hud-brass').getAttribute('data-is'));
   let taps = 0;
   let bought = 0;
   const wrong = [];
@@ -238,7 +241,7 @@ for (const [w, h, finger] of [[390, 844, true], [390, 844, false], [1280, 800, f
       } else if (what === 'card') {
         const key = which ?? pick(['shoe', 'crane', 'brake', 'caps']);
         // An open panel lies over the cards.
-        if (!await tab.locator(`.card[data-key=${key}]`).isVisible()) continue;
+        if (await tab.locator('.palette.is-away').count()) continue;
         did.push(`card ${key}`);
         const on = square;
         if (square !== null && (say || read)) { may = read === key; read = key; }

@@ -144,6 +144,12 @@ const S: Record<string, Scene> = {
 
 /** How old each kind of blow looks best standing still. */
 const AGE: Partial<Record<Mark['kind'], number>> = { spark: 0.08, derail: 0.08, thud: 0.12, bang: 0.12, wreck: 0.14, build: 0.12 };
+const BY: Partial<Record<Mark['kind'], Mark['look']>> = { spark: 'shoe', derail: 'derail', thud: 'crane', bang: 'caps' };
+/** One blow, caught a moment after it fell. */
+const still = (kind: Mark['kind'], x: number, y: number, r = 0): Mark => ({
+  kind, x, y, r, wagon: kind === 'wreck' ? 'box' : null, golden: false, age: AGE[kind] ?? 0.1,
+  by: 0, look: BY[kind] ?? null, from: null, hits: [{ id: 0, power: 0.6, glance: false, cracked: false }],
+});
 
 function arrow(c: Ctx, [x0, y0, x1, y1]: [number, number, number, number]): void {
   const a = Math.atan2(y1 - y0, x1 - x0);
@@ -202,8 +208,7 @@ function paintScene(c: Ctx, s: Scene): void {
   }
   for (const [m, x, spec, level] of s.m ?? []) drawMachine(c, { key: m, spec: spec ?? null, level: level ?? 1 }, { x, y: UP }, 0.9);
   for (const [kind, x, y, r] of s.hit ?? []) {
-    const mark: Mark = { kind, x, y, r: r ?? 0, wagon: kind === 'wreck' ? 'box' : null, golden: false, age: AGE[kind] ?? 0.1 };
-    drawMark(c, { x, y }, mark, false);
+    drawMark(c, { x, y }, still(kind, x, y, r), false);
   }
   for (const x of s.stop ?? []) drawStop(c, { x, y: RAIL - 40 }, 1);
   if (s.lamp) {
@@ -463,7 +468,7 @@ function paintPlate(c: Ctx, p: Plate): void {
   for (const [key, x, y, level, spec] of p.m ?? []) drawMachine(c, { key, spec: spec ?? null, level: level ?? 1 }, { x, y }, 0.9);
   if (p.stripe) drawStripe(c, { x: p.stripe[0], y: p.stripe[1] });
   for (const [x0, y0, x1, y1] of p.link ?? []) drawLink(c, { x: x0, y: y0 }, { x: x1, y: y1 }, true);
-  for (const [kind, x, y, r] of p.hit ?? []) drawMark(c, { x, y }, { kind, x, y, r: r ?? 0, wagon: kind === 'wreck' ? 'box' : null, golden: false, age: AGE[kind] ?? 0.1 }, false);
+  for (const [kind, x, y, r] of p.hit ?? []) drawMark(c, { x, y }, still(kind, x, y, r), false);
   for (const [x, y] of p.coins ?? []) coin(c, x, y);
   for (const a of p.go ?? []) arrow(c, a);
   p.own?.(c);

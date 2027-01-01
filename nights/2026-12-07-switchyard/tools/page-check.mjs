@@ -12,6 +12,9 @@ import { dirname, join, resolve } from 'node:path';
 import { UPGRADES } from '../src/upgrades.ts';
 import { YARD_ORDER } from '../src/yards.ts';
 
+/** Put away by the game. It may still be fading, and a tap must go through it then. */
+const shut = (tab, sel) => tab.locator(sel).evaluate((n) => n.hidden);
+
 async function loadPlaywright() {
   try { return await import('playwright'); } catch { return createRequire(import.meta.url)('playwright'); }
 }
@@ -63,7 +66,7 @@ async function check(width, height) {
   await tab.click('.ticket >> nth=0');
   await tab.mouse.dblclick(x, y, { delay: 20 });
   await tab.waitForTimeout(100);
-  pass(await tab.isHidden('#between') && /^Send now/.test(await text('#send-sub')), `${at}a double tap on Take leaves the first wave unsent`);
+  pass(await shut(tab, '#between') && /^Send now/.test(await text('#send-sub')), `${at}a double tap on Take leaves the first wave unsent`);
   await tab.clock.runFor(700);
   await tab.mouse.click(x, over ? y : send.y + send.height / 2);
   await tab.waitForTimeout(50);
@@ -90,21 +93,21 @@ async function check(width, height) {
       if (await tab.isEnabled('#send')) await tab.click('#send');
       await tab.clock.runFor(300);
     }
-    return tab.isHidden('#end');
+    return shut(tab, '#end');
   };
   pass(await lose(), `${at}the yard is lost, and its page not up yet`);
   await tab.click('#ledger-btn');
   await tab.clock.runFor(2000);
-  pass(await tab.isVisible('#ledger') && await tab.isHidden('#end'), `${at}an open Guide is not covered by the end of the shift`);
-  if (await tab.isHidden('#end')) await tab.click('#ledger-close');
-  pass(await tab.isVisible('#end') && await tab.isHidden('#ledger'), `${at}closing it turns to the end of the shift`);
+  pass(await tab.isVisible('#ledger') && await shut(tab, '#end'), `${at}an open Guide is not covered by the end of the shift`);
+  if (await shut(tab, '#end')) await tab.click('#ledger-close');
+  pass(await tab.isVisible('#end') && await shut(tab, '#ledger'), `${at}closing it turns to the end of the shift`);
   await tab.click('#end-again');
   await tab.clock.runFor(700);
   pass(await lose(), `${at}lost again`);
   await tab.click('#yards-btn');
   await tab.click('#depot-go');
   await tab.clock.runFor(2000);
-  pass(await tab.isHidden('#end') && (await text('#hud-best')) === '1/4', `${at}a new shift is not covered by the end of the old one`);
+  pass(await shut(tab, '#end') && (await text('#hud-best')) === '1/4', `${at}a new shift is not covered by the end of the old one`);
 
   // Tab and Shift+Tab stay on what lies on top.
   const inside = async (sel, key, times) => {

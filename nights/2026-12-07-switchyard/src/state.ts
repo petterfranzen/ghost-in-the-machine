@@ -225,8 +225,10 @@ export function setAim(state: GameState, id: number, aim: Aim): boolean {
 }
 
 /** Note that something happened somewhere, for the drawing. */
-export function mark(state: GameState, kind: Mark['kind'], x: number, y: number, more: Partial<Mark> = {}): void {
-  state.marks.push({ kind, x, y, r: 0, wagon: null, golden: false, age: 0, ...more });
+export function mark(state: GameState, kind: Mark['kind'], x: number, y: number, more: Partial<Mark> = {}): Mark {
+  const made: Mark = { kind, x, y, r: 0, wagon: null, golden: false, age: 0, by: 0, look: null, from: null, hits: [], ...more };
+  state.marks.push(made);
+  return made;
 }
 
 function pay(state: GameState, machine: Machine, cost: number): void {
