@@ -29,25 +29,31 @@ Browsers keep saves per address, so a game's save stays behind unless it is brou
 
 ```mermaid
 flowchart TD
-  O[Old address, any page] -->|all games' saves, after #| N[Same page, new address]
-  N --> S[Each save goes on its game's shelf<br>and the address is cleaned]
-  S --> G{The game is opened.<br>Does it have a save here?}
-  G -->|no| T[The old one becomes its save]
-  G -->|the same| P[Play]
-  G -->|another one| A[Ask which to play.<br>The other stays on the shelf]
+  O[Old address, any page] -->|a copy of all games' saves, after #| N[Same page, new address]
+  N --> G{Any save that is not here<br>and not answered before?}
+  G -->|no| P[Play]
+  G -->|yes| A[One question, before the game runs:<br>Bring your saved games?]
+  A -->|no| P
+  A -->|yes| T[They become the saves here.<br>What they replace is set aside]
   T --> P
-  A --> P
+  F[Front page: Saved games] -->|swap back| T
 ```
 
-- The old address never changes or deletes a save. It sends a copy.
-- `saves.js` runs before the game. It takes only keys that belong to a game, and the game
-  then checks its save as it always does.
-- A shelf is the key `moved.<game>`. It keeps what arrived and what was replaced, so a
-  choice can be undone: open the game with `#other-save` at the end of its address.
-- No room in the browser: the save stays in the address and is tried again on a reload.
+- The old address never changes or deletes a save, and drops any save that came in a link
+  to it. It sends only what is in its own storage.
+- Nothing from an address is stored before the player says yes, wherever the address came
+  from. Until then the saves are only in the address, so they can neither push anything
+  aside nor fill the browser. The page says whether they came from the old address.
+- A yes changes everything or nothing: with no room, the player is told and all is as it was.
+- A save that is replaced goes to `moved.aside.<game>`. "Saved games" on the front page
+  lists those and swaps them, in both directions.
+- `moved.answered` has short marks of the saves that were answered, so the same one is not
+  asked about twice. "Saved games" can forget them.
+- An address may carry 150,000 characters. A longer one is thrown away unread. If a
+  player's own saves are bigger, the old address says so and sends one game at a time.
 - No storage at all: the game opens without a save, and the old address still has it.
-- A save in a link from anywhere but the old address is never taken without asking.
-- Nothing after `#` is sent to a server.
+- Only keys that belong to a game are taken, and the game then checks its save as it always
+  does. Nothing after `#` is sent to a server.
 
 A game's keys are those that start with its name (`switchyard.` or `lantern-ice-`).
 `saves.json` lists the games that call themselves something else.

@@ -1,48 +1,119 @@
-// The page that asks which save to play on, when a game has one here and another arrived.
-// No game runs on this page, so nothing can write a save while the player chooses.
+// Two things in one page. With saves in its address it asks, once, whether to bring them.
+// Without, it lists the saves that were set aside, to swap back. No game runs here, so
+// nothing can write a save while the player decides.
 (function () {
   'use strict';
   var moved = window.movedSaves;
   var back = new URLSearchParams(location.search).get('back') || '/';
   if (!/^\/(?![\/\\])[\w\-.\/?=&%]*$/.test(back)) back = '/';
-  var game = moved.gameAt(back);
   var title = document.getElementById('title');
   var text = document.getElementById('text');
+  var list = document.getElementById('list');
   var choices = document.getElementById('choices');
-  var name = (game || '').split('-').map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(' ');
 
-  function button(label, act) {
-    var b = document.createElement('button');
+  function nameOf(game) { return game.split('-').map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(' '); }
+  function add(to, tag, words) {
+    var el = document.createElement(tag);
+    el.textContent = words;
+    to.appendChild(el);
+    return el;
+  }
+  function button(to, label, act) {
+    var b = add(to, 'button', label);
     b.type = 'button';
-    b.textContent = label;
     b.addEventListener('click', function () {
-      try { act(); } catch (e) { text.textContent = 'The browser has no room for it. Nothing was changed.'; return; }
-      location.replace(back);
+      try { act(); } catch (e) { text.textContent = 'The browser has no room for it. Nothing was changed.'; text.scrollIntoView(); }
     });
-    choices.appendChild(b);
   }
-  function only(message) {
-    text.textContent = message;
-    var a = document.createElement('a');
-    a.href = back;
-    a.textContent = game ? 'Play ' + name : 'All games';
-    choices.appendChild(a);
+  function link(label, href) { add(choices, 'a', label).href = href; }
+
+  // How far a save is, for the games that write it down. Made-up saves give no more than a number.
+  function far(game, save) {
+    function read(key) { try { return JSON.parse(save[key]) || {}; } catch (e) { return {}; } }
+    function n(v) { return typeof v === 'number' && v >= 0 && v < 1e6 ? Math.floor(v) : 0; }
+    var said = [];
+    if (game === 'switchyard') {
+      var career = read('switchyard.career'), shift = read('switchyard.shift');
+      if (n(career.shifts)) said.push(n(career.shifts) + (n(career.shifts) === 1 ? ' shift' : ' shifts') + ' played, ' + n(career.wins) + ' won');
+      if (shift.seed) said.push('a shift on yard ' + (n(shift.leg) + 1));
+    } else if (game === 'sunhouse') {
+      var run = read('sunhouse.run.v4'), wins = read('sunhouse.wins.v4');
+      if (n(wins.length)) said.push(n(wins.length) + (n(wins.length) === 1 ? ' glasshouse' : ' glasshouses') + ' won');
+      if (run.house) said.push('a garden on day ' + (n(run.day) + 1));
+    } else if (game === 'rampworks') said.push('hill ' + n(read('rampworks.best').hill));
+    else if (game === 'lantern-quay') said.push('quay ' + (n(Number(save['lantern-quay-furthest'])) + 1));
+    return said.join(', ') || 'a save';
   }
 
-  var store;
-  try { store = window.localStorage; store.getItem('x'); } catch (e) { only('This browser does not keep saves.'); return; }
-  if (!game) { only('There is nothing to choose.'); return; }
-  var mine = moved.readGame(store, game);
-  var shelf = moved.readShelf(store, game);
-  var others = shelf.waiting ? [shelf.waiting] : shelf.kept.filter(function (s) { return !moved.same(s, mine); });
-  if (!others.length) { only('There is only one save of ' + name + '.'); return; }
+  function question(store, got, games) {
+    title.textContent = 'Bring your saved games?';
+    var from = '';
+    try { from = sessionStorage.getItem(moved.FROM); sessionStorage.removeItem(moved.FROM); } catch (e) { /* not known */ }
+    text.textContent = from === 'old' ? 'These are from the games\u2019 old address:'
+      : 'These came with the link you opened. Say yes only if you just came from the games\u2019 old address:';
+    var clash = false;
+    games.forEach(function (game) {
+      var li = add(list, 'li', '');
+      add(li, 'b', nameOf(game));
+      add(li, 'span', far(game, got.saves[game]));
+      var mine = moved.readGame(store, game);
+      if (moved.isStarted(mine)) { clash = true; add(li, 'span', 'Replaces the one here: ' + far(game, mine)); }
+    });
+    if (clash) add(list, 'li', 'What is replaced is kept. Swap back any time under \u201cSaved games\u201d on the front page.');
+    function play() { location.replace(back + got.hash); }
+    button(choices, 'Yes, bring them', function () { moved.answer(store, got.saves, true); play(); });
+    button(choices, 'No, leave them', function () {
+      try { moved.answer(store, got.saves, false); } catch (e) { /* no room to note the no: it is asked again next time */ }
+      play();
+    });
+  }
 
-  title.textContent = name + ': which save?';
-  var where = shelf.ask ? 'the link you opened' : 'the old address';
-  text.textContent = !shelf.waiting ? 'These were set aside. All of them stay kept.'
-    : (moved.isStarted(mine) ? 'You have one here and one from ' + where + '.' : 'One came from ' + where + '.') + ' The one you don\u2019t pick is kept too.';
-  button(moved.isStarted(mine) ? 'Keep playing the one here' : 'Play without it', function () { if (shelf.waiting) moved.leave(store, game); });
-  others.forEach(function (save, i) {
-    button(shelf.waiting ? 'Play the one from ' + where : 'Play save ' + (i + 1) + ' of ' + others.length, function () { moved.use(store, game, save); });
-  });
+  function shelf(store) {
+    title.textContent = 'Saved games';
+    list.textContent = choices.textContent = '';
+    var any = false;
+    Object.keys(moved.GAMES).sort().forEach(function (game) {
+      var mine = moved.readGame(store, game);
+      var others = moved.readAside(store, game).filter(function (one) { return moved.isStarted(one.save) && !moved.same(one.save, mine); });
+      if (!others.length) return;
+      any = true;
+      var li = add(list, 'li', '');
+      add(li, 'b', nameOf(game));
+      add(li, 'span', moved.isStarted(mine) ? 'In play: ' + far(game, mine) : 'Nothing in play');
+      others.forEach(function (one) {
+        button(li, 'Swap to: ' + far(game, one.save) + (one.at ? ' (set aside ' + new Date(one.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) + ')' : ''), function () {
+          moved.swap(store, game, one.save);
+          shelf(store);
+          text.textContent = nameOf(game) + ': swapped. Reload the game if it is open in another tab.';
+        });
+      });
+    });
+    text.textContent = any ? 'These were set aside when another save took their place. Swapping keeps both.' : 'No saves have been set aside.';
+    if (moved.readList(store, moved.ANSWERED).length) {
+      button(choices, 'Ask me again about saves from the old address', function () {
+        store.removeItem(moved.ANSWERED);
+        shelf(store);
+        text.textContent = 'Now open any game from its old address.';
+      });
+    }
+    link('All games', '/');
+  }
+
+  function start() {
+    list.textContent = choices.textContent = '';
+    var store;
+    try { store = window.localStorage; store.getItem('x'); } catch (e) {
+      title.textContent = 'Saved games';
+      text.textContent = 'This browser does not keep saves.';
+      link('All games', '/');
+      return;
+    }
+    var got = location.hash.indexOf('#save=') === 0 ? moved.unpack(location.hash.slice(6)) : null;
+    var games = got ? moved.news(store, got.saves) : [];
+    if (games.length) { question(store, got, games); return; }
+    if (location.hash) history.replaceState(null, '', location.pathname);
+    shelf(store);
+  }
+  window.addEventListener('hashchange', start);
+  start();
 })();

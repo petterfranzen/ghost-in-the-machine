@@ -1,11 +1,15 @@
 // Saves on the move from the old address to this one. Runs first on every page, before
-// the game reads its save. hosting/README.md says how it works; the rule behind all of it
-// is that nothing is ever thrown away: what arrives and what it replaces are both kept.
+// the game reads its save. hosting/README.md says how it works. The two rules behind it:
+// nothing that came with an address is stored before the player says yes, and a save that
+// is replaced is set aside, never thrown away.
 (function () {
   'use strict';
   var GAMES = /*GAMES*/{}/*END*/;
   var OLD = 'https://petterfranzen.github.io';
-  var SHELF = 'moved.';
+  var ASIDE = 'moved.aside.'; // + the game: its saves that are not in play, [{ at, save }]
+  var ANSWERED = 'moved.answered'; // marks of the saves the player has said yes or no to
+  var FROM = 'moved.from'; // for this tab only: whether the saves came from the old address
+  var MOST = 150000; // characters in the address. Every save there is, several times over.
   // Settings and marks that come by themselves. A game with only these has no save yet.
   var SMALL = /[.-](sound|fast|theme|mode|seed|toured|seen)$/;
 
@@ -53,6 +57,7 @@
     return btoa(out).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
   function unpack(packed) {
+    if (packed.length > MOST) return null; // thrown away unread
     try {
       var raw = atob(packed.replace(/-/g, '+').replace(/_/g, '/'));
       var bytes = Uint8Array.from(raw, function (c) { return c.charCodeAt(0); });
@@ -68,72 +73,63 @@
     } catch (e) { return null; }
   }
 
-  // The shelf of a game: the save that waits to be let in, and every one that was set aside.
-  function readShelf(store, game) {
-    var got = null;
-    try { got = JSON.parse(store.getItem(SHELF + game)); } catch (e) { /* damaged: an empty shelf */ }
-    got = got && typeof got === 'object' ? got : {};
-    return {
-      waiting: got.waiting ? clean(game, got.waiting) : null,
-      ask: got.ask === true,
-      kept: (Array.isArray(got.kept) ? got.kept : []).map(function (save) { return clean(game, save); }),
-    };
+  // A short mark that tells one save from another.
+  function mark(game, save) {
+    var all = game + text(save), a = 5381, b = 52711;
+    for (var i = 0; i < all.length; i++) { a = (a * 33) ^ all.charCodeAt(i); b = (b * 31) ^ all.charCodeAt(i); }
+    return (a >>> 0).toString(36) + '.' + (b >>> 0).toString(36);
   }
-  function put(store, key, value) {
-    store.setItem(key, value);
-    if (store.getItem(key) !== value) throw new Error('not kept');
+  function readList(store, key) {
+    try { var got = JSON.parse(store.getItem(key)); return Array.isArray(got) ? got : []; } catch (e) { return []; }
   }
-  function writeShelf(store, game, shelf) { put(store, SHELF + game, JSON.stringify(shelf)); }
-  function keep(shelf, save) {
-    if (Object.keys(save).length && !shelf.kept.some(function (k) { return same(k, save); })) shelf.kept.push(save);
+  function readAside(store, game) {
+    return readList(store, ASIDE + game).filter(function (one) { return one && typeof one === 'object'; })
+      .map(function (one) { return { at: Number(one.at) || 0, save: clean(game, one.save) }; });
+  }
+  function aside(list, save) {
+    if (isStarted(save) && !list.some(function (one) { return same(one.save, save); })) list.push({ at: Date.now(), save: save });
   }
 
-  // Puts what arrived on the shelves. Throws if the browser will not store it.
-  function receive(store, saves, trusted) {
-    Object.keys(saves).forEach(function (game) {
-      var shelf = readShelf(store, game);
-      var save = saves[game];
-      if (shelf.waiting && same(shelf.waiting, save)) return;
-      if (shelf.kept.some(function (k) { return same(k, save); })) return;
-      if (shelf.waiting) keep(shelf, shelf.waiting);
-      writeShelf(store, game, { waiting: save, ask: !trusted, kept: shelf.kept });
-    });
-  }
-
-  // Makes `save` the game's own. Both it and the one it replaces are on the shelf before
-  // anything is touched, and the old one is put back if the new one does not fit.
-  function use(store, game, save) {
-    var before = readGame(store, game);
-    var shelf = readShelf(store, game);
-    keep(shelf, before);
-    keep(shelf, save);
-    writeShelf(store, game, { waiting: shelf.waiting, ask: shelf.ask, kept: shelf.kept });
-    try {
-      Object.keys(before).forEach(function (key) { if (!own(save, key)) store.removeItem(key); });
-      Object.keys(save).forEach(function (key) { put(store, key, save[key]); });
-    } catch (e) {
-      Object.keys(save).forEach(function (key) { store.removeItem(key); });
-      Object.keys(before).forEach(function (key) { store.setItem(key, before[key]); });
+  // All of the changes or none of them: [key, value], where null takes the key away.
+  function change(store, changes) {
+    var before = changes.map(function (c) { return [c[0], store.getItem(c[0])]; });
+    function put(c) { if (c[1] === null) store.removeItem(c[0]); else store.setItem(c[0], c[1]); }
+    try { changes.forEach(put); } catch (e) {
+      changes.forEach(function (c) { store.removeItem(c[0]); });
+      before.forEach(put);
       throw e;
     }
-    writeShelf(store, game, { waiting: null, ask: false, kept: shelf.kept });
   }
-  function leave(store, game) {
-    var shelf = readShelf(store, game);
-    if (shelf.waiting) keep(shelf, shelf.waiting);
-    writeShelf(store, game, { waiting: null, ask: false, kept: shelf.kept });
+  // Puts `save` in play. The one it replaces is set aside first, and so is `save` itself,
+  // in case the game is open in another tab and writes over it.
+  function swapped(store, game, save) {
+    var mine = readGame(store, game), list = readAside(store, game), changes = [];
+    if (same(mine, save)) return changes;
+    if (isStarted(mine)) {
+      aside(list, mine);
+      aside(list, save);
+      changes.push([ASIDE + game, JSON.stringify(list)]);
+    }
+    Object.keys(mine).forEach(function (key) { if (!own(save, key)) changes.push([key, null]); });
+    Object.keys(save).forEach(function (key) { changes.push([key, save[key]]); });
+    return changes;
   }
+  function swap(store, game, save) { change(store, swapped(store, game, save)); }
 
-  // Lets a waiting save in if the game has none of its own. True if the player has to choose.
-  function settle(store, game) {
-    var shelf = readShelf(store, game);
-    if (!shelf.waiting) return false;
-    var mine = readGame(store, game);
-    if (same(mine, shelf.waiting)) { leave(store, game); return false; }
-    if (shelf.ask) return true;
-    if (!isStarted(mine)) { use(store, game, shelf.waiting); return false; }
-    if (!isStarted(shelf.waiting)) { leave(store, game); return false; }
-    return true;
+  // The games that came with something to ask about: not here already, not answered before.
+  function news(store, saves) {
+    var answered = readList(store, ANSWERED);
+    return Object.keys(saves).filter(function (game) {
+      var save = saves[game];
+      return isStarted(save) && !same(save, readGame(store, game)) && answered.indexOf(mark(game, save)) < 0
+        && !readAside(store, game).some(function (one) { return same(one.save, save); });
+    });
+  }
+  function answer(store, saves, yes) {
+    var games = news(store, saves), changes = [];
+    var answered = readList(store, ANSWERED).concat(games.map(function (game) { return mark(game, saves[game]); })).slice(-200);
+    if (yes) games.forEach(function (game) { changes = changes.concat(swapped(store, game, saves[game])); });
+    change(store, changes.concat([[ANSWERED, JSON.stringify(answered)]]));
   }
 
   function gameAt(path) {
@@ -143,30 +139,20 @@
   }
 
   var api = {
-    GAMES: GAMES, readGame: readGame, readAll: readAll, isStarted: isStarted, same: same, pack: pack, unpack: unpack,
-    readShelf: readShelf, receive: receive, use: use, leave: leave, settle: settle, gameAt: gameAt,
+    GAMES: GAMES, MOST: MOST, ANSWERED: ANSWERED, FROM: FROM, readGame: readGame, readAll: readAll, isStarted: isStarted, same: same,
+    pack: pack, unpack: unpack, readList: readList, readAside: readAside, swap: swap, news: news, answer: answer, gameAt: gameAt,
   };
-  if (typeof module === 'object' && module.exports) { module.exports = api; return; }
   window.movedSaves = api;
   if (document.currentScript && document.currentScript.hasAttribute('data-only-tools')) return;
 
-  // From here on: a page at the new address.
-  var store;
-  try { store = window.localStorage; store.getItem(SHELF); } catch (e) { return; } // no storage: the game plays without, the old address still has the save
-  if (location.hash.indexOf('#save=') === 0) {
-    var got = unpack(location.hash.slice(6));
-    var from = '';
-    try { from = new URL(document.referrer).origin; } catch (e) { /* not told: the player is asked */ }
-    try {
-      if (got) receive(store, got.saves, from === OLD);
-      history.replaceState(history.state, '', location.pathname + location.search + (got ? got.hash : ''));
-    } catch (e) { return; } // not stored: the save stays in the address, for the next try
-  }
-  var game = gameAt(location.pathname);
-  var choose = game !== null && location.hash === '#other-save';
-  try { if (game && settle(store, game)) choose = true; } catch (e) { /* no room: it goes on waiting */ }
-  if (choose) {
-    window.stop(); // the game must not start, and save, behind the question
-    location.replace('/saves/?back=' + encodeURIComponent(location.pathname + location.search));
-  }
+  // From here on: a page at the new address, opened with saves in its address.
+  if (location.hash.indexOf('#save=') !== 0) return;
+  var packed = location.hash.slice(6), got = unpack(packed), ask = false;
+  try { ask = got !== null && news(window.localStorage, got.saves).length > 0; } catch (e) { /* no storage: the game plays without, the old address still has the saves */ }
+  if (!ask) { history.replaceState(history.state, '', location.pathname + location.search + (got ? got.hash : '')); return; }
+  var from = '';
+  try { from = new URL(document.referrer).origin; } catch (e) { /* not told */ }
+  try { sessionStorage.setItem(FROM, from === OLD ? 'old' : ''); } catch (e) { /* the page then says it does not know */ }
+  window.stop(); // the game must not start, and save, behind the question
+  location.replace('/saves/?back=' + encodeURIComponent(location.pathname + location.search) + '#save=' + packed);
 })();

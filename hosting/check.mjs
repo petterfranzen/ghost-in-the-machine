@@ -92,7 +92,14 @@ await Promise.all([1, 2, 3, 4].map(async () => {
   }
 }));
 
-// 2. Real saves, made by the games at the old address.
+const isAsked = (v) => v.page.url().startsWith(`${NEW}/saves/`);
+const yes = async (v, then) => { await v.page.click('text=Yes, bring them'); await v.page.waitForURL(then); await v.page.waitForTimeout(300); };
+const no = async (v, then) => { await v.page.click('text=No, leave them'); await v.page.waitForURL(then); await v.page.waitForTimeout(300); };
+const pack = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const sent = (saves, hash = '') => `#save=${pack({ v: 1, saves, hash })}`;
+const shot = async (v, name) => { if (process.env.SHOTS) await v.page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true }); };
+
+// 2. Real saves, made by the games at the old address, and nothing at the new one.
 for (const url of [SWITCHYARD, SUNHOUSE]) {
   const start = `${nameOf(url.split('/')[1])}.`;
   const v = await visitor();
@@ -102,16 +109,20 @@ for (const url of [SWITCHYARD, SUNHOUSE]) {
   await v.write(OLD, { 'deeproot.progress': '7', 'somebody.else': 'not ours' });
   await v.page.goto('about:blank');
   const before = await v.read(OLD);
-  v.moved = true; v.still = true;
+  v.moved = true;
   await v.go(`${OLD}${BASE}${url}?a=1#b`);
-  ok(v.page.url() === `${NEW}${url}?a=1#b`, `${start} the address is the new one, clean, with its own ending`, v.page.url().slice(0, 120));
+  ok(isAsked(v) && /old address:$/.test(await v.page.innerText('#text')), `${start} the player is asked`, v.page.url().slice(0, 120));
+  const listed = await v.page.innerText('#list');
+  ok(/Deeproot/.test(listed) && new RegExp(start.slice(0, -1), 'i').test(listed), `${start} both games are named`, listed);
+  ok(JSON.stringify(await v.read(NEW)) === '{}', `${start} nothing is stored before the answer, and no game runs`);
+  v.still = true;
+  await yes(v, `${NEW}${url}?a=1#b`);
+  ok(v.page.url() === `${NEW}${url}?a=1#b`, `${start} then the game, with the address's own ending`);
   const after = await v.read(NEW);
   ok(Object.keys(JSON.parse(only(before, start))).length > 0 && only(after, start) === only(before, start), `${start} the whole save came along`, JSON.stringify({ before, after }).slice(0, 400));
-  ok(!('somebody.else' in after) && !JSON.stringify(after).includes('not ours'), `${start} keys that are not a game's stay behind`);
-  ok(!('deeproot.progress' in after) && 'moved.deeproot' in after, `${start} another game's save waits for that game`);
+  ok(after['deeproot.progress'] === '7', `${start} and the other game's, with the same yes`);
+  ok(!JSON.stringify(after).includes('not ours'), `${start} keys that are not a game's stay behind`);
   ok(JSON.stringify(await v.read(OLD)) === JSON.stringify(before), `${start} nothing changed at the old address`);
-  await v.go(NEW + DEEPROOT);
-  ok((await v.read(NEW))['deeproot.progress'] === '7', `${start} and is let in when that game is opened`);
 
   // Playing on at the new address, then the old address again.
   v.still = false;
@@ -127,41 +138,72 @@ for (const url of [SWITCHYARD, SUNHOUSE]) {
 }
 
 // 3. Both addresses have a save.
-const A = { 'switchyard.career': '{"old":1}', 'switchyard.shift': 'old shift', 'switchyard.best2.tunnel': '9' };
-const B = { 'switchyard.career': '{"new":1}', 'switchyard.shift': 'new shift' };
-for (const pick of ['here', 'arrived']) {
-  const v = await visitor(pick === 'here' ? SIZES[0] : SIZES[1]);
-  v.still = true;
-  await v.write(OLD, A); await v.write(NEW, B);
+const A = { 'switchyard.best2.tunnel': '9', 'switchyard.career': '{"shifts":12,"wins":2}', 'switchyard.shift': '{"seed":"old","leg":3}' };
+const B = { 'switchyard.career': '{"shifts":1,"wins":0}', 'switchyard.shift': '{"seed":"new","leg":0}' };
+const plays = async (v) => only(await v.read(NEW), 'switchyard.');
+for (const viewport of SIZES) {
+  const at = `both, ${viewport.width}:`;
+  const v = await visitor(viewport);
+  await v.write(OLD, { ...A, 'rampworks.best': '{"hill":4,"pass":2}' }); await v.write(NEW, B);
   await v.go(OLD + BASE + SWITCHYARD);
-  ok(v.page.url().startsWith(`${NEW}/saves/`), `both, ${pick}: the player is asked`, v.page.url().slice(0, 120));
-  ok(only(await v.read(NEW), 'switchyard.') === JSON.stringify(B), `both, ${pick}: nothing changes before the answer`);
-  await v.go(NEW + SWITCHYARD);
-  ok(v.page.url().startsWith(`${NEW}/saves/`), `both, ${pick}: leaving without an answer asks again`);
-  if (process.env.SHOTS) await v.page.screenshot({ path: `${process.env.SHOTS}/saves-${pick}.png` });
+  await v.page.waitForTimeout(2000);
+  ok(isAsked(v) && JSON.stringify(await v.read(NEW)) === JSON.stringify(B), `${at} asked, nothing stored, and the game does not play on behind the question`);
+  const words = await v.page.innerText('main');
+  ok(/12 shifts played, 2 won, a shift on yard 4/.test(words) && /Replaces the one here: 1 shift played/.test(words) && /hill 4/.test(words), `${at} how far each save is`, words);
   const sizes = await v.page.$$eval('button', (bs) => bs.map((b) => b.getBoundingClientRect().height));
-  ok(sizes.length === 2 && sizes.every((h) => h >= 44), `both, ${pick}: two buttons, big enough`);
-  await v.page.click(pick === 'here' ? 'button:nth-of-type(1)' : 'button:nth-of-type(2)');
-  await v.page.waitForURL(NEW + SWITCHYARD);
-  const sorted = (o) => JSON.stringify(Object.fromEntries(Object.entries(o).sort()));
-  const [has, other] = pick === 'here' ? [B, A] : [A, B];
-  ok(only(await v.read(NEW), 'switchyard.') === sorted(has), `both, ${pick}: it is the save that was picked, whole`);
+  ok(sizes.length === 2 && sizes.every((h) => h >= 44), `${at} two buttons, big enough`);
+  await shot(v, `question-${viewport.width}`);
+  v.still = true;
+  await yes(v, NEW + SWITCHYARD);
+  ok(await plays(v) === JSON.stringify(A), `${at} yes: the old save, whole`);
   await v.go(OLD + BASE + SWITCHYARD);
-  ok(v.page.url() === NEW + SWITCHYARD, `both, ${pick}: not asked a second time`);
+  ok(v.page.url() === NEW + SWITCHYARD, `${at} not asked a second time`);
+  await v.write(NEW, { 'switchyard.shift': '{"seed":"later","leg":5}' });
+  const later = await plays(v);
+  v.still = false;
   await v.go(`${NEW}/`);
-  await v.go(`${NEW}${SWITCHYARD}#other-save`);
-  await v.page.click('button:nth-of-type(2)');
-  await v.page.waitForURL(NEW + SWITCHYARD);
-  ok(only(await v.read(NEW), 'switchyard.') === sorted(other), `both, ${pick}: #other-save brings the other one back`);
+  await v.page.click('text=Saved games');
+  await v.page.waitForURL(`${NEW}/saves/`);
+  await v.page.waitForSelector('text=In play');
+  await shot(v, `kept-${viewport.width}`);
+  await v.page.click('button:has-text("1 shift played")');
+  ok(await plays(v) === JSON.stringify(B), `${at} the front page leads to the one that was replaced, and it comes back whole`);
+  await v.page.click('button:has-text("on yard 6")');
+  ok(await plays(v) === later, `${at} and the other way again, with what was played since`);
   await v.context.close();
 }
 {
   const v = await visitor();
   v.still = true;
-  await v.write(OLD, A); await v.write(NEW, { 'switchyard.sound': 'on', 'switchyard.yard-now': '' });
+  await v.write(OLD, A); await v.write(NEW, B);
   await v.go(OLD + BASE + SWITCHYARD);
-  ok(v.page.url() === NEW + SWITCHYARD && (await v.read(NEW))['switchyard.shift'] === 'old shift', 'only a sound setting here: the save comes in without a question');
+  await no(v, NEW + SWITCHYARD);
+  ok(await plays(v) === JSON.stringify(B) && !('moved.aside.switchyard' in await v.read(NEW)), 'no: what was here stays, and nothing came in');
+  await v.go(OLD + BASE + SWITCHYARD);
+  ok(v.page.url() === NEW + SWITCHYARD, 'no: not asked again');
+  await v.go(`${NEW}/saves/`);
+  await v.page.click('text=Ask me again');
+  await v.go(OLD + BASE + SWITCHYARD);
+  ok(isAsked(v), 'no: unless the player wants to be');
+  await no(v, NEW + SWITCHYARD);
+  await v.write(OLD, { 'switchyard.best2.tunnel': '10' });
+  await v.go(OLD + BASE + SWITCHYARD);
+  ok(isAsked(v), 'no: a save that has changed is a new question');
   await v.context.close();
+}
+{
+  const v = await visitor();
+  v.still = true;
+  await v.write(OLD, A); await v.write(NEW, A);
+  await v.go(OLD + BASE + SWITCHYARD);
+  ok(v.page.url() === NEW + SWITCHYARD, 'the same save at both: no question');
+  await v.context.close();
+  const w = await visitor();
+  await w.write(OLD, { 'switchyard.sound': 'on', 'switchyard.yard-now': '' });
+  w.still = true;
+  await w.go(OLD + BASE + SWITCHYARD);
+  ok(w.page.url() === NEW + SWITCHYARD, 'only a sound setting at the old address: no question');
+  await w.context.close();
 }
 
 // 4. Browsers that keep nothing, or have no room.
@@ -169,11 +211,12 @@ for (const pick of ['here', 'arrived']) {
   const block = (origin) => `if (location.origin === '${origin}') Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } });`;
   for (const origin of [OLD, NEW]) {
     const v = await visitor(SIZES[0], block(origin));
+    if (origin === NEW) await v.write(OLD, A);
     const wrong = [];
     v.page.on('pageerror', (e) => wrong.push(e.message));
     await v.go(OLD + BASE + SWITCHYARD);
     await v.page.waitForTimeout(800);
-    ok(v.page.url().startsWith(NEW + SWITCHYARD) && wrong.length === 0, `no storage at ${origin}: the game still opens`, `${v.page.url().slice(0, 100)} ${wrong}`);
+    ok(v.page.url() === NEW + SWITCHYARD && wrong.length === 0, `no storage at ${origin}: the game still opens`, `${v.page.url().slice(0, 100)} ${wrong}`);
     await v.context.close();
   }
   for (const [what, own] of [['no save here', {}], ['a save here', B]]) {
@@ -181,52 +224,82 @@ for (const pick of ['here', 'arrived']) {
     v.still = true;
     await v.write(OLD, { ...A, 'switchyard.yard-now': 'x'.repeat(40000) });
     await v.write(NEW, own);
-    await v.at(NEW, () => { let n = 1 << 20; let i = 0; while (n > 8) { try { localStorage.setItem(`fill${i}`, 'x'.repeat(n)); i++; } catch { n >>= 1; } } });
+    await v.at(NEW, () => { let n = 1 << 20; let i = 0; while (n) { try { localStorage.setItem(`fill${i}`, 'x'.repeat(n)); i++; } catch { n >>= 1; } } });
     await v.go(OLD + BASE + SWITCHYARD);
-    ok(v.page.url().startsWith(`${NEW}${SWITCHYARD}#save=`), `full, ${what}: the save stays in the address`);
-    ok(only(await v.read(NEW), 'switchyard.') === JSON.stringify(own), `full, ${what}: what was here is untouched`);
+    await v.page.click('text=Yes, bring them');
+    ok(/Nothing was changed/.test(await v.page.innerText('#text')) && await plays(v) === JSON.stringify(own), `full, ${what}: told, and nothing changed`);
     await v.at(NEW, () => { for (const k of Object.keys(localStorage)) if (k.startsWith('fill')) localStorage.removeItem(k); });
-    await v.page.reload(); await v.page.waitForTimeout(500);
-    if (Object.keys(own).length) ok(v.page.url().startsWith(`${NEW}/saves/`), `full, ${what}: with room again, the player is asked`, v.page.url().slice(0, 100));
-    else ok((await v.read(NEW))['switchyard.shift'] === 'old shift' && v.page.url() === NEW + SWITCHYARD, `full, ${what}: with room again, it comes in`);
+    await yes(v, NEW + SWITCHYARD);
+    ok(JSON.parse(await plays(v))['switchyard.shift'] === A['switchyard.shift'], `full, ${what}: with room again, yes works`);
     await v.context.close();
   }
-}
-
-// Room for the shelf but not for the game: what was here is put back.
-{
-  const v = await visitor(SIZES[0], `if (location.origin === '${NEW}') { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, x) { if (k === 'switchyard.shift' && x === 'old shift') throw new Error('full'); return set.call(this, k, x); }; }`);
+  const v = await visitor();
   v.still = true;
-  await v.write(OLD, A); await v.write(NEW, B);
+  await v.write(OLD, A);
+  await v.at(NEW, () => { let n = 1 << 20; let i = 0; while (n) { try { localStorage.setItem(`fill${i}`, 'x'.repeat(n)); i++; } catch { n >>= 1; } } });
   await v.go(OLD + BASE + SWITCHYARD);
-  await v.page.click('button:nth-of-type(2)');
-  ok(/Nothing was changed/.test(await v.page.innerText('#text')) && only(await v.read(NEW), 'switchyard.') === JSON.stringify(B), 'a swap that fails half way leaves the save that was here');
+  await no(v, NEW + SWITCHYARD);
+  ok(v.page.url() === NEW + SWITCHYARD, 'full: no still leads to the game');
+  await v.context.close();
+}
+{
+  const v = await visitor(SIZES[0], `if (location.origin === '${NEW}') { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, x) { if (k === 'switchyard.shift' && x.includes('old')) throw new Error('full'); return set.call(this, k, x); }; }`);
+  v.still = true;
+  await v.write(OLD, { ...A, 'deeproot.progress': '7' }); await v.write(NEW, B);
+  await v.go(OLD + BASE + SWITCHYARD);
+  await v.page.click('text=Yes, bring them');
+  ok(/Nothing was changed/.test(await v.page.innerText('#text')) && JSON.stringify(await v.read(NEW)) === JSON.stringify(B), 'a yes that fails half way leaves everything as it was');
   await v.context.close();
 }
 
-// 5. Addresses that are damaged, made up, or too long.
+// 5. Links made by somebody else, damaged or not.
 {
-  const pack = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const X = (n) => ({ switchyard: { 'switchyard.shift': `{"seed":"x${n}"}` } });
   const v = await visitor();
   v.still = true;
   await v.write(NEW, B);
-  for (const bad of ['', '%%%', 'e30', pack({ v: 1, saves: { switchyard: 'x', __proto__x: {}, nobody: { a: 'b' } } }), pack({ v: 1, saves: { switchyard: { 'sunhouse.run.v4': 'x', 'moved.switchyard': 'x', 'switchyard.shift': 5 } } })]) {
+  const here = JSON.stringify(B);
+  for (const bad of ['', '%%%', 'e30', pack({ v: 1, saves: { switchyard: 'x', __proto__x: {}, nobody: { a: 'b' } } }), pack({ v: 1, saves: { switchyard: { 'sunhouse.run.v4': 'x', 'moved.answered': 'x', 'switchyard.shift': 5 } } })]) {
     await v.go(`${NEW}/`); await v.go(`${NEW}${SWITCHYARD}#save=${bad}`);
-    ok(v.page.url() === NEW + SWITCHYARD && JSON.stringify(await v.read(NEW)) === JSON.stringify(B), `damaged address "${bad.slice(0, 12)}": cleaned, nothing taken`, v.page.url());
+    ok(v.page.url() === NEW + SWITCHYARD && JSON.stringify(await v.read(NEW)) === here, `damaged address "${bad.slice(0, 12)}": cleaned, nothing taken`, v.page.url());
   }
+  for (const [way, link] of [['a game page', `${NEW}${SWITCHYARD}`], ['the front page', `${NEW}/`], ['the page that asks', `${NEW}/saves/`]]) {
+    await v.go('about:blank'); await v.go(link + sent(X(0)));
+    ok(isAsked(v) && /^These came with the link/.test(await v.page.innerText('#text')) && JSON.stringify(await v.read(NEW)) === here, `a made-up save to ${way}: asked with a warning, nothing stored`);
+  }
+  await v.go('about:blank'); await v.go(`${OLD}${BASE}${SWITCHYARD}${sent(X(0))}`);
+  ok(v.page.url() === NEW + SWITCHYARD && JSON.stringify(await v.read(NEW)) === here, 'a made-up save through the old address is dropped there', v.page.url().slice(0, 120));
+  for (let i = 1; i <= 12; i++) { await v.go('about:blank'); await v.go(`${NEW}${SWITCHYARD}${sent({ switchyard: { 'switchyard.shift': `${i}`.repeat(50000) } })}`); }
+  ok(JSON.stringify(await v.read(NEW)) === here, 'many big links: nothing stored');
+  await v.go('about:blank'); await v.go(`${NEW}${SWITCHYARD}${sent({ switchyard: { 'switchyard.shift': 'x'.repeat(150000) } })}`);
+  ok(v.page.url() === NEW + SWITCHYARD && JSON.stringify(await v.read(NEW)) === here, 'one past the limit: thrown away, not asked about');
+
+  // The player's own save is still on its way while all of that happens.
+  await v.write(OLD, A);
+  await v.go(OLD + BASE + SWITCHYARD);
+  await v.go('about:blank'); await v.go(`${NEW}${SWITCHYARD}${sent(X(1))}`);
+  await no(v, NEW + SWITCHYARD);
+  await v.go(OLD + BASE + SWITCHYARD);
+  ok(isAsked(v) && /old address:$/.test(await v.page.innerText('#text')), "a link in between: the player's own save is still asked about");
+  await yes(v, NEW + SWITCHYARD);
+  ok(await plays(v) === JSON.stringify(A), 'and comes in whole');
+  await v.go('about:blank'); await v.go(`${NEW}${SWITCHYARD}${sent(X(2))}`);
+  await yes(v, NEW + SWITCHYARD);
+  await v.go(`${NEW}/saves/`);
+  await v.page.click('button:has-text("12 shifts")');
+  ok(await plays(v) === JSON.stringify(A), 'even a yes to a made-up save can be undone');
   await v.context.close();
-  const w = await visitor();
-  w.still = true;
-  await w.go(`${NEW}${SWITCHYARD}#save=${pack({ v: 1, saves: { switchyard: A } })}`);
-  ok(w.page.url().startsWith(`${NEW}/saves/`) && !('switchyard.shift' in await w.read(NEW)), 'a save in a link from somewhere else is never let in without asking');
-  await w.context.close();
+
   const big = await visitor();
   big.still = true;
-  await big.write(OLD, { 'switchyard.shift': 'x'.repeat(900000), 'sunhouse.run.v4': 'small' });
+  await big.write(OLD, { 'switchyard.shift': 'x'.repeat(200000), 'sunhouse.run.v4': 'small' });
   await big.go(OLD + BASE + SWITCHYARD);
-  ok(big.page.url().startsWith(OLD) && /too big/.test(await big.page.innerText('#text')), 'a save too big to carry: told, not forwarded without it');
+  ok(big.page.url().startsWith(OLD) && /too big to go along. It stays/.test(await big.page.innerText('#text')), 'a save too big to carry: told, not forwarded without it');
   await big.go(OLD + BASE + SUNHOUSE);
-  ok((await big.read(NEW))['sunhouse.run.v4'] === 'small', 'and the other games still bring theirs');
+  ok(big.page.url().startsWith(OLD) && /open each game/.test(await big.page.innerText('#text')), 'another game: told that only its own goes along');
+  await big.page.click('#go'); await big.page.waitForURL(`${NEW}/saves/**`);
+  await yes(big, NEW + SUNHOUSE);
+  ok((await big.read(NEW))['sunhouse.run.v4'] === 'small', 'and it does');
   await big.context.close();
 }
 

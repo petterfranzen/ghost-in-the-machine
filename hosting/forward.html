@@ -24,30 +24,28 @@
 // The save goes along in the part after #, which browsers never send to a server.
 // Nothing is changed or deleted here.
 (function () {
-  var BASE = '__BASE__', NEW = '__NEW__', MOST = 1000000;
+  var BASE = '__BASE__', NEW = '__NEW__';
   var path = location.pathname.indexOf(BASE) === 0 ? location.pathname.slice(BASE.length) : '/';
   var to = NEW + (path || '/') + location.search;
   var go = document.getElementById('go');
   var moved = window.movedSaves, all = {};
   try { all = moved.readAll(window.localStorage); } catch (e) { /* no storage, so no saves */ }
-  var hash = location.hash;
-  if (Object.keys(all).length) {
-    hash = '#save=' + moved.pack(all, location.hash);
-    if (hash.length > MOST) {
-      var game = moved.gameAt(path), one = {};
-      if (game && all[game]) one[game] = all[game];
-      hash = '#save=' + moved.pack(one, location.hash);
-      if (!game || hash.length > MOST) {
-        document.getElementById('text').textContent = game
-          ? 'The games have moved to games.marblehouse.tech, but your save is too big to go along. It stays here, untouched.'
-          : 'The games have moved to games.marblehouse.tech. Open each game from its old address once, and its save goes along.';
-        go.href = to;
-        return;
-      }
-    }
+  // Only saves from this browser's own storage go along, never any that came in a link.
+  var hash = location.hash.indexOf('#save=') === 0 ? '' : location.hash;
+  function withSaves(saves) {
+    if (!Object.keys(saves).length) return hash;
+    var packed = moved.pack(saves, hash);
+    return packed.length > moved.MOST ? null : '#save=' + packed;
   }
-  go.href = to + hash;
-  location.replace(to + hash);
+  var ending = withSaves(all);
+  if (ending !== null) { go.href = to + ending; location.replace(to + ending); return; }
+  var game = moved.gameAt(path), one = {};
+  if (game && all[game]) one[game] = all[game];
+  ending = withSaves(one);
+  document.getElementById('text').textContent = 'The games have moved to games.marblehouse.tech. ' + (ending === null
+    ? 'This save is too big to go along. It stays here, untouched.'
+    : 'Your saves are too big to go along together, so open each game from its old address once, and its save goes along.');
+  go.href = to + (ending === null ? hash : ending);
 })();
 </script>
 </body>

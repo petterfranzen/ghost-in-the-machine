@@ -56,6 +56,10 @@ def new(out: Path, conf: Path) -> None:
     for folder in out.iterdir():
         if folder.is_dir() and any(EVAL.search(f.read_bytes()) for f in folder.rglob("*.*js")):
             evals.add(folder.name)
+    front = out / "index.html"
+    text, n = re.subn(r"</main>", '<p><a href="/saves/" style="display:inline-block;padding:10px 0">Saved games</a></p></main>', front.read_text())
+    assert n == 1
+    front.write_text(text)
     (out / "saves.js").write_text(saves_js())
     (out / "saves").mkdir()
     shutil.copy(HERE / "saves.html", out / "saves/index.html")
