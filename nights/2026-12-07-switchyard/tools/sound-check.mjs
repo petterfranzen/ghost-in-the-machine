@@ -16,6 +16,9 @@ import { fileURLToPath } from 'node:url';
 import { openYards } from './open-yards.mjs';
 import { dirname, join } from 'node:path';
 
+/** Put away by the game. It may still be fading, and a tap must go through it then. */
+const shut = (tab, sel) => tab.locator(sel).evaluate((n) => n.hidden);
+
 /** Playwright, however this machine has it: a plain import, or where NODE_PATH
  *  points (ES modules ignore that themselves, so ask require as well). */
 async function loadPlaywright() {
@@ -62,7 +65,7 @@ const play = async () => {
 };
 
 await open();
-pass((await tab.isVisible('#tour')) === false, 'the walkthrough is out of the way');
+pass(await shut(tab, '#tour'), 'the walkthrough is out of the way');
 pass((await pressed()) === 'false', 'sound is off at load');
 pass(await tab.locator('.sound__off').isVisible(), 'the button shows it is off');
 pass((await notes()) === 0, 'nothing has been played');
