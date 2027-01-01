@@ -679,6 +679,15 @@ lost in white before it runs down. Only the strongest blow on a wagon shows, and
 machines work at once. With reduced motion nothing shakes or flies: each kind of machine
 leaves a still shape instead, larger for a harder blow.
 
+**1 Jan 2027 — weight.** The stronger machines were liked, but they still appeared from nowhere. Now a machine goes
+up in half a second: its slate lands, its fittings drop on, the working part goes in the way it will later
+work, and the bolts go down with a puff of dust. A level strikes one more brass bar, a new kind takes the old parts off first, and a
+sold machine lifts away. The drawing is late, never the machine: it works from the same step as before
+(`src/motion.ts` keeps the time, `src/works.ts` draws it), so no number in the balance moved. Everything else that used to jump, on the board and
+on the page, now moves by the same few times and one curve: 0.12 s to go, 0.18 s to come or change, 0.24 s for a number to
+run. Nothing waits for it. What fades out can no longer be pressed, and a tap goes through to what lies behind.
+With reduced motion it all changes at once.
+
 ## What I would do next
 
 - **Levers with fewer steps that change a rule**, in place of three small ones. It waits until twelve waves have been played for a while.

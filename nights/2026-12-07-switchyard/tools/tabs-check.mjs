@@ -30,7 +30,7 @@ const browser = await chromium.launch();
 const errors = [];
 /** Two tabs over one store. With `deaf` the browser says nothing to the other tab, as when it was frozen. */
 async function twoTabs(deaf) {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const context = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
   if (deaf) await context.addInitScript(() => window.addEventListener('storage', (e) => e.stopImmediatePropagation(), true));
   const open = async () => {
     const tab = await context.newPage();

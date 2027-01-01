@@ -6,6 +6,7 @@ import { AIMS, EVOLUTIONS, HEAVY_SAY, MACHINE_ORDER, MACHINES, MAX_LEVEL, RARE, 
 import { cellAt, choose, letGo, reread, setRanges, shown, nextCell, tapCell } from './input.ts';
 import { reachOf } from './pairs.ts';
 import type { View } from './input.ts';
+import { Count, EASE, MOVE } from './motion.ts';
 import { render } from './render.ts';
 import type { Frame } from './render.ts';
 import { ENDLESS_KEY, readOpen, writeOpen } from './endless.ts';
@@ -197,15 +198,36 @@ function flag(node: HTMLElement, name: string, on: boolean): void {
   if (node.classList.contains(name) !== on) node.classList.toggle(name, on);
 }
 
+const counts = { brass: new Count(), sheds: new Count() };
+let countedIn = -1;
+let wavesIn = 0;
+
+const words = (text: string): string => text.replace(/\d+/g, '');
+
+/** Let something that was just changed come from here to where it is. */
+function soften(node: HTMLElement, from: Keyframe): void {
+  if (!reduced) node.animate([from, {}], { duration: 1000 * MOVE, easing: EASE });
+}
+
 function paintHud(): void {
   say(hud.bestLabel, state.leg ? 'Yard' : 'Best');
   say(hud.best, state.leg && shift ? `${Math.min(shiftLeg + 1, LEGS.length)}/${LEGS.length}` : String(state.best));
   say(hud.wave, state.leg ? `${Math.min(state.wave, state.leg.waves)}/${state.leg.waves}` : String(state.wave));
-  say(hud.brass, String(state.brass));
-  say(hud.sheds, String(state.condition));
+  // Another yard starts with its own numbers; within one they run.
+  const now = performance.now();
+  const same = countedIn === state.run && !reduced;
+  countedIn = state.run;
+  // What there really is, for whoever must not wait for the count.
+  if (hud.brass.dataset.is !== String(state.brass)) hud.brass.dataset.is = String(state.brass);
+  say(hud.brass, String(counts.brass.show(state.brass, now, same)));
+  say(hud.sheds, String(counts.sheds.show(state.condition, now, same)));
+  if (same && wavesIn !== state.wave) soften(hud.wave, { transform: 'scale(1.25)' });
+  wavesIn = state.wave;
   flag(hud.sheds, 'is-low', state.condition <= 35);
   flag(hud.sheds, 'is-hit', state.marks.some((m) => m.kind === 'leak' && m.age < 0.4));
   reread(state);
+  // New words come in softly. A count inside the same words just counts.
+  if (words(hint.textContent ?? '') !== words(state.hint)) soften(hint, { opacity: 0 });
   say(hint, state.hint);
 }
 
@@ -395,6 +417,7 @@ function paintNext(): void {
   const key = `${state.yard}|${state.run}|${nextWave(state)}`;
   if (next.dataset.shows === key) return;
   next.dataset.shows = key;
+  for (const node of [nextName, nextList]) soften(node, { opacity: 0, transform: 'translateX(12px)' });
   if (allSent(state)) {
     // A shift's yard has no wave after its last.
     say(nextName, 'No more waves here. This was the last.');
@@ -633,6 +656,12 @@ const LANDED = 500;
 /** Let go of the second tap of a double tap that closed a page, whatever button it
  *  lands on. A press anywhere else, or from the keyboard, is meant and goes through. */
 function dropSecondTap(event: MouseEvent): void {
+  // What is on its way out can be seen a moment longer, but not pressed.
+  if ((event.target as Element).closest('[hidden], .is-away')) {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
   if (event.detail === 0) return; // a key, not a finger
   const now = performance.now();
   // A page that came up by itself was not what this tap was aimed at.
@@ -1278,10 +1307,11 @@ function fit(): Frame {
   return { wide, lw: w, lh: h };
 }
 
-/** A wagon in the sheds shakes the whole board for a moment. The canvas itself
+/** A wagon in the sheds shakes the whole board for a moment, and an engine breaking up
+ *  a little less. The canvas itself
  *  moves, so nothing has to be painted again. */
 function sway(): void {
-  const hits = reduced ? [] : state.marks.filter((m) => m.kind === 'leak' && m.age < 0.22).map((m) => 1 - m.age / 0.22);
+  const hits = reduced ? [] : state.marks.filter((m) => (m.kind === 'leak' || (m.kind === 'wreck' && m.wagon === 'loco')) && m.age < 0.22).map((m) => (m.kind === 'leak' ? 1 : 0.5) * (1 - m.age / 0.22));
   const by = 4 * Math.max(0, ...hits);
   const to = by === 0 ? '' : `translate(${(Math.sin(state.elapsed * 48) * by).toFixed(1)}px, ${(Math.cos(state.elapsed * 41) * by).toFixed(1)}px)`;
   if (canvas.style.transform !== to) canvas.style.transform = to;

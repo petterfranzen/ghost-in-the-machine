@@ -10,12 +10,12 @@ import type { Mark, Vec } from './types.ts';
 type Ctx = CanvasRenderingContext2D;
 
 /** How far from its middle a mark may draw, in rule units. */
-export const spread = (m: Mark): number => (m.kind === 'bang' ? m.r + 8 : m.kind === 'halt' ? 190 : m.kind === 'wreck' ? 78 : 56);
+export const spread = (m: Mark): number => (m.kind === 'bang' ? m.r + 8 : m.kind === 'halt' ? 190 : m.kind === 'wreck' ? (m.wagon === 'loco' ? 104 : 92) : 56);
 
 /** 0 to 1 over `len` seconds, fast at first. */
-const out = (age: number, len: number): number => 1 - (1 - Math.min(1, age / len)) ** 2.4;
+export const out = (age: number, len: number): number => 1 - (1 - Math.min(1, age / len)) ** 2.4;
 
-function ring(c: Ctx, at: Vec, r: number, width: number, colour: string): void {
+export function ring(c: Ctx, at: Vec, r: number, width: number, colour: string): void {
   c.strokeStyle = colour;
   c.lineWidth = width;
   c.beginPath();
@@ -23,7 +23,7 @@ function ring(c: Ctx, at: Vec, r: number, width: number, colour: string): void {
   c.stroke();
 }
 
-function puffs(c: Ctx, at: Vec, age: number, len: number, n: number, far: number, size: number, colour: string, seed: number): void {
+export function puffs(c: Ctx, at: Vec, age: number, len: number, n: number, far: number, size: number, colour: string, seed: number): void {
   if (age > len) return;
   const t = out(age, len);
   c.fillStyle = colour;
@@ -243,7 +243,7 @@ export function drawStop(c: Ctx, at: Vec, alpha: number): void {
 
 /** How a mark is drawn beside what it says itself: the way the blow went and the way
  *  the rails lie there, on the screen, and how much of its show there is room for. */
-export interface Scene { way?: number; rail?: number; room?: number }
+export interface Scene { way?: number; rail?: number; room?: number; rolling?: Vec }
 
 /** A slung shoe, a wedge or a clasp's jaws on a wagon: sparks the way it went. */
 function strikeMark(c: Ctx, at: Vec, m: Mark, way: number, room: number, seed: number): void {
@@ -366,6 +366,8 @@ export function drawMark(c: Ctx, at: Vec, m: Mark, reduced: boolean, scene: Scen
       c.globalAlpha = 1;
     }
     puffs(c, at, age, 0.4, 5, 24, 13, C.cream, seed);
-    pieces(c, at, age, m, seed);
+    // It was rolling when it broke, so what is left of it rolls on.
+    const on = m.wagon === 'loco' ? 30 * out(age, 0.5) : 20 * out(age, 0.4);
+    pieces(c, scene.rolling ? { x: at.x + scene.rolling.x * on, y: at.y + scene.rolling.y * on } : at, age, m, seed);
   }
 }

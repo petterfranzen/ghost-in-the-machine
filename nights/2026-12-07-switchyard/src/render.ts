@@ -6,11 +6,13 @@
 import { LAMP_REACH, SHED_CONDITION, cellCentre } from './config.ts';
 import { H, TILE, W, fieldOf } from './field.ts';
 import { shown } from './input.ts';
-import { drawHeat, drawHurry, drawJaws, drawMark, drawStop, spread } from './fx.ts';
+import { drawHeat, drawHurry, drawJaws, drawMark, drawStop, puffs, spread } from './fx.ts';
 import { C, lampFor, paintGround, paintHill, paintPlot, paintShedLamp, paintSheds, paintSignal, paintTrack } from './paint.ts';
 import {
   drawBadge, drawBeams, drawBrakeRods, drawCap, drawCrane, drawFlash, drawHealth, drawLamp, drawLoad, drawMachineBase, drawMachineTop, drawPop, drawSand, drawShot, drawWagon, halfLength, JIB, PIVOT,
 } from './sprites.ts';
+import { Glide, MOVE, Works, easeOut, falling, part } from './motion.ts';
+import { WORKING, WORK_ROOM, drawWorkBase, drawWorkTop } from './works.ts';
 import { bleed, DRIVE, knock, knocks, press, stroke } from './punch.ts';
 import { Patches, onStamp } from './stamps.ts';
 import { POP_FONT, drawLink, drawStripe } from './sprites.ts';
@@ -23,7 +25,8 @@ import { planWave } from './waves.ts';
 import type { Lost } from './punch.ts';
 import type { Field } from './field.ts';
 import type { GameState } from './state.ts';
-import type { Cell, Machine, Place, Shot, SpecKey, Vec, Wagon } from './types.ts';
+import type { Work } from './motion.ts';
+import type { Cell, Machine, Mark, Place, Shot, SpecKey, Vec, Wagon } from './types.ts';
 
 /** The board in the page: which way it lies and its size in rule units. */
 export interface Frame {
@@ -55,6 +58,18 @@ interface Pose {
 const poses = new Map<number, Pose>();
 /** What each wagon's bar still shows of strength it has just lost. */
 const losses = new Map<number, Lost>();
+/** Machines on their way up, or down, by the clock on the wall: a yard may be built in
+ *  while it is paused, and half a second is half a second at double speed too. */
+const works = new Works<Machine>();
+/** The rings that show how far machines reach. */
+const rings = new Glide();
+/** Each wagon as it was last drawn, and how long ago it was stopped. */
+interface Seen { w: Wagon; p: Vec; ang: number; held: boolean; stopped: number }
+const seen = new Map<number, Seen>();
+/** Wagons rolling on into the sheds, and which way each wreck was going. */
+const arriving: { w: Wagon; p: Vec; ang: number; age: number }[] = [];
+const heading = new WeakMap<Mark, Vec | null>();
+let wall = 0;
 let clock = 0;
 let lastRun = '';
 
@@ -64,6 +79,9 @@ let ground: HTMLCanvasElement | null = null;
 let still: HTMLCanvasElement | null = null;
 let groundKey = '';
 let stillKey = '';
+/** The still picture as it was before its last change, and how far the change has come. */
+let before: HTMLCanvasElement | null = null;
+let fade = 1;
 /** Where the last frame drew over the still picture. */
 let patches = new Patches(1, 1);
 
@@ -238,15 +256,49 @@ function paintNight(c: CanvasRenderingContext2D, state: GameState, frame: Frame)
  *  read lights the square it would stand on. */
 const armed = (state: GameState): boolean => state.placing !== null && state.brass >= costOf(state, state.placing);
 
-/** Bring the still picture up to date. True when it had to be painted again. */
-function readyStill(state: GameState, frame: Frame, w: number, h: number): boolean {
+const isVeteran = (state: GameState, m: Machine): boolean => state.rules.veteran > 0 && m.wrecks >= VETERAN;
+
+/** What a brake has on the rails it covers, `k` of the way out from its middle. */
+function paintOnRails(c: CanvasRenderingContext2D, state: GameState, field: Field, m: Machine, wide: boolean, k: number, mark?: (line: Vec[]) => void): void {
+  if (m.key !== 'brake' || k <= 0) return;
+  for (const s of stretches(state, m.cell, reachOf(state, m), wide)) {
+    const cut = Math.round((s.line.length / 2) * (1 - k));
+    const line = cut > 0 ? s.line.slice(cut, s.line.length - cut) : s.line;
+    if (line.length < 2) continue;
+    mark?.(line);
+    beneath(c, coverAt(field, s.at[0]), wide, () => (m.spec === 'sand' ? drawSand(c, line) : drawBeams(c, line, 15.5, m.spec === 'clasp', otherRails(field, s.at[0].route, wide))));
+  }
+}
+
+/** Keep the still picture as it is on the screen now, for the next one to come up over. */
+function keepStill(w: number, h: number): void {
+  const old = still as HTMLCanvasElement;
+  if (!before || before.width !== w || before.height !== h) {
+    before = document.createElement('canvas');
+    before.width = w;
+    before.height = h;
+    fade = 1;
+  }
+  const c = before.getContext('2d', { alpha: false }) as CanvasRenderingContext2D;
+  c.globalAlpha = easeOut(fade);
+  c.drawImage(old, 0, 0);
+  c.globalAlpha = 1;
+  fade = 0;
+}
+
+/** Bring the still picture up to date. True when it had to be painted again. Machines
+ *  that are being worked on are left out of it. With `soft` it comes up over the old one. */
+function readyStill(state: GameState, frame: Frame, w: number, h: number, soft: boolean): boolean {
   const { wide } = frame;
   const field = fieldOf(state.yard);
   const size = `${state.yard}|${wide}|${w}|${h}`;
   const lit = armed(state) ? 'all' : state.selected ? `${state.selected.col},${state.selected.row}` : '';
   const lamp = lampFor(state.condition / SHED_CONDITION);
-  const built = `${size}|${lit}|${lamp}|${state.machines.map((m) => `${m.spec ?? m.key}${m.cell.col},${m.cell.row}:${m.level}${m.aim}`).join(' ')}|${state.rules.lamp > 0}`;
+  const ready = state.machines.filter((m) => !works.busy(m.id));
+  const built = `${size}|${lit}|${lamp}|${state.machines.map((m) => `${m.spec ?? m.key}${m.cell.col},${m.cell.row}:${m.level}${m.aim}${works.busy(m.id)}`).join(' ')}|${state.rules.lamp > 0}`;
   if (built === stillKey) return false;
+  if (soft && still && size === groundKey) keepStill(w, h);
+  else fade = 1;
   if (size !== groundKey) {
     const [canvas, c] = sheet(ground, w, h, frame);
     ground = canvas;
@@ -262,20 +314,15 @@ function readyStill(state: GameState, frame: Frame, w: number, h: number): boole
     if ((lit === 'all' || picked) && !machineAt(state, cell)) paintPlot(c, centre(cell, wide), true);
   }
   if (state.rules.lamp > 0) paintNight(c, state, frame);
-  for (const m of state.machines) {
-    if (m.spec === 'sand') for (const s of stretches(state, m.cell, reachOf(state, m), wide)) beneath(c, coverAt(field, s.at[0]), wide, () => drawSand(c, s.line));
-  }
-  for (const m of state.machines) {
-    if (m.key === 'brake' && m.spec !== 'sand') for (const s of stretches(state, m.cell, reachOf(state, m), wide)) {
-      beneath(c, coverAt(field, s.at[0]), wide, () => drawBeams(c, s.line, 15.5, m.spec === 'clasp', otherRails(field, s.at[0].route, wide)));
-    }
-  }
-  for (const m of state.machines) {
+  const raised = (cell: Cell): boolean => works.going.some((k) => k.kind === 'raise' && k.m.cell.col === cell.col && k.m.cell.row === cell.row);
+  // Sand first: beams may lie over it.
+  for (const sand of [true, false]) for (const m of state.machines) if ((m.spec === 'sand') === sand && !raised(m.cell)) paintOnRails(c, state, field, m, wide, 1);
+  for (const m of ready) {
     drawMachineBase(c, m, centre(m.cell, wide));
     if (m.aim) drawBadge(c, m.aim, centre(m.cell, wide));
-    if (state.rules.veteran > 0 && m.wrecks >= VETERAN) drawStripe(c, centre(m.cell, wide));
+    if (isVeteran(state, m)) drawStripe(c, centre(m.cell, wide));
   }
-  for (const l of standing(state)) drawLink(c, centre(l.a, wide), centre(l.b, wide), l.strong);
+  for (const l of standing(state)) if (!raised(l.a) && !raised(l.b)) drawLink(c, centre(l.a, wide), centre(l.b, wide), l.strong);
   paintShedLamp(c, place(field.sheds, wide), wide, lamp, doors(field, wide));
   patches = new Patches(w, h);
   stillKey = built;
@@ -399,10 +446,34 @@ export function stackBars(at: Vec[]): number[] {
 
 type Marker = (p: Vec, rx: number, ry?: number) => Vec;
 
-/** A machine's reach: a ring, and the rails it covers lit up inside it. */
-function paintReach(c: CanvasRenderingContext2D, state: GameState, cell: Cell, range: number, wide: boolean, at: Marker, solid = false): void {
-  const r = range * TILE;
+const pickedMachine = (state: GameState): Machine | undefined => (state.inspecting === null ? undefined : machineById(state, state.inspecting));
+
+/** The square the machine in hand would go on, if it can. */
+function ghostCell(state: GameState, frame: Frame): Cell | null {
+  const cell = frame.hover ?? state.selected;
+  return shown(state) && cell && fieldOf(state.yard).canPlant(cell.col, cell.row) && !machineAt(state, cell) ? cell : null;
+}
+
+/** Every ring that should be showing, by what it is for and where: how far it reaches. */
+function reaches(state: GameState, frame: Frame): Map<string, number> {
+  const want = new Map<string, number>();
+  const on = (kind: string, cell: Cell, range: number): unknown => want.set(`${kind},${cell.col},${cell.row}`, range);
+  if (state.showRanges) for (const m of state.machines) on('all', m.cell, reachOf(state, m));
+  const picked = pickedMachine(state);
+  if (picked) on('all', picked.cell, reachOf(state, picked));
+  if (picked && frame.nextRange) on('next', picked.cell, frame.nextRange);
+  const cell = ghostCell(state, frame);
+  const key = shown(state);
+  if (cell && key) on('all', cell, statsOf({ key, spec: null, level: 1 }, state.rules).range);
+  return want;
+}
+
+/** A machine's reach: a ring, and the rails it covers lit up inside it. It opens out
+ *  as it comes: `show` is how far it has got. */
+function paintReach(c: CanvasRenderingContext2D, state: GameState, cell: Cell, ring: number, range: number, wide: boolean, at: Marker, show: number, solid: boolean): void {
+  const r = ring * TILE * (0.8 + 0.2 * show);
   const p = at(centre(cell, wide), r + 6);
+  c.globalAlpha = show;
   c.beginPath();
   c.arc(p.x, p.y, r, 0, Math.PI * 2);
   if (!solid) {
@@ -414,8 +485,8 @@ function paintReach(c: CanvasRenderingContext2D, state: GameState, cell: Cell, r
   c.setLineDash(solid ? [] : [8, 6]);
   c.stroke();
   c.setLineDash([]);
-  if (solid) return;
-  c.globalAlpha = 0.7;
+  c.globalAlpha = 0.7 * show;
+  if (solid) return void (c.globalAlpha = 1);
   c.strokeStyle = C.brass;
   c.lineWidth = 5;
   c.lineCap = c.lineJoin = 'round';
@@ -429,11 +500,10 @@ function paintReach(c: CanvasRenderingContext2D, state: GameState, cell: Cell, r
 
 /** The armed machine on the square under the mouse, or on the one picked. */
 function paintGhost(c: CanvasRenderingContext2D, state: GameState, frame: Frame, at: Marker): void {
-  const cell = frame.hover ?? state.selected;
+  const cell = ghostCell(state, frame);
   const key = shown(state);
-  if (!key || !cell || !fieldOf(state.yard).canPlant(cell.col, cell.row) || machineAt(state, cell)) return;
+  if (!key || !cell) return;
   const ghost = { key, spec: null as SpecKey | null, level: 1 };
-  paintReach(c, state, cell, statsOf(ghost, state.rules).range, frame.wide, at);
   // The first machine on a night shift brings the light, so show how far it falls.
   if (state.rules.lamp > 0 && state.machines.length === 0) {
     const box = lightBox(cell, frame.wide);
@@ -482,6 +552,21 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
     return p;
   };
 
+  // Machines on their way up or down: first what lies on the ground.
+  const busy = new Map<number, Work<Machine>>();
+  for (const k of works.going) {
+    if (k.kind !== 'gone') busy.set(k.id, k);
+    const p = at(centre(k.m.cell, wide), WORK_ROOM);
+    if (k.kind === 'raise') paintOnRails(ctx, state, field, k.m, wide, easeOut(part(k.age, 0.22, 0.44)), (line) => along(line.filter((_, i) => i % 2 === 0 || i === line.length - 1), 20));
+    drawWorkBase(ctx, k, p, isVeteran(state, k.m));
+    if (k.kind === 'raise' && k.age > WORKING) for (const l of standing(state)) {
+      if (![l.a, l.b].some((c) => c.col === k.m.cell.col && c.row === k.m.cell.row)) continue;
+      const [a, b] = [centre(l.a, wide), centre(l.b, wide)];
+      at({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, 22);
+      drawLink(ctx, a, b, l.strong);
+    }
+  }
+
   // The one blow each wagon is showing just now. Only so many wagons are drawn out of
   // the ordinary in a frame, so that a crowd stays smooth and readable.
   const struck = reduced ? new Map<number, never>() : knocks(state.marks);
@@ -491,7 +576,7 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
 
   // Beams close where there is a wagon between them and it feels them.
   for (const m of state.machines) {
-    if (m.key !== 'brake' || m.spec === 'sand') continue;
+    if (m.key !== 'brake' || m.spec === 'sand' || busy.get(m.id)?.kind === 'raise') continue;
     const inside = state.phase === 'wave' ? inReach(state, m).filter((w) => !w.oiled && w.key !== 'mail') : [];
     const pose = poseOf(m);
     for (const [i, s] of stretches(state, m.cell, reachOf(state, m), wide).entries()) {
@@ -558,6 +643,16 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
       else if (hit.power > 0.5) ang += (w.id % 2 ? 0.16 : -0.16) * back;
       lit = m.age < 0.07 && (hit.cracked || hit.power > 0.55);
     }
+    // Stopped short, it runs on a little and is pulled back.
+    const held = state.elapsed < w.heldUntil || state.elapsed < state.haltUntil;
+    const last = seen.get(w.id);
+    const stopped = held ? (last?.held ? last.stopped + dt : 0) : 9;
+    if (held && !reduced && stopped < 0.4) {
+      const run = (w.key === 'loco' ? 4 : 6) * Math.exp(-8 * stopped) * Math.sin(stopped * 24);
+      q.x += Math.cos(rail) * run;
+      q.y += Math.sin(rail) * run;
+    }
+    seen.set(w.id, { w, p, ang: rail, held, stopped });
     const special = (Math.abs(size - 1) > 0.015 || lit) && spare > 0;
     if (special) spare -= 1;
     // Sparks off the wheels while beams drag on it, a plume where it ploughs through sand.
@@ -580,6 +675,22 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
     }
     if (w.heat > 0.01 * w.maxHp) drawHeat(ctx, at(p, half + 12), half, ang, reduced ? 0 : state.elapsed + w.id);
     hide(ctx, over, wide, p, Math.abs(nose.x) + 30, Math.abs(nose.y) + 30);
+  }
+
+  // One that got through rolls on into the dark of the shed.
+  for (const a of arriving) {
+    const k = part(a.age, 0, MOVE);
+    const on = 26 * easeOut(k);
+    const p = at({ x: a.p.x + Math.cos(a.ang) * on, y: a.p.y + Math.sin(a.ang) * on }, halfLength(a.w.key) + 16);
+    if (k < 1) {
+      ctx.save();
+      ctx.globalAlpha = 1 - falling(k);
+      ctx.translate(p.x, p.y);
+      ctx.scale(1 - 0.3 * k, 1 - 0.3 * k);
+      drawWagon(ctx, a.w.key, { x: 0, y: 0 }, a.ang, a.w.golden);
+      ctx.restore();
+    }
+    if (a.age > 0.1) puffs(ctx, at(a.p, 44), a.age - 0.1, 0.32, 7, 30, a.w.key === 'loco' ? 10 : 7, '#EBD9B4', a.w.id);
   }
 
   if (dragged.length > 0) {
@@ -608,6 +719,7 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
   const cranes: { m: Machine; pose: Pose }[] = [];
   for (const m of state.machines) {
     const pose = settle(state, m, wide, dt);
+    if (busy.has(m.id)) continue;
     if (m.key === 'crane') {
       cranes.push({ m, pose });
       continue;
@@ -623,6 +735,8 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
     const sway = m.spec === 'twin' && push > 0 ? ((m.turns % 2 ? 0.3 : -0.3) * push) / DRIVE : 0;
     drawMachineTop(ctx, m, centre(m.cell, wide), pose.aim, scale, push, sway);
   }
+
+  for (const k of works.going) if (k.m.key !== 'crane') drawWorkTop(ctx, k, centre(k.m.cell, wide), poses.get(k.id)?.aim ?? -0.6);
 
   for (const id of losses.keys()) if (!state.wagons.some((w) => w.id === id)) losses.delete(id);
   for (const w of state.wagons) {
@@ -670,6 +784,8 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
     drawCrane(ctx, m.spec, p, pose.aim, pose.reach, pose.h, scale);
   }
 
+  for (const k of works.going) if (k.m.key === 'crane') drawWorkTop(ctx, k, centre(k.m.cell, wide), poses.get(k.id)?.aim ?? -0.6);
+
   // A lever that hurries a machine for a while shows for as long as it does.
   if (state.phase === 'wave') for (const m of state.machines) {
     if (m.key !== 'brake' && hurries(state, m).some(([rule]) => FLEETING.has(rule))) drawHurry(ctx, at(centre(m.cell, wide), 34), reduced ? 0 : state.elapsed + m.id);
@@ -683,8 +799,7 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
     drawLamp(ctx, p);
   }
 
-  if (state.showRanges) for (const m of state.machines) paintReach(ctx, state, m.cell, reachOf(state, m), wide, at);
-  const picked = state.inspecting === null ? undefined : machineById(state, state.inspecting);
+  const picked = pickedMachine(state);
   if (picked) {
     const p = at(centre(picked.cell, wide), 30);
     ctx.strokeStyle = C.cream;
@@ -692,8 +807,10 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
     ctx.beginPath();
     ctx.roundRect(p.x - 26, p.y - 26, 52, 52, 9);
     ctx.stroke();
-    paintReach(ctx, state, picked.cell, reachOf(state, picked), wide, at);
-    if (frame.nextRange) paintReach(ctx, state, picked.cell, frame.nextRange, wide, at, true);
+  }
+  for (const { key, v, to, show } of rings.all()) {
+    const [kind, col, row] = key.split(',');
+    paintReach(ctx, state, { col: +col, row: +row }, v, to, wide, at, show, kind === 'next');
   }
   paintGhost(ctx, state, frame, at);
 
@@ -707,8 +824,10 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
   for (const m of state.marks) {
     if (m.kind === 'leak' || m.age > 0.6) continue;
     const p = place(m, wide);
+    // Raising a machine makes its own dust, when its slate lands.
+    if (m.kind === 'build' && works.going.some((k) => Math.hypot(centre(k.m.cell, wide).x - p.x, centre(k.m.cell, wide).y - p.y) < 4)) continue;
     const way = m.from && Math.hypot(m.from.x - m.x, m.from.y - m.y) > 1 ? bearing(place(m.from, wide), p) : undefined;
-    drawMark(ctx, round(p, spread(m)), m, reduced, { way, rail: m.hits[0] && angles.get(m.hits[0].id), room });
+    drawMark(ctx, round(p, spread(m)), m, reduced, { way, rail: m.hits[0] && angles.get(m.hits[0].id), room, rolling: heading.get(m) ?? undefined });
   }
   if (state.marks.some((m) => m.kind === 'leak' && m.age < 0.14)) {
     const shed = at(place(field.sheds, wide), 32);
@@ -737,22 +856,61 @@ const restKey = (state: GameState, frame: Frame): string =>
   [state.wave, state.inspecting, state.machines.map((m) => m.aim).join(), shown(state), state.showRanges, state.condition, state.caps.length, frame.nextRange,
     frame.hover?.col, frame.hover?.row, state.selected?.col, state.selected?.row, state.brass >= 0 && armed(state)].join('|');
 let lastRest = '';
+/** Was the whole board painted on the last frame, and not only the patches drawn on? */
+let whole = false;
+
+/** See which wagons are gone since the last frame: those that reached the sheds roll
+ *  on in, and what is left of a wreck goes the way it was going. */
+function followWagons(state: GameState, wide: boolean, reduced: boolean, passed: number): void {
+  for (let i = arriving.length - 1; i >= 0; i -= 1) if ((arriving[i].age += passed) > 0.45) arriving.splice(i, 1);
+  for (const m of state.marks) {
+    if (m.kind !== 'wreck' || reduced || heading.has(m)) continue;
+    const p = place(m, wide);
+    const was = [...seen.values()].find((s) => s.w.key === m.wagon && Math.hypot(s.p.x - p.x, s.p.y - p.y) < 20 && !state.wagons.includes(s.w));
+    heading.set(m, was && !was.held ? { x: Math.cos(was.ang), y: Math.sin(was.ang) } : null);
+  }
+  const routes = fieldOf(state.yard).routes;
+  const through = state.marks.some((m) => m.kind === 'leak' && m.age < 0.12);
+  for (const [id, s] of seen) {
+    if (state.wagons.some((w) => w.id === id)) continue;
+    seen.delete(id);
+    if (!reduced && through && s.w.hp > 0 && s.w.dist >= routes[s.w.route].length - 0.3 && arriving.length < 6) arriving.push({ ...s, age: 0 });
+  }
+}
 
 /** Draw one frame. `reduced` drops everything that only moves for show. */
-export function render(ctx: CanvasRenderingContext2D, state: GameState, reduced: boolean, frame: Frame): void {
+export function render(ctx: CanvasRenderingContext2D, state: GameState, reduced: boolean, frame: Frame, now = performance.now()): void {
   const passed = Math.max(0, Math.min(0.1, state.elapsed - clock));
   const dt = reduced ? Infinity : passed;
   clock = state.elapsed;
+  // Real time, but a late frame is never made up for with a jump.
+  const tick = Math.max(0, Math.min(0.05, (now - wall) / 1000));
+  wall = now;
   const run = `${state.yard}|${state.run}`;
-  if (run !== lastRun) {
+  const plans = state.machines.map((m) => ({ id: m.id, look: m.spec ?? m.key, level: m.level, m }));
+  const other = run !== lastRun;
+  if (other) {
     poses.clear();
     losses.clear();
+    seen.clear();
+    arriving.length = 0;
+    rings.clear();
   }
   lastRun = run;
+  if (other || reduced) works.adopt(plans);
+  else works.follow(plans, tick);
+  rings.step(reaches(state, frame), reduced ? Infinity : tick);
+  followWagons(state, frame.wide, reduced, passed);
   const { width: w, height: h } = ctx.canvas;
-  const fresh = readyStill(state, frame, w, h);
+  fade = Math.min(1, fade + tick / MOVE);
+  // Finished work joins the still picture once that has stopped changing. It looks the
+  // same there as it does here, so it goes straight in.
+  const joins = works.done && fade === 1;
+  if (joins) works.clear();
+  const fresh = readyStill(state, frame, w, h, !joins && !other && !reduced);
   // A quiet yard between waves is not painted again until something changes.
-  const moving = state.phase === 'wave' || state.pops.length > 0 || state.marks.length > 0 || [...poses.values()].some((p) => !atRest(p));
+  const moving = state.phase === 'wave' || state.pops.length > 0 || state.marks.length > 0 || works.going.length > 0 || arriving.length > 0 || fade < 1 || !rings.still
+    || [...poses.values()].some((p) => !atRest(p));
   const rest = moving ? '' : restKey(state, frame);
   if (!fresh && !moving && rest === lastRest) return;
   lastRest = rest;
@@ -760,8 +918,17 @@ export function render(ctx: CanvasRenderingContext2D, state: GameState, reduced:
   const picture = still as HTMLCanvasElement;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = false;
-  if (fresh) ctx.drawImage(picture, 0, 0);
-  else patches.drain((x, y, pw, ph) => ctx.drawImage(picture, x, y, pw, ph, x, y, pw, ph));
+  if (fade < 1) {
+    ctx.drawImage(before as HTMLCanvasElement, 0, 0);
+    ctx.globalAlpha = easeOut(fade);
+    ctx.drawImage(picture, 0, 0);
+    ctx.globalAlpha = 1;
+    whole = true;
+  } else if (fresh || whole) {
+    ctx.drawImage(picture, 0, 0);
+    patches = new Patches(w, h);
+    whole = false;
+  } else patches.drain((x, y, pw, ph) => ctx.drawImage(picture, x, y, pw, ph, x, y, pw, ph));
   ctx.imageSmoothingEnabled = true;
   const scale = w / frame.lw;
   ctx.setTransform(scale, 0, 0, h / frame.lh, BLEED * scale, BLEED * scale);

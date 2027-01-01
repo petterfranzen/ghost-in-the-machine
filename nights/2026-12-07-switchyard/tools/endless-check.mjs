@@ -29,7 +29,7 @@ writeFileSync(join(paper, 'app.js'), thin);
 
 for (const [width, height] of [[390, 844], [360, 640], [1280, 800]]) {
   const at = `${width}x${height}: `;
-  const tab = await browser.newPage({ viewport: { width, height } });
+  const tab = await browser.newPage({ reducedMotion: 'reduce', viewport: { width, height } });
   const errors = [];
   tab.on('pageerror', (e) => errors.push(e.message));
   await tab.clock.install();

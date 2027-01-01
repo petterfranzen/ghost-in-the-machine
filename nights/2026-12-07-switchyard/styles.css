@@ -27,6 +27,11 @@
   --red-down: #98291a;
   --bad: #ff5a3c;
   --blue: #2f6fa8;
+  /* All that moves keeps to these, the same as in motion.ts. */
+  --quick: 120ms;
+  --move: 180ms;
+  --build: 520ms;
+  --ease: cubic-bezier(0.33, 1, 0.68, 1);
 }
 
 * {
@@ -1763,10 +1768,82 @@ button:focus-visible,
   }
 }
 
+/* ---- how it all moves: nothing jumps, and nothing waits for it ---- */
+
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after {
     transition: none !important;
+    animation: none !important;
   }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button,
+  .card .pic,
+  .card__tag,
+  .stat__v {
+    transition:
+      transform var(--quick) var(--ease),
+      background-color var(--quick) var(--ease),
+      box-shadow var(--quick) var(--ease),
+      border-color var(--quick) var(--ease),
+      color var(--quick) var(--ease),
+      opacity var(--quick) var(--ease);
+  }
+
+  /* Down at once, up again softly. */
+  button:active:not(:disabled):not([aria-disabled='true']) {
+    transform: scale(0.97);
+    transition-duration: 0s;
+  }
+
+  .palette {
+    transition: opacity var(--move) var(--ease), visibility var(--move);
+  }
+
+  .palette.is-away {
+    opacity: 0;
+  }
+
+  :is(.page, .ledger, .over, .tour, .inspect) {
+    transition: opacity var(--move) var(--ease), transform var(--move) var(--ease), display var(--move) allow-discrete;
+  }
+
+  :is(.page, .ledger, .over, .tour, .inspect)[hidden] {
+    opacity: 0;
+  }
+
+  .inspect[hidden] {
+    transform: translateY(10px);
+  }
+
+  /* From one page to the next, the old one stays underneath until the new one is there. */
+  .is-paged > .page[hidden] {
+    z-index: 8;
+    opacity: 1;
+  }
+
+  .is-paged > :is(.hud, .yard, .hint, .side, .tour, .over) {
+    transition: visibility var(--move);
+  }
+
+  @starting-style {
+    :is(.page, .ledger, .over, .tour, .inspect) {
+      opacity: 0;
+    }
+
+    .inspect {
+      transform: translateY(10px);
+    }
+  }
+}
+
+/* On its way out it can no longer be touched: a tap goes to what lies behind it. */
+[hidden],
+.is-away {
+  pointer-events: none !important;
 }
 
 /* ---- the full pages: the depot, the tickets, the end of a shift ---- */
@@ -1951,7 +2028,6 @@ button:focus-visible,
   text-align: left;
   color: var(--page);
   background: none;
-  transition: transform 0.14s;
 }
 
 .ticket__card {
@@ -2825,16 +2901,16 @@ button:focus-visible,
 
 @media (prefers-reduced-motion: no-preference) {
   .is-swung {
-    animation: land 220ms ease-out;
+    animation: land var(--move) var(--ease);
   }
 
   .is-swung .lever__mark {
-    animation: stamp 260ms ease-out;
+    animation: stamp var(--move) var(--ease);
   }
 
   .is-fresh :is(.track__rails, .track__between, .track__brass) {
     stroke-dasharray: 100;
-    animation: lay 420ms 120ms ease-out backwards;
+    animation: lay var(--build) var(--quick) var(--ease) backwards;
   }
 }
 

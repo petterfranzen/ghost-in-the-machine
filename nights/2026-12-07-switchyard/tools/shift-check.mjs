@@ -26,7 +26,7 @@ const still = async (tab) => {
   await tab.clock.pauseAt(1000);
 };
 for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
-  const tab = await browser.newPage({ viewport: { width, height } });
+  const tab = await browser.newPage({ reducedMotion: 'reduce', viewport: { width, height } });
   const errors = [];
   tab.on('pageerror', (e) => errors.push(e.message));
   await still(tab);
@@ -214,7 +214,7 @@ const solid = paperYards.replace(/hp: 640,/, 'hp: 12800,');
 pass(thin !== app && paperYards !== thin && solid !== paperYards, 'the paper yard could be made');
 writeFileSync(join(paper, 'app.js'), solid);
 for (const [width, height] of [[390, 844], [360, 640], [1280, 800]]) {
-  const tab = await browser.newPage({ viewport: { width, height } });
+  const tab = await browser.newPage({ reducedMotion: 'reduce', viewport: { width, height } });
   const errors = [];
   tab.on('pageerror', (e) => errors.push(e.message));
   await still(tab);

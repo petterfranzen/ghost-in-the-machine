@@ -456,6 +456,12 @@ export function drawLamp(c: Ctx, p: Vec): void {
  * and whatever the moving part sits on. It goes in the still picture.
  */
 export function drawMachineBase(c: Ctx, m: Look & { level: number }, p: Vec): void {
+  drawSlate(c, m, p);
+  drawFittings(c, m, p);
+}
+
+/** The slate a machine stands on, with its brass bars. */
+export function drawSlate(c: Ctx, m: Look & { level: number }, p: Vec): void {
   cast(c, 4, () => c.roundRect(p.x - 21, p.y - 21, 42, 42, 6));
   c.fillStyle = C.slate;
   c.beginPath();
@@ -477,6 +483,10 @@ export function drawMachineBase(c: Ctx, m: Look & { level: number }, p: Vec): vo
     c.fillStyle = i < m.level ? C.brass : C.navy;
     c.fillRect(p.x - 15 + i * 8, p.y + 15.5, 6, 3);
   }
+}
+
+/** What is bolted to the slate for the moving part to sit on. */
+export function drawFittings(c: Ctx, m: Look, p: Vec): void {
   c.save();
   c.translate(p.x, p.y + PIVOT);
   const look = m.spec ?? m.key;
