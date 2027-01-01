@@ -66,8 +66,10 @@ export function readYard(text: string | null, shift: Shift): Left | null {
     // Try it for a moment: one that would stop the game is no use.
     const trial = structuredClone({ ...state, rules: null });
     const running = { ...trial, rules: fresh.rules, paused: false } as unknown as GameState;
-    for (let i = 0; i < 20; i += 1) step(running, 0.05);
-    return sound(running) ? { state, openedWith: levers } : null;
+    for (let i = 0; i < 20 && running.phase !== 'over'; i += 1) step(running, 0.05);
+    // A yard left in its last moment ends in that time, as it would have.
+    const ended = running.phase === 'over' && Number.isFinite(running.brass) && Number.isFinite(running.condition);
+    return ended || sound(running) ? { state, openedWith: levers } : null;
   } catch {
     return null;
   }

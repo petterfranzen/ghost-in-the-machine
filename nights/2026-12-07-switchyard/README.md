@@ -688,6 +688,10 @@ on the page, now moves by the same few times and one curve: 0.12 s to go, 0.18 s
 run. Nothing waits for it. What fades out can no longer be pressed, and a tap goes through to what lies behind.
 With reduced motion it all changes at once.
 
+**1 Jan 2027 — three small faults.** The machine cards can be tapped the moment a panel over them closes; they used to
+miss a tap in the first tenth of a second. Closing a panel no longer leaves a faint line on the rails. And a yard left
+in its very last second now ends as it would have, where it used to start again from wave 1.
+
 ## What I would do next
 
 - **Levers with fewer steps that change a rule**, in place of three small ones. It waits until twelve waves have been played for a while.

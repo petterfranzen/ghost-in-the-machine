@@ -1800,11 +1800,13 @@ button:focus-visible,
   }
 
   .palette {
-    transition: opacity var(--move) var(--ease), visibility var(--move);
+    transition: opacity var(--move) var(--ease);
   }
 
+  /* Only on its way out. Coming back, the cards can be tapped at once. */
   .palette.is-away {
     opacity: 0;
+    transition: opacity var(--move) var(--ease), visibility var(--move);
   }
 
   :is(.page, .ledger, .over, .tour, .inspect) {

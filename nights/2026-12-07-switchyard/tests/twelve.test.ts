@@ -5,6 +5,7 @@ import test from 'node:test';
 import { SENSIBLE } from '../tools/simulate.ts';
 import { playOut } from '../tools/players.ts';
 import { WAGONS } from '../src/config.ts';
+import { fieldOf } from '../src/field.ts';
 import { readShift, writeShift } from '../src/save.ts';
 import { LEGS, TEST_AT, TICKETS, TURN_AT, closeLeg, newShift, openLeg, signsOf, take } from '../src/shift.ts';
 import { build, dealFor, sendWave } from '../src/state.ts';
@@ -122,6 +123,31 @@ test('a yard from before marks said what they hit comes out without those marks,
   assert.deepEqual(left.state.marks[0].hits, []);
   assert.equal(left.state.wagons.length, s.wagons.length);
   assert.deepEqual([left.state.wave, left.state.brass, left.state.condition], [s.wave, s.brass, s.condition]);
+});
+
+test('a yard put away in its last moment ends as it would have, won or lost', () => {
+  for (const lost of [false, true]) {
+    const shift = at(0);
+    const s = openLeg(shift);
+    sendWave(s);
+    run(s, 5);
+    if (lost) {
+      s.condition = 1;
+      s.wagons[0].dist = fieldOf(s.yard).routes[s.wagons[0].route].length - 0.3;
+    } else {
+      const [last] = s.trains;
+      s.wave = last.n = s.leg!.waves;
+      last.next = last.spawns.length;
+      s.wagons = [];
+    }
+    const left = readYard(writeYard(s, []), shift);
+    assert.ok(left, lost ? 'lost' : 'won');
+    assert.equal(left.state.phase, 'wave', 'it has not ended yet');
+    left.state.paused = false;
+    run(left.state, 1);
+    assert.equal(left.state.phase, 'over');
+    assert.equal(left.state.tally.held, !lost);
+  }
 });
 
 test('levers bought in the middle of a yard wait for the next one, also after a reload', () => {
