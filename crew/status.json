@@ -11,9 +11,9 @@
       "lastActiveAt": "2026-10-30T00:48:00Z",
       "budgetPercent": 12,
       "recent": [
-        {"at": "2026-10-30T00:48:00Z", "text": "Shipped Koi Drift (Gleam)", "url": "https://petterfranzen.github.io/ghost-in-the-machine/2026-10-31-koi-drift/"},
-        {"at": "2026-10-29T00:30:00Z", "text": "Finished Zen Rake (Haxe)", "url": "https://petterfranzen.github.io/ghost-in-the-machine/2026-10-29-zen-rake/"},
-        {"at": "2026-10-28T00:40:00Z", "text": "Shipped Fireflies (Elm)", "url": "https://petterfranzen.github.io/ghost-in-the-machine/2026-10-30-fireflies/"}
+        {"at": "2026-10-30T00:48:00Z", "text": "Shipped Koi Drift (Gleam)", "url": "../2026-10-31-koi-drift/"},
+        {"at": "2026-10-29T00:30:00Z", "text": "Finished Zen Rake (Haxe)", "url": "../2026-10-29-zen-rake/"},
+        {"at": "2026-10-28T00:40:00Z", "text": "Shipped Fireflies (Elm)", "url": "../2026-10-30-fireflies/"}
       ]
     },
     {

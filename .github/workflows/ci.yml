@@ -158,3 +158,94 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: mkdir -p /tmp/site && python3 scripts/build-index.py /tmp/site && test -s /tmp/site/index.html
+
+  image:
+    # The whole site as games.marblehouse.tech serves it (hosting/README.md): built, run
+    # with no more rights and memory than the server gives it, every page loaded, and
+    # saves carried over from the old address.
+    name: Site image serves and keeps saves
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and start it
+        run: |
+          set -euo pipefail
+          docker build -t site .
+          docker run -d --name site --cap-drop ALL --cap-add CHOWN --cap-add SETGID --cap-add SETUID \
+            --memory 64m --memory-swap 64m -p 127.0.0.1:8790:80 site
+          for _ in $(seq 1 20); do curl -fs http://127.0.0.1:8790/healthz && break; sleep 0.5; done
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8790/healthz)" = 200 ]
+          # A missing slash is put right without naming this server's own port or scheme.
+          night=$(basename "$(dirname "$(ls -d nights/*/dist | tail -1)")")
+          curl -sI "http://127.0.0.1:8790/$night" | grep -i "^location: /$night/"
+          for page in / /saves.js "/$night/" /nothing-here; do
+            curl -sI "http://127.0.0.1:8790$page" > /tmp/head
+            grep -qi '^cache-control: no-cache' /tmp/head || [ "$page" = /nothing-here ]
+            grep -qi '^content-security-policy: ' /tmp/head
+            grep -qi '^x-content-type-options: nosniff' /tmp/head
+          done
+      - name: Install Playwright Chromium (pinned)
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null
+          npm install --no-audit --no-fund playwright@1.65.0
+          npx playwright install chromium
+          timeout 6m npx playwright install-deps chromium || echo "install-deps failed; trying without"
+      - name: Load every page, and move saves from the old address
+        env:
+          PLAYWRIGHT_FROM: /tmp/pw/node_modules/
+        run: |
+          set -euo pipefail
+          python3 hosting/build.py plain /tmp/plain
+          python3 hosting/build.py forward /tmp/forward
+          node hosting/check.mjs http://127.0.0.1:8790 /tmp/plain /tmp/forward
+      - name: Its log, if something failed
+        if: failure()
+        run: docker logs --tail 50 site
+
+  publish:
+    # Only from main, and only once everything above is green. Nothing else in this
+    # repository may write packages.
+    name: publish
+    needs: [secrets, index, image]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/petterfranzen/ghost-in-the-machine
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Name it
+        id: name
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tags="$IMAGE:sha-${GITHUB_SHA::7}"
+          # The server follows :live. Running an old job again must not take it back.
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$newest" = "$GITHUB_SHA" ]; then tags="$tags,$IMAGE:live"; else echo "main has moved on; :live stays"; fi
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.name.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}

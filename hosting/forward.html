@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="canonical" href="__TO__">
+<title>Moved to games.marblehouse.tech</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; min-height: 100svh; display: grid; place-items: center; background: #0e1417; color: #e8ecec; font: 17px/1.5 system-ui, sans-serif; }
+  main { box-sizing: border-box; width: 100%; max-width: 26rem; padding: 24px; }
+  a { display: inline-block; padding: 12px 0; color: #8fd3c8; }
+</style>
+</head>
+<body>
+<main>
+  <p id="text">The games have moved to games.marblehouse.tech.</p>
+  <a id="go" href="__TO__">Go there</a>
+</main>
+<script data-only-tools>__SAVES__</script>
+<script>
+// The save goes along in the part after #, which browsers never send to a server.
+// Nothing is changed or deleted here.
+(function () {
+  var BASE = '__BASE__', NEW = '__NEW__';
+  var path = location.pathname.indexOf(BASE) === 0 ? location.pathname.slice(BASE.length) : '/';
+  var to = NEW + (path || '/') + location.search;
+  var go = document.getElementById('go');
+  var moved = window.movedSaves, all = {};
+  try { all = moved.readAll(window.localStorage); } catch (e) { /* no storage, so no saves */ }
+  // Only saves from this browser's own storage go along, never any that came in a link.
+  var hash = location.hash.indexOf('#save=') === 0 ? '' : location.hash;
+  function withSaves(saves) {
+    if (!Object.keys(saves).length) return hash;
+    var packed = moved.pack(saves, hash);
+    return packed.length > moved.MOST ? null : '#save=' + packed;
+  }
+  var ending = withSaves(all);
+  if (ending !== null) { go.href = to + ending; location.replace(to + ending); return; }
+  var game = moved.gameAt(path), one = {};
+  if (game && all[game]) one[game] = all[game];
+  ending = withSaves(one);
+  document.getElementById('text').textContent = 'The games have moved to games.marblehouse.tech. ' + (ending === null
+    ? 'This save is too big to go along. It stays here, untouched.'
+    : 'Your saves are too big to go along together, so open each game from its old address once, and its save goes along.');
+  go.href = to + (ending === null ? hash : ending);
+})();
+</script>
+</body>
+</html>
