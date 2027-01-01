@@ -2,7 +2,8 @@
 
 The site is moving from GitHub Pages to **https://games.marblehouse.tech**. Each game
 has its name as its address there: `/2026-12-07-switchyard/` is `/switchyard/`, and the dated
-form forwards. The folders in this repo keep their dates. This folder has what the move takes.
+form forwards. The folders in this repo keep their dates. [Vim Quest](../vim-quest/) is at the
+new address only: it was never at the old one. This folder has what the move takes.
 
 | File | What it does |
 | --- | --- |

@@ -2,6 +2,8 @@
 *
 !nights/*/dist
 !nights/*/night.json
+!*/game.json
+!vim-quest/dist
 !crew
 !scripts/build-index.py
 !hosting

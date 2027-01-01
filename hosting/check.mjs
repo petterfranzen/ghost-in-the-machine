@@ -66,11 +66,12 @@ const only = (all, start) => JSON.stringify(Object.fromEntries(Object.entries(al
 const SWITCHYARD = '/switchyard/';
 const SUNHOUSE = '/sunhouse/';
 const DEEPROOT = '/deeproot/';
+const VIM = '/vim-quest/'; // from its own repo, and never at the old address
 const dated = (url) => `/${fs.readdirSync(plain).find((f) => nameOf(f) === url.split('/')[1])}/`;
 
 // 1. Every page loads under the headers of the image, and keeps only keys that will travel.
 const folders = fs.readdirSync(plain).filter((f) => fs.existsSync(path.join(plain, f, 'index.html'))).sort();
-const pages = ['/', ...folders.map((f) => `/${nameOf(f)}/`), '/crew/design/', '/crew/design/docs.html', '/crew/design/slides.html', '/crew/design/dashboard.html', '/crew/avatars/', '/saves/'];
+const pages = ['/', ...folders.map((f) => `/${nameOf(f)}/`), VIM, `${VIM}levels.html`, '/crew/design/', '/crew/design/docs.html', '/crew/design/slides.html', '/crew/design/dashboard.html', '/crew/avatars/', '/saves/'];
 const loads = SIZES.flatMap((viewport) => pages.map((url) => ({ viewport, url })));
 await Promise.all([1, 2, 3, 4].map(async () => {
   for (let load = loads.shift(); load; load = loads.shift()) {
@@ -421,7 +422,7 @@ for (const folder of folders.filter((f) => f !== nameOf(f))) {
   ok(await v.page.evaluate(() => localStorage.getItem('switchyard.best2.tunnel')) === '9', 'and is the game\'s own after a yes');
   await v.go(`${NEW}/`);
   const links = await v.page.$$eval('li a', (as) => as.map((a) => a.pathname));
-  ok(links.length === folders.filter((f) => f !== nameOf(f)).length && links.every((l) => pages.includes(l)), 'the front door leads to every game', JSON.stringify(links));
+  ok(links.length === folders.filter((f) => f !== nameOf(f)).length + 1 && links.includes(VIM) && links.every((l) => pages.includes(l)), 'the front door leads to every game', JSON.stringify(links));
   await v.context.close();
 }
 
@@ -430,6 +431,29 @@ for (const at of ['/', '/crew/', '/crew/design/docs.html', '/not-a-page/']) {
   const v = await visitor();
   await v.go(OLD + BASE + at);
   ok(v.page.url() === NEW + at, `${at} forwards to itself`, v.page.url());
+  await v.context.close();
+}
+
+// 8. Vim Quest plays, its saves are its own, and it goes on where it was left.
+for (const [page, key] of [[VIM, 'vim-quest.maze'], [`${VIM}levels.html`, 'vim-quest.levels']]) {
+  const v = await visitor();
+  await v.go(NEW + page);
+  const title = await v.page.innerText('#app');
+  await v.page.keyboard.press('Enter');
+  for (let i = 0; i < 3; i++) { await v.page.keyboard.press('l'); await v.page.waitForTimeout(150); }
+  ok(await v.page.innerText('#app') !== title, `${page} starts and takes keys`);
+  if (key === 'vim-quest.maze') {
+    const save = (await v.read(NEW))[key];
+    ok(save !== undefined, `${page} keeps its save as ${key}`);
+    v.still = true;
+    await v.go(`${NEW}/`); await v.go(`${NEW}${page}${sent({ 'vim-quest': { [key]: 'another' } })}`);
+    const listed = await v.page.innerText('#list');
+    ok(/Vim Quest/.test(listed) && /1 area of the maze seen/.test(listed), `${page} is among the games with saves`, listed);
+    await yes(v, NEW + page);
+    await v.go(`${NEW}/saves/`);
+    await v.page.click('button:has-text("Swap to")');
+    ok((await v.read(NEW))[key] === save, `${page} and a replaced save comes back whole`);
+  }
   await v.context.close();
 }
 

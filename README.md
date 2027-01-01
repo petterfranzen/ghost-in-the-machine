@@ -13,6 +13,8 @@ as they are.
 - **Layout:** each `nights/YYYY-MM-DD-<slug>/`, dated by its first night, holds a
   self-contained app with a `README.md`, a `build.sh`, and the built static site
   in `dist/`.
+- **Vim Quest** is made in [its own repo](https://github.com/petterfranzen/nvim-trainer);
+  [vim-quest/](vim-quest/) holds the built game and the script that takes in a newer one.
 - **House rules:** every game is calm and one-handed — sound off until the
   user asks for it, 44 px tap targets, 16 px body/hint/footer text on a phone,
   a `prefers-reduced-motion` variant. Check a built game against them before
