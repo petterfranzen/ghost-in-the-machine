@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" /><meta name="theme-color" content="#17142a" />
+<title>The Long Dusk: two rooms</title>
+<link rel="stylesheet" href="./styles.css" />
+<style>
+.bar { max-width: 460px; }
+.bar .lantern { min-width: 52px; justify-content: center; }
+.hint { position: fixed; left: var(--in); right: var(--in); top: var(--top); width: fit-content; max-width: min(440px, calc(100% - 2 * var(--in))); margin: 0 auto; padding: 8px 14px; background: rgba(23, 20, 42, 0.9); text-align: center; text-wrap: balance; pointer-events: none; opacity: 0; transition: opacity 0.3s; }
+.hint.is-on { opacity: 1; }
+.end { position: fixed; left: var(--in); right: var(--in); bottom: calc(var(--bottom) + 64px); max-width: 300px; margin: 0 auto; padding: 16px; background: var(--card); border: 2px solid var(--line); display: grid; gap: 10px; text-align: center; }
+.title { background: rgba(23, 20, 42, 0.93); }
+.title p { text-align: center; color: var(--soft); max-width: 300px; }
+#stage:focus-visible { box-shadow: inset 0 0 0 2px var(--warm); }
+@media (prefers-reduced-motion: reduce) { .hint { transition: none; } }
+</style>
+</head>
+<body class="is-title">
+<main><canvas id="stage" tabindex="0" role="application" aria-label="A room at dusk. Arrow keys walk. In room A, Space and then an arrow key throws a light, and C calls one back."></canvas></main>
+<p class="hint" id="hint" role="status"></p>
+<footer class="bar"><button class="lantern" id="lantern" type="button" hidden></button><button id="rooms" type="button">Rooms</button><button id="again" type="button">Again</button><button id="sound" type="button" aria-pressed="false">Sound</button></footer>
+<section class="end" id="end" aria-label="Done" hidden><p id="end-text"></p><button id="end-other" class="is-main" type="button"></button><button id="end-again" type="button">Again</button></section>
+<section class="title" id="title"><h1>The Long Dusk <span>Two rooms</span></h1>
+<div class="title__card"><p>Two rough tries at what the light could be. Which one feels better in the hand?</p><div class="title__go" style="justify-self:center"><button id="a" class="is-main" type="button">Room A</button><button id="b" class="is-main" type="button">Room B</button></div></div></section>
+<script src="./app.js"></script>
+</body>
+</html>

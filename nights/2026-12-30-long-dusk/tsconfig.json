@@ -9,9 +9,9 @@
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node"],
     "skipLibCheck": true
   },
-  "include": ["src", "tools", "tests"]
+  "include": ["src", "tools", "tests", "toys"]
 }

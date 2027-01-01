@@ -13,10 +13,10 @@ export const T = 16;
 export const WARM: RGB = [255, 214, 150];
 export const PALE: RGB = [150, 200, 235];
 
-interface Look {
+export interface Look {
   floor: string[]; path: string[]; water: string[]; leaf: string[]; deep: string; rock: string[]; flowers: string[]; bank: string[];
 }
-const LOOK: Record<PlaceId, Look> = {
+export const LOOK: Record<PlaceId, Look> = {
   clearing: {
     floor: ['#22352b', '#2b4235', '#324b3a', '#39553f', '#456b4c'],
     path: ['#3a382f', '#4a4436', '#575040', '#645b48'],
@@ -51,7 +51,7 @@ const LOOK: Record<PlaceId, Look> = {
   },
 };
 const STONE = ['#2f353b', '#373d43', '#4b5158', '#5b6269', '#6a7178', '#828a90'];
-const MOSS = ['#2f4f38', '#3f6045', '#527a52', '#6d9660', '#8fb271'];
+export const MOSS = ['#2f4f38', '#3f6045', '#527a52', '#6d9660', '#8fb271'];
 
 const [TREE, CLIFF, FLOOR, PATH, PLANK, WATER, HOLLOW, GROWN, BED, ROOT] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const MAT: Record<string, number> = {
