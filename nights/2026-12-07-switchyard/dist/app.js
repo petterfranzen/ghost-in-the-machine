@@ -7034,7 +7034,8 @@
       const fresh2 = openLeg({ ...shift2, levers });
       const was = got.state;
       if (!whole3(was, fresh2) || was.seed !== fresh2.seed || was.yard !== fresh2.yard) return null;
-      const state2 = { ...fresh2, ...was, rules: fresh2.rules, leg: fresh2.leg, paused: true, selected: null, placing: null, reading: null, inspecting: null };
+      const marks = was.marks.filter((m) => isLoose(m) && Array.isArray(m.hits));
+      const state2 = { ...fresh2, ...was, marks, rules: fresh2.rules, leg: fresh2.leg, paused: true, selected: null, placing: null, reading: null, inspecting: null };
       if (!sound(state2)) return null;
       const trial = structuredClone({ ...state2, rules: null });
       const running = { ...trial, rules: fresh2.rules, paused: false };

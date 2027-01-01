@@ -109,6 +109,21 @@ test('a yard put away in the middle of a wave plays on just as it would have', (
   }
 });
 
+test('a yard from before marks said what they hit comes out without those marks, and otherwise the same', () => {
+  const shift = at(0);
+  const s = openLeg(shift);
+  sendWave(s);
+  run(s, 5);
+  const old = { kind: 'spark', x: 1, y: 1, r: 0, wagon: null, golden: false, age: 0 };
+  s.marks = [old as never, { ...old, by: 0, look: null, from: null, hits: [] } as never];
+  const left = readYard(writeYard(s, []), shift);
+  assert.ok(left);
+  assert.equal(left.state.marks.length, 1);
+  assert.deepEqual(left.state.marks[0].hits, []);
+  assert.equal(left.state.wagons.length, s.wagons.length);
+  assert.deepEqual([left.state.wave, left.state.brass, left.state.condition], [s.wave, s.brass, s.condition]);
+});
+
 test('levers bought in the middle of a yard wait for the next one, also after a reload', () => {
   const shift: Shift = { ...at(1), levers: ['whistle'] };
   const s = openLeg(shift);
