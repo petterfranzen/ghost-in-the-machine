@@ -168,7 +168,7 @@
 
   var api = {
     GAMES: GAMES, MOST: MOST, ANSWERED: ANSWERED, cameFromOld: cameFromOld, readGame: readGame, readAll: readAll, isStarted: isStarted, same: same,
-    pack: pack, unpack: unpack, readList: readList, readAside: readAside, swap: swap, news: news, settings: settings, answer: answer, gameAt: gameAt,
+    pack: pack, unpack: unpack, readList: readList, readAside: readAside, swap: swap, waiting: waiting, news: news, settings: settings, answer: answer, gameAt: gameAt,
   };
   window.movedSaves = api;
   if (document.currentScript && document.currentScript.hasAttribute('data-only-tools')) return;

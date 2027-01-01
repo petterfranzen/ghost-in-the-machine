@@ -48,6 +48,10 @@ flowchart TD
   aside nor fill the browser. The page says whether they came from the old address.
 - An answer is about the games and saves that the page showed, and nothing else. If a save
   here has changed since, a yes changes nothing and the page asks again with what is here now.
+- The page's buttons wait a second after they are drawn, so a double tap cannot answer a
+  question that was not read.
+- If a save came through another tab while the question was open, and was swapped back or
+  played on since, a yes leaves it alone. The page then says so and offers the swap.
 - A yes changes everything or nothing: with no room, the player is told and all is as it was.
 - A save that is replaced goes to `moved.aside.<game>`. "Saved games" on the front page
   lists those and swaps them, in both directions.

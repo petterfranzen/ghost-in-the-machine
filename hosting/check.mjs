@@ -285,8 +285,14 @@ for (const viewport of SIZES) {
   await x.write(NEW, shifts(1));
   const [one, two] = [await open(x, { switchyard: shifts(3) }), await open(x, { switchyard: shifts(7), sunhouse: glass })];
   await press(one, 'Yes, bring them');
-  await press(two, 'Yes, bring them');
-  ok(await asks(two) && await game(x, 'switchyard.') === JSON.stringify(shifts(3)) && await game(x, 'sunhouse.') === '{}', 'two saves for one game: the second yes changes nothing and asks again');
+  const spot = await two.locator('text=Yes, bring them').boundingBox();
+  await two.waitForTimeout(1200); // ready by now
+  await two.mouse.click(spot.x + 40, spot.y + 26);
+  await two.waitForTimeout(60);
+  const next = await two.locator('text=Yes, bring them').boundingBox(); // where the page has it now
+  await two.mouse.click(next.x + 40, next.y + 26);
+  await two.waitForTimeout(400);
+  ok(await asks(two) && await game(x, 'switchyard.') === JSON.stringify(shifts(3)) && await game(x, 'sunhouse.') === '{}', 'two saves for one game: a double tap on the second yes changes nothing and asks again');
   ok(/^Nothing was changed yet/.test(await two.innerText('#text')) && /Replaces the one here: 3 shifts/.test(await two.innerText('#list')), 'and names the save that is here now', await two.innerText('#list'));
   await shot({ page: two }, 'again-390');
   await press(two, 'Yes, bring them');
@@ -303,6 +309,21 @@ for (const viewport of SIZES) {
   await x.write(NEW, { ...(await x.read(NEW)), ...shifts(10) });
   await press(again, 'Yes, bring them');
   ok(!await asks(again) && await game(x, 'switchyard.') === JSON.stringify(shifts(10)), 'a yes in two tabs: what was played in between stays');
+  ok(/^Switchyard: already brought here/.test(await again.innerText('#text')), 'and the page says so', await again.innerText('#text'));
+
+  // Came through another tab and was swapped back; then a yes to the question that was still open.
+  const back = await x.context.newPage();
+  await back.goto(`${NEW}/saves/?back=${SWITCHYARD}${sent({ switchyard: shifts(20), rampworks: { 'rampworks.best': '{"hill":4}' } })}`);
+  await press(await open(x, { switchyard: shifts(20) }), 'Yes, bring them');
+  const shelf = await x.context.newPage();
+  await shelf.goto(`${NEW}/saves/`);
+  await press(shelf, 'Swap to: 10 shifts');
+  await press(back, 'Yes, bring them');
+  ok(await game(x, 'switchyard.') === JSON.stringify(shifts(10)) && await game(x, 'rampworks.') !== '{}', 'swapped back, then a late yes: left alone, and the other game comes');
+  ok(/^Switchyard: already brought here/.test(await back.innerText('#text')) && await back.locator('text=Swap to: 20 shifts').count() === 1, 'the page says so, with the swap at hand');
+  await shot({ page: back }, 'late-390');
+  await press(back, 'Back to the game');
+  ok(new URL(back.url()).pathname === SWITCHYARD, 'and leads back to the game', back.url());
   await x.context.close();
 }
 
