@@ -2,7 +2,7 @@
 """Puts the whole site together from what is committed.
 
   build.py plain <out>             as GitHub Pages serves it today
-  build.py new <out> <nginx conf>  for the new address: saves.js runs first on every page
+  build.py new <out> <nginx conf>  for the new address: short names, and saves.js runs first on every page
   build.py forward <out>           for the old address: every page only forwards
 
 hosting/README.md explains the move.
@@ -15,8 +15,13 @@ HERE = ROOT / "hosting"
 NEW = "https://games.marblehouse.tech"
 BASE = "/ghost-in-the-machine"  # where the old address keeps the site
 INLINE = re.compile(r"<script(?![^>]*\ssrc\s*=)[^>]*>(.*?)</script\s*>", re.S | re.I)
+DATED = re.compile(r"^\d{4}-\d\d-\d\d-")
 # Games whose runtime builds code from text, which the other pages are not allowed to do.
 EVAL = re.compile(rb"\beval\(|new Function\(|\bFunction\(")
+
+
+def index(out: Path, *how: str) -> None:
+    subprocess.run([sys.executable, str(ROOT / "scripts/build-index.py"), str(out), *how], check=True)
 
 
 def plain(out: Path) -> None:
@@ -25,7 +30,7 @@ def plain(out: Path) -> None:
         if (dist / "index.html").is_file():
             shutil.copytree(dist, out / dist.parent.name)
     shutil.copytree(ROOT / "crew", out / "crew", ignore=lambda d, names: ["README.md"] if Path(d) == ROOT / "crew" else [])
-    subprocess.run([sys.executable, str(ROOT / "scripts/build-index.py"), str(out)], check=True)
+    index(out)
     (out / ".nojekyll").touch()
 
 
@@ -40,9 +45,24 @@ def saves_js() -> str:
     return js
 
 
+def short_names(out: Path) -> None:
+    """/2026-12-07-switchyard/ becomes /switchyard/. nginx.conf forwards the dated form."""
+    for folder in sorted(out.iterdir()):
+        name = DATED.sub("", folder.name)
+        if name == folder.name:
+            continue
+        if (out / name).exists():
+            sys.exit(f"two pages want the address /{name}/")
+        folder.rename(out / name)
+    status = out / "crew/status.json"
+    status.write_text(re.sub(r'"\.\./\d{4}-\d\d-\d\d-', '"../', status.read_text()))
+    index(out, "--front-door")
+
+
 def new(out: Path, conf: Path) -> None:
     plain(out)
     (out / ".nojekyll").unlink()
+    short_names(out)
     hashes, evals = set(), set()
     for page in sorted(out.rglob("*.html")):
         text = page.read_text(encoding="utf-8")
@@ -84,7 +104,7 @@ def forward(out: Path) -> None:
     js = saves_js().replace("</", "<\\/")
     pages = sorted(p.relative_to(site).as_posix() for p in site.rglob("*.html"))
     for name in [*pages, "404.html"]:
-        to = NEW + "/" + re.sub(r"(^|/)index\.html$", r"\1", "" if name == "404.html" else name)
+        to = NEW + "/" + re.sub(r"(^|/)index\.html$", r"\1", "" if name == "404.html" else DATED.sub("", name))
         text = page.replace("__TO__", html.escape(to)).replace("__NEW__", NEW).replace("__BASE__", BASE).replace("__SAVES__", js)
         (out / name).parent.mkdir(parents=True, exist_ok=True)
         (out / name).write_text(text)

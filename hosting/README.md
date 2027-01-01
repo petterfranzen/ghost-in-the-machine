@@ -1,7 +1,8 @@
 # The games' own address
 
-The site is moving from GitHub Pages to **https://games.marblehouse.tech**, with the same
-paths as before. This folder has what that takes.
+The site is moving from GitHub Pages to **https://games.marblehouse.tech**. Each game
+has its name as its address there: `/2026-12-07-switchyard/` is `/switchyard/`, and the dated
+form forwards. The folders in this repo keep their dates. This folder has what the move takes.
 
 | File | What it does |
 | --- | --- |
