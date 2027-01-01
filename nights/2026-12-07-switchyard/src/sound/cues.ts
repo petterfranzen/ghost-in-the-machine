@@ -19,6 +19,14 @@ const LANDING: Record<Mark['kind'], string | null> = {
   halt: 'early',
   // The blow it goes with is heard already.
   boost: null,
+  lay: null,
+};
+
+/** A hard blow sounds deeper, and one that slid off sounds thin. */
+const weight = (m: Mark): number => {
+  if (m.hits.length === 0) return 1;
+  if (m.hits.every((h) => h.glance)) return 1.22;
+  return 1.06 - 0.2 * Math.max(...m.hits.map((h) => h.power));
 };
 
 export interface Cue {
@@ -72,7 +80,7 @@ export class Watch {
       seen.add(m);
       if (this.marks.has(m)) continue;
       const key = LANDING[m.kind];
-      if (key) cues.push({ key, pitch: m.wagon ? WAGON_PITCH[m.wagon] : 1 });
+      if (key) cues.push({ key, pitch: m.wagon ? WAGON_PITCH[m.wagon] : weight(m) });
     }
     this.marks = seen;
   }

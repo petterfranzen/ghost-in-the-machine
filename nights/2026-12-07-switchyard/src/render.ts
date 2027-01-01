@@ -6,11 +6,12 @@
 import { LAMP_REACH, SHED_CONDITION, cellCentre } from './config.ts';
 import { H, TILE, W, fieldOf } from './field.ts';
 import { shown } from './input.ts';
-import { drawHeat, drawHurry, drawMark, drawStop, spread } from './fx.ts';
+import { drawHeat, drawHurry, drawJaws, drawMark, drawStop, spread } from './fx.ts';
 import { C, lampFor, paintGround, paintHill, paintPlot, paintShedLamp, paintSheds, paintSignal, paintTrack } from './paint.ts';
 import {
-  drawBadge, drawBeams, drawCap, drawCrane, drawHealth, drawLamp, drawLoad, drawMachineBase, drawMachineTop, drawPop, drawSand, drawShot, drawWagon, halfLength, JIB, PIVOT,
+  drawBadge, drawBeams, drawBrakeRods, drawCap, drawCrane, drawFlash, drawHealth, drawLamp, drawLoad, drawMachineBase, drawMachineTop, drawPop, drawSand, drawShot, drawWagon, halfLength, JIB, PIVOT,
 } from './sprites.ts';
+import { bleed, DRIVE, knock, knocks, press, stroke } from './punch.ts';
 import { Patches, onStamp } from './stamps.ts';
 import { POP_FONT, drawLink, drawStripe } from './sprites.ts';
 import { linksAt, reachOf, standing } from './pairs.ts';
@@ -19,6 +20,7 @@ import { costOf, dealFor, dealSeed, lampBearer, machineAt, machineById, nextWave
 import { FALL_SECONDS, LIFT_SECONDS, caught, hurries, inReach, pace, pickTargets } from './update.ts';
 import { BLEED, place, railPoint } from './view.ts';
 import { planWave } from './waves.ts';
+import type { Lost } from './punch.ts';
 import type { Field } from './field.ts';
 import type { GameState } from './state.ts';
 import type { Cell, Machine, Place, Shot, SpecKey, Vec, Wagon } from './types.ts';
@@ -46,8 +48,13 @@ interface Pose {
   /** How far out a crane's hook hangs, and how high its load. */
   reach: number;
   h: number;
+  /** A brake's beams, a stretch of rail each: how far shut, how hard they have just
+   *  bitten, and the wagons between them. */
+  grips: { shut: number; nip: number; ids: number[] }[];
 }
 const poses = new Map<number, Pose>();
+/** What each wagon's bar still shows of strength it has just lost. */
+const losses = new Map<number, Lost>();
 let clock = 0;
 let lastRun = '';
 
@@ -302,11 +309,11 @@ export function turnTowards(from: number, to: number, max: number): number {
 }
 
 /** Is a crane's jib in, with its load up? */
-const atRest = (p: Pose): boolean => Math.abs(p.reach - JIB) < 0.4 && p.h > 0.98;
+const atRest = (p: Pose): boolean => Math.abs(p.reach - JIB) < 0.4 && p.h > 0.98 && p.grips.every((g) => g.shut === 0);
 
 const poseOf = (m: Machine): Pose => {
   let pose = poses.get(m.id);
-  if (!pose) poses.set(m.id, (pose = { aim: m.key === 'crane' ? -0.6 : 0, reach: JIB, h: 1 }));
+  if (!pose) poses.set(m.id, (pose = { aim: m.key === 'crane' ? -0.6 : 0, reach: JIB, h: 1, grips: [] }));
   return pose;
 };
 
@@ -359,6 +366,8 @@ function settle(state: GameState, m: Machine, wide: boolean, dt: number): Pose {
       pose.h = t < 0.55 ? 1 : 1 - ((t - 0.55) / 0.45) ** 2;
       return pose;
     }
+    // The weight lies a moment where it fell.
+    if (dt !== Infinity && state.marks.some((k) => k.by === m.id && k.kind === 'thud' && k.age < (m.spec === 'ball' ? 0.14 : 0.08))) return Object.assign(pose, { h: 0 });
     // The jib comes in before it swings on to the next one.
     pose.reach += (JIB - pose.reach) * Math.min(1, dt * 12);
     pose.h += (1 - pose.h) * Math.min(1, dt * 7);
@@ -448,7 +457,7 @@ function paintGhost(c: CanvasRenderingContext2D, state: GameState, frame: Frame,
 }
 
 /** What moves, in order: beams, caps, wagons, machines, bars, loads, blows, pops. */
-function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: boolean, frame: Frame, dt: number, scale: number): void {
+function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: boolean, frame: Frame, dt: number, passed: number, scale: number): void {
   const { wide } = frame;
   const field = fieldOf(state.yard);
   /** Draw something that stays within `rx` by `ry` units of a point. */
@@ -473,16 +482,28 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
     return p;
   };
 
+  // The one blow each wagon is showing just now. Only so many wagons are drawn out of
+  // the ordinary in a frame, so that a crowd stays smooth and readable.
+  const struck = reduced ? new Map<number, never>() : knocks(state.marks);
+  let spare = 6;
+  const live = state.marks.filter((m) => m.age < 0.4).length;
+  const room = live > 24 ? 0.35 : live > 12 ? 0.55 : 1;
+
   // Beams close where there is a wagon between them and it feels them.
   for (const m of state.machines) {
     if (m.key !== 'brake' || m.spec === 'sand') continue;
-    const inside = inReach(state, m).filter((w) => !w.oiled);
-    if (inside.length === 0) continue;
-    for (const s of stretches(state, m.cell, reachOf(state, m), wide)) {
+    const inside = state.phase === 'wave' ? inReach(state, m).filter((w) => !w.oiled && w.key !== 'mail') : [];
+    const pose = poseOf(m);
+    for (const [i, s] of stretches(state, m.cell, reachOf(state, m), wide).entries()) {
       const [a, b] = [s.at[0], s.at[s.at.length - 1]];
-      if (!inside.some((w) => w.route === a.route && w.dist >= a.dist - 0.2 && w.dist <= b.dist + 0.2)) continue;
+      const ids = inside.filter((w) => w.route === a.route && w.dist >= a.dist - 0.2 && w.dist <= b.dist + 0.2).map((w) => w.id);
+      const grip = (pose.grips[i] ??= { shut: 0, nip: 0, ids: [] });
+      grip.nip = ids.some((id) => !grip.ids.includes(id)) && !reduced ? 1 : Math.max(0, grip.nip - dt / 0.2);
+      grip.ids = ids;
+      grip.shut = ids.length > 0 ? Math.min(1, grip.shut + dt / 0.09) : Math.max(0, grip.shut - dt / 0.16);
+      if (grip.shut === 0) continue;
       along(s.line.filter((_, i) => i % 2 === 0 || i === s.line.length - 1), 19);
-      beneath(ctx, coverAt(field, a), wide, () => drawBeams(ctx, s.line, 12.5, m.spec === 'clasp', otherRails(field, a.route, wide)));
+      beneath(ctx, coverAt(field, a), wide, () => drawBeams(ctx, s.line, 15.5 - 3 * grip.shut - 2.2 * grip.nip, m.spec === 'clasp', otherRails(field, a.route, wide)));
     }
   }
   for (const cap of state.caps) {
@@ -500,8 +521,10 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
     });
   }
 
-  const tipped = state.marks.filter((m) => m.kind === 'derail' && m.age < 0.35);
   const spot = new Map<number, Vec>();
+  const angles = new Map<number, number>();
+  const dragged: { p: Vec; rail: number; half: number; much: number; id: number; sand: boolean }[] = [];
+  const beamed = new Set(state.machines.flatMap((m) => (m.key === 'brake' ? poseOf(m).grips.flatMap((g) => g.ids) : [])));
   // Further along goes on top: at a bridge that is the wagon on it.
   const rolling = state.wagons.filter((w) => !w.lift).sort((a, b) => a.dist - b.dist);
   for (const w of rolling) {
@@ -512,17 +535,74 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
     const nose = { x: Math.cos(ang) * half, y: Math.sin(ang) * half };
     const over = coverAt(field, w);
     if (over.some((box) => buried(p, Math.abs(nose.x) + 26, Math.abs(nose.y) + 26, place(box.a, wide), place(box.b, wide)))) continue;
-    if (!reduced && tipped.length > 0) {
-      const q = field.pointAt(w);
-      const hit = tipped.find((m) => Math.hypot(m.x - q.x, m.y - q.y) < 22);
-      if (hit) ang += 0.3 * Math.sin((hit.age / 0.35) * Math.PI);
+    const rail = ang;
+    angles.set(w.id, rail);
+    // What a blow does to it: a shove away from where it came, a lean, a wagon pressed
+    // down by a weight or thrown up by a cap. The rules know nothing of it.
+    const q = { ...p };
+    let size = 1;
+    let lit = false;
+    const blow = struck.get(w.id);
+    if (blow) {
+      const { mark: m, hit } = blow;
+      const how = hit.glance ? 0.1 : 0.35 + 0.65 * hit.power;
+      const back = knock(m.age) * how * (w.key === 'loco' ? 0.6 : 1);
+      if (m.kind === 'thud' || m.kind === 'set') size -= 0.17 * how * press(m.age);
+      else if (m.from) {
+        const way = m.kind === 'bang' && Math.hypot(m.x - field.pointAt(w).x, m.y - field.pointAt(w).y) < 6 ? rail + (w.id % 2 ? 1.57 : -1.57) : bearing(place(m.from, wide), p);
+        q.x += Math.cos(way) * 7 * back;
+        q.y += Math.sin(way) * 7 * back;
+        if (m.kind === 'bang') size += (m.look === 'charge' ? 0.2 : 0.11) * how * press(m.age);
+      }
+      if (m.kind === 'derail' && !hit.glance) ang += (0.2 + 0.2 * hit.power) * Math.sin(Math.min(1, m.age / 0.34) * Math.PI);
+      else if (hit.power > 0.5) ang += (w.id % 2 ? 0.16 : -0.16) * back;
+      lit = m.age < 0.07 && (hit.cracked || hit.power > 0.55);
     }
+    const special = (Math.abs(size - 1) > 0.015 || lit) && spare > 0;
+    if (special) spare -= 1;
+    // Sparks off the wheels while beams drag on it, a plume where it ploughs through sand.
+    if (!reduced && w.slow < 0.97 && dragged.length < 10 && !(state.elapsed < w.heldUntil)) dragged.push({ p, rail, half, much: 1 - w.slow, id: w.id, sand: !beamed.has(w.id) });
     // A ghost wagon is faint until a brake has it: then it can be hit, and looks it.
     if (w.key === 'ghost' && !caught(state, w)) ctx.globalAlpha = 0.5;
-    drawWagon(ctx, w.key, p, ang, w.golden, scale);
+    if (special) {
+      at(q, half * size + 16);
+      ctx.save();
+      ctx.translate(q.x, q.y);
+      ctx.scale(size, size);
+      drawWagon(ctx, w.key, { x: 0, y: 0 }, ang, w.golden);
+      ctx.restore();
+      if (lit) drawFlash(ctx, w.key, q, ang, size);
+    } else drawWagon(ctx, w.key, q, ang, w.golden, scale);
     ctx.globalAlpha = 1;
+    if (state.elapsed < w.heldUntil) {
+      const shut = reduced ? undefined : state.marks.find((m) => m.look === 'clasp' && m.age < 0.1 && m.hits.some((h) => h.id === w.id));
+      drawJaws(ctx, at(p, half + 24), half, rail, shut ? 1 - shut.age / 0.1 : 0);
+    }
     if (w.heat > 0.01 * w.maxHp) drawHeat(ctx, at(p, half + 12), half, ang, reduced ? 0 : state.elapsed + w.id);
     hide(ctx, over, wide, p, Math.abs(nose.x) + 30, Math.abs(nose.y) + 30);
+  }
+
+  if (dragged.length > 0) {
+    // Each kind in two strokes, a dark one and a bright one.
+    ctx.lineCap = 'round';
+    for (const [colour, width, sand] of [['rgba(20,37,45,0.55)', 4, false], ['#FFF0B8', 2, false], ['rgba(96,70,38,0.4)', 9, true], ['#F3E2B6', 6, true]] as const) {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      for (const { p, rail, half, much, id, sand: ploughs } of dragged) {
+        if (ploughs !== sand) continue;
+        const [cx, sy] = [Math.cos(rail), Math.sin(rail)];
+        if (colour[0] === 'r') at(p, half + 30);
+        for (const side of [-9, 9]) {
+          const beat = (state.elapsed * 7 + id * 0.37 + (side > 0 ? 0.5 : 0)) % 1;
+          const from = -half - 2 - 6 * beat;
+          const to = from - (4 + 18 * much) * (1 - beat);
+          ctx.moveTo(p.x + cx * from - sy * side, p.y + sy * from + cx * side);
+          ctx.lineTo(p.x + cx * to - sy * side, p.y + sy * to + cx * side);
+        }
+      }
+      ctx.stroke();
+    }
   }
 
   const cranes: { m: Machine; pose: Pose }[] = [];
@@ -533,17 +613,31 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
       continue;
     }
     const stats = statsOf(m, state.rules);
-    const kick = reduced || stats.rate === 0 || m.cooldown === 0 ? 0 : Math.max(0, 1 - (1 / (stats.rate * pace(state, m)) - m.cooldown) / 0.16);
-    drawMachineTop(ctx, m, centre(m.cell, wide), pose.aim, scale, kick);
+    if (m.key === 'brake') {
+      const tight = pose.grips.reduce((most, g) => Math.max(most, g.shut - 0.35 * g.nip), 0);
+      if (m.spec !== 'sand' && tight > 0) drawBrakeRods(ctx, m.spec, at(centre(m.cell, wide), 25), tight);
+      continue;
+    }
+    const push = reduced || stats.rate === 0 ? 0 : stroke(m.cooldown, 1 / (stats.rate * pace(state, m)));
+    // A twin slings from one side and then the other.
+    const sway = m.spec === 'twin' && push > 0 ? ((m.turns % 2 ? 0.3 : -0.3) * push) / DRIVE : 0;
+    drawMachineTop(ctx, m, centre(m.cell, wide), pose.aim, scale, push, sway);
   }
 
+  for (const id of losses.keys()) if (!state.wagons.some((w) => w.id === id)) losses.delete(id);
+  for (const w of state.wagons) {
+    const share = Math.max(0, w.hp / w.maxHp);
+    const was = losses.get(w.id) ?? { from: share, held: 0 };
+    // With reduced motion the lost piece shows a moment too, then is gone at once.
+    losses.set(w.id, bleed(was, share, was.held > 0 ? passed : dt));
+  }
   const hills = hillBoxes(field);
   const hurt = rolling.filter((w) => w.hp > 0 && w.hp < w.maxHp && !hills.some((box) => within(field.pointAt(w), box))).sort((a, b) => b.dist - a.dist);
   const lifts = stackBars(hurt.map((w) => spot.get(w.id) as Vec));
   hurt.forEach((w, i) => {
     const p = spot.get(w.id) as Vec;
     const y = p.y - lifts[i];
-    drawHealth(ctx, { x: p.x, y }, w.hp / w.maxHp, scale);
+    drawHealth(ctx, { x: p.x, y }, w.hp / w.maxHp, scale, losses.get(w.id)?.from);
   });
 
   // Lifted wagons and jibs pass over everything on the ground.
@@ -610,7 +704,12 @@ function paintMoving(ctx: CanvasRenderingContext2D, state: GameState, reduced: b
   }
   // A load whose crane was scrapped still comes down.
   for (const s of state.shots) if (s.kind === 'crane' && !machineById(state, s.by)) drawLoad(ctx, s.spec, at(place({ x: s.tx, y: s.ty }, wide), 40), s.fall / FALL_SECONDS);
-  for (const m of state.marks) if (m.kind !== 'leak') drawMark(ctx, round(place(m, wide), spread(m)), m, reduced);
+  for (const m of state.marks) {
+    if (m.kind === 'leak' || m.age > 0.6) continue;
+    const p = place(m, wide);
+    const way = m.from && Math.hypot(m.from.x - m.x, m.from.y - m.y) > 1 ? bearing(place(m.from, wide), p) : undefined;
+    drawMark(ctx, round(p, spread(m)), m, reduced, { way, rail: m.hits[0] && angles.get(m.hits[0].id), room });
+  }
   if (state.marks.some((m) => m.kind === 'leak' && m.age < 0.14)) {
     const shed = at(place(field.sheds, wide), 32);
     ctx.fillStyle = 'rgba(255,246,220,0.65)';
@@ -641,10 +740,14 @@ let lastRest = '';
 
 /** Draw one frame. `reduced` drops everything that only moves for show. */
 export function render(ctx: CanvasRenderingContext2D, state: GameState, reduced: boolean, frame: Frame): void {
-  const dt = reduced ? Infinity : Math.max(0, Math.min(0.1, state.elapsed - clock));
+  const passed = Math.max(0, Math.min(0.1, state.elapsed - clock));
+  const dt = reduced ? Infinity : passed;
   clock = state.elapsed;
   const run = `${state.yard}|${state.run}`;
-  if (run !== lastRun) poses.clear();
+  if (run !== lastRun) {
+    poses.clear();
+    losses.clear();
+  }
   lastRun = run;
   const { width: w, height: h } = ctx.canvas;
   const fresh = readyStill(state, frame, w, h);
@@ -662,5 +765,5 @@ export function render(ctx: CanvasRenderingContext2D, state: GameState, reduced:
   ctx.imageSmoothingEnabled = true;
   const scale = w / frame.lw;
   ctx.setTransform(scale, 0, 0, h / frame.lh, BLEED * scale, BLEED * scale);
-  paintMoving(ctx, state, reduced, frame, dt, scale);
+  paintMoving(ctx, state, reduced, frame, dt, passed, scale);
 }

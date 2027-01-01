@@ -381,7 +381,9 @@ after 9 to 33 minutes, between waves 27 and 49 (six yards, simulated).
 The yard is a pure function. `src/state.ts` holds the whole game in one plain object
 and the moves that change it; `src/update.ts` is a single `step(state, dt)`. Nothing
 in there touches the page. Whatever happens leaves a *mark* in the state (a bang, a
-wreck, a derail) and `src/fx.ts` draws it from its age alone. A yard is only data:
+wreck, a derail) and `src/fx.ts` draws it from its age alone. The mark also says which
+machine did it and how hard each wagon was struck; `src/punch.ts` turns that into the
+machine's stroke and the wagon's knock. No rule reads it. A yard is only data:
 corner cells for each way down, and hills, in `src/yards.ts`.
 
 `tools/simulate.ts` plays the same `step()` with some twenty ways of playing:
@@ -665,6 +667,17 @@ itself already counted waves. It is now Endless, starts softer, and opens yard b
 from before keeps all six open. The rares had to change what you do, not just last longer, so each breaks one habit:
 leaning on brakes, on heavy hits, on one spot. The first try put them in every late yard of a shift, and the average player's
 day fell from 70 to 53 wins in a hundred; ordinary wagons there are a little weaker now to make room for them.
+
+**1 Jan 2027 — machines you can feel.** Playtesting said that the machines did not seem
+to do much. Each now shows its work as it happens, and the numbers behind them are the
+same as before. The thrower draws back and drives forward, a weight rests a moment where
+it fell, brake beams close and bite, a clasp shuts its jaws. The wagon answers in the same
+instant: a shoe shoves it, a weight presses it down, a cap throws it up, a derailer tips
+it. How far it goes follows how much strength it lost, a hard blow also makes it flash,
+and a shot that armour turns away only glances off. The health bar shows the piece just
+lost in white before it runs down. Only the strongest blow on a wagon shows, and marks get smaller when many
+machines work at once. With reduced motion nothing shakes or flies: each kind of machine
+leaves a still shape instead, larger for a harder blow.
 
 ## What I would do next
 
