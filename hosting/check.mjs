@@ -240,6 +240,71 @@ for (const viewport of SIZES) {
   }
 }
 
+{
+  // A yes is about what the page showed, and nothing else.
+  const shifts = (n) => ({ 'switchyard.career': `{"shifts":${n},"wins":0}` });
+  const glass = { 'sunhouse.wins.v4': '[1]' };
+  const game = async (v, start) => only(await v.read(NEW), start);
+  const open = async (v, saves) => { const page = await v.context.newPage(); await page.goto(`${NEW}/saves/${sent(saves)}`); await page.waitForSelector('text=Yes, bring them'); return page; };
+  const press = async (page, label) => { await page.click(`text=${label}`); await page.waitForTimeout(400); };
+  const asks = async (page) => await page.locator('text=Yes, bring them').count() === 1;
+  const names = (page) => page.locator('#list b').allInnerTexts().then((t) => t.join());
+
+  // A no, then played on here, then a yes to a question about another game.
+  const v = await visitor();
+  v.still = true;
+  await v.write(NEW, shifts(1));
+  await v.write(OLD, shifts(3));
+  await v.go(OLD + BASE + dated(SWITCHYARD));
+  await no(v, NEW + SWITCHYARD);
+  await v.write(NEW, shifts(50));
+  await v.write(OLD, glass);
+  await v.go(OLD + BASE + dated(SUNHOUSE));
+  ok(await names(v.page) === 'Sunhouse', 'after a no to Switchyard, only Sunhouse is asked about');
+  await yes(v, NEW + SUNHOUSE);
+  ok(await game(v, 'switchyard.') === JSON.stringify(shifts(50)), 'a yes to Sunhouse leaves Switchyard alone', await game(v, 'switchyard.'));
+  ok(await game(v, 'sunhouse.') === JSON.stringify(glass), 'and brings Sunhouse');
+  await v.context.close();
+
+  // The same with a stranger's link.
+  const w = await visitor();
+  w.still = true;
+  await w.write(NEW, shifts(50));
+  await press(await open(w, { switchyard: shifts(3) }), 'No, leave them');
+  const lure = await open(w, { switchyard: shifts(3), rampworks: { 'rampworks.best': '{"hill":4}' }, sunhouse: { 'sunhouse.sound': 'on' } });
+  ok(await names(lure) === 'Rampworks' && /settings such as sound come too: Sunhouse\./.test(await lure.innerText('#list')), 'a link: what is asked about is named, settings too');
+  await press(lure, 'Yes, bring them');
+  ok(await game(w, 'switchyard.') === JSON.stringify(shifts(50)), 'a link: a save that got a no stays out', await game(w, 'switchyard.'));
+  ok(await game(w, 'rampworks.') === '{"rampworks.best":"{\\"hill\\":4}"}', 'a link: the one that was named is here', await game(w, 'rampworks.'));
+  await w.context.close();
+
+  // Two tabs with different saves for the same game.
+  const x = await visitor();
+  x.still = true;
+  await x.write(NEW, shifts(1));
+  const [one, two] = [await open(x, { switchyard: shifts(3) }), await open(x, { switchyard: shifts(7), sunhouse: glass })];
+  await press(one, 'Yes, bring them');
+  await press(two, 'Yes, bring them');
+  ok(await asks(two) && await game(x, 'switchyard.') === JSON.stringify(shifts(3)) && await game(x, 'sunhouse.') === '{}', 'two saves for one game: the second yes changes nothing and asks again');
+  ok(/^Nothing was changed yet/.test(await two.innerText('#text')) && /Replaces the one here: 3 shifts/.test(await two.innerText('#list')), 'and names the save that is here now', await two.innerText('#list'));
+  await shot({ page: two }, 'again-390');
+  await press(two, 'Yes, bring them');
+  ok(!await asks(two) && await game(x, 'switchyard.') === JSON.stringify(shifts(7)) && await game(x, 'sunhouse.') === JSON.stringify(glass), 'then a yes brings what is shown');
+  const kept = JSON.parse((await x.read(NEW))['moved.aside.switchyard']).map((k) => JSON.parse(k.save['switchyard.career']).shifts);
+  ok([1, 3, 7].every((n) => kept.includes(n)), 'and all three saves are kept', kept.join());
+
+  // Played on here while the question was open; and a yes in two tabs with play in between.
+  const [late, again] = [await open(x, { switchyard: shifts(9) }), await open(x, { switchyard: shifts(9) })];
+  await x.write(NEW, { ...(await x.read(NEW)), ...shifts(8) });
+  await press(late, 'Yes, bring them');
+  ok(await asks(late) && await game(x, 'switchyard.') === JSON.stringify(shifts(8)), 'played on meanwhile: asked again');
+  await press(late, 'Yes, bring them');
+  await x.write(NEW, { ...(await x.read(NEW)), ...shifts(10) });
+  await press(again, 'Yes, bring them');
+  ok(!await asks(again) && await game(x, 'switchyard.') === JSON.stringify(shifts(10)), 'a yes in two tabs: what was played in between stays');
+  await x.context.close();
+}
+
 // 4. Browsers that keep nothing, or have no room.
 {
   const block = (origin) => `if (location.origin === '${origin}') Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } });`;

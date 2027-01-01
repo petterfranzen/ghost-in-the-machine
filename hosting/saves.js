@@ -117,27 +117,41 @@
   }
   function swap(store, game, save) { change(store, swapped(store, game, save)); }
 
-  // The games that came with something to ask about: not here already, not answered before.
-  // `again`: also those that got a no.
-  function news(store, saves, again) {
+  // Of these games, the ones whose save is not here yet, in play or aside, and never got a yes.
+  function waiting(store, saves, games) {
     var answered = readList(store, ANSWERED);
-    return Object.keys(saves).filter(function (game) {
-      var save = saves[game], known = mark(game, save);
-      return isStarted(save) && !same(save, readGame(store, game)) && answered.indexOf(known) < 0
-        && (again || answered.indexOf(known + NO) < 0)
+    return games.filter(function (game) {
+      var save = saves[game];
+      return !same(save, readGame(store, game)) && answered.indexOf(mark(game, save)) < 0
         && !readAside(store, game).some(function (one) { return same(one.save, save); });
     });
   }
-  function answer(store, saves, yes) {
-    // A yes also counts for what got a no in another tab while the question was open.
-    var games = news(store, saves, yes), changes = [];
-    var answered = readList(store, ANSWERED).concat(games.map(function (game) { return mark(game, saves[game]) + (yes ? '' : NO); })).slice(-200);
-    if (yes) games.forEach(function (game) { changes = changes.concat(swapped(store, game, saves[game])); });
-    // Settings of games without a save are not worth a question, but come with a yes, where there are none yet.
-    if (yes && games.length) Object.keys(saves).forEach(function (game) {
-      if (!isStarted(saves[game]) && !Object.keys(readGame(store, game)).length) changes = changes.concat(swapped(store, game, saves[game]));
+  // The games that came with something to ask about: also never got a no.
+  function news(store, saves) {
+    var answered = readList(store, ANSWERED);
+    return waiting(store, saves, Object.keys(saves)).filter(function (game) {
+      return isStarted(saves[game]) && answered.indexOf(mark(game, saves[game]) + NO) < 0;
     });
+  }
+  // Games that came with settings only, and have nothing here. Not worth a question of their own.
+  function settings(store, saves) {
+    return Object.keys(saves).filter(function (game) {
+      return !isStarted(saves[game]) && !Object.keys(readGame(store, game)).length;
+    });
+  }
+  // `shown` is what the player saw when answering: { here: { game: the save that was here }, settings: [game] }.
+  // An answer is about that and nothing else. If a save here is no longer the one that was shown,
+  // a yes changes nothing, and the games to ask about again are returned.
+  function answer(store, saves, shown, yes) {
+    var games = waiting(store, saves, Object.keys(shown.here)), changes = [];
+    if (yes && games.some(function (game) { return !same(readGame(store, game), shown.here[game]); })) return games;
+    var answered = readList(store, ANSWERED).concat(games.map(function (game) { return mark(game, saves[game]) + (yes ? '' : NO); })).slice(-200);
+    if (yes) {
+      var quiet = settings(store, saves).filter(function (game) { return shown.settings.indexOf(game) >= 0; });
+      games.concat(quiet).forEach(function (game) { changes = changes.concat(swapped(store, game, saves[game])); });
+    }
     change(store, changes.concat([[ANSWERED, JSON.stringify(answered)]]));
+    return [];
   }
 
   // Whether this very address, and no other, came from the old address in this tab.
@@ -154,7 +168,7 @@
 
   var api = {
     GAMES: GAMES, MOST: MOST, ANSWERED: ANSWERED, cameFromOld: cameFromOld, readGame: readGame, readAll: readAll, isStarted: isStarted, same: same,
-    pack: pack, unpack: unpack, readList: readList, readAside: readAside, swap: swap, news: news, answer: answer, gameAt: gameAt,
+    pack: pack, unpack: unpack, readList: readList, readAside: readAside, swap: swap, news: news, settings: settings, answer: answer, gameAt: gameAt,
   };
   window.movedSaves = api;
   if (document.currentScript && document.currentScript.hasAttribute('data-only-tools')) return;

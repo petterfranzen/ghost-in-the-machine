@@ -45,13 +45,15 @@ flowchart TD
 - Nothing from an address is stored before the player says yes, wherever the address came
   from. Until then the saves are only in the address, so they can neither push anything
   aside nor fill the browser. The page says whether they came from the old address.
+- An answer is about the games and saves that the page showed, and nothing else. If a save
+  here has changed since, a yes changes nothing and the page asks again with what is here now.
 - A yes changes everything or nothing: with no room, the player is told and all is as it was.
 - A save that is replaced goes to `moved.aside.<game>`. "Saved games" on the front page
   lists those and swaps them, in both directions.
 - `moved.answered` has short marks of the saves that were answered, so the same one is not
   asked about twice. "Saved games" can forget them.
 - A game with only settings in it, such as the sound, is no reason to ask. Its settings come
-  with a yes to other saves, unless the game has something here already.
+  with a yes to other saves, unless the game has something here already, and the page says so.
 - An address may carry 150,000 characters. A longer one is thrown away unread. If a
   player's own saves are bigger, the old address says so and sends one game at a time.
 - No storage at all: the game opens without a save, and the old address still has it.

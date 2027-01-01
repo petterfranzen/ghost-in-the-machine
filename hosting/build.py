@@ -51,7 +51,7 @@ def short_names(out: Path) -> None:
         name = DATED.sub("", folder.name)
         if name == folder.name:
             continue
-        if (out / name).exists():
+        if name == "saves" or (out / name).exists(): # /saves/ is made later
             sys.exit(f"two pages want the address /{name}/")
         folder.rename(out / name)
     status = out / "crew/status.json"

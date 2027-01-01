@@ -45,24 +45,33 @@
     return said.join(', ') || 'a save';
   }
 
-  function question(store, got, games) {
+  function question(store, got, games, again) {
+    var shown = { here: {}, settings: moved.settings(store, got.saves) }; // what an answer is about
+    list.textContent = choices.textContent = '';
     title.textContent = 'Bring your saved games?';
-    text.textContent = moved.cameFromOld(location.hash.slice(6)) ? 'These are from the games\u2019 old address:'
-      : 'These came with the link you opened. Say yes only if you just came from the games\u2019 old address:';
+    text.textContent = (again ? 'Nothing was changed yet: a save here is not the same as when you opened this page. Please look again. ' : '')
+      + (moved.cameFromOld(location.hash.slice(6)) ? 'These are from the games\u2019 old address:'
+      : 'These came with the link you opened. Say yes only if you just came from the games\u2019 old address:');
     var clash = false;
     games.forEach(function (game) {
       var li = add(list, 'li', '');
       add(li, 'b', nameOf(game));
       add(li, 'span', far(game, got.saves[game]));
-      var mine = moved.readGame(store, game);
+      var mine = shown.here[game] = moved.readGame(store, game);
       if (moved.isStarted(mine)) { clash = true; add(li, 'span', 'Replaces the one here: ' + far(game, mine)); }
     });
+    if (shown.settings.length) add(list, 'li', 'With a yes, settings such as sound come too: ' + shown.settings.map(nameOf).join(', ') + '.');
     add(list, 'li', (clash ? 'What is replaced is kept, and a no can be changed later: both' : 'A no can be changed later,')
       + ' under \u201cSaved games\u201d on the front page.');
     function play() { location.replace(back + got.hash); }
-    button(choices, 'Yes, bring them', function () { moved.answer(store, got.saves, true); play(); });
+    button(choices, 'Yes, bring them', function () {
+      var changed = moved.answer(store, got.saves, shown, true);
+      if (!changed.length) { play(); return; }
+      question(store, got, changed, true);
+      title.scrollIntoView();
+    });
     button(choices, 'No, leave them', function () {
-      try { moved.answer(store, got.saves, false); } catch (e) { /* no room to note the no: it is asked again next time */ }
+      try { moved.answer(store, got.saves, shown, false); } catch (e) { /* no room to note the no: it is asked again next time */ }
       play();
     });
   }
