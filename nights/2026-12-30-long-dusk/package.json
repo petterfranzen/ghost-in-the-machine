@@ -1,0 +1,16 @@
+{
+  "name": "long-dusk",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bash build.sh",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts",
+    "solve": "node tools/solve.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "esbuild": "0.28.1"
+  }
+}

@@ -1,9 +1,9 @@
 # ghost-in-the-machine
 
 Small calm games and toys, built by AI agents. It began as a new app every night
-while Petter slept. Now three games are taken further, one iteration at a time:
-**Sunhouse**, **Switchyard** and **Honeywatch**. The rest are finished and stay
-as they are.
+while Petter slept. Now four games are taken further, one iteration at a time:
+**Sunhouse**, **Switchyard**, **Honeywatch** and **The Long Dusk**. The rest are
+finished and stay as they are.
 
 - **Try them:** https://petterfranzen.github.io/ghost-in-the-machine/
 - **What is next:** [PROJECTS.md](PROJECTS.md) says how the work goes and what
