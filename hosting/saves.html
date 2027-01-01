@@ -17,7 +17,8 @@
   li b { color: #e8ecec; }
   li button { margin: 10px 0 0; }
   button, a { box-sizing: border-box; display: block; width: 100%; min-height: 52px; margin: 0 0 12px; padding: 12px 16px; border: 1px solid #4d6164; border-radius: 10px; background: #1a2428; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
-  button:hover, a:hover { background: #24323a; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button:enabled:hover, a:hover { background: #24323a; }
   :focus-visible { outline: 3px solid #8fd3c8; outline-offset: 2px; }
 </style>
 </head>

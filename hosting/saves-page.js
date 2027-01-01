@@ -21,6 +21,8 @@
   function button(to, label, act) {
     var b = add(to, 'button', label);
     b.type = 'button';
+    b.disabled = true; // for a moment: the second tap of a double tap must not answer what was just drawn
+    setTimeout(function () { b.disabled = false; }, 1000);
     b.addEventListener('click', function () {
       try { act(); } catch (e) { text.textContent = 'The browser has no room for it. Nothing was changed.'; text.scrollIntoView(); }
     });
@@ -50,11 +52,13 @@
     return said.join(', ') || 'a save';
   }
 
-  function question(store, got, games, again) {
+  // `before` has the games that were named the first time, when this page asks again.
+  function question(store, got, games, before) {
+    var named = before || games;
     var shown = { here: {}, settings: moved.settings(store, got.saves) }; // what an answer is about
     list.textContent = choices.textContent = '';
     title.textContent = 'Bring your saved games?';
-    text.textContent = (again ? 'Nothing was changed yet: a save here is not the same as when you opened this page. Please look again. ' : '')
+    text.textContent = (before ? 'Nothing was changed yet: a save here is not the same as when you opened this page. Please look again. ' : '')
       + (moved.cameFromOld(location.hash.slice(6)) ? 'These are from the games\u2019 old address:'
       : 'These came with the link you opened. Say yes only if you just came from the games\u2019 old address:');
     var clash = false;
@@ -70,9 +74,20 @@
       + ' under \u201cSaved games\u201d on the front page.');
     function play() { location.replace(back + got.hash); }
     button(choices, 'Yes, bring them', function () {
+      var waiting = moved.waiting(store, got.saves, named);
       var changed = moved.answer(store, got.saves, shown, true);
-      if (!changed.length) { play(); return; }
-      question(store, got, changed, true);
+      if (changed.length) {
+        question(store, got, changed, named);
+        title.scrollIntoView();
+        return;
+      }
+      // Came through another tab meanwhile, and was swapped back or played on since: say so.
+      var left = named.filter(function (game) { return waiting.indexOf(game) < 0 && !moved.same(moved.readGame(store, game), got.saves[game]); });
+      if (!left.length) { play(); return; }
+      history.replaceState(null, '', location.pathname);
+      shelf(store);
+      text.textContent = left.map(nameOf).join(', ') + ': already brought here earlier, and what is in play now is different, so it was left alone. You can swap below.';
+      if (back !== '/') link('Back to the game', back + got.hash);
       title.scrollIntoView();
     });
     button(choices, 'No, leave them', function () {

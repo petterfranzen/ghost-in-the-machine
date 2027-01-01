@@ -1,7 +1,7 @@
 # Vim Quest
 
 A maze that teaches real Vim motions, at https://games.marblehouse.tech/vim-quest/.
-It is made in [its own repo](https://github.com/petterfranzen/nvim-trainer); only the
+It is made in its own repo, `nvim-trainer`, which is private; only the
 built game is here. Change it there, never in `dist/`.
 
 ```mermaid
@@ -9,7 +9,7 @@ flowchart LR
   A[a commit on main there] -->|take.sh| B[dist/ and commit.txt here] -->|PR and merge| C[the site's image]
 ```
 
-To take in a newer one, with Node 24:
+To take in a newer one, with Node 24 and a GitHub login in git that can read that repo:
 
 ```sh
 vim-quest/take.sh <full commit id>
