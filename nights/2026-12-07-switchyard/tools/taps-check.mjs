@@ -15,6 +15,7 @@
 // 5. Reading a machine must never spend brass: taps in random order on squares,
 //    rails, cards, panels, the Ledger and Escape, by finger and by mouse, buy only
 //    where a square or a card was asked for twice, or a card is in hand.
+// 6. The machine cards can be tapped the moment a panel over them closes.
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { openYards } from './open-yards.mjs';
@@ -272,6 +273,45 @@ for (const [w, h, finger] of [[390, 844, true], [390, 844, false], [1280, 800, f
   }
   ok(wrong.length === 0, `${at}${taps} taps, ${bought} machines bought, none unasked${wrong.length ? `: ${wrong[0]}` : ''}`);
   ok(bought >= 4, `${at}and a machine asked for is bought`);
+  await tab.close();
+}
+
+// 6. A tap on a card right after a panel closes counts (phones, with movement on).
+for (const [w, h] of [[390, 844], [360, 640]]) {
+  const at = `${w}x${h} card after panel: `;
+  const tab = await open(w, h);
+  await tab.reload();
+  await tab.click('.plan');
+  await tab.clock.runFor(700);
+  const s = await tab.locator('#stage').boundingBox();
+  const wide = s.width > s.height;
+  const unit = s.width / (wide ? 692 : 452);
+  const [col, row] = SQUARES[0];
+  const [p, q] = wide ? [row, col] : [col, row];
+  const spot = [s.x + (46 + 60 * p) * unit, s.y + (46 + 60 * q) * unit];
+  await tab.locator('#palette .card').first().click();
+  await tab.mouse.click(...spot);
+  await tab.keyboard.press('Escape');
+  await tab.clock.runFor(700);
+  await tab.mouse.click(...spot);
+  await tab.clock.runFor(700);
+  await tab.waitForTimeout(400); // the page's own fades keep real time
+  const got = await tab.evaluate(() => {
+    const cards = document.querySelector('#palette');
+    const b = cards.querySelector('.card').getBoundingClientRect();
+    const under = () => document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('#palette') != null;
+    const before = { open: !document.querySelector('#inspect').hidden, under: under() };
+    return new Promise((done) => {
+      new MutationObserver((_, seen) => {
+        if (cards.matches('.is-away')) return;
+        seen.disconnect();
+        done({ ...before, after: under() });
+      }).observe(cards, { attributes: true });
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      setTimeout(() => done({ ...before, after: null }), 1000);
+    });
+  });
+  ok(got.open && !got.under && got.after === true, `${at}the card is there at once (${JSON.stringify(got)})`);
   await tab.close();
 }
 

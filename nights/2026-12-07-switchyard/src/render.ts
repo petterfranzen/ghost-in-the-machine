@@ -472,7 +472,8 @@ function reaches(state: GameState, frame: Frame): Map<string, number> {
  *  as it comes: `show` is how far it has got. */
 function paintReach(c: CanvasRenderingContext2D, state: GameState, cell: Cell, ring: number, range: number, wide: boolean, at: Marker, show: number, solid: boolean): void {
   const r = ring * TILE * (0.8 + 0.2 * show);
-  const p = at(centre(cell, wide), r + 6);
+  // The lit rails go all the way out at once, also while the ring is smaller than that.
+  const p = at(centre(cell, wide), Math.max(r, solid ? 0 : range * TILE) + 6);
   c.globalAlpha = show;
   c.beginPath();
   c.arc(p.x, p.y, r, 0, Math.PI * 2);

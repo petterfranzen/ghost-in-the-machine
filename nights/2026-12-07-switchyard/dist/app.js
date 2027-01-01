@@ -4556,7 +4556,7 @@
   }
   function paintReach(c, state2, cell, ring2, range, wide, at2, show2, solid) {
     const r = ring2 * TILE * (0.8 + 0.2 * show2);
-    const p = at2(centre(cell, wide), r + 6);
+    const p = at2(centre(cell, wide), Math.max(r, solid ? 0 : range * TILE) + 6);
     c.globalAlpha = show2;
     c.beginPath();
     c.arc(p.x, p.y, r, 0, Math.PI * 2);
@@ -7039,8 +7039,9 @@
       if (!sound(state2)) return null;
       const trial = structuredClone({ ...state2, rules: null });
       const running = { ...trial, rules: fresh2.rules, paused: false };
-      for (let i = 0; i < 20; i += 1) step(running, 0.05);
-      return sound(running) ? { state: state2, openedWith: levers } : null;
+      for (let i = 0; i < 20 && running.phase !== "over"; i += 1) step(running, 0.05);
+      const ended = running.phase === "over" && Number.isFinite(running.brass) && Number.isFinite(running.condition);
+      return ended || sound(running) ? { state: state2, openedWith: levers } : null;
     } catch {
       return null;
     }
