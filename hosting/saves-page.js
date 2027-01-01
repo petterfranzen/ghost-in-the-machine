@@ -5,7 +5,7 @@
   'use strict';
   var moved = window.movedSaves;
   var back = new URLSearchParams(location.search).get('back') || '/';
-  if (!/^\/(?![\/\\])[\w\-.\/?=&%]*$/.test(back)) back = '/';
+  if (!/^\/(?![\/\\])[^\s\\#\x00-\x1f]*$/.test(back)) back = '/'; // never to another site
   var title = document.getElementById('title');
   var text = document.getElementById('text');
   var list = document.getElementById('list');
@@ -47,9 +47,7 @@
 
   function question(store, got, games) {
     title.textContent = 'Bring your saved games?';
-    var from = '';
-    try { from = sessionStorage.getItem(moved.FROM); sessionStorage.removeItem(moved.FROM); } catch (e) { /* not known */ }
-    text.textContent = from === 'old' ? 'These are from the games\u2019 old address:'
+    text.textContent = moved.cameFromOld(location.hash.slice(6)) ? 'These are from the games\u2019 old address:'
       : 'These came with the link you opened. Say yes only if you just came from the games\u2019 old address:';
     var clash = false;
     games.forEach(function (game) {
@@ -59,7 +57,8 @@
       var mine = moved.readGame(store, game);
       if (moved.isStarted(mine)) { clash = true; add(li, 'span', 'Replaces the one here: ' + far(game, mine)); }
     });
-    if (clash) add(list, 'li', 'What is replaced is kept. Swap back any time under \u201cSaved games\u201d on the front page.');
+    add(list, 'li', (clash ? 'What is replaced is kept, and a no can be changed later: both' : 'A no can be changed later,')
+      + ' under \u201cSaved games\u201d on the front page.');
     function play() { location.replace(back + got.hash); }
     button(choices, 'Yes, bring them', function () { moved.answer(store, got.saves, true); play(); });
     button(choices, 'No, leave them', function () {

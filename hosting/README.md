@@ -50,6 +50,8 @@ flowchart TD
   lists those and swaps them, in both directions.
 - `moved.answered` has short marks of the saves that were answered, so the same one is not
   asked about twice. "Saved games" can forget them.
+- A game with only settings in it, such as the sound, is no reason to ask. Its settings come
+  with a yes to other saves, unless the game has something here already.
 - An address may carry 150,000 characters. A longer one is thrown away unread. If a
   player's own saves are bigger, the old address says so and sends one game at a time.
 - No storage at all: the game opens without a save, and the old address still has it.

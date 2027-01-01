@@ -83,9 +83,11 @@ await Promise.all([1, 2, 3, 4].map(async () => {
     await v.page.route('https://fonts.g*/**', (r) => r.fulfill({ body: '', contentType: 'text/css' }));
     await v.go(NEW + url);
     await v.page.waitForTimeout(1500);
-    // Not on the index, where a click opens a game.
-    if (url !== '/') for (let i = 0; i < 10; i++) await v.page.mouse.click(40 + (i * 97) % (viewport.width - 80), 120 + (i * 173) % (viewport.height - 200));
+    // No click may follow a link: another page would then be checked as if it were this one.
+    await v.page.evaluate(() => addEventListener('click', (e) => { if (e.composedPath().some((el) => el.tagName === 'A')) e.preventDefault(); }, true));
+    for (let i = 0; i < 10; i++) await v.page.mouse.click(40 + (i * 97) % (viewport.width - 80), 120 + (i * 173) % (viewport.height - 200));
     await v.page.waitForTimeout(300);
+    ok(new URL(v.page.url()).pathname === url, `${url} at ${viewport.width} is still open after the clicks`, v.page.url());
     const drawn = await v.page.evaluate(() => document.body.innerText.trim().length > 0 || document.querySelector('canvas, svg, img') !== null);
     const starts = SAVES[nameOf(url.split('/')[1] ?? '')] ?? [];
     const strays = Object.keys(await v.read(NEW)).filter((k) => !starts.some((s) => k.startsWith(s)));
@@ -206,6 +208,36 @@ for (const viewport of SIZES) {
   await w.go(OLD + BASE + dated(SWITCHYARD));
   ok(w.page.url() === NEW + SWITCHYARD, 'only a sound setting at the old address: no question');
   await w.context.close();
+}
+
+{
+  // The same question in two tabs, with different answers.
+  const v = await visitor();
+  v.still = true;
+  await v.write(OLD, { ...A, 'sunhouse.sound': 'on', 'rampworks.sound': 'on' }); await v.write(NEW, { ...B, 'rampworks.best': '{"hill":1}' });
+  const ask = async () => { const page = await v.context.newPage(); await page.goto(`${OLD}${BASE}${dated(SWITCHYARD)}?t=10:30+1`).catch(() => {}); await page.waitForSelector('text=Yes, bring them'); return page; };
+  const [one, two, three] = [await ask(), await ask(), await ask()];
+  await one.reload(); await one.waitForSelector('text=Yes, bring them');
+  ok(/old address:$/.test(await one.innerText('#text')), 'reloaded: still said to come from the old address');
+  await one.goto(`${NEW}/saves/${sent({ switchyard: { 'switchyard.shift': '{"seed":"x"}' } })}`); await one.waitForSelector('text=Yes, bring them');
+  ok(/^These came with the link/.test(await one.innerText('#text')), 'another link in the same tab is not');
+  await two.click('text=No, leave them'); await two.waitForURL(`${NEW}${SWITCHYARD}?t=10:30+1`);
+  ok(await plays(v) === JSON.stringify(B), 'two tabs: a no in one, back in the game with its whole address');
+  await three.click('text=Yes, bring them'); await three.waitForURL(`${NEW}${SWITCHYARD}?t=10:30+1`);
+  const now = await v.read(NEW);
+  ok(await plays(v) === JSON.stringify(A), 'two tabs: then a yes in the other, and the save is here');
+  ok(now['sunhouse.sound'] === 'on' && !('rampworks.sound' in now), 'settings come with a yes, where the game had nothing here');
+  await v.go(OLD + BASE + dated(SWITCHYARD));
+  ok(v.page.url() === NEW + SWITCHYARD, 'two tabs: answered now');
+  await v.context.close();
+  for (const back of ['//example.com', '/\\example.com', '/%09/example.com', 'https://example.com', 'javascript:alert(1)']) {
+    const w = await visitor();
+    w.still = true;
+    await w.go(`${NEW}/saves/?back=${back}${sent({ switchyard: A })}`);
+    await no(w, (url) => url.pathname !== '/saves/');
+    ok(w.page.url() === `${NEW}/`, `back to ${back} leads to the front page`, w.page.url());
+    await w.context.close();
+  }
 }
 
 // 4. Browsers that keep nothing, or have no room.
