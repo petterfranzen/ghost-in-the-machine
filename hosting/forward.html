@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="canonical" href="__TO__">
+<title>Moved to games.marblehouse.tech</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; min-height: 100svh; display: grid; place-items: center; background: #0e1417; color: #e8ecec; font: 17px/1.5 system-ui, sans-serif; }
+  main { box-sizing: border-box; width: 100%; max-width: 26rem; padding: 24px; }
+  a { display: inline-block; padding: 12px 0; color: #8fd3c8; }
+</style>
+</head>
+<body>
+<main>
+  <p id="text">The games have moved to games.marblehouse.tech.</p>
+  <a id="go" href="__TO__">Go there</a>
+</main>
+<script data-only-tools>__SAVES__</script>
+<script>
+// The save goes along in the part after #, which browsers never send to a server.
+// Nothing is changed or deleted here.
+(function () {
+  var BASE = '__BASE__', NEW = '__NEW__', MOST = 1000000;
+  var path = location.pathname.indexOf(BASE) === 0 ? location.pathname.slice(BASE.length) : '/';
+  var to = NEW + (path || '/') + location.search;
+  var go = document.getElementById('go');
+  var moved = window.movedSaves, all = {};
+  try { all = moved.readAll(window.localStorage); } catch (e) { /* no storage, so no saves */ }
+  var hash = location.hash;
+  if (Object.keys(all).length) {
+    hash = '#save=' + moved.pack(all, location.hash);
+    if (hash.length > MOST) {
+      var game = moved.gameAt(path), one = {};
+      if (game && all[game]) one[game] = all[game];
+      hash = '#save=' + moved.pack(one, location.hash);
+      if (!game || hash.length > MOST) {
+        document.getElementById('text').textContent = game
+          ? 'The games have moved to games.marblehouse.tech, but your save is too big to go along. It stays here, untouched.'
+          : 'The games have moved to games.marblehouse.tech. Open each game from its old address once, and its save goes along.';
+        go.href = to;
+        return;
+      }
+    }
+  }
+  go.href = to + hash;
+  location.replace(to + hash);
+})();
+</script>
+</body>
+</html>

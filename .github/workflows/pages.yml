@@ -3,7 +3,7 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: ["nights/**", "crew/**", "LOG.md", "scripts/build-index.py", "scripts/night-log.py", ".github/workflows/pages.yml"]
+    paths: ["nights/**", "crew/**", "LOG.md", "scripts/build-index.py", "scripts/night-log.py", "hosting/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -24,17 +24,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Assemble the site from each night's committed dist/
+        # The games are moving to games.marblehouse.tech (hosting/README.md). "no" serves
+        # the site as always; "yes" makes every page here only forward, with its saves.
+        env:
+          FORWARD: "no"
         run: |
           set -euo pipefail
-          mkdir -p _site
-          for d in nights/*/dist; do
-            [ -f "$d/index.html" ] || continue
-            n=$(basename "$(dirname "$d")")
-            cp -r "$d" "_site/$n"
-          done
-          cp -r crew _site/crew && rm -f _site/crew/README.md
-          python3 scripts/build-index.py _site
-          touch _site/.nojekyll
+          if [ "$FORWARD" = yes ]; then what=forward; else what=plain; fi
+          python3 hosting/build.py "$what" _site
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

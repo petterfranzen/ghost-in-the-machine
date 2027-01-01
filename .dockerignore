@@ -1,0 +1,7 @@
+# Only what hosting/build.py reads.
+*
+!nights/*/dist
+!nights/*/night.json
+!crew
+!scripts/build-index.py
+!hosting
