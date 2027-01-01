@@ -15,6 +15,7 @@ HERE = ROOT / "hosting"
 NEW = "https://games.marblehouse.tech"
 BASE = "/ghost-in-the-machine"  # where the old address keeps the site
 INLINE = re.compile(r"<script(?![^>]*\ssrc\s*=)[^>]*>(.*?)</script\s*>", re.S | re.I)
+TAKEN_IN = [p.parent for p in sorted(ROOT.glob("*/game.json"))]  # games with a repo of their own, at the new address only
 DATED = re.compile(r"^\d{4}-\d\d-\d\d-")
 # Games whose runtime builds code from text, which the other pages are not allowed to do.
 EVAL = re.compile(rb"\beval\(|new Function\(|\bFunction\(")
@@ -37,7 +38,7 @@ def plain(out: Path) -> None:
 def saves_js() -> str:
     """saves.js, told which keys belong to which game: those that start with the game's own
     name, or with what saves.json says for the few that call themselves something else."""
-    names = [d.parent.name[11:] for d in sorted(ROOT.glob("nights/????-??-??-*/dist"))]
+    names = [d.parent.name[11:] for d in sorted(ROOT.glob("nights/????-??-??-*/dist"))] + [game.name for game in TAKEN_IN]
     starts = {name: [name + ".", name + "-"] for name in names} | json.loads((HERE / "saves.json").read_text())
     games = json.dumps(starts, separators=(",", ":"))
     js, n = re.subn(r"/\*GAMES\*/.*?/\*END\*/", lambda _: games, (HERE / "saves.js").read_text())
@@ -54,6 +55,8 @@ def short_names(out: Path) -> None:
         if name == "saves" or (out / name).exists(): # /saves/ is made later
             sys.exit(f"two pages want the address /{name}/")
         folder.rename(out / name)
+    for game in TAKEN_IN:
+        shutil.copytree(game / "dist", out / game.name)
     status = out / "crew/status.json"
     status.write_text(re.sub(r'"\.\./\d{4}-\d\d-\d\d-', '"../', status.read_text()))
     index(out, "--front-door")

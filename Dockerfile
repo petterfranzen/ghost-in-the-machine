@@ -1,4 +1,4 @@
-# The whole site for games.marblehouse.tech: every night's committed dist/, the index and
+# The whole site for games.marblehouse.tech: every night's committed dist/, Vim Quest, the index and
 # the crew pages. See hosting/README.md.
 FROM --platform=$BUILDPLATFORM python:3.14-alpine@sha256:9d944bbbe74e157fd2489f44c5217fdf29c5edde90a11f1a99626570ae0ce193 AS build
 WORKDIR /repo

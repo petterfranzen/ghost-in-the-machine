@@ -2,7 +2,7 @@
 """Writes the landing page from nights/*/night.json: one card per night with a dist/.
 
   build-index.py <out>               as GitHub Pages has it, with verdicts
-  build-index.py <out> --front-door  for games.marblehouse.tech: names first, short addresses, no verdicts
+  build-index.py <out> --front-door  for games.marblehouse.tech: also */game.json, names first, short addresses, no verdicts
 """
 import datetime
 import html
@@ -15,9 +15,10 @@ root = pathlib.Path(__file__).resolve().parent.parent
 out = pathlib.Path(sys.argv[1])
 front = "--front-door" in sys.argv[2:]
 rows = []
-for path in sorted((root / "nights").glob("*/night.json")):
+cards = list((root / "nights").glob("*/night.json")) + (list(root.glob("*/game.json")) if front else [])
+for path in sorted(cards):
     night = json.loads(path.read_text())
-    folder = path.parent.name[11:] if front else path.parent.name
+    folder = re.sub(r"^\d{4}-\d\d-\d\d-", "", path.parent.name) if front else path.parent.name
     if (out / folder / "index.html").exists():
         rows.append((night["date"], folder, night["language"], night["idea"], night["verdict"]))
 rows.sort(reverse=True)

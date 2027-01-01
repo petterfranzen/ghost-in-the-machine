@@ -42,6 +42,11 @@
       if (run.house) said.push('a garden on day ' + (n(run.day) + 1));
     } else if (game === 'rampworks') said.push('hill ' + n(read('rampworks.best').hill));
     else if (game === 'lantern-quay') said.push('quay ' + (n(Number(save['lantern-quay-furthest'])) + 1));
+    else if (game === 'vim-quest') {
+      var areas = n((read('vim-quest.maze').been || '').length), levels = n((read('vim-quest.levels').completed || '').length);
+      if (areas) said.push(areas + (areas === 1 ? ' area' : ' areas') + ' of the maze seen');
+      if (levels) said.push(levels + (levels === 1 ? ' level' : ' levels') + ' done');
+    }
     return said.join(', ') || 'a save';
   }
 
